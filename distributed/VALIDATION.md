@@ -22,9 +22,12 @@ Detail `test_engine` (mesure) :
 
 ## Deploiement (manuel, reussi)
 - Image Docker du coordinateur : 177 Mo (variante sans git, le miroir Debian HTTP etant bloque par le proxy de la session) ; RAM au repos **22,1 Mio**.
-- `docker compose --profile tls up` avec Caddy 2.10.2 (`OFSI_DOMAIN=localhost` -> CA interne) : CLI `keygen` / `release --approve` (bundle 246 Kio) /
-  `enroll-token` / `submit` / `brief` et un worker, **tous en HTTPS** a travers Caddy, certificat verifie (`cafile`). La tache a echoue comme attendu car
-  le commit publie (tete de la PR) ne contenait pas encore `distributed/` : preuve que seul le code COMMITE est deploye.
+- `docker compose --profile tls up` avec Caddy 2.10.2 (`OFSI_DOMAIN=localhost` -> CA interne), TOUT en HTTPS avec certificat verifie (`cafile`) :
+  (1) premiere tentative avec la tete de la PR (sans `distributed/`) : la tache echoue comme attendu, preuve que seul le code COMMITE est deploye ;
+  (2) avec le commit de ce travail : `release` (bundle 329 Kio, statut canari) -> worker SANS moteur : n'execute rien (« moteur absent », « aucune version
+  approuvee ») ; worker AVEC moteur : auto-test canari reussi (12 805 ticks/s mesures) -> version approuvee automatiquement -> tache executee -> succes ;
+  (3) manifeste signe par une AUTRE cle : refuse par le coordinateur (HTTP 400) ; mauvais jeton : HTTP 401.
+  RAM mesuree : coordinateur 22,6 Mio, Caddy 14,4 Mio.
 - Paquet worker Windows/Linux : 29 Kio.
 
 ## Bugs trouves et corriges pendant la validation
