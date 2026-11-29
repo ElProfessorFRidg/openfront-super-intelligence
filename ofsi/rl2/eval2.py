@@ -18,12 +18,16 @@ def wilson(k, n, z=1.96):
     p = k / n; d = 1 + z * z / n; c = p + z * z / (2 * n); r = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [round((c - r) / d, 3), round((c + r) / d, 3)]
 
 
-def make_specs(maps, diffs, bots, per, seed0):
+def make_specs(maps, diffs, bots, per, seed0, bots_mode="mix"):
+    """Parties d'evaluation. `bots_mode="mix"` : le nombre de bots alterne REELLEMENT (selon l'indice de carte, de difficulte et de partie).
+    `bots_mode="legacy"` : formule historique `bots[(g + k) % len(bots)]`, DEFECTUEUSE : k s'incremente avec g, donc la parite de g + k ne depend que de l'indice de carte et le resultat est CONSTANT (toujours bots[1]) des que `per` est pair
+    -> TOUS les benchmarks d'evaluation produits avant le 2026-12-01 ont utilise 12 bots exclusivement (2 512 parties verifiees), pas « 8 et 12 ». Conserve uniquement pour reproduire ces fichiers."""
     specs, k = [], 0
-    for m in maps:
-        for d in diffs:
+    for mi, m in enumerate(maps):
+        for di, d in enumerate(diffs):
             for g in range(per):
-                k += 1; specs.append({"map": m, "difficulty": d, "bots": bots[(g + k) % len(bots)], "_seed": f"e{seed0 + k:08d}", "_id": k})
+                k += 1; b = bots[(g + k) % len(bots)] if bots_mode == "legacy" else bots[(mi + di + g) % len(bots)]
+                specs.append({"map": m, "difficulty": d, "bots": b, "_seed": f"e{seed0 + k:08d}", "_id": k})
     return specs
 
 
