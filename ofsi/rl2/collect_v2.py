@@ -26,11 +26,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--maps", default="Onion"); ap.add_argument("--difficulties", default="Easy"); ap.add_argument("--bots", default="8"); ap.add_argument("--envs", type=int, default=12)
     ap.add_argument("--decisions", type=int, default=20000); ap.add_argument("--out", default="data/demos_v2"); ap.add_argument("--max-steps", type=int, default=1500)
-    ap.add_argument("--shard", type=int, default=2000); ap.add_argument("--teacher-params", default="{}"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--eps", type=float, default=0.0, help="bruit d'exploration (action aleatoire legale) ; etiquette = professeur")
+    ap.add_argument("--overtime", action="store_true", help="overtime officiel des FFA publics (le seuil de victoire baisse apres 30 min)"); ap.add_argument("--shard", type=int, default=2000); ap.add_argument("--teacher-params", default="{}"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--eps", type=float, default=0.0, help="bruit d'exploration (action aleatoire legale) ; etiquette = professeur")
     a = ap.parse_args(); out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     maps, diffs, bots = a.maps.split(","), a.difficulties.split(","), [int(x) for x in a.bots.split(",")]; rng = random.Random(a.seed); lock = [0]
 
-    def cfg(): lock[0] += 1; return {"map": rng.choice(maps), "bots": rng.choice(bots), "difficulty": rng.choice(diffs)}
+    def cfg():
+        lock[0] += 1; c = {"map": rng.choice(maps), "bots": rng.choice(bots), "difficulty": rng.choice(diffs)}
+        if a.overtime: c["overtime"] = True
+        return c
     env = VecEnv2(a.envs, cfg, max_steps=a.max_steps); tp = json.loads(a.teacher_params); teachers = [TeacherV2(seed=a.seed * 1000 + i, **tp) for i in range(a.envs)]
     buf = {}; eps = [[] for _ in range(a.envs)]; ep_counter = 0; n = 0; shard_i = 0; t0 = time.time(); stats = {"episodes": 0, "wins": 0, "decisions": 0}; meta = []
 
@@ -65,7 +68,7 @@ def main():
                 meta.append({"ep": ep_counter + a.seed * 100000, "map": inf["cfg"]["map"], "difficulty": inf["cfg"]["difficulty"], "bots": inf["cfg"]["bots"], "end": inf["end"], "win": inf["win"], "steps": inf["steps"], "tick": inf["tick"], "progress": inf["progress"]})
                 eps[i] = []; teachers[i] = TeacherV2(seed=a.seed * 1000 + ep_counter + 7, **tp); flush()
                 print(f"[{n:6d}/{a.decisions}] ep {ep_counter:4d} {inf['cfg']['map']:12s} {inf['cfg']['difficulty']:10s} {inf['end']:18s} steps={inf['steps']:4d} prog={inf['progress']:.2f} | victoires {stats['wins']}/{stats['episodes']} | {n/(time.time()-t0):.0f} dec/s", flush=True)
-    flush(final=True); (out / f"meta_{a.seed}.json").write_text(json.dumps({"stats": stats, "episodes": meta, "args": vars(a), "seconds": round(time.time() - t0)}, indent=1), encoding="utf-8"); env.close(); print("termine", stats)
+    flush(final=True); (out / f"meta_{a.seed}.json").write_text(json.dumps({"stats": stats, "episodes": meta, "args": vars(a), "obs_profile": S.OBS_PROFILE, "n_players": S.N_PLAYERS, "seconds": round(time.time() - t0)}, indent=1), encoding="utf-8"); env.close(); print("termine", stats)
 
 
 if __name__ == "__main__":

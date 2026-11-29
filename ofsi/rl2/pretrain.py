@@ -19,7 +19,10 @@ HORIZONS = (1, 5, 20)
 
 def load_all(pattern):
     shards = [np.load(p) for p in sorted(glob.glob(pattern))]
-    keys = list(shards[0].keys()); D = {k: np.concatenate([s[k] for s in shards]) for k in keys}
+    keys = list(shards[0].keys())
+    for pth, sh in zip(sorted(glob.glob(pattern)), shards):                                   # JAMAIS melanger deux profils d'observation (dimensions differentes)
+        if sh["players"].shape[1] != S.N_PLAYERS or sh["self"].shape[1] != S.S_DIM: raise SystemExit(f"{pth} : profil d'observation incompatible (players {sh['players'].shape[1]}, self {sh['self'].shape[1]} ; processus : {S.N_PLAYERS}, {S.S_DIM}) : OFSI_OBS={S.OBS_PROFILE}")
+    D = {k: np.concatenate([s[k] for s in shards]) for k in keys}
     return D
 
 
