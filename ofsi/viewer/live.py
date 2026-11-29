@@ -12,6 +12,9 @@ from ofsi.rl2.vecenv2 import potential, WIN_R, LOSS_R, SHAPE
 from ofsi.rl2.league import NeuralAgent, make_agent
 from ofsi.viewer import record as REC
 
+try:
+    import torch; torch.set_num_threads(int(os.environ.get("OFSI_VIEWER_THREADS", "1")))      # inference B=1 : 1 fil suffit et evite la contention avec le moteur/les autres processus (modifiable)
+except Exception: pass
 TICKS_PER_S = 10                         # le moteur simule 10 ticks par seconde de jeu
 SPEEDS = (0.5, 1, 2, 4, 8, 16, 32, 64, 0)    # 0 = maximum (aucune pause artificielle)
 RING = 900
