@@ -51,3 +51,8 @@ Limites des chiffres : débits PC mesurés avec un plafond de fréquence CPU var
 | d=512, 12 couches, 8 têtes | 45,34 M | 8,90 s (×25) | 223 ms (×12) |
   Lecture : ≤ 7 M reste praticable sur le cloud ; au-delà l'entraînement devient prohibitif sur CPU (45 M : ≈ 27 s par minibatch de 192) → c'est le déclencheur n°1 du passage au PC. Les rapports CPU/GPU pour ces tailles n'ont PAS été mesurés (seul l'encodeur à attention de `gpu_vs_cpu.json`, ×15,8 à l'entraînement) ; ne pas les extrapoler.
 - Rappel (cf. § 2) : ne pas comparer deux agents évalués sur des machines différentes.
+
+## 6. Goulot de débit identifié (mesuré 2026-11-30)
+- La collecte est bornée par le COÛT DU MOTEUR OFFICIEL, pas par Python : par décision (20 ticks), Onion ≈ 14 ms, Pangaea ≈ 61 ms sur UN moteur ; json.loads + construction d'observations ≈ 0,4-0,7 ms (≈ 3 %). Débit ≈ cœurs ÷ coût moteur (4 moteurs/Pangaea : ≈ 65 déc/s).
+- Passer des threads aux processus (`VecEnv2Proc`, `ppo2 --proc-env`, observations identiques) ne change rien en charge réaliste (61 contre 63 déc/s) et ralentit la collecte neuronale (29-31 contre 44-48) : désactivé par défaut. Gain seulement sur petites cartes (Onion/Easy : 274 contre 125 déc/s).
+- Donc : le seul levier de débit de simulation est le NOMBRE DE CŒURS (≈ ∝ ; ×3-×4 attendu sur 16 cœurs, incertain à cause des cœurs hybrides Windows) ; le GPU accélère l'ENTRAÎNEMENT (×3,9 mesuré pour 1,41 M) et l'inférence des gros réseaux, pas les moteurs. À arbitrer par vous : tant que le facteur limitant est le NOMBRE DE PARTIES jouées (puissance statistique des évaluations, épisodes de RL), le PC apporte ≈ ×3-×4 de parties/heure, pas plus.
