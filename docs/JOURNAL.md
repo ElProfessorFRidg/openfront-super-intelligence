@@ -579,3 +579,11 @@ Réserves : (a) le facteur d'oubli (0,98 / 0,95 / 0,90) a été choisi parmi 3 v
   - **Modele BC : survie 0/16, 0 victoire** (il s'etend jusqu'a 150 000 tuiles puis est elimine ; sans defense).
   - **Professeur : survie 16/16, 3 victoires**, part de territoire 0,07–0,54, rang median 1,5–4,5.
   - Conclusion : le modele neuronal actuel est NETTEMENT inferieur au professeur sur cartes reelles inedites ; 12 k decisions de BC ne suffisent pas. n = 4 par cellule : intervalles larges, mais l'ecart 0/16 contre 16/16 est net (exact de Fisher p < 1e-6). Aucune superiorite revendiquee, au contraire.
+
+## 2026-11-29 — BC v3 sur 57 458 decisions (199 parties, 10 cartes d'entrainement) + arret anticipe
+- Donnees : `data/demos_real_v3` + `data/demos_real_v3b` (professeur, v3, overtime, bots 20–200) : 57 458 decisions, 11 victoires du professeur sur 199 parties (non commitees : volumineuses ; commande exacte dans ce journal).
+- BC `runs/bc_real_v3b` : `--patience 3` ajoute a `pretrain.py` ; **surapprentissage constate des l'epoque 6** (validation 0,64 -> 0,76 alors que l'entrainement baissait) ; modele retenu = epoque 5, val_bc = 0,6445 (contre 1,12 avec 12 k decisions).
+- Evaluation sur cartes INEDITES (Asia, SouthAmerica ; 20/100 bots ; 4 parties par cellule, memes graines ; `benchmarks/holdout_bc_real_v3b.json`) :
+  - **BC v3b : survie 7/16, 3 victoires**, part de territoire 0,03–0,41 ; BC 12 k : 0/16 et 0 victoire ; professeur : 16/16 et 3 victoires.
+  - Le modele neuronal est donc passe de « jamais survivant » a « 3 victoires sur 16 » (egal au professeur en nombre de victoires, n = 16, difference non significative) mais **reste inferieur en survie** (7/16 contre 16/16, Fisher bilateral p ≈ 5e-4). Pas de depassement du professeur : aucune superiorite revendiquee.
+  - Le gain vient du volume/diversite de donnees (x4,7) ET de la selection par validation ; les deux facteurs ne sont pas separes (pas d'ablation).
