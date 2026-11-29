@@ -103,10 +103,18 @@ class Cluster:
         return self.wait(lambda: all(self.task(t)["status"] in statuses for t in tids), timeout, what=f"{tids} -> {statuses} : " + str({t: self.task(t)["status"] for t in tids}))
 
     def logs(self, n=25):
+        """Diagnostic en cas d'echec : journaux des workers, fin des journaux de TACHES et derniers evenements du coordinateur."""
         out = []
         for k, w in self.workers.items():
-            try: out.append(f"--- {k}\n" + "\n".join((w["dir"] / "worker.log").read_text().splitlines()[-n:]))
+            try: out.append(f"--- worker {k}\n" + "\n".join((w["dir"] / "worker.log").read_text(errors="replace").splitlines()[-n:]))
             except OSError: pass
+        for f in sorted(self.tmp.glob("w_*/data/logs/*.log"), key=lambda p: p.stat().st_mtime)[-6:]:
+            try: out.append(f"--- tache {f.parent.parent.parent.name}/{f.name}\n" + "\n".join(f.read_text(errors="replace").splitlines()[-12:]))
+            except OSError: pass
+        try:
+            ev = self.admin.get("/api/v1/events?latest=1&limit=40")
+            out.append("--- 40 derniers evenements\n" + "\n".join(f"#{e['seq']} {e['type']} t={e['task_id']} w={e['worker_id']} {json.dumps(e['data'])[:200]}" for e in reversed(ev)))
+        except Exception as e: out.append(f"(evenements indisponibles : {e})")
         return "\n".join(out)
 
     def close(self):
