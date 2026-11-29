@@ -50,4 +50,32 @@ pl, out, exc, same, a = faulty(1)        # 1er appel = validation du snapshot
 check("snapshot invalide (validation) : pas de planification, action du professeur renvoyee, etat intact", exc is None and out == a and same and pl.n_snap_invalid == 1 and pl.n_plans == 0)
 pl, out, exc, same, a = faulty(3)        # echec EN COURS de recherche
 check("echec en cours de recherche : PlannerAbort leve (la partie est abandonnee, jamais poursuivie)", isinstance(exc, PlannerAbort))
+
+# --- planificateur HIERARCHIQUE (niveaux, budget, intervalle adaptatif, declenchement tactique) ---
+from ofsi.rl2.planner import HierPlanner
+def hrun(steps, **kw):
+    s = Session(20, 400); o = s.start({"map": "Onion", "bots": 8, "difficulty": "Medium"}, "plan0001"); te = TeacherV2(seed=3, ally_mode="threats"); hp = HierPlanner({"ally_mode": "threats"}, H_deep=6, H_tac=4, **kw); hashes = []
+    if kw.get("deep_every", 0) >= 10**8: hp.next_deep = 10**9                 # aucune recherche strategique
+    for i in range(steps):
+        if o is None: break
+        st, costs, cands = s.cur; was = bool(st.get("spawnPhase")); a = te.act(o, st, costs, cands); a2 = hp.choose(s, o, a, i); r = s.apply(a2)
+        if was: s.spawn_wait(); r = s.last
+        o = s.observe()
+    final = s.e.result()["hash"]; s.close(); return hp, final
+hp0, f0 = hrun(60, deep_every=10**9, margin=1e9)                          # jamais de recherche
+hpf, ff = hrun(60, deep_every=6, margin=1e9)                              # recherche strategique, intervalle ADAPTATIF (jamais de changement d'action)
+check("marge infinie : la partie hierarchique est IDENTIQUE a celle sans recherche (hash final)", f0 == ff)
+fixed = 60 // 6; check(f"intervalle adaptatif : {hpf.levels['strategique']} recherches profondes < {fixed} (intervalle fixe) quand elles ne changent rien", 0 < hpf.levels["strategique"] < fixed)
+hpb, fb = hrun(60, deep_every=3, margin=1e9, budget=100)             # budget plus serre que la depense libre (186 ci-dessus) : le repli DOIT se declencher
+check(f"budget 100 : calcul depense {hpb.cost} <= 100 + une marge d'estimation ({6}) ; repli legal utilise {hpb.n_fallback} fois ; partie identique", hpb.cost <= 100 + 6 and hpb.n_fallback > 0 and fb == f0 and hpb.cost < hpf.cost)
+# declenchement tactique : on simule une attaque entrante enorme sur l'etat courant
+s = Session(20, 400); o = s.start({"map": "Onion", "bots": 8, "difficulty": "Medium"}, "plan0001"); te = TeacherV2(seed=3, ally_mode="threats")
+for i in range(15):
+    st, costs, cands = s.cur; was = bool(st.get("spawnPhase")); s.apply(te.act(o, st, costs, cands))
+    if was: s.spawn_wait()
+    o = s.observe()
+st, costs, cands = s.cur; hp = HierPlanner({"ally_mode": "threats"}, H_deep=6, H_tac=4, deep_every=10**9, margin=1e9); hp.next_deep = 10**9
+s.cur = (dict(st, incomingAttacks=[{"troops": 10**9, "retreating": False}]), costs, cands); a = te.act(o, st, costs, cands); hp.choose(s, o, a, 5)
+check(f"menace entrante -> niveau TACTIQUE declenche ({hp.levels}), calcul {hp.cost} > 0", hp.levels["tactique"] == 1 and hp.cost > 0)
+s.close()
 print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)
