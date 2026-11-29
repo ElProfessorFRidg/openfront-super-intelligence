@@ -107,6 +107,21 @@ class Infra(unittest.TestCase):
             self.c.wait_status("susp_T", timeout=120); self.assertNotEqual(self.c.task("susp_T")["lease_worker"], t["lease_worker"])
         finally: (self.c.workers[holder]["dir"] / "data" / "PAUSE").unlink(missing_ok=True)
 
+    def test_06b_resume_on_same_machine_runs_to_completion(self):
+        """Reprise d'une tache suspendue sur LA MEME machine : elle doit aller au bout (le STOP de la suspension ne doit pas l'arreter aussitot)."""
+        others = [n for n in self.c.workers if n in ("B", "C")]
+        for n in others: self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "pause"})
+        try:
+            self.c.submit({"experiment": {"id": "e_same"}, "tasks": [syn("same_T", steps=20, step_s=0.15, ckpt_every=2, priority=300)]})
+            self.c.wait(lambda: self.c.task("same_T")["status"] == "running" and self.c.task("same_T")["progress"].get("step", 0) >= 4, 60)
+            self.c.admin.post("/api/v1/tasks/same_T/control", {"action": "suspend"}); self.c.wait_status("same_T", statuses=("suspended",), timeout=40)
+            self.c.admin.post("/api/v1/tasks/same_T/control", {"action": "resume"}); self.c.wait_status("same_T", timeout=90)
+            t = self.c.task("same_T"); self.assertEqual(t["progress"].get("step"), 20, f"reprise tronquee : {t['progress']}")
+            self.assertAlmostEqual(t["result"]["final_score"], 1.0, places=3)
+            self.assertEqual({e["worker_id"] for e in self.c.events(type="task_started") if e["task_id"] == "same_T"}, {self.c.wid("A")})
+        finally:
+            for n in others: self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "resume"})
+
     def test_07_versions_compat_rollback(self):
         """Coexistence de versions ; checkpoint v1 jamais repris par une version incompatible ; revocation = retour a la version precedente ; migration declaree."""
         self.c.submit({"experiment": {"id": "e_ver"}, "tasks": [syn("ver_A", steps=4)]}); self.c.wait_status("ver_A")

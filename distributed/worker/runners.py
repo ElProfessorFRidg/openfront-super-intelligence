@@ -35,6 +35,8 @@ class Run:
     def __init__(self, task, vdir, python, env, log_path):
         self.t, self.vdir, self.py, self.env, self.log_path = task, pathlib.Path(vdir), python, env, log_path
         self.rd = self.vdir / "runs" / f"dist_{task['id']}"; self.rd.mkdir(parents=True, exist_ok=True)
+        for marker in ("STOP", "PAUSE"):          # marqueur laisse par une suspension precedente SUR CETTE machine : sinon la reprise s'arreterait
+            (self.rd / marker).unlink(missing_ok=True)   # aussitot (code 0) et serait comptee comme reussie avec un travail tronque
         self.proc = None; self.steps = []; self.si = 0; self.t0 = time.time(); self.metrics_pos = 0; self.last_ck = None; self.stopping = None
         self.rc = None
 

@@ -173,10 +173,11 @@ class Worker:
                 if isinstance(task["params"].get(k), dict): agent_paths[k] = run.place_ckpt(self.fetch(task["params"][k]["sha"]), f"{k}.pt", task["params"][k]["sha"])
             if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
             else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
-            run.start(); last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
+            run.start(); last_row = {}; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
             while True:
                 rc = run.poll(); done = rc is not None
                 rows = run.new_metrics(); pending_rows += rows
+                if rows: last_row = rows[-1]
                 if done or time.time() - last_hb >= self.cfg["heartbeat_s"]:
                     ck_sha = ""
                     ck = run.checkpoint() if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
@@ -226,6 +227,8 @@ class Worker:
                 "exit_code": rc, "error_class": "env" if env_err else "", "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
                 "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
                 "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
+        final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
+        if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
         (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
         self.state.pop("current", None); self.save_state(); self.send_outbox()
         if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur

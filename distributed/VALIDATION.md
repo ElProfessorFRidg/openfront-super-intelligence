@@ -7,7 +7,7 @@ cache, versions propres). **Aucun test sur plusieurs ordinateurs reels, aucun Wi
 | suite | contenu | resultat |
 |---|---|---|
 | `distributed.tests.test_units` | Ed25519 (2 vecteurs RFC 8032), signature de manifeste, bundle deterministe sans `runs/`, empreintes de compatibilite, extraction tar securisee, liste blanche des parametres | 5/5 OK |
-| `distributed.tests.test_infra` | 3 workers + coordinateur HTTP reel, taches synthetiques (contrat identique a ppo2.py : STOP/PAUSE/checkpoint SHA-256/--resume) : 14 scenarios (§11 du README) | 14/14 OK (~82 s) |
+| `distributed.tests.test_infra` | 3 workers + coordinateur HTTP reel, taches synthetiques (contrat identique a ppo2.py : STOP/PAUSE/checkpoint SHA-256/--resume) : 14 scenarios (§11 du README) | 15/15 OK (~88 s) ; CI GitHub Actions ubuntu-latest et windows-latest |
 | `distributed.tests.test_engine` | 2 workers sur le VRAI moteur officiel (`db8bf7c4`) et le VRAI code (`ppo2.py`, `eval2.py`) | 2/2 OK (225 s) |
 
 Detail `test_engine` (mesure) :
@@ -37,4 +37,6 @@ Detail `test_engine` (mesure) :
 2. Metrique surveillee `None` (aucune partie terminee) -> heartbeat en erreur 500 -> le bail aurait expire. Correctif : valeurs non numeriques ignorees.
 3. Identifiants de parties entiers dans l'empreinte des fragments (`join`). Corrige.
 4. Python du runtime cherche en chemin relatif quand aucun runtime n'est configure. Corrige (chemins absolus).
+6. Reprise sur LA MEME machine apres une suspension : le fichier STOP restait dans le dossier du run -> la tache (synthetique comme `ppo2.py`) s'arretait aussitot avec le code 0 et etait comptee REUSSIE avec un travail tronque (14/20 pas). Trouve par la CI (intermittent : depend de la machine qui reprend). Correctif : marqueurs STOP/PAUSE supprimes avant chaque demarrage + progression finale reelle transmise ; test `test_06b` (echoue sans le correctif, passe avec).
+7. Windows : lecture des checkpoints avec FILE_SHARE_DELETE (sinon `os.replace` de la tache peut echouer pendant que le worker lit le fichier) ; pas de double ecoute sur le port.
 5. Taches de test identiques fusionnees par la deduplication (comportement voulu) ; ajout de `replica` pour les repetitions volontaires.
