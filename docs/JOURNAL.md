@@ -578,3 +578,11 @@ Réserves : (a) le facteur d'oubli (0,98 / 0,95 / 0,90) a été choisi parmi 3 v
 - Valide : 5/5 tests unitaires, 14/14 scenarios d'infrastructure (3 workers), 2/2 sur le VRAI moteur (canari, PPO reel -> evaluations appariees
   sur 2 workers, determinisme identique a `eval2.py` direct, `kill -9` pendant un PPO reel -> `--resume` sur l'autre worker). Details et bugs corriges : `distributed/VALIDATION.md`.
 - NON valide : plusieurs ordinateurs reels, Windows reel, VPS reel, GitHub reel. NON implemente : un PPO unique alimente par plusieurs machines (justification chiffree dans `distributed/README.md` §2).
+
+## 2026-11-29 — Premiere chaine reelle complete : collecte -> BC (v3) -> evaluation sur cartes de VALIDATION
+- Collecte `ofsi/rl2/collect_v2.py` (v3, overtime, professeur, eps 0,05) sur World/Europe/NorthAmerica/Africa/Britannia/Oceania, bots 20/50/100 : 12 280 decisions, 45 parties, **2 victoires du professeur** (donnees tres desequilibrees en victoires ; 39 parties train / 6 validation). ~13 decisions/s en collecte, 4 coeurs.
+- BC `runs/bc_real_v3` : 6 epoques, perte de validation 1,49 -> 1,12 **encore en baisse a la derniere epoque** (sous-entraine ; pas de plateau atteint).
+- Evaluation sur cartes JAMAIS vues (Asia, SouthAmerica ; 20 et 100 bots ; 4 parties par cellule, memes graines ; `benchmarks/holdout_bc_real_v3.json`, `benchmarks/holdout_teacher.json`) :
+  - **Modele BC : survie 0/16, 0 victoire** (il s'etend jusqu'a 150 000 tuiles puis est elimine ; sans defense).
+  - **Professeur : survie 16/16, 3 victoires**, part de territoire 0,07–0,54, rang median 1,5–4,5.
+  - Conclusion : le modele neuronal actuel est NETTEMENT inferieur au professeur sur cartes reelles inedites ; 12 k decisions de BC ne suffisent pas. n = 4 par cellule : intervalles larges, mais l'ecart 0/16 contre 16/16 est net (exact de Fisher p < 1e-6). Aucune superiorite revendiquee, au contraire.
