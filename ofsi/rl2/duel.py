@@ -12,6 +12,10 @@ def binom_p(k, n):                                      # test bilateral exact, 
     m = min(k, n - k); return min(1.0, 2 * sum(math.comb(n, i) for i in range(m + 1)) / 2 ** n)
 
 
+def _init():
+    import torch; torch.set_num_threads(1)               # 1 thread par travailleur : 3 travailleurs x 4 threads sur 4 coeurs = surcharge x3 (mesure : charge 12 sur 4 coeurs)
+
+
 def one(job):
     cand, champ, cfg, seed, swap = job; specs = [champ, cand] if swap else [cand, champ]
     try:
@@ -33,7 +37,7 @@ if __name__ == "__main__":
             for swap in (False, True): jobs.append((a.cand, a.champ, {"map": m, "bots": a.bots, "difficulty": a.difficulty}, f"du{a.seed0 + k:08d}", swap))
     t0 = time.time(); part = pathlib.Path(a.out + ".partial.jsonl"); res = [json.loads(l) for l in part.read_text().splitlines() if l.strip()] if part.exists() else []
     done = {(r["seed"], r["swap"]) for r in res}; todo = [j for j in jobs if (j[3], j[4]) not in done]; print(f"deja faits {len(done)} ; a jouer {len(todo)}", flush=True)
-    with mp.Pool(a.workers) as pool:
+    with mp.Pool(a.workers, initializer=_init) as pool:
         for r in pool.imap_unordered(one, todo, chunksize=1): res.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(res)}/{len(jobs)}]", {k2: r.get(k2) for k2 in ("cand_score", "cand_win", "champ_win", "error")}, flush=True)
     valid = [r for r in res if "cand_score" in r]; w = sum(1 for r in valid if r["cand_score"] > 0.5); l = sum(1 for r in valid if r["cand_score"] < 0.5); d = len(valid) - w - l
     rep = {"cand": a.cand, "champ": a.champ, "duels_valides": len(valid), "invalides": len(res) - len(valid), "victoires_candidat": w, "defaites": l, "nuls": d, "score_moyen": round(sum(r["cand_score"] for r in valid) / max(1, len(valid)), 3), "p_binomial": binom_p(w, w + l),
