@@ -9,6 +9,7 @@ from ofsi.rl2 import space as S
 from ofsi.rl2.model import PolicyV2, collate
 from ofsi.rl2.vecenv2 import VecEnv2
 from ofsi.rl2.vecselfplay import VecSelfPlay2
+from ofsi.rl2.realistic import RealCurriculum
 from ofsi.rl2.vecenv2_proc import VecEnv2Proc
 from ofsi.rl2 import ckpt
 from ofsi.rl2.memguard import wait_ram
@@ -53,7 +54,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=3); ap.add_argument("--mb", type=int, default=192); ap.add_argument("--gamma", type=float, default=0.997); ap.add_argument("--lam", type=float, default=0.95)
     ap.add_argument("--init", default="random"); ap.add_argument("--value-warmup", type=int, default=0, help="N premieres mises a jour : on n'entraine QUE la tete de valeur (politique gelee) pour ne pas detruire une initialisation pre-entrainee"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--resume", action="store_true"); ap.add_argument("--ckpt-every", type=int, default=10)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu"); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--stage0", type=int, default=0)
-    ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
+    ap.add_argument("--real", action="store_true", help="curriculum REPRESENTATIF : cartes officielles vedettes/grandes, 20 -> 400 bots, overtime (ofsi/rl2/realistic.py) ; cartes de validation exclues"); ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
     ap.add_argument("--kl-ref", type=float, default=0.0, help="coefficient de la penalite KL vers la politique INITIALE gelee (ancrage ; 0 = desactive)")
     ap.add_argument("--bc-coef", type=float, default=0.0, help="coefficient de la perte d'imitation auxiliaire sur les demonstrations gagnantes (0 = desactive)"); ap.add_argument("--bc-data", default="data/demos_v3/shard_*.npz"); ap.add_argument("--bc-bs", type=int, default=64)
     a = ap.parse_args(); dev = a.device
@@ -68,7 +69,7 @@ def main():
     else: arch.update(want)
     print("architecture :", arch, flush=True)
     model = PolicyV2(**arch).to(dev); opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4, eps=1e-6)
-    cur = Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
+    cur = RealCurriculum() if a.real else Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
     if a.resume and os.path.exists(latest):
         c = ckpt.load(latest, dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"]); upd0, steps_total, t_total = c["update"], c["env_steps"], c["t_total"]; cur.stage, cur.log = c["stage"], c["cur_log"]
         print(f"reprise update {upd0}, etape {cur.stage}", flush=True)
@@ -96,6 +97,10 @@ def main():
             with torch.no_grad(), torch.autocast(**amp): out = model.act(batch)
             R["obs"].append(obs); R["types"].append(out["types"].cpu()); R["ptrs"].append(out["ptrs"].cpu()); R["params"].append(out["params"].cpu()); R["logp"].append(out["logp"].float().cpu()); R["val"].append(out["value"].float().cpu())
             rew, done, info = env.step([actions_from(out, i) for i in range(N)])
+            tr = [i for i in range(N) if info[i] and info[i].get("final_obs") is not None]
+            if tr:                                                      # troncature : r += gamma * V(etat final) (au lieu d'une valeur future nulle)
+                with torch.no_grad(), torch.autocast(**amp): vf = model.act(collate([info[i].pop("final_obs") for i in tr], dev))["value"].float().cpu()
+                for k, i in enumerate(tr): rew[i] = rew[i] + a.gamma * float(vf[k])
             R["rew"].append(torch.tensor(rew, dtype=torch.float32)); R["done"].append(torch.tensor(done, dtype=torch.float32)); obs = env.obs
             for inf in info:
                 if inf: ends.append(inf); ep_buf.append(inf); cur.report(inf, upd)

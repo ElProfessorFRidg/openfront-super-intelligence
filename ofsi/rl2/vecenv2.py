@@ -8,9 +8,14 @@ from ofsi.rl2 import space as S
 WIN_R, LOSS_R, SHAPE = 3.0, -1.0, 3.0
 
 
+import math, os
+REWARD_MODE = os.environ.get("OFSI_REWARD", "linear")      # "linear" (historique) | "log" : progression LOGARITHMIQUE, independante de la taille de carte (le lineaire donnait <= 0,02 sur World : signal negligeable)
+
+
 def potential(st):
     if "self" not in st: return 0.0
     w = st.get("win") or {}; land = max(1, w.get("landTiles") or 1); thr = (w.get("thresholdTenths") or 800) / 1000.0
+    if REWARD_MODE == "log": return min(1.2, math.log1p(st["self"]["tiles"]) / math.log1p(land * thr))
     return min(1.2, st["self"]["tiles"] / (land * thr))
 
 
@@ -43,6 +48,7 @@ class VecEnv2:
         self.pot[i] = pot; self.ep_ret[i] += rew; info = None
         if ended:
             info = {"end": ended, "win": win, "ret": self.ep_ret[i], "steps": self.steps[i], "cfg": sess.cfg, "tick": r["tick"], "progress": pot}
+            if ended == "timeout" and alive: info["final_obs"] = sess.observe()          # TRONCATURE (pas une vraie fin) : l'etat final sert a amorcer la valeur (ppo2) au lieu de valoir 0
             if ended == "engine_error":
                 sess.close(); self.sess[i] = Session(sess.de, sess.max_steps)
             return rew, True, info, self._start(i)
