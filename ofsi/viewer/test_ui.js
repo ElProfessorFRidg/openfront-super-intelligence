@@ -16,10 +16,14 @@ async function getj(p, path) { return p.evaluate(async (u) => (await fetch(u)).j
     await p.waitForFunction(() => __v.last.tick > 1500, null, { timeout: 600000 });
     for (const [label, z, follow] of [['carte entiere (ajustee)', 0, false], ['zoom moyen sur l\'IA', 2, true], ['zoom fort (frontieres + unites)', 6, true]]) {
       await p.evaluate(([z, f]) => { __v.api.setFollow(f ? 'ia' : null); document.getElementById('chkFollow').checked = f; if (!z) __v.api.fitView(true); else { __v.cam.z = z; __v.followZoomSet = true; __v.dirty = true; } }, [z, follow]);
-      await p.waitForTimeout(1500); const s0 = await p.evaluate(() => ({ t: performance.now(), d: __v.perf.draws, f: __v.perf.frames })); let fps = [], dms = [], ams = [], fr = [];
-      for (let i = 0; i < 8; i++) { await p.waitForTimeout(1000); const q = await p.evaluate(() => ({ fps: __v.perf.fps, d: __v.perf.drawMs, a: __v.perf.applyMs, fr: __v.perf.framesPerS, tick: __v.last.tick, srv: (__v.lastPerf || {}).viewer_ms, units: __v.nUnits, drawn: __v.perf.drawnUnits || 0 })); fps.push(q.fps); dms.push(q.d); ams.push(q.a); fr.push(q.fr); rows.last = q; }
-      const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length; const q = rows.last;
-      rows.push({ vue: label, 'images dessinees/s (moy)': +avg(fps).toFixed(1), 'min': +Math.min(...fps).toFixed(1), 'ms de dessin (moy)': +avg(dms).toFixed(1), 'ms application image moteur': +avg(ams).toFixed(1), 'images moteur recues/s': +avg(fr).toFixed(1), 'unites': q.units, 'unites dessinees': q.drawn, 'tick': q.tick, 'ms extraction serveur (derniere)': q.srv });
+      await p.waitForTimeout(1500);
+      for (const forced of [false, true]) {
+        await p.evaluate((f) => { __v.forceRedraw = f; }, forced); await p.waitForTimeout(800); let fps = [], dms = [], ams = [], fr = [], q = null;
+        for (let i = 0; i < 6; i++) { await p.waitForTimeout(1000); q = await p.evaluate(() => ({ fps: __v.perf.fps, d: __v.perf.drawMs, a: __v.perf.applyMs, fr: __v.perf.framesPerS, tick: __v.last.tick, srv: (__v.lastPerf || {}).viewer_ms, units: __v.nUnits, drawn: __v.perf.drawnUnits || 0 })); fps.push(q.fps); dms.push(q.d); ams.push(q.a); fr.push(q.fr); }
+        const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+        rows.push({ vue: label, mode: forced ? 'redessin continu (pire cas : chaque image du navigateur)' : 'partie en cours (redessin a chaque image moteur)', 'images dessinees/s (moy)': +avg(fps).toFixed(1), 'min': +Math.min(...fps).toFixed(1), 'ms de dessin (moy)': +avg(dms).toFixed(1), 'ms application image moteur': +avg(ams).toFixed(1), 'images moteur recues/s': +avg(fr).toFixed(1), 'unites': q.units, 'unites dessinees': q.drawn, 'tick': q.tick, 'ms extraction serveur (derniere)': q.srv });
+      }
+      await p.evaluate(() => { __v.forceRedraw = false; });
     }
     out.mesures = rows.filter(x => x.vue); out.latence_pas = await p.evaluate(async () => { const t = performance.now(); await (await fetch('/api/game/state')).json(); return +(performance.now() - t).toFixed(1); });
     console.log('PERF ' + JSON.stringify(out)); check('aucune erreur JavaScript', errs.length === 0, errs.slice(0, 3)); await b.close(); console.log(`${ok}/${n} PASS`); process.exit(ok === n ? 0 : 1);
@@ -28,7 +32,7 @@ async function getj(p, path) { return p.evaluate(async (u) => (await fetch(u)).j
   await p.waitForFunction(() => __v.last.tick > 900, null, { timeout: 120000 });
   const distinct = await p.evaluate(() => { const o = __v.off.getImageData(0, 0, __v.W, __v.H).data, s = new Set(); for (let i = 0; i < o.length; i += 4 * 211) s.add(o[i] + ',' + o[i + 1] + ',' + o[i + 2]); return s.size; });
   check('le canvas se remplit (couleurs distinctes dans la carte rendue : ' + distinct + ')', distinct >= 8);
-  const screenDistinct = await p.evaluate(() => { const c = document.getElementById('cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4 * 997) s.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return s.size; });
+  await p.evaluate(() => { __v.api.setFollow(null); __v.api.fitView(true); }); await p.waitForTimeout(600); const screenDistinct = await p.evaluate(() => { const c = document.getElementById('cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4 * 997) s.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return s.size; });
   check('le canvas visible n\'est pas vide (' + screenDistinct + ' couleurs)', screenDistinct >= 5);
   await post(p, '/api/game/control', { action: 'pause' }); await p.waitForTimeout(2500);
   const sync = await p.evaluate(async () => { const s = await (await fetch('/api/game/snapshot')).json(); const o = new Uint16Array(await (await (await fetch('/api/game/owners')).blob()).arrayBuffer()); let diff = 0; for (let i = 0; i < o.length; i++) if (o[i] !== __v.owners[i]) diff++;

@@ -34,6 +34,7 @@ function b64bytes(s) { const bin = atob(s), n = bin.length, u = new Uint8Array(n
 async function inflate(u8) { const ds = new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate"))); return new Uint8Array(await ds.arrayBuffer()); }
 
 async function connect() {
+  const st0 = await (await api("/api/game/state")).json(); if (!st0.seq || st0.status === "idle" || st0.status === "starting") throw new Error("aucune partie en cours");
   const snap = await (await api("/api/game/snapshot")).json();
   const tr = await api("/api/game/terrain"); const terrain = new Uint8Array(await tr.arrayBuffer());
   const ow = await api("/api/game/owners"); const ownBuf = await ow.arrayBuffer(); const seq0 = +ow.headers.get("X-Seq");
@@ -151,7 +152,7 @@ function frameLoop(now) {
   const t0 = performance.now();
   if (V.connected && V.off) {
     if (now - V.scan.at > 1500 && V.dirty) { rescan(); aggUnits(); }
-    followUpdate();
+    followUpdate(); if (V.forceRedraw) V.dirty = true;                    // (mesure de performance : redessin continu)
     if (V.dirty) { drawMain(); drawOverlay(); V.dirty = false; V.perf.draws++; V.perf.drawMs = V.perf.drawMs * 0.85 + (performance.now() - t0) * 0.15; }
   }
   const p = V.perf; if (now - p.t0 >= 1000) { p.fps = p.draws * 1000 / (now - p.t0); p.framesPerS = p.frames * 1000 / (now - p.t0); p.draws = 0; p.frames = 0; p.t0 = now; }

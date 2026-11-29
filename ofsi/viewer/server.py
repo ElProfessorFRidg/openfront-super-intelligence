@@ -43,23 +43,24 @@ def free_port():
 
 
 class WorkerMgr:
-    def __init__(self): self.proc = None; self.port = None; self.env_key = None; self.lock = threading.RLock()
-    def alive(self): return self.proc is not None and self.proc.poll() is None
+    def __init__(self): self.proc = None; self.port = None; self.env_key = None; self.lock = threading.RLock(); self.ready = False
+    def alive(self): return self.ready and self.proc is not None and self.proc.poll() is None
     def ensure(self, envvars):
         key = tuple(sorted(envvars.items()))
         with self.lock:
             if self.alive() and key == self.env_key: return self.port
-            self.kill()
+            self.kill(); self.ready = False
             env = {**os.environ, **envvars}; self.port = free_port()
             self.proc = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "ofsi.viewer.worker", "--port", str(self.port)], cwd=str(ROOT), env=env, stdout=None if os.environ.get("OFSI_VIEWER_DEBUG") else subprocess.DEVNULL,
                                          stderr=None if os.environ.get("OFSI_VIEWER_DEBUG") else subprocess.DEVNULL); self.env_key = key
             for _ in range(200):                                       # attente du port (import de torch compris)
-                try: socket.create_connection(("127.0.0.1", self.port), 0.2).close(); return self.port
+                try: socket.create_connection(("127.0.0.1", self.port), 0.2).close(); self.ready = True; return self.port
                 except OSError: time.sleep(0.1)
-                if not self.alive(): raise RuntimeError("le processus de jeu s'est arrete au demarrage (relancer avec OFSI_VIEWER_DEBUG=1)")
+                if self.proc.poll() is not None: raise RuntimeError("le processus de jeu s'est arrete au demarrage (relancer avec OFSI_VIEWER_DEBUG=1)")
             raise RuntimeError("le processus de jeu ne repond pas")
     def kill(self):
-        if self.alive():
+        self.ready = False
+        if self.proc is not None and self.proc.poll() is None:
             try: self.proc.terminate(); self.proc.wait(5)
             except Exception: self.proc.kill()
         self.proc = None
