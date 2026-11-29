@@ -16,7 +16,11 @@ export interface ResetOptions {
   map: string;            // clé GameMapType, ex. "World"
   seed: string;           // 8-10 alphanum (GAME_ID_REGEX)
   agents: number;         // joueurs pilotés de l'extérieur
-  bots: number;
+  bots?: number;          // defaut : 400 (100 si compact) avec profile="public_ffa" (valeurs de MapPlaylist.ts du moteur officiel)
+  /** "public_ffa" : reproduit la configuration d'un lobby FFA PUBLIC officiel (MapPlaylist.rollConfig) : 400 bots (100 compact), overtime, immunite d'apparition 5 s. */
+  profile?: "public_ffa";
+  compact?: boolean;      // GameMapSize.Compact (cartes reduites, 100 bots)
+  overtime?: boolean;
   nations?: "default" | "disabled" | number;
   difficulty?: keyof typeof Difficulty;
   /** SCENARIOS DE TEST UNIQUEMENT (ex. infiniteGold, instantBuild). Interdit pour l'entrainement et l'evaluation. */
@@ -44,11 +48,13 @@ export class OFEnv {
     const mapType = GameMapType[o.map as keyof typeof GameMapType];
     if (!mapType) throw new Error(`carte inconnue: ${o.map}`);
     const config: GameConfig = {
-      gameMap: mapType, gameMapSize: GameMapSize.Normal, gameMode: GameMode.FFA,
+      gameMap: mapType, gameMapSize: o.compact ? GameMapSize.Compact : GameMapSize.Normal, gameMode: GameMode.FFA,
       gameType: GameType.Public, difficulty: Difficulty[o.difficulty ?? "Medium"],
       nations: o.nations ?? "default", donateGold: true, donateTroops: true,
-      bots: o.bots, infiniteGold: false, infiniteTroops: false, instantBuild: false, randomSpawn: false,
+      bots: o.bots ?? (o.profile === "public_ffa" ? (o.compact ? 100 : 400) : 0), infiniteGold: false, infiniteTroops: false, instantBuild: false, randomSpawn: false,
     } as GameConfig;
+    if (o.profile === "public_ffa") Object.assign(config, { overtime: { enabled: true }, spawnImmunityDuration: 5 * 10, disableClanTags: true });
+    if (o.overtime !== undefined) (config as any).overtime = { enabled: !!o.overtime };
     if (o.overrides) Object.assign(config, o.overrides);
     this.gameStart = {
       gameID: o.seed, lobbyCreatedAt: 0, config,

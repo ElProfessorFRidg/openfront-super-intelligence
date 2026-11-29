@@ -17,7 +17,7 @@ class Session:
     # ---------- cycle de vie ----------
     def start(self, cfg, seed):
         self.cfg = cfg; self.step_i = 0; self.cache = {}; self.grid_at = -99
-        r = self.e.reset(map=cfg["map"], seed=seed, agents=1, bots=cfg["bots"], difficulty=cfg["difficulty"], nations=cfg.get("nations", "default")); self.cid = r["agentIds"][0]
+        r = self.e.reset(map=cfg["map"], seed=seed, agents=1, difficulty=cfg["difficulty"], nations=cfg.get("nations", "default"), **{k: cfg[k] for k in ("bots", "profile", "compact", "overtime") if cfg.get(k) is not None}); self.cid = r["agentIds"][0]
         key = cfg["map"]
         if key not in _LAND_CACHE:
             sizes, _ = self.e.landmasses([]); _LAND_CACHE[key] = sum(sizes)

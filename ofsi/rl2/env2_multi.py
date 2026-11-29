@@ -26,7 +26,7 @@ class MultiSession:
         self.steps = 0; self.tick = 0; self.winner = None; self.spawn_missing = []
 
     def start(self, cfg, seed):
-        e = self.e; r = e.reset(map=cfg["map"], seed=seed, agents=self.k, bots=cfg["bots"], difficulty=cfg["difficulty"], nations=cfg.get("nations", "default")); self.cids = r["agentIds"]
+        e = self.e; r = e.reset(map=cfg["map"], seed=seed, agents=self.k, difficulty=cfg["difficulty"], nations=cfg.get("nations", "default"), **{k2: cfg[k2] for k2 in ("bots", "profile", "compact", "overtime") if cfg.get(k2) is not None}); self.cids = r["agentIds"]
         key = cfg["map"]
         if key not in _LAND_CACHE: sizes, _ = e.landmasses([]); _LAND_CACHE[key] = sum(sizes)
         land = _LAND_CACHE[key]; W = r["mapW"]; c = e.spawn_candidates(stride=10, min_tiles=40); sizes, of = e.landmasses(c)
