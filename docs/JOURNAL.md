@@ -571,3 +571,11 @@ Réserves : (a) le facteur d'oubli (0,98 / 0,95 / 0,90) a été choisi parmi 3 v
 - **Cache d'evaluation** : cle = SHA du checkpoint + tag, sans version du protocole ni graine ; les evaluations produites avec `make_specs` defectueux (toujours 12 bots) auraient ete reutilisees. Corrige : `EVAL_VERSION` + graine dans la cle (anciens fichiers conserves, jamais relus).
 - **Validation des candidats** : promotion possible sur tres peu de parties. Corrige : `--min-pairs` (60 par defaut) ; en dessous, jamais de promotion. Le test d'orchestrateur passe de 5 a 7 verifications (7/7). Non traite : correction pour comparaisons multiples entre cycles successifs.
 - **Recompense** : potentiel lineaire quasi nul sur grandes cartes (≤ 0,02 sur World) -> mode `OFSI_REWARD=log` ; troncatures traitees comme fins -> amorcage par V(etat final). Aucun de ces deux changements n'a encore ete valide par un gain d'apprentissage mesure.
+
+## 2026-11-29 — Premiere chaine reelle complete : collecte -> BC (v3) -> evaluation sur cartes de VALIDATION
+- Collecte `ofsi/rl2/collect_v2.py` (v3, overtime, professeur, eps 0,05) sur World/Europe/NorthAmerica/Africa/Britannia/Oceania, bots 20/50/100 : 12 280 decisions, 45 parties, **2 victoires du professeur** (donnees tres desequilibrees en victoires ; 39 parties train / 6 validation). ~13 decisions/s en collecte, 4 coeurs.
+- BC `runs/bc_real_v3` : 6 epoques, perte de validation 1,49 -> 1,12 **encore en baisse a la derniere epoque** (sous-entraine ; pas de plateau atteint).
+- Evaluation sur cartes JAMAIS vues (Asia, SouthAmerica ; 20 et 100 bots ; 4 parties par cellule, memes graines ; `benchmarks/holdout_bc_real_v3.json`, `benchmarks/holdout_teacher.json`) :
+  - **Modele BC : survie 0/16, 0 victoire** (il s'etend jusqu'a 150 000 tuiles puis est elimine ; sans defense).
+  - **Professeur : survie 16/16, 3 victoires**, part de territoire 0,07–0,54, rang median 1,5–4,5.
+  - Conclusion : le modele neuronal actuel est NETTEMENT inferieur au professeur sur cartes reelles inedites ; 12 k decisions de BC ne suffisent pas. n = 4 par cellule : intervalles larges, mais l'ecart 0/16 contre 16/16 est net (exact de Fisher p < 1e-6). Aucune superiorite revendiquee, au contraire.
