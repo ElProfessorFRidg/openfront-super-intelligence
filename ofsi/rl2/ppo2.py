@@ -8,6 +8,7 @@ import torch.nn as nn
 from ofsi.rl2 import space as S
 from ofsi.rl2.model import PolicyV2, collate
 from ofsi.rl2.vecenv2 import VecEnv2
+from ofsi.rl2.vecselfplay import VecSelfPlay2
 from ofsi.rl2 import ckpt
 from ofsi.rl2.memguard import wait_ram
 
@@ -51,7 +52,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=3); ap.add_argument("--mb", type=int, default=192); ap.add_argument("--gamma", type=float, default=0.997); ap.add_argument("--lam", type=float, default=0.95)
     ap.add_argument("--init", default="random"); ap.add_argument("--value-warmup", type=int, default=0, help="N premieres mises a jour : on n'entraine QUE la tete de valeur (politique gelee) pour ne pas detruire une initialisation pre-entrainee"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--resume", action="store_true"); ap.add_argument("--ckpt-every", type=int, default=10)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu"); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--stage0", type=int, default=0)
-    ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
+    ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
     ap.add_argument("--kl-ref", type=float, default=0.0, help="coefficient de la penalite KL vers la politique INITIALE gelee (ancrage ; 0 = desactive)")
     ap.add_argument("--bc-coef", type=float, default=0.0, help="coefficient de la perte d'imitation auxiliaire sur les demonstrations gagnantes (0 = desactive)"); ap.add_argument("--bc-data", default="data/demos_v3/shard_*.npz"); ap.add_argument("--bc-bs", type=int, default=64)
     a = ap.parse_args(); dev = a.device
@@ -82,7 +83,7 @@ def main():
         demo = Data(a.bc_data, seed=a.seed); wins = demo.tr[demo.D["win"][demo.tr] == 1]; print(f"imitation auxiliaire : {len(wins)} decisions gagnantes (split train par episode)", flush=True)
     json.dump({"args": vars(a), "init": a.init, "torch": torch.__version__, "device": dev}, open(rd / "config.json", "w"), indent=1)
     wait_ram(0.45 * a.envs + 3.5, tag=" ppo2")       # MESURE : ~0,4 Go par moteur (18 processus Node = 3,3 Go) + ~3,3 Go pour Python/PyTorch + marge
-    env = VecEnv2(a.envs, lambda: cur.sample(rng), max_steps=a.max_steps); N, T = a.envs, a.T; metf = open(rd / "metrics.jsonl", "a"); ep_buf = collections.deque(maxlen=200); t_run = time.time()
+    env = (VecSelfPlay2(a.envs, lambda: cur.sample(rng), a.selfplay_opp, max_steps=a.max_steps) if a.selfplay_opp else VecEnv2(a.envs, lambda: cur.sample(rng), max_steps=a.max_steps)); N, T = a.envs, a.T; metf = open(rd / "metrics.jsonl", "a"); ep_buf = collections.deque(maxlen=200); t_run = time.time()
     obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
     for upd in range(upd0 + 1, a.updates + 1):
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
