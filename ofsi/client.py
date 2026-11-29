@@ -11,6 +11,7 @@ def _find_node():
     return pathlib.Path(shutil.which("node") or "node")
 NODE = _find_node()
 ENGINE = ROOT / "vendor/openfront-engine"
+_N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS") == "v3" else 24))      # DOIT rester coherent avec ofsi/rl2/space.py
 
 
 class OFEnvProc:
@@ -54,8 +55,8 @@ class OFEnvProc:
     def spawn_candidates(self, stride=12, min_tiles=40): return self.call("spawn_candidates", stride=stride, minTiles=min_tiles)["tiles"]
     def landmasses(self, tiles=None): r = self.call("landmasses", tiles=tiles or []); return r["sizes"], r["of"]
     def cands(self, kind, agent=0, **kw): return self.call("cands", kind=kind, agent=agent, **kw)["cands"]
-    def state2(self, agent=0, max_players=24): return self.call("state2", agent=agent, maxPlayers=max_players)
-    def step_state(self, ticks=1, intents=None, agent=0, max_players=24): return self.call("step_state", ticks=ticks, intents=intents or [], agent=agent, maxPlayers=max_players)
+    def state2(self, agent=0, max_players=None): max_players = max_players or _N_PLAYERS; return self.call("state2", agent=agent, maxPlayers=max_players)
+    def step_state(self, ticks=1, intents=None, agent=0, max_players=None): max_players = max_players or _N_PLAYERS; return self.call("step_state", ticks=ticks, intents=intents or [], agent=agent, maxPlayers=max_players)
     def grid2(self, agent=0, size=32): return self.call("grid2", agent=agent, size=size)
     def snapshot(self): return self.call("snapshot")["snap"]
     def restore(self, snap): return self.call("restore", snap=snap)

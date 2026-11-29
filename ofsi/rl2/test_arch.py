@@ -15,7 +15,7 @@ for name in ("runs/init_bc", "runs/arm_C_medium"):
     with torch.no_grad(): a, b = old.act(o, actions=act)["logp"], new.act(o, actions=act)["logp"]
     check(f"{name}: ancien checkpoint charge a l'identique (max |dlogp| = {float((a - b).abs().max()):.1e}, arch deduite {ckpt.arch_from_state(pl['model'])})", torch.equal(a, b))
 # 2. autre architecture : aller-retour sauvegarde/chargement, `arch` conserve (dont heads=2, non deductible des formes)
-arch = {"d": 64, "layers": 2, "heads": 2, "ff": 128}; m = PolicyV2(**arch).eval(); T = tempfile.mkdtemp(); p = os.path.join(T, "ckpt_latest.pt"); ckpt.save(p, {"model": m.state_dict(), "arch": m.arch, "update": 1})
+arch = {"d": 64, "layers": 2, "heads": 2, "ff": 128, "n_players": 24, "agg": False}; m = PolicyV2(**arch).eval(); T = tempfile.mkdtemp(); p = os.path.join(T, "ckpt_latest.pt"); ckpt.save(p, {"model": m.state_dict(), "arch": m.arch, "update": 1})
 pl = ckpt.load(p); m2 = ckpt.build_model(pl).eval()
 with torch.no_grad(): a, b = m.act(o, actions=act)["logp"], m2.act(o, actions=act)["logp"]
 check(f"autre architecture {arch} : aller-retour identique, heads conserve ({pl['arch']['heads']})", torch.equal(a, b) and pl["arch"] == arch and m2.arch == arch)

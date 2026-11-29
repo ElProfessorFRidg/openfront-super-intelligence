@@ -1,7 +1,12 @@
 """Espace d'actions v2 : hierarchique (type -> pointeur vers candidat legal -> parametre), masquage dynamique exact, jusqu'a M actions/decision.
 Couvre TOUS les intents de gameplay du moteur (voir registry/coverage.md). Les candidats et leur legalite viennent du moteur (cands.mts/state2.mts)."""
-import math
+import math, os
 import numpy as np
+
+# --- PROFIL D'OBSERVATION (variable d'environnement OFSI_OBS) : v2 = 24 joueurs (historique, tous les anciens checkpoints) ; v3 = 64 joueurs listes par PERTINENCE STRATEGIQUE + resume agrege des joueurs restants.
+# Un processus = un profil (les dimensions du reseau en dependent) ; les checkpoints enregistrent le leur (`arch.n_players`, `arch.agg`).
+OBS_PROFILE = os.environ.get("OFSI_OBS", "v2")
+N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if OBS_PROFILE == "v3" else 24)); AGG = OBS_PROFILE == "v3" or os.environ.get("OFSI_AGG") == "1"
 
 M_SUB = 3                                   # actions par decision (autoregressif, doublons de type interdits)
 FRACS = np.array([0.05, 0.15, 0.30, 0.50, 0.80], dtype=np.float32)
@@ -23,15 +28,15 @@ NUKE_T = ["Atom Bomb", "Hydrogen Bomb", "MIRV"]
 
 # --- banque de candidats : un seul tenseur [NB, FC], domaines a offsets fixes ---
 FC = 24
-DOM = [("players", 24), ("boat", 24)] + [("tiles_" + k, 16) for k in BUILD_KINDS] + [("upgrade", 16), ("nuke", 16), ("warship", 8), ("myatt", 8), ("myboat", 8), ("myunit", 48), ("spawn", 64)]
+DOM = [("players", N_PLAYERS), ("boat", 24)] + [("tiles_" + k, 16) for k in BUILD_KINDS] + [("upgrade", 16), ("nuke", 16), ("warship", 8), ("myatt", 8), ("myboat", 8), ("myunit", 48), ("spawn", 64)]
 OFF, o = {}, 0
 for n, sz in DOM:
     OFF[n] = (o, sz); o += sz
 NB = o                                      # 312
 DOM_ID = np.concatenate([np.full(sz, i, np.int64) for i, (n, sz) in enumerate(DOM)])
-N_PLAYERS, N_UNITS, N_ATT = 24, 48, 16
+N_UNITS, N_ATT = 48, 16
 FP, FU, FA = 28, 20, 6
-S_DIM = 48
+S_DIM = 48 + (8 if AGG else 0)
 G = 32                                      # grille geographique GxG, 4 canaux
 
 
@@ -61,6 +66,9 @@ def build_obs(st, costs, cands, ctx):
           len(s["allies"]) / 4.0, s["tradingPartners"] / 8.0, s["boats"] / max(1, s["boatsMax"]), float(s["canEmbargoAll"]), lg(s["tradeGold"], 20), lg(s["trainGold"], 20), lg(s["piracyGold"], 20),
           inc / mx, out_t / mx, st["nOthersAlive"] / max(1, ctx["n_start"]), float(st["spawnPhase"]) if "spawnPhase" in st else 0.0]
     sv += [lg(u.get(k, 0), 4) for k in UNIT_T] + afford
+    if AGG:                                                  # resume agrege des joueurs vivants NON listes (st['othersSummary'])
+        sm = st.get('othersSummary') or {}; hc, ht, hr = sm.get('count', 0), sm.get('tiles', 0), sm.get('troops', 0)
+        sv = sv + [0.0] * (48 - len(sv)) + [lg(hc, 9), lg(ht, 22), lg(hr, 24), lg(sm.get('maxTroops', 0), 20), lg(sm.get('maxTiles', 0), 20), sm.get('nations', 0) / max(1, hc), ht / land, min(4.0, sm.get('maxTroops', 0) / max(1.0, troops)) / 4.0]
     sv = np.array(sv + [0.0] * (S_DIM - len(sv)), np.float32)[:S_DIM]
     players = np.zeros((N_PLAYERS, FP), np.float32); pmask = np.zeros(N_PLAYERS, bool)
     for i, p in enumerate(pl): players[i] = player_feat(p, troops, max_rank); pmask[i] = True

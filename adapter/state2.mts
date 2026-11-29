@@ -27,8 +27,15 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
     incomingAllianceRequests: me.incomingAllianceRequests().map((r: any) => r.requestor().id()),
   };
   const others = g.players().filter((p) => p !== me && p.isAlive());
-  others.sort((a, b) => (Number(me.sharesBorderWith(b)) - Number(me.sharesBorderWith(a))) || (b.numTilesOwned() - a.numTilesOwned()));
-  const players = others.slice(0, opts.maxPlayers ?? 24).map((p) => {
+  // PERTINENCE STRATEGIQUE (remplace « frontiere puis taille ») : frontiere commune, attaque en cours entre nous, allies, demandes d'alliance entrantes, nations, puis taille.
+  const hot = new Set<string>([...inc.map((a: any) => a.from), ...out.map((a: any) => a.target).filter((x: any) => x)]);
+  const allied = new Set<string>(me.allies().map((a: any) => a.id())); const reqs = new Set<string>(me.incomingAllianceRequests().map((r: any) => r.requestor().id()));
+  const prio = (p: any) => (me.sharesBorderWith(p) ? 1e12 : 0) + (hot.has(p.id()) ? 5e11 : 0) + (allied.has(p.id()) ? 2e11 : 0) + (reqs.has(p.id()) ? 1e11 : 0) + (String(p.type()).toUpperCase() === "NATION" ? 5e10 : 0) + p.numTilesOwned();
+  const pr = new Map<any, number>(); for (const p of others) pr.set(p, prio(p)); others.sort((a, b) => pr.get(b)! - pr.get(a)!);
+  const K = opts.maxPlayers ?? 24; const hidden = others.slice(K);
+  // RESUME AGREGE des joueurs vivants NON listes (aucune information strategique n'est perdue : nombre, tuiles, troupes cumulees, plus fort).
+  const othersSummary = { count: hidden.length, tiles: hidden.reduce((a, p) => a + p.numTilesOwned(), 0), troops: Math.round(hidden.reduce((a, p) => a + p.troops(), 0)), maxTroops: Math.round(hidden.reduce((a, p) => Math.max(a, p.troops()), 0)), maxTiles: hidden.reduce((a, p) => Math.max(a, p.numTilesOwned()), 0), nations: hidden.filter((p) => String(p.type()).toUpperCase() === "NATION").length };
+  const players = others.slice(0, K).map((p) => {
     let flags: any = {};
     let ft: number | undefined; for (const t of p.borderTiles()) { ft = t; break; }                       // premier element SANS copier tout l'ensemble de tuiles
     if (ft === undefined) for (const t of p.tiles()) { ft = t; break; }
@@ -43,7 +50,7 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
     };
   });
   const win = { landTiles: g.numLandTiles() - g.numTilesWithFallout(), thresholdTenths: cfg.percentageTilesOwnedToWinTenths(g.elapsedGameSeconds()), canDeleteUnit: me.canDeleteUnit() };
-  return { tick: env.tick, spawnPhase: g.inSpawnPhase(), map: { w: W, h: H }, win, self, units, outgoingAttacks: out, incomingAttacks: inc, players, nOthersAlive: others.length };
+  return { tick: env.tick, spawnPhase: g.inSpawnPhase(), map: { w: W, h: H }, win, self, units, outgoingAttacks: out, incomingAttacks: inc, players, nOthersAlive: others.length, othersSummary };
 }
 
 /** Prix des unites constructibles (gold) + abordabilite. */
