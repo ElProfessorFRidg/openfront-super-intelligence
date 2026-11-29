@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpenFront Super Intelligence — lanceur local Linux/macOS (equivalent de OpenFront-SI.ps1). Aucune cle API, aucun compte, aucun service permanent.
 # Reseau plus gros (nouveau run) : OFSI_ARCH='--d-model 256 --layers 6 --heads 8 --ff 1024' ./ofsi.sh train nom   (pas d'option si on part d'un checkpoint : son architecture fait foi)
-# Usage : ./ofsi.sh <setup|doctor|repair|dashboard|train|stop|evaluate|skills|autotune|orchestrate|notify>
+# Usage : ./ofsi.sh <setup|doctor|repair|dashboard|train|stop|evaluate|skills|autotune|orchestrate|repro|power|notify>
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$ROOT"
 ENGINE_URL="https://github.com/openfrontio/openfrontio"; ENGINE_COMMIT="db8bf7c4195bd3e2e4fb7936889dc406b42fe44a"
@@ -61,10 +61,12 @@ cmd_evaluate() { use_env; [ $# -ge 1 ] || { say "usage : ./ofsi.sh evaluate <che
 cmd_skills() { use_env; sync_adapter; "$PY" ofsi/run_skills.py --out "${1:-benchmarks/skills_$(date +%Y%m%d).json}"; }
 cmd_autotune() { use_env; sync_adapter; "$PY" ofsi/autotune.py "$@"; }
 cmd_orchestrate() { use_env; sync_adapter; nohup "$PY" ofsi/orchestrator.py "$@" > runs_orchestrator.log 2>&1 & say "orchestrateur lance (PID $!) ; arret propre : touch runs/_orch/STOP ; journal : runs/_orch/cycles.jsonl"; }
+cmd_repro() { use_env; sync_adapter; "$PY" ofsi/repro_check.py; }
+cmd_power() { "$PY" ofsi/power.py "$@"; }
 cmd_notify() { "$PY" ofsi/notify.py; }
 
 case "${1:-help}" in
   setup) cmd_setup;; doctor) cmd_doctor;; repair) sync_adapter; cmd_doctor;; dashboard) cmd_dashboard;; train) shift; cmd_train "$@";; stop) cmd_stop;;
-  orchestrate) shift; cmd_orchestrate "$@";; autotune) shift; cmd_autotune "$@";; evaluate) shift; cmd_evaluate "$@";; skills) shift; cmd_skills "$@";; notify) cmd_notify;;
+  repro) cmd_repro;; power) shift; cmd_power "$@";; orchestrate) shift; cmd_orchestrate "$@";; autotune) shift; cmd_autotune "$@";; evaluate) shift; cmd_evaluate "$@";; skills) shift; cmd_skills "$@";; notify) cmd_notify;;
   *) sed -n 2,3p "$0";;
 esac

@@ -56,3 +56,12 @@ Limites des chiffres : débits PC mesurés avec un plafond de fréquence CPU var
 - La collecte est bornée par le COÛT DU MOTEUR OFFICIEL, pas par Python : par décision (20 ticks), Onion ≈ 14 ms, Pangaea ≈ 61 ms sur UN moteur ; json.loads + construction d'observations ≈ 0,4-0,7 ms (≈ 3 %). Débit ≈ cœurs ÷ coût moteur (4 moteurs/Pangaea : ≈ 65 déc/s).
 - Passer des threads aux processus (`VecEnv2Proc`, `ppo2 --proc-env`, observations identiques) ne change rien en charge réaliste (61 contre 63 déc/s) et ralentit la collecte neuronale (29-31 contre 44-48) : désactivé par défaut. Gain seulement sur petites cartes (Onion/Easy : 274 contre 125 déc/s).
 - Donc : le seul levier de débit de simulation est le NOMBRE DE CŒURS (≈ ∝ ; ×3-×4 attendu sur 16 cœurs, incertain à cause des cœurs hybrides Windows) ; le GPU accélère l'ENTRAÎNEMENT (×3,9 mesuré pour 1,41 M) et l'inférence des gros réseaux, pas les moteurs. À arbitrer par vous : tant que le facteur limitant est le NOMBRE DE PARTIES jouées (puissance statistique des évaluations, épisodes de RL), le PC apporte ≈ ×3-×4 de parties/heure, pas plus.
+
+## 7. Puissance statistique : le vrai coût d'une conclusion (`ofsi/power.py`, `./ofsi.sh power`)
+Calcul EXACT (McNemar bilatéral, α=0,05, puissance 80 %), taux de désaccord 0,40 (mesuré : 0,32 à 0,41 selon les comparaisons de cette session) — parties appariées nécessaires par agent :
+| gain réel de taux de victoire à détecter | +5 pts | +8 pts | +10 pts | +15 pts | +20 pts |
+|---|---|---|---|---|---|
+| parties appariées | ≈ 1 294 | ≈ 510 | ≈ 330 | ≈ 150 | ≈ 86 |
+Puissance de nos tests habituels : n=96 → 9 % (+5), 29 % (+10), 59 % (+15), 86 % (+20) ; n=192 → 16 %, 55 %, 90 %, 99 %. (Validé : concordance avec une simulation Monte-Carlo indépendante, 0,594 contre 0,596.)
+Coût en calcul (mesuré sur le cloud) : ≈ 96 parties neuronales Medium en 1,2-2 h, ≈ 96 parties scriptées en 21 min. Pour détecter +10 pts entre DEUX agents neuronaux : 330 parties par agent ≈ 660 parties ≈ 8-13 h de cloud ; +5 pts : ≈ 2 600 parties ≈ 33-55 h. Un PC multipliant le débit de simulation par ≈ 3-4 (estimation, cf. § 6) ramènerait cela à ≈ 2-4 h et ≈ 9-18 h.
+Lecture pour la décision cloud/PC : c'est ici, et pas dans la vitesse d'entraînement, que le PC change le plus de choses — il rend détectables des gains de +5 à +10 points que le cloud met des jours à départager. Toutes les conclusions « non significatif » de cette session sont compatibles avec des gains réels ≤ +10 points qui n'étaient PAS détectables avec 96 parties.
