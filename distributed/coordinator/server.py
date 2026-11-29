@@ -309,7 +309,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(app, host, port, cert=None, key=None):
-    H = type("H", (Handler,), {"app": app}); srv = ThreadingHTTPServer((host, port), H); srv.daemon_threads = True
+    H = type("H", (Handler,), {"app": app})
+    # Sous Windows, SO_REUSEADDR autorise DEUX serveurs sur le meme port (requetes reparties au hasard) : interdit.
+    Srv = type("Srv", (ThreadingHTTPServer,), {"allow_reuse_address": os.name != "nt"}); srv = Srv((host, port), H); srv.daemon_threads = True
     if cert:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cert, key)
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)

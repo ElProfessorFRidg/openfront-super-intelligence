@@ -8,7 +8,7 @@ Cles de compatibilite (calculees depuis le CONTENU des fichiers d'un commit, voi
   deps     requirements-lock.txt
 Une cle differente = incompatible PAR DEFAUT (prudent : un commentaire modifie suffit). Une migration validee se declare explicitement
 (`ofsi_dist.py version-equiv`), jamais implicitement : on ne melange jamais silencieusement des donnees ou des modeles incompatibles."""
-import json, hashlib, ssl, time, urllib.request, urllib.error
+import json, hashlib, os, ssl, time, urllib.request, urllib.error
 
 PROTOCOL = 1
 COMPAT_KEYS = ["engine", "adapter", "actions", "obs", "model", "reward", "training", "eval", "deps"]
@@ -41,9 +41,23 @@ def canonical(obj):
 def fingerprint(obj, n=16): return hashlib.sha256(canonical(obj)).hexdigest()[:n]
 
 
+def open_shared(path):
+    """Ouvre en lecture SANS bloquer un remplacement atomique concurrent. Sous Windows, open() refuse FILE_SHARE_DELETE : une tache
+    (ppo2.py, os.replace du checkpoint) planterait si le worker lit le fichier au meme moment. Ailleurs : open() ordinaire."""
+    if os.name != "nt": return open(path, "rb")
+    import ctypes, msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    h = k32.CreateFileW(str(path), 0x80000000, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)   # GENERIC_READ, partage lecture|ecriture|suppression, OPEN_EXISTING
+    if h in (None, wintypes.HANDLE(-1).value): raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(h, os.O_RDONLY | os.O_BINARY), "rb")
+
+
 def sha256_file(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with open_shared(path) as f:
         for chunk in iter(lambda: f.read(1 << 20), b""): h.update(chunk)
     return h.hexdigest()
 
@@ -86,5 +100,5 @@ class Client:
     def get(self, path): return self._req("GET", path)
     def post(self, path, body=None): return self._req("POST", path, body=body or {})
     def put_file(self, path, filepath):
-        with open(filepath, "rb") as f: return self._req("PUT", path, raw=f.read())
+        with open_shared(filepath) as f: return self._req("PUT", path, raw=f.read())
     def download(self, path, dest): return self._req("GET", path, stream_to=dest)

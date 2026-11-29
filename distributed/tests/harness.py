@@ -37,7 +37,9 @@ def git(repo, *a):
 
 class Cluster:
     def __init__(self, lease_s=6, offline_s=8, sweep_s=1, quota_gb=1.0, publish_remote=None, max_artifact_mb=512):
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_dist_")); self.sk, self.pk = ed25519.generate()
+        base = os.environ.get("OFSI_TEST_TMP")
+        if base: os.makedirs(base, exist_ok=True)
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_dist_", dir=base or None)); self.sk, self.pk = ed25519.generate()
         P.LEASE_S, P.OFFLINE_S = lease_s, offline_s; self.sweep_s = sweep_s; self.quota_gb = quota_gb; self.publish_remote = publish_remote
         self.max_artifact_mb = max_artifact_mb; self.workers = {}; self.port = None; self.start_coordinator()
         self.admin = Client(self.url, ADMIN)

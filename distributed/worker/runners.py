@@ -75,7 +75,8 @@ class Run:
     def new_metrics(self):
         f = self.rd / "metrics.jsonl"; rows = []
         if f.exists():
-            with open(f, "rb") as fh:
+            from ..common.protocol import open_shared
+            with open_shared(f) as fh:
                 fh.seek(self.metrics_pos); data = fh.read(); last_nl = data.rfind(b"\n")
                 if last_nl >= 0:
                     for l in data[:last_nl].splitlines():

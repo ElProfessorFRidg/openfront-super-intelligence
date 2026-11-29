@@ -30,6 +30,18 @@ jobs:
       - name: Ed25519 RFC 8032 vector and bundle round trip
         run: python -m unittest distributed.tests.test_units -v
       - name: Multi-worker integration (simulated machines, synthetic tasks)
+        env:
+          OFSI_KEEP_TMP: '1'
+          OFSI_TEST_TMP: ${{ runner.temp }}/ofsi-tests
         run: python -W ignore -m unittest distributed.tests.test_infra -v
+      - name: Worker and task logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ofsi-dist-logs-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/ofsi-tests/**/*.log
+            ${{ runner.temp }}/ofsi-tests/**/coordinator.sqlite3
+          if-no-files-found: ignore
       - name: Worker package
         run: python -m distributed.worker.make_package --coordinator https://example.invalid --out ofsi-worker.zip
