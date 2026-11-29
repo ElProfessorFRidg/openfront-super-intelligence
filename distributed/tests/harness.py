@@ -12,6 +12,15 @@ ADMIN = "test-admin-token-0123456789abcdef"
 CODE_EXCLUDE = {".git", "runs", "data", "benchmarks", "reports", "vendor", "tools", ".venv", ".venv-gpu", "node_modules", "__pycache__", "perf", "portable-windows"}
 
 
+def rmtree_force(path):
+    """Suppression d'un dossier de test, y compris les objets git en lecture seule (Windows : WinError 5 sans chmod)."""
+    import stat
+    def onexc(fn, p, exc):
+        try: os.chmod(p, stat.S_IWRITE); fn(p)
+        except OSError: pass
+    shutil.rmtree(path, onexc=onexc)
+
+
 def make_code_repo(dst):
     """Copie du code de travail courant dans un depot git jetable (les bundles se construisent depuis un commit, comme en production)."""
     dst = pathlib.Path(dst); dst.mkdir(parents=True)
@@ -104,4 +113,4 @@ class Cluster:
             if p and p.poll() is None: self.kill(k)
         try: self.stop_coordinator()
         except Exception: pass
-        if not os.environ.get("OFSI_KEEP_TMP"): shutil.rmtree(self.tmp, ignore_errors=True)
+        if not os.environ.get("OFSI_KEEP_TMP"): rmtree_force(self.tmp)

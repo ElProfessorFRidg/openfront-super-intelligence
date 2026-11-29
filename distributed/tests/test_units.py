@@ -2,7 +2,7 @@
 import io, json, pathlib, shutil, sys, tarfile, tempfile, unittest, gzip
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
-from distributed.tests.harness import git
+from distributed.tests.harness import git, rmtree_force
 
 
 class Units(unittest.TestCase):
@@ -35,7 +35,7 @@ class Units(unittest.TestCase):
         self.assertEqual(m1["compat"]["engine"], "d" * 12)
         (r / "ofsi/rl2/model.py").write_text("a=2\n"); git(r, "commit", "-qam", "2"); _, m3 = B.build(r, "HEAD", d / "o3")
         self.assertNotEqual(m3["compat"]["model"], m1["compat"]["model"]); self.assertEqual(m3["compat"]["actions"], m1["compat"]["actions"])
-        shutil.rmtree(d)
+        rmtree_force(d)
 
     def test_safe_extract_rejects_traversal_and_links(self):
         d = pathlib.Path(tempfile.mkdtemp())
@@ -50,7 +50,7 @@ class Units(unittest.TestCase):
             ti = tarfile.TarInfo("lien"); ti.type = tarfile.SYMTYPE; ti.linkname = "/etc/passwd"; t.addfile(ti)
         p = d / "l.tar.gz"; p.write_bytes(buf.getvalue()); B.safe_extract(p, d / "out2")
         self.assertFalse((d / "out2" / "lien").exists(), "lien symbolique extrait")
-        shutil.rmtree(d)
+        rmtree_force(d)
 
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
