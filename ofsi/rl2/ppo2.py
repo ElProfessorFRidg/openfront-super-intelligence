@@ -72,7 +72,7 @@ def main():
     cur = RealCurriculum() if a.real else Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
     if a.resume and os.path.exists(latest):
         c = ckpt.load(latest, dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"]); upd0, steps_total, t_total = c["update"], c["env_steps"], c["t_total"]; cur.stage, cur.log = c["stage"], c["cur_log"]
-        print(f"reprise update {upd0}, etape {cur.stage}", flush=True)
+        rng.seed(a.seed * 1000003 + upd0); print(f"reprise update {upd0}, etape {cur.stage} (generateur de configs reinitialise a partir de la mise a jour : pas de rejeu de la meme sequence)", flush=True)
     elif a.init != "random":
         c = ckpt.load(a.init, dev); model.load_state_dict(c["model"], strict=False); print(f"initialise depuis {a.init}", flush=True)
     ref = None
@@ -86,7 +86,7 @@ def main():
     json.dump({"args": vars(a), "init": a.init, "torch": torch.__version__, "device": dev}, open(rd / "config.json", "w"), indent=1)
     wait_ram(0.45 * a.envs + 3.5, tag=" ppo2")       # MESURE : ~0,4 Go par moteur (18 processus Node = 3,3 Go) + ~3,3 Go pour Python/PyTorch + marge
     env = (VecSelfPlay2(a.envs, lambda: cur.sample(rng), a.selfplay_opp, max_steps=a.max_steps) if a.selfplay_opp else (VecEnv2Proc if a.proc_env else VecEnv2)(a.envs, lambda: cur.sample(rng), max_steps=a.max_steps)); N, T = a.envs, a.T; metf = open(rd / "metrics.jsonl", "a"); ep_buf = collections.deque(maxlen=200); t_run = time.time()
-    obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
+    diverged = False; obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
     for upd in range(upd0 + 1, a.updates + 1):
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
         while (rd / "PAUSE").exists(): time.sleep(1)
@@ -141,10 +141,10 @@ def main():
                "invalid_exec_frac": sum(s.invalid_exec for s in env.sess) / max(1, sum(s.exec_n for s in env.sess)), "t_total_s": round(t_total, 1), "wall_s": round(time.time() - t_run, 1)}
         metf.write(json.dumps(rec) + "\n"); metf.flush()
         if upd % 3 == 0: print({k: rec[k] for k in ("update", "env_steps", "decisions_per_s", "stage", "recent200_winrate", "recent200_progress", "recent200_mean_return", "entropy")}, flush=True)
-        if not np.isfinite(rec["pg_loss"]) or not np.isfinite(rec["v_loss"]): print("DIVERGENCE (NaN) : arret, dernier checkpoint conserve", flush=True); break
+        if not np.isfinite(rec["pg_loss"]) or not np.isfinite(rec["v_loss"]): print("DIVERGENCE (NaN) : arret, AUCUN checkpoint ecrit (le dernier bon est conserve)", flush=True); diverged = True; break
         if upd % a.ckpt_every == 0:
             ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
-    ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
+    if not diverged: ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
     env.close(); print("arret propre, checkpoint sauvegarde", flush=True)
 
 

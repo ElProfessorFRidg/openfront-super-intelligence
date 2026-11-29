@@ -36,6 +36,9 @@ def meta():
 
 
 def save(path, payload, keep=3):
+    if "model" in payload:                                  # JAMAIS de poids non finis : un modele diverge ne doit pas ecraser un bon checkpoint ni evincer les copies datees
+        bad = [k for k, v in payload["model"].items() if v.is_floating_point() and not torch.isfinite(v).all()]
+        if bad: raise RuntimeError(f"poids non finis ({len(bad)} tenseurs, ex. {bad[0]}) : checkpoint refuse")
     payload = {**payload, "meta": meta()} if "meta" not in payload else payload
     if "model" in payload and "arch" not in payload: payload = {**payload, "arch": arch_from_state(payload["model"])}
     tmp = path + ".tmp"

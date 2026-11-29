@@ -10,6 +10,9 @@ from ofsi import notify
 ROOT = pathlib.Path(__file__).resolve().parents[1]; ORCH = pathlib.Path(os.environ.get("OFSI_ORCH", ROOT / "runs" / "_orch")); CHAMP = ORCH / "champion.json"; CYCLES = ORCH / "cycles.jsonl"
 
 
+EVAL_VERSION = "mix2"      # change si le protocole d'evaluation change : les caches anterieurs (ex. make_specs defectueux = toujours 12 bots) ne sont JAMAIS reutilises
+
+
 def sha8(p): return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()[:8]
 def stop_requested(): return (ORCH / "STOP").exists()
 def log(rec): ORCH.mkdir(parents=True, exist_ok=True); open(CYCLES, "a", encoding="utf-8").write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), **rec}, ensure_ascii=False) + "\n"); print(rec, flush=True)
@@ -19,9 +22,9 @@ def run(cmd, logf):
 
 def evaluate(ckpt, a, tag):
     """Evaluation echantillonnee en cache (cle = contenu du checkpoint + parametres d'evaluation)."""
-    out = ORCH / f"eval_{sha8(ckpt)}_{tag}.json"
+    out = ORCH / f"eval_{sha8(ckpt)}_{tag}_{EVAL_VERSION}_s{a.eval_seed0}.json"
     if out.exists(): return out
-    cmd = [sys.executable, "ofsi/rl2/eval2.py", "--agent", str(ckpt), "--per", str(a.eval_per), "--difficulties", a.difficulties, "--maps", a.eval_maps, "--envs", str(a.envs), "--sample", "--out", str(out)]
+    cmd = [sys.executable, "ofsi/rl2/eval2.py", "--agent", str(ckpt), "--per", str(a.eval_per), "--difficulties", a.difficulties, "--maps", a.eval_maps, "--envs", str(a.envs), "--sample", "--seed0", str(a.eval_seed0), "--out", str(out)]
     rc = run(cmd, ORCH / "eval.log")
     if rc != 0 or not out.exists(): raise RuntimeError(f"evaluation en echec (code {rc}) : voir {ORCH / 'eval.log'}")
     return out
@@ -36,7 +39,7 @@ def paired(fa, fb):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--init", help="checkpoint du champion initial (ignore si un champion existe deja)"); ap.add_argument("--cycles", type=int, default=1)
     ap.add_argument("--budget", type=int, default=60000, help="decisions d'entrainement par candidat"); ap.add_argument("--envs", type=int, default=6); ap.add_argument("--stage0", type=int, default=2)
-    ap.add_argument("--difficulties", default="Easy,Medium"); ap.add_argument("--eval-maps", default="train+heldout"); ap.add_argument("--eval-per", type=int, default=2); ap.add_argument("--alpha", type=float, default=0.05)
+    ap.add_argument("--difficulties", default="Easy,Medium"); ap.add_argument("--eval-maps", default="train+heldout"); ap.add_argument("--eval-per", type=int, default=2); ap.add_argument("--alpha", type=float, default=0.05); ap.add_argument("--eval-seed0", type=int, default=1000000); ap.add_argument("--min-pairs", type=int, default=60, help="aucune promotion en dessous de ce nombre de parties appariees (puissance insuffisante)")
     ap.add_argument("--tag", default="", help="suffixe du nom des candidats (distingue des ablations qui partent du meme champion)"); ap.add_argument("--seed0", type=int, default=100); ap.add_argument("--lr", default="3e-5"); ap.add_argument("--kl-ref", default="1.0"); ap.add_argument("--bc-coef", default="0.5")
     a = ap.parse_args(); ORCH.mkdir(parents=True, exist_ok=True); tag = f"{a.difficulties.replace(',', '+')}_{a.eval_maps.replace('+', '')}_per{a.eval_per}"
     if CHAMP.exists(): champ = json.loads(CHAMP.read_text(encoding="utf-8"))
@@ -55,7 +58,7 @@ def main():
         if stop_requested(): log({"event": "stop"}); break
         try: fe_champ = evaluate(champ["ckpt"], a, tag); fe_cand = evaluate(cand, a, tag)
         except RuntimeError as e: log({"event": "eval_fail", "cycle": cid, "error": str(e)}); notify.notify(f"orch_eval_fail:{cid}", "Evaluation en echec", str(e)[:200], "error"); break
-        r = paired(fe_champ, fe_cand); promote = r["cand_seul"] > r["champ_seul"] and r["p"] < a.alpha
+        r = paired(fe_champ, fe_cand); promote = r["cand_seul"] > r["champ_seul"] and r["p"] < a.alpha and r["n"] >= a.min_pairs; r["sous_puissant"] = r["n"] < a.min_pairs
         log({"event": "cycle", "cycle": cid, "candidat": str(cand), **r, "promu": promote, "alpha": a.alpha})
         if promote:
             champ = {"ckpt": str(cand), "sha": sha8(cand), "history": champ["history"] + [{"event": "promotion", "ckpt": str(cand), "vs": r, "t": time.strftime("%Y-%m-%d %H:%M:%S")}]}; CHAMP.write_text(json.dumps(champ, indent=1), encoding="utf-8")
