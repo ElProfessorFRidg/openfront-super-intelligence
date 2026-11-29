@@ -93,3 +93,9 @@ Les tests utilisent `/opt/node22` + Playwright (`NODE_PATH=/opt/node22/lib/node_
 * Un seul client de visualisation testé à la fois ; pas de rejeu arrière (seules les ~900 dernières images sont gardées pour rattraper un client en retard ; au-delà, resynchronisation complète).
 * Les graines/cartes sont celles du moteur ; aucune « vitesse du jeu » du moteur n'est modifiée : la vitesse est un simple rythme d'affichage entre deux pas.
 * Aucun checkpoint v3 entraîné n'existe encore dans `runs/` ; le chemin v3 est testé avec un checkpoint de TEST à poids aléatoires (dimensions uniquement).
+
+## Verification independante (superviseur)
+Rejoues par le superviseur apres le rapport du sous-agent, avec `export PYTHONPATH=$PWD` (necessaire pour lancer les scripts de test directement) :
+- `ofsi/viewer/test_coherence.py` : 21 verifications, 0 echec (2 echantillons en cours de partie, rejeu des images == etat final).
+- `ofsi/viewer/test_profiles.py` : 10/10.
+Non reverifies par le superviseur : tests Playwright (24/24 annonces), mesures de rendu (logiciel headless, sans GPU), enregistrement (22/22). Non testes : Windows, GPU reel, 400 bots, plusieurs clients.
