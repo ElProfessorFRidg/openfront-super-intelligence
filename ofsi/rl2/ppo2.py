@@ -9,6 +9,7 @@ from ofsi.rl2 import space as S
 from ofsi.rl2.model import PolicyV2, collate
 from ofsi.rl2.vecenv2 import VecEnv2
 from ofsi.rl2.vecselfplay import VecSelfPlay2
+from ofsi.rl2.realistic import RealCurriculum
 from ofsi.rl2.vecenv2_proc import VecEnv2Proc
 from ofsi.rl2 import ckpt
 from ofsi.rl2.memguard import wait_ram
@@ -53,7 +54,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=3); ap.add_argument("--mb", type=int, default=192); ap.add_argument("--gamma", type=float, default=0.997); ap.add_argument("--lam", type=float, default=0.95)
     ap.add_argument("--init", default="random"); ap.add_argument("--value-warmup", type=int, default=0, help="N premieres mises a jour : on n'entraine QUE la tete de valeur (politique gelee) pour ne pas detruire une initialisation pre-entrainee"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--resume", action="store_true"); ap.add_argument("--ckpt-every", type=int, default=10)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu"); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--stage0", type=int, default=0)
-    ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
+    ap.add_argument("--real", action="store_true", help="curriculum REPRESENTATIF : cartes officielles vedettes/grandes, 20 -> 400 bots, overtime (ofsi/rl2/realistic.py) ; cartes de validation exclues"); ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
     ap.add_argument("--kl-ref", type=float, default=0.0, help="coefficient de la penalite KL vers la politique INITIALE gelee (ancrage ; 0 = desactive)")
     ap.add_argument("--bc-coef", type=float, default=0.0, help="coefficient de la perte d'imitation auxiliaire sur les demonstrations gagnantes (0 = desactive)"); ap.add_argument("--bc-data", default="data/demos_v3/shard_*.npz"); ap.add_argument("--bc-bs", type=int, default=64)
     a = ap.parse_args(); dev = a.device
@@ -68,10 +69,10 @@ def main():
     else: arch.update(want)
     print("architecture :", arch, flush=True)
     model = PolicyV2(**arch).to(dev); opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4, eps=1e-6)
-    cur = Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
+    cur = RealCurriculum() if a.real else Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
     if a.resume and os.path.exists(latest):
         c = ckpt.load(latest, dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"]); upd0, steps_total, t_total = c["update"], c["env_steps"], c["t_total"]; cur.stage, cur.log = c["stage"], c["cur_log"]
-        print(f"reprise update {upd0}, etape {cur.stage}", flush=True)
+        rng.seed(a.seed * 1000003 + upd0); print(f"reprise update {upd0}, etape {cur.stage} (generateur de configs reinitialise a partir de la mise a jour : pas de rejeu de la meme sequence)", flush=True)
     elif a.init != "random":
         c = ckpt.load(a.init, dev); model.load_state_dict(c["model"], strict=False); print(f"initialise depuis {a.init}", flush=True)
     ref = None
@@ -85,7 +86,7 @@ def main():
     json.dump({"args": vars(a), "init": a.init, "torch": torch.__version__, "device": dev}, open(rd / "config.json", "w"), indent=1)
     wait_ram(0.45 * a.envs + 3.5, tag=" ppo2")       # MESURE : ~0,4 Go par moteur (18 processus Node = 3,3 Go) + ~3,3 Go pour Python/PyTorch + marge
     env = (VecSelfPlay2(a.envs, lambda: cur.sample(rng), a.selfplay_opp, max_steps=a.max_steps) if a.selfplay_opp else (VecEnv2Proc if a.proc_env else VecEnv2)(a.envs, lambda: cur.sample(rng), max_steps=a.max_steps)); N, T = a.envs, a.T; metf = open(rd / "metrics.jsonl", "a"); ep_buf = collections.deque(maxlen=200); t_run = time.time()
-    obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
+    diverged = False; obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
     for upd in range(upd0 + 1, a.updates + 1):
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
         while (rd / "PAUSE").exists(): time.sleep(1)
@@ -96,6 +97,10 @@ def main():
             with torch.no_grad(), torch.autocast(**amp): out = model.act(batch)
             R["obs"].append(obs); R["types"].append(out["types"].cpu()); R["ptrs"].append(out["ptrs"].cpu()); R["params"].append(out["params"].cpu()); R["logp"].append(out["logp"].float().cpu()); R["val"].append(out["value"].float().cpu())
             rew, done, info = env.step([actions_from(out, i) for i in range(N)])
+            tr = [i for i in range(N) if info[i] and info[i].get("final_obs") is not None]
+            if tr:                                                      # troncature : r += gamma * V(etat final) (au lieu d'une valeur future nulle)
+                with torch.no_grad(), torch.autocast(**amp): vf = model.act(collate([info[i].pop("final_obs") for i in tr], dev))["value"].float().cpu()
+                for k, i in enumerate(tr): rew[i] = rew[i] + a.gamma * float(vf[k])
             R["rew"].append(torch.tensor(rew, dtype=torch.float32)); R["done"].append(torch.tensor(done, dtype=torch.float32)); obs = env.obs
             for inf in info:
                 if inf: ends.append(inf); ep_buf.append(inf); cur.report(inf, upd)
@@ -136,10 +141,10 @@ def main():
                "invalid_exec_frac": sum(s.invalid_exec for s in env.sess) / max(1, sum(s.exec_n for s in env.sess)), "t_total_s": round(t_total, 1), "wall_s": round(time.time() - t_run, 1)}
         metf.write(json.dumps(rec) + "\n"); metf.flush()
         if upd % 3 == 0: print({k: rec[k] for k in ("update", "env_steps", "decisions_per_s", "stage", "recent200_winrate", "recent200_progress", "recent200_mean_return", "entropy")}, flush=True)
-        if not np.isfinite(rec["pg_loss"]) or not np.isfinite(rec["v_loss"]): print("DIVERGENCE (NaN) : arret, dernier checkpoint conserve", flush=True); break
+        if not np.isfinite(rec["pg_loss"]) or not np.isfinite(rec["v_loss"]): print("DIVERGENCE (NaN) : arret, AUCUN checkpoint ecrit (le dernier bon est conserve)", flush=True); diverged = True; break
         if upd % a.ckpt_every == 0:
             ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
-    ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
+    if not diverged: ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
     env.close(); print("arret propre, checkpoint sauvegarde", flush=True)
 
 

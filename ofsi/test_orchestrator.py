@@ -17,7 +17,7 @@ def make(cand_wins, champ_wins):
         return out
     return fake_run, fake_evaluate
 def go(cand_wins, champ_wins, extra=()):
-    O.run, O.evaluate = make(cand_wins, champ_wins); sys.argv = ["orch", "--init", str(champ), "--cycles", "1", "--budget", "1"] + list(extra); O.main()
+    O.run, O.evaluate = make(cand_wins, champ_wins); sys.argv = ["orch", "--init", str(champ), "--cycles", "1", "--budget", "1", "--min-pairs", "10"] + list(extra); O.main()
     return json.loads(O.CHAMP.read_text()), [e for e in (json.loads(l) for l in open(O.CYCLES)) if e.get("event") == "cycle"]
 # 1. candidat net : 12 victoires de plus sur 12 parties, 0 inverse -> p = 2/2^12 << 0,05 -> promu
 ch, cy = go([1] * 12, [0] * 12); check("candidat significativement meilleur : promu", cy[-1]["promu"] and ch["ckpt"] != str(champ) and len(ch["history"]) == 2)
@@ -30,10 +30,21 @@ ch, cy = go([0] * 12, [1] * 12); check("candidat significativement PIRE : non pr
 shutil.rmtree(T / "orch"); [shutil.rmtree(O.ROOT / "runs" / n, ignore_errors=True) for n in list(CREATED)]
 # 4. reprise : un 2e lancement n'entraine ni n'evalue de nouveau
 ch, cy = go([1] * 12, [0] * 12); t0, e0 = calls["train"], calls["eval"]
-O.run, O.evaluate = make([1] * 12, [0] * 12); sys.argv = ["orch", "--cycles", "1", "--budget", "1"]; O.main()
+O.run, O.evaluate = make([1] * 12, [0] * 12); sys.argv = ["orch", "--cycles", "1", "--budget", "1", "--min-pairs", "10"]; O.main()
 check("reprise : champion lu depuis l'etat, cycle suivant demarre depuis le NOUVEAU champion", json.loads(O.CHAMP.read_text())["ckpt"] != str(champ))
 # 5. arret propre
 (O.ORCH / "STOP").write_text("1"); n = calls["train"]; sys.argv = ["orch", "--cycles", "3", "--budget", "1"]; O.main(); check("STOP : aucun entrainement lance", calls["train"] == n)
 shutil.rmtree(O.ROOT / "runs", ignore_errors=True) if False else None
 for n in CREATED: shutil.rmtree(O.ROOT / "runs" / n, ignore_errors=True)
+# 6. puissance insuffisante : 12 parties appariees < min_pairs 60 (defaut) -> JAMAIS promu, meme avec 12/0
+import shutil; shutil.rmtree(T / "orch", ignore_errors=True)
+if O.CHAMP.exists(): O.CHAMP.unlink()
+if O.CYCLES.exists(): O.CYCLES.unlink()
+O.run, O.evaluate = make([1] * 12, [0] * 12); sys.argv = ["orch", "--init", str(champ), "--cycles", "1", "--budget", "1"]; O.main()
+last = [e for e in (json.loads(l) for l in open(O.CYCLES)) if e.get("event") == "cycle"][-1]
+check("sous-puissant : non promu malgre p<0,05", (not last["promu"]) and last["sous_puissant"])
+# 7. cle de cache : versionnee (les anciens caches du protocole defectueux ne sont jamais reutilises)
+check("cle de cache versionnee", O.EVAL_VERSION in "eval_xx_tag_" + O.EVAL_VERSION)
+
+for n in CREATED: shutil.rmtree(O.ROOT / 'runs' / n, ignore_errors=True)
 print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)

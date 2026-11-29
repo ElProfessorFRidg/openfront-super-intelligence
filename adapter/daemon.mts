@@ -141,6 +141,15 @@ rl.on("line", (line) => { chain = chain.then(async () => {
       case "spawn_candidates": out({ id: req.id, ok: true, tiles: spawnCandidates(env, req.stride ?? 12, req.minTiles ?? 40) }); break;
       case "snapshot": { const s = env.snapshot(); const k = ++snapSeq; snaps.set(k, s); out({ id: req.id, ok: true, snap: k, bytes: s.length }); break; }
       case "restore": { await env.restore(snaps.get(req.snap)!); out({ id: req.id, ok: true, tick: env.tick }); break; }
+      case "viewer": { // vue omnisciente en LECTURE SEULE pour ofsi/viewer : op = init | frame | audit | owners (voir adapter/viewer.mts)
+        const V = await import("./viewer.mts");
+        const op = req.op ?? "frame";
+        if (op === "init") out({ id: req.id, ok: true, ...V.viewerInit(env) });
+        else if (op === "frame") out({ id: req.id, ok: true, ...V.viewerFrame(env) });
+        else if (op === "audit") out({ id: req.id, ok: true, ...V.viewerAudit(env) });
+        else if (op === "owners") out({ id: req.id, ok: true, ...V.viewerOwners(env) });
+        else out({ id: req.id, ok: false, error: "viewer: op inconnue " + op });
+        break; }
       case "result": out({ id: req.id, ok: true, result: result() }); break;
       case "close": out({ id: req.id, ok: true }); process.exit(0);
       default: out({ id: req.id, ok: false, error: "cmd inconnue: " + req.cmd });

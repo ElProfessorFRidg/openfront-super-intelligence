@@ -1,0 +1,85 @@
+"""Evaluateur REPRESENTATIF (MISSION §47) : parties sur les vraies cartes officielles avec N bots + nations par defaut (moteur officiel, regles completes), horizon fixe en decisions.
+Metriques par partie : survie, part de territoire finale, RANG parmi TOUS les joueurs (par tuiles), nombre REEL de joueurs dans le moteur, victoire, duree. Enregistre la configuration EXACTE de chaque partie et verifie au rapport
+que les nombres de bots/cartes reels correspondent a ce qui etait demande. Agents : teacher | teacher:<json-params> | random | <checkpoint.pt> (echantillonne, profil d'observation du checkpoint via OFSI_OBS).
+Usage : OFSI_OBS=v3 python ofsi/rl2/eval_big.py --agent teacher --maps World,Europe --bots 20,50,100,200 --games 4 --horizon 600 --workers 4 --out benchmarks/big_teacher.json"""
+import sys, os, json, time, pathlib, argparse, random
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+import multiprocessing as mp
+
+
+def play(job):
+    import torch; torch.set_num_threads(1)
+    from ofsi.rl2.env2 import Session
+    from ofsi.rl2.league import make_agent
+    from ofsi.rl2 import space as S
+    spec, agent, horizon = job; t0 = time.time(); sess = Session(20, horizon + 50)
+    try:
+        if agent.startswith("teacher:"):
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v2 import TeacherV2
+            ag = TeacherAgent(TeacherV2, 0, **json.loads(agent.split(":", 1)[1]))
+        elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
+        elif agent == "random": ag = make_agent("random", seed=spec["_id"])
+        else: ag = make_agent(agent)
+        cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact") if k in spec})
+        obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
+        while steps < horizon:
+            if obs is None: end = "dead"; break
+            st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); r = sess.apply(ag.act(obs, st, costs, cands)); steps += 1
+            if was:
+                sess.spawn_wait(); r = sess.last
+                if "self" not in r["state"]: end = "spawn_failed"; break
+                if start_pop is None:                                    # POPULATION REELLE de depart (apres l'apparition de tous les joueurs), types inclus
+                    _pl = sess.e.result()["players"]; start_pop = {"total": len(_pl), "types": {}}
+                    for _p in _pl: start_pop["types"][_p["type"]] = start_pop["types"].get(_p["type"], 0) + 1
+            me = r["state"].get("self"); wid = r.get("winner")
+            if me is not None and steps % 25 == 0: tiles_hist.append(me["tiles"])
+            if wid is not None: win = bool(me and wid == me["id"]); end = "win" if win else "loss_winner_other"; break
+            if me is not None and not me["alive"] and not r["state"].get("spawnPhase"): end = "dead"; break
+            obs = sess.observe()
+        res = sess.e.result(); pl = res["players"]; me_id = sess.cid; mine = next((p for p in pl if p.get("clientID") == me_id), None)
+        tot_tiles = sum(p["tiles"] for p in pl) or 1; ranked = sorted(pl, key=lambda p: -p["tiles"]); rank = (ranked.index(mine) + 1) if mine else None
+        types = {}
+        for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
+        return {"spec": spec, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
+                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
+    except Exception as e:
+        return {"spec": spec, "error": str(e)[:300]}
+    finally:
+        sess.close()
+
+
+def specs(maps, bots, diffs, games, seed0):
+    out, k = [], 0
+    for m in maps:
+        for b in bots:
+            for d in diffs:
+                for g in range(games): k += 1; out.append({"map": m, "bots": b, "difficulty": d, "overtime": True, "_seed": f"bg{seed0 + k:08d}", "_id": k})
+    return out
+
+
+def summarize(R):
+    import statistics as st
+    groups = {}
+    for r in R:
+        if "error" in r: continue
+        s = r["spec"]; groups.setdefault((s["map"], s["bots"], s["difficulty"]), []).append(r)
+    rows = []
+    for (m, b, d), g in sorted(groups.items()):
+        n = len(g); rows.append({"carte": m, "bots_demandes": b, "difficulte": d, "parties": n, "joueurs_depart_moy": round(st.mean(r["joueurs_depart"] or 0 for r in g), 1), "vivants_fin_moy": round(st.mean(r["joueurs_vivants_fin"] for r in g), 1), "survie": round(sum(r["survit"] for r in g) / n, 3), "victoires": sum(r["win"] for r in g),
+                                 "part_territoire_moy": round(st.mean(r["part_territoire"] for r in g), 4), "rang_median": st.median(r["rang"] for r in g if r["rang"]) if any(r["rang"] for r in g) else None, "decisions_moy": round(st.mean(r["steps"] for r in g)), "secondes_moy": round(st.mean(r["secondes"] for r in g))})
+    return rows
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--maps", default="World"); ap.add_argument("--bots", default="50"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=4)
+    ap.add_argument("--horizon", type=int, default=600); ap.add_argument("--seed0", type=int, default=20000000); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--out", required=True); a = ap.parse_args()
+    S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0); part = pathlib.Path(a.out + ".partial.jsonl"); R = [json.loads(l) for l in part.read_text().splitlines() if l.strip()] if part.exists() else []
+    done = {r["spec"]["_id"] for r in R if "spec" in r}; todo = [s for s in S_ if s["_id"] not in done]; print(f"deja {len(done)} ; a jouer {len(todo)}", flush=True); t0 = time.time()
+    with mp.Pool(a.workers) as pool:
+        for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) for s in todo], chunksize=1):
+            R.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "depart", r.get("joueurs_depart"), "fin", r.get("joueurs_vivants_fin"), "rang", r.get("rang"), "part", round(r.get("part_territoire", 0), 4), flush=True)
+    rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
+    pathlib.Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"{'carte':13s}{'bots':>5s}{'diff':>8s}{'n':>4s}{'depart':>8s}{'fin':>6s}{'survie':>8s}{'victoires':>10s}{'part terr.':>11s}{'rang med.':>10s}")
+    for r in rows: print(f"{r['carte']:13s}{r['bots_demandes']:5d}{r['difficulte']:>8s}{r['parties']:4d}{r['joueurs_depart_moy']:8.1f}{r['vivants_fin_moy']:6.1f}{r['survie']:8.2f}{r['victoires']:10d}{r['part_territoire_moy']:11.4f}{str(r['rang_median']):>10s}")

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenFront SI - visualiseur en direct</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header id="bar">
+  <h1>OpenFront SI <small>visualiseur en direct (moteur officiel)</small></h1>
+  <button id="btnPlay" title="Lecture / pause">Pause</button>
+  <label>Vitesse <select id="selSpeed"></select></label>
+  <button id="btnStop" title="Arreter la partie">Arreter</button>
+  <label class="chk"><input type="checkbox" id="chkFollow" checked> Suivre l'IA</label>
+  <label class="chk"><input type="checkbox" id="chkStruct" checked> Batiments</label>
+  <label class="chk"><input type="checkbox" id="chkBoats" checked> Bateaux</label>
+  <label class="chk"><input type="checkbox" id="chkMissiles" checked> Missiles</label>
+  <label class="chk"><input type="checkbox" id="chkTrains"> Trains</label>
+  <label class="chk"><input type="checkbox" id="chkNames" checked> Noms</label>
+  <button id="btnZoomIn">+</button><button id="btnZoomOut">-</button><button id="btnFit">Ajuster</button>
+  <span id="status" class="na">connexion...</span>
+</header>
+<details id="setup" open>
+  <summary>Nouvelle partie reelle (le moteur OpenFront officiel, en direct)</summary>
+  <div class="grid">
+    <label>Carte <select id="fMap"></select></label>
+    <label>Bots <input id="fBots" type="number" min="0" max="1000" value="20"></label>
+    <label>Difficulte <select id="fDiff"></select></label>
+    <label>Nations <select id="fNations"><option value="default">par defaut</option><option value="disabled">aucune</option></select></label>
+    <label>Agent <select id="fAgent"></select></label>
+    <label>Decodage <select id="fSample"><option value="1">echantillonne (en politique)</option><option value="0">glouton (hors politique)</option></select></label>
+    <label>Graine <input id="fSeed" placeholder="auto" size="10"></label>
+    <label>Decisions max <input id="fMax" type="number" min="1" max="20000" value="1500"></label>
+    <label>Vitesse initiale <select id="fSpeed"></select></label>
+    <label>Enregistrement <select id="fRec"><option value="off">desactive</option><option value="train">entrainement (data/live/)</option><option value="eval">evaluation (data/live_eval/)</option></select></label>
+    <label class="chk"><input type="checkbox" id="fCompact"> Carte compacte</label>
+    <label class="chk"><input type="checkbox" id="fFfa"> Profil FFA public (400 bots, overtime)</label>
+    <button id="btnStart" class="primary">Lancer la partie</button>
+    <span id="setupMsg" class="na"></span>
+  </div>
+  <div id="agentInfo" class="na"></div>
+</details>
+<div id="main">
+  <div id="stage">
+    <canvas id="cv"></canvas><canvas id="ov"></canvas>
+    <div id="tip" hidden></div>
+    <div id="hud"></div>
+    <div id="win"></div>
+  </div>
+  <aside id="side">
+    <nav id="tabs"><button data-t="players" class="on">Pays</button><button data-t="ai">IA</button><button data-t="events">Evenements</button><button data-t="ents">Entites</button><button data-t="sel">Selection</button><button data-t="perf">Mesures</button></nav>
+    <section id="t_players"><input id="plFilter" placeholder="filtrer par nom"><div id="plBox"></div></section>
+    <section id="t_ai" hidden></section>
+    <section id="t_events" hidden></section>
+    <section id="t_ents" hidden></section>
+    <section id="t_sel" hidden></section>
+    <section id="t_perf" hidden></section>
+  </aside>
+</div>
+<script src="viewer.js"></script>
+</body>
+</html>
