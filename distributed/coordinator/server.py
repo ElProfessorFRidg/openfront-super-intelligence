@@ -1,0 +1,342 @@
+"""Coordinateur OpenFront SI (VPS) : API HTTP JSON + interface de supervision. Bibliotheque standard uniquement (image Docker ~50 Mo, ~30-60 Mo de RAM).
+
+Roles et jetons (en-tete Authorization: Bearer ...) :
+  admin   OFSI_ADMIN_TOKEN (Claude Cloud, vous, dashboard)    -> tout
+  lecture OFSI_READ_TOKEN (optionnel)                         -> GET d'etat uniquement
+  worker  jeton propre a chaque machine (obtenu par enrolement, revocable individuellement) -> ses baux, ses artefacts, telechargements
+TLS : assure par Caddy (docker-compose) ou directement (--tls-cert/--tls-key). Ne jamais exposer ce port en clair sur Internet.
+Usage : python -m distributed.coordinator.server --data ./coord-data --port 8787"""
+import argparse, base64, hmac, json, os, re, ssl, sys, threading, time, traceback, pathlib, math
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+from .store import Store, J, L, hash_token
+from .planner import Planner
+from ..common import bundle as B
+
+UI = pathlib.Path(__file__).with_name("ui.html")
+MAX_JSON = 4 * 2**20
+
+
+def mcnemar_exact(b, c):
+    """p bilateral exact (binomiale, p=0,5) sur les paires discordantes b (B seul gagne) et c (A seul gagne)."""
+    n = b + c
+    if n == 0: return 1.0
+    k = min(b, c); tail = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+class App:
+    def __init__(self, data, admin_token, read_token="", pubkey="", quota_gb=5.0, max_artifact_mb=512, publisher=None):
+        self.store = Store(data, quota_gb, max_artifact_mb); self.planner = Planner(self.store)
+        self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
+        self.pubkey = pubkey; self.publisher = publisher; self.stop = threading.Event()
+
+    def role(self, headers):
+        a = headers.get("Authorization", "")
+        if not a.startswith("Bearer "): return None, None
+        tok = a[7:].strip(); h = hash_token(tok)
+        if self.admin_h and hmac.compare_digest(h, self.admin_h): return "admin", None
+        if self.read_h and hmac.compare_digest(h, self.read_h): return "read", None
+        if tok.startswith("wkr_"):
+            w = self.store.worker_by_token(tok)
+            if w: return "worker", w
+        return None, None
+
+    def sweeper(self, every=10):
+        while not self.stop.wait(every):
+            try: self.planner.sweep()
+            except Exception: traceback.print_exc()
+
+    # ------------------------------------------------------------------ vues
+    def status(self):
+        s = self.store; q = s.q
+        workers = q("SELECT id,name,online,paused,revoked,last_seen,hw,limits,perf,live,canary,idle_reason,agent FROM workers ORDER BY online DESC, last_seen DESC")
+        running = {t["lease_worker"]: t for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending')")}
+        ws = []
+        for w in workers:
+            if w["revoked"]: continue
+            r = running.get(w["id"])
+            ws.append({"id": w["id"], "name": w["name"], "online": bool(w["online"]), "paused": bool(w["paused"]), "canary": bool(w["canary"]), "last_seen": w["last_seen"],
+                       "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"],
+                       "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
+                       "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
+        counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
+        att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
+        idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
+        exps = q("SELECT e.id,e.title,e.status,e.priority,e.hypothesis, SUM(t.status='succeeded') ok, SUM(t.status='failed') ko, SUM(t.status IN ('running','leased')) run, COUNT(t.id) n, "
+                 "SUM(t.cpu_seconds) cpu_s, SUM(t.gpu_seconds) gpu_s FROM experiments e LEFT JOIN tasks t ON t.experiment_id=e.id GROUP BY e.id ORDER BY e.created DESC")
+        pub = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM publish GROUP BY status")}
+        return {"t": time.time(), "workers": ws, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
+                "experiments": exps, "storage": {"used_bytes": s.used_bytes(), "quota_bytes": s.quota},
+                "versions": q("SELECT id,commit_sha,status,created,notes FROM versions ORDER BY created DESC LIMIT 20"), "publish": pub,
+                "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
+
+    def tasks(self, qs):
+        where, args = [], []
+        if qs.get("status"): where.append("status IN (%s)" % ",".join("?" * len(qs["status"][0].split(",")))); args += qs["status"][0].split(",")
+        if qs.get("experiment"): where.append("experiment_id=?"); args.append(qs["experiment"][0])
+        rows = self.store.q("SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY created DESC LIMIT ?", (*args, int(qs.get("limit", ["500"])[0])))
+        for r in rows:
+            for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "progress", "best", "resolved", "result", "excluded"): r[k] = L(r[k])
+            r.pop("fingerprint", None)
+        return rows
+
+    def events(self, qs):
+        after = int(qs.get("after", ["0"])[0]); lim = min(int(qs.get("limit", ["200"])[0]), 2000); where = "seq>?"; args = [after]
+        if qs.get("attention"): where += " AND attention=1 AND acked=0"
+        if qs.get("task"): where += " AND task_id=?"; args.append(qs["task"][0])
+        if qs.get("type"): where += " AND type=?"; args.append(qs["type"][0])
+        order = "DESC" if qs.get("latest") else "ASC"
+        rows = self.store.q(f"SELECT * FROM events WHERE {where} ORDER BY seq {order} LIMIT ?", (*args, lim))
+        for r in rows: r["data"] = L(r["data"], {})
+        return rows
+
+    def aggregate(self, eid):
+        """Agregation des evaluations appariees fragmentees (paired_eval) : somme des paires discordantes puis McNemar exact global.
+        Chaque fragment a joue LES DEUX agents sur les MEMES parties, sur la MEME machine : l'appariement est valide partie par partie."""
+        rows = [r for r in self.tasks({"experiment": [eid], "limit": ["100000"]}) if r["kind"] == "paired_eval"]
+        groups = {}
+        for r in rows:
+            key = r["params"].get("compare_key") or f"{r['params'].get('agent_a_sha', '')[:8]}_vs_{r['params'].get('agent_b_sha', '')[:8]}"
+            g = groups.setdefault(key, {"shards": 0, "done": 0, "n": 0, "a_wins": 0, "b_wins": 0, "b_only": 0, "a_only": 0, "machines": set(), "versions": set(), "missing": []})
+            g["shards"] += 1
+            if r["status"] == "succeeded" and r["result"]:
+                res = r["result"]; g["done"] += 1
+                for k in ("n", "a_wins", "b_wins", "b_only", "a_only"): g[k] += int(res.get(k, 0))
+                g["machines"].add(r["lease_worker"] or res.get("worker", "")); g["versions"].add(r["resolved"].get("version", ""))
+            else: g["missing"].append(f"{r['id']}:{r['status']}")
+        for g in groups.values():
+            g["p_mcnemar_exact"] = mcnemar_exact(g["b_only"], g["a_only"]); g["machines"] = sorted(x for x in g["machines"] if x); g["versions"] = sorted(x for x in g["versions"] if x)
+            g["complete"] = g["done"] == g["shards"]
+            g["warning"] = "versions de code differentes entre fragments : comparer avec prudence" if len(g["versions"]) > 1 else ""
+        return groups
+
+
+class Handler(BaseHTTPRequestHandler):
+    app: App = None
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *a):
+        if os.environ.get("OFSI_COORD_VERBOSE"): sys.stderr.write("%s %s\n" % (self.address_string(), fmt % a))
+
+    def _send(self, code, obj=None, raw=None, ctype="application/json"):
+        body = raw if raw is not None else J(obj, ensure_ascii=False).encode()
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
+
+    def _json(self):
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        if n > MAX_JSON: raise ValueError("corps trop gros")
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def _file(self, path, ctype="application/octet-stream"):
+        size = os.path.getsize(path); self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(size)); self.end_headers()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""): self.wfile.write(chunk)
+
+    def do_GET(self): self._route("GET")
+    def do_POST(self): self._route("POST")
+    def do_PUT(self): self._route("PUT")
+
+    def _route(self, method):
+        app = self.app; u = urlparse(self.path); p = u.path; qs = parse_qs(u.query)
+        try:
+            if p == "/healthz": return self._send(200, {"ok": True, "t": time.time()})
+            if p == "/" and method == "GET": return self._send(200, raw=UI.read_bytes(), ctype="text/html; charset=utf-8")
+            if p == "/api/v1/enroll" and method == "POST":
+                b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
+                return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
+            role, w = app.role(self.headers)
+            if role is None: return self._send(401, {"error": "non authentifie"})
+            m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
+            if m and method == "PUT":
+                if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                code, msg = app.store.put_artifact(m.group(1), self.rfile, n, qs.get("kind", ["file"])[0][:32], qs.get("name", [""])[0][:200],
+                                                   w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role})
+                return self._send(code, {"status": code, "message": msg})
+            if m and method == "GET":
+                a = app.store.q1("SELECT * FROM artifacts WHERE sha=?", (m.group(1),)); path = app.store.artifact_path(m.group(1))
+                if not a or not path.exists(): return self._send(404, {"error": "artefact inconnu"})
+                with app.store.tx() as db: db.execute("UPDATE artifacts SET last_access=? WHERE sha=?", (time.time(), a["sha"]))
+                return self._file(path)
+            m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/bundle", p)
+            if m and method == "GET":
+                v = app.store.q1("SELECT * FROM versions WHERE id=?", (m.group(1),)); path = app.store.dir / "bundles" / f"{m.group(1)}.tar.gz"
+                if not v or not path.exists(): return self._send(404, {"error": "bundle inconnu"})
+                return self._file(path, "application/gzip")
+            if role == "worker": return self._worker(method, p, w)
+            if method != "GET" and role != "admin": return self._send(403, {"error": "lecture seule"})
+            return self._admin(method, p, qs)
+        except (ValueError, KeyError) as e: return self._send(400, {"error": str(e)})
+        except Exception as e:
+            traceback.print_exc(); return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _worker(self, method, p, w):
+        app = self.app
+        if p == "/api/v1/worker/hello" and method == "POST":
+            b = self._json()
+            with app.store.tx() as db:
+                db.execute("UPDATE workers SET hw=?, agent=?, last_seen=? WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
+                if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            if b.get("restarted"): app.planner.worker_restarted(w["id"])
+            w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
+            return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10})
+        if p == "/api/v1/worker/claim" and method == "POST": return self._send(200, app.planner.claim(w["id"], self._json().get("live")))
+        if p == "/api/v1/worker/heartbeat" and method == "POST": return self._send(200, app.planner.heartbeat(w["id"], self._json()))
+        if p == "/api/v1/worker/complete" and method == "POST":
+            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); return self._send(200, r)
+        return self._send(404, {"error": "introuvable"})
+
+    def _post_complete(self, b):
+        """Selftest d'une version canari : succes -> version approuvee (deploiement progressif) ; echec definitif -> revoquee (rollback automatique)."""
+        app = self.app; t = app.store.q1("SELECT kind,status,resolved,result FROM tasks WHERE id=?", (b.get("task_id"),))
+        if not t or t["kind"] != "selftest": return
+        vid = L(t["resolved"], {}).get("version"); v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
+        if not v or v["status"] != "canary": return
+        res = L(t["result"], {}) or {}
+        with app.store.tx() as db:
+            if t["status"] == "succeeded" and res.get("ok") and "auto_approve" in (v["notes"] or ""):
+                db.execute("UPDATE versions SET status='approved' WHERE id=?", (vid,)); app.store.event(db, "version_approved", "success", version=vid, by="selftest canari")
+            elif t["status"] == "failed" or (t["status"] == "succeeded" and not res.get("ok")):
+                db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
+                app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
+
+    def _admin(self, method, p, qs):
+        app = self.app; s = app.store
+        if method == "GET":
+            if p == "/api/v1/status": return self._send(200, app.status())
+            if p == "/api/v1/workers": return self._send(200, app.status()["workers"])
+            if p == "/api/v1/tasks": return self._send(200, app.tasks(qs))
+            m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/metrics", p)
+            if m:
+                rows = s.q("SELECT row FROM metrics WHERE task_id=? ORDER BY id DESC LIMIT ?", (m.group(1), int(qs.get("n", ["400"])[0])))
+                return self._send(200, [L(r["row"]) for r in reversed(rows)])
+            m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)", p)
+            if m:
+                t = app.tasks({"limit": ["100000"]}); t = [x for x in t if x["id"] == m.group(1)]
+                return self._send(200, {**t[0], "events": app.events({"task": [m.group(1)], "limit": ["300"], "latest": ["1"]})}) if t else self._send(404, {"error": "inconnue"})
+            if p == "/api/v1/events": return self._send(200, app.events(qs))
+            if p == "/api/v1/experiments": return self._send(200, app.status()["experiments"])
+            if p == "/api/v1/versions":
+                rows = s.q("SELECT * FROM versions ORDER BY created DESC")
+                for r in rows: r["manifest"] = L(r["manifest"]); r["equiv"] = L(r["equiv"])
+                return self._send(200, rows)
+            if p == "/api/v1/artifacts": return self._send(200, s.q("SELECT sha,size,kind,name,created,worker,task_id,pinned FROM artifacts ORDER BY created DESC LIMIT 500"))
+            if p == "/api/v1/publish": return self._send(200, s.q("SELECT id,path,status,commit_sha,error,created FROM publish ORDER BY id DESC LIMIT 200"))
+            m = re.fullmatch(r"/api/v1/aggregate/([\w.-]+)", p)
+            if m: return self._send(200, app.aggregate(m.group(1)))
+            return self._send(404, {"error": "introuvable"})
+        b = self._json() if method == "POST" else {}
+        if p == "/api/v1/experiments" and method == "POST": return self._send(200, app.planner.submit(b))
+        m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/control", p)
+        if m: app.planner.control_task(m.group(1), b["action"], b.get("value"), b.get("why", "")); return self._send(200, {"ok": True})
+        m = re.fullmatch(r"/api/v1/experiments/([\w.-]+)/control", p)
+        if m:
+            eid, act = m.group(1), b["action"]
+            with s.tx() as db:
+                if act in ("pause", "resume"): db.execute("UPDATE experiments SET status=? WHERE id=?", ("paused" if act == "pause" else "active", eid))
+                elif act == "priority": db.execute("UPDATE experiments SET priority=? WHERE id=?", (float(b["value"]), eid))
+                elif act == "cancel":
+                    for t in db.execute("SELECT id FROM tasks WHERE experiment_id=?", (eid,)).fetchall(): app.planner._cancel(db, t["id"], b.get("why", "experience annulee"))
+                    db.execute("UPDATE experiments SET status='cancelled' WHERE id=?", (eid,))
+                else: raise ValueError("action inconnue")
+                s.event(db, "experiment_control", experiment=eid, action=act, value=b.get("value"), why=b.get("why", ""))
+            return self._send(200, {"ok": True})
+        m = re.fullmatch(r"/api/v1/workers/([\w.-]+)/control", p)
+        if m:
+            wid, act = m.group(1), b["action"]
+            with s.tx() as db:
+                if act == "pause": db.execute("UPDATE workers SET paused=1 WHERE id=?", (wid,))
+                elif act == "resume": db.execute("UPDATE workers SET paused=0 WHERE id=?", (wid,))
+                elif act == "revoke": db.execute("UPDATE workers SET revoked=1, online=0 WHERE id=?", (wid,))
+                elif act == "limits": db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["value"]), wid))
+                elif act == "canary": db.execute("UPDATE workers SET canary=? WHERE id=?", (1 if b.get("value", True) else 0, wid))
+                elif act in ("stop", "update"): db.execute("UPDATE workers SET command=? WHERE id=?", (act, wid))
+                else: raise ValueError("action inconnue")
+                s.event(db, "worker_control", worker=wid, action=act, value=b.get("value"))
+            if act == "revoke": app.planner.worker_restarted(wid)
+            return self._send(200, {"ok": True})
+        if p == "/api/v1/enroll-tokens" and method == "POST":
+            return self._send(200, {"enroll_token": s.create_enroll(b.get("label", ""), float(b.get("ttl_h", 72)), int(b.get("uses", 10)), bool(b.get("canary")))})
+        if p == "/api/v1/versions" and method == "POST":
+            man = b["manifest"]
+            if app.pubkey and not B.verify_manifest(man, app.pubkey): return self._send(400, {"error": "signature du manifeste invalide"})
+            if not re.fullmatch(r"[0-9a-f]{7,40}", man.get("version", "")): raise ValueError("identifiant de version invalide")
+            created = s.add_version(man, status="pending"); return self._send(200, {"created": created, "upload": f"/api/v1/versions/{man['version']}/bundle"})
+        m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/bundle", p)
+        if m and method == "PUT":
+            v = s.q1("SELECT * FROM versions WHERE id=?", (m.group(1),))
+            if not v: return self._send(404, {"error": "enregistrer le manifeste d'abord"})
+            n = int(self.headers.get("Content-Length", 0)); data = self.rfile.read(n); import hashlib
+            if hashlib.sha256(data).hexdigest() != v["bundle_sha"]: return self._send(400, {"error": "SHA-256 du bundle different du manifeste"})
+            path = s.dir / "bundles" / f"{m.group(1)}.tar.gz"; tmp = path.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, path)
+            auto = qs.get("auto_approve", ["1"])[0] == "1"; direct = qs.get("status", [""])[0]
+            with s.tx() as db:
+                st = direct if direct in ("approved", "canary") else "canary"
+                db.execute("UPDATE versions SET status=?, notes=? WHERE id=?", (st, (v["notes"] or "") + (" auto_approve" if auto else ""), m.group(1)))
+                s.event(db, "version_uploaded", version=m.group(1), status=st, size=n)
+            if st == "canary":   # deploiement progressif : un auto-test sur une machine avant toute generalisation
+                app.planner.submit({"experiment": {"id": "versions", "title": "Validation des versions (canari)", "priority": 50},
+                                    "tasks": [{"id": f"selftest_{m.group(1)}", "name": f"auto-test {m.group(1)}", "kind": "selftest", "version": m.group(1), "est_cost": 120, "max_attempts": 2,
+                                               "req": {"cores": 1, "ram_gb": 1}}]})
+            return self._send(200, {"ok": True, "status": st})
+        m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/control", p)
+        if m:
+            vid, act = m.group(1), b["action"]
+            with s.tx() as db:
+                if act in ("approve", "revoke", "canary"): db.execute("UPDATE versions SET status=? WHERE id=?", ({"approve": "approved", "revoke": "revoked", "canary": "canary"}[act], vid))
+                elif act == "equiv":   # migration VALIDEE : {"model": ["<ancienne empreinte>"]} -> ces anciennes empreintes sont declarees compatibles
+                    v = db.execute("SELECT equiv FROM versions WHERE id=?", (vid,)).fetchone(); eq = L(v["equiv"], {})
+                    for k, vals in b["value"].items(): eq[k] = sorted(set(eq.get(k, [])) | set(vals))
+                    db.execute("UPDATE versions SET equiv=? WHERE id=?", (J(eq), vid))
+                else: raise ValueError("action inconnue")
+                s.event(db, "version_control", "warning" if act == "revoke" else "info", version=vid, action=act, value=b.get("value"), why=b.get("why", ""))
+            app.planner.refresh(); return self._send(200, {"ok": True})
+        if p == "/api/v1/events/ack" and method == "POST":
+            with s.tx() as db:
+                if b.get("all"): db.execute("UPDATE events SET acked=1 WHERE attention=1")
+                else: db.executemany("UPDATE events SET acked=1 WHERE seq=?", [(int(x),) for x in b.get("seqs", [])])
+            return self._send(200, {"ok": True})
+        m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})/pin", p)
+        if m:
+            with s.tx() as db: db.execute("UPDATE artifacts SET pinned=? WHERE sha=?", (1 if b.get("pinned", True) else 0, m.group(1)))
+            return self._send(200, {"ok": True})
+        if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
+        if p == "/api/v1/publish/flush" and method == "POST":
+            return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
+        return self._send(404, {"error": "introuvable"})
+
+
+def make_server(app, host, port, cert=None, key=None):
+    H = type("H", (Handler,), {"app": app}); srv = ThreadingHTTPServer((host, port), H); srv.daemon_threads = True
+    if cert:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cert, key)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    return srv
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default=os.environ.get("OFSI_COORD_DATA", "./coord-data")); ap.add_argument("--host", default=os.environ.get("OFSI_COORD_HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("OFSI_COORD_PORT", "8787"))); ap.add_argument("--tls-cert"); ap.add_argument("--tls-key")
+    ap.add_argument("--quota-gb", type=float, default=float(os.environ.get("OFSI_ARTIFACT_QUOTA_GB", "5"))); ap.add_argument("--max-artifact-mb", type=float, default=float(os.environ.get("OFSI_MAX_ARTIFACT_MB", "512")))
+    a = ap.parse_args()
+    admin = os.environ.get("OFSI_ADMIN_TOKEN", "")
+    if len(admin) < 24: sys.exit("OFSI_ADMIN_TOKEN absent ou trop court (>= 24 caracteres) : voir distributed/README.md")
+    pub = None
+    app = App(a.data, admin, os.environ.get("OFSI_READ_TOKEN", ""), os.environ.get("OFSI_SIGNING_PUBKEY", ""), a.quota_gb, a.max_artifact_mb)
+    if os.environ.get("OFSI_GITHUB_REMOTE"):
+        from .publisher import Publisher
+        pub = Publisher(app.store, os.environ["OFSI_GITHUB_REMOTE"], os.environ.get("OFSI_GITHUB_BRANCH", "ofsi-distributed-results"), os.environ.get("OFSI_GITHUB_TOKEN", ""),
+                        pathlib.Path(a.data) / "publish-repo", interval=float(os.environ.get("OFSI_PUBLISH_INTERVAL_S", "300")))
+        app.publisher = pub; threading.Thread(target=pub.loop, args=(app.stop,), daemon=True).start()
+    threading.Thread(target=app.sweeper, daemon=True).start()
+    srv = make_server(app, a.host, a.port, a.tls_cert, a.tls_key)
+    print(f"coordinateur OpenFront SI sur {'https' if a.tls_cert else 'http'}://{a.host}:{a.port} (donnees : {a.data})", flush=True)
+    try: srv.serve_forever()
+    finally: app.stop.set()
+
+
+if __name__ == "__main__":
+    main()

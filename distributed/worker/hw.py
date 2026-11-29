@@ -1,0 +1,111 @@
+"""Detection materielle (bibliotheque standard, Linux et Windows) : CPU, coeurs, RAM, disque, GPU NVIDIA (nvidia-smi), PyTorch/CUDA, moteur OpenFront.
+Aucune donnee personnelle (pas de nom d'utilisateur, pas d'adresse) : seulement des caracteristiques materielles."""
+import json, os, platform, shutil, subprocess, sys, ctypes, pathlib
+
+
+def ram_gb():
+    """(total, disponible) en Go."""
+    if sys.platform.startswith("win"):
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
+                        ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MS(); m.dwLength = ctypes.sizeof(MS); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return round(m.ullTotalPhys / 2**30, 1), round(m.ullAvailPhys / 2**30, 1)
+    try:
+        info = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo") if l.split()}
+        return round(info["MemTotal"] / 2**20, 1), round(info.get("MemAvailable", info["MemFree"]) / 2**20, 1)
+    except Exception:
+        try:
+            tot = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2**30; return round(tot, 1), round(tot / 2, 1)
+        except Exception: return 0.0, 0.0
+
+
+def cpu_model():
+    try:
+        if sys.platform.startswith("linux"):
+            for l in open("/proc/cpuinfo"):
+                if l.startswith("model name"): return l.split(":", 1)[1].strip()
+        if sys.platform.startswith("win"):
+            import winreg
+            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"); return winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+    except Exception: pass
+    return platform.processor() or platform.machine()
+
+
+def physical_cores():
+    try:
+        if sys.platform.startswith("linux"):
+            pairs = set(); phys = core = None
+            for l in open("/proc/cpuinfo"):
+                if l.startswith("physical id"): phys = l.split(":")[1].strip()
+                elif l.startswith("core id"): core = l.split(":")[1].strip(); pairs.add((phys, core))
+            return len(pairs) or None
+    except Exception: pass
+    return None
+
+
+def gpus():
+    exe = shutil.which("nvidia-smi") or (r"C:\Windows\System32\nvidia-smi.exe" if os.path.exists(r"C:\Windows\System32\nvidia-smi.exe") else None)
+    if not exe: return []
+    try:
+        out = subprocess.run([exe, "--query-gpu=name,memory.total,memory.free,utilization.gpu,driver_version", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15).stdout
+        res = []
+        for l in out.strip().splitlines():
+            n, tot, free, util, drv = [x.strip() for x in l.split(",")]
+            res.append({"name": n, "vram_gb": round(float(tot) / 1024, 1), "vram_free_gb": round(float(free) / 1024, 1), "util": float(util), "driver": drv})
+        return res
+    except Exception: return []
+
+
+def probe_python(python, cwd=None):
+    """Interroge le Python d'execution (celui du runtime du projet) : PyTorch, CUDA, threads. Peut prendre quelques secondes (import torch)."""
+    code = ("import json,sys\ntry:\n import torch\n d={'torch':True,'torch_version':torch.__version__,'cuda':bool(torch.cuda.is_available()),'cuda_devices':[torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())] if torch.cuda.is_available() else []}\n"
+            "except Exception as e:\n d={'torch':False,'torch_error':str(e)[:200]}\ntry:\n import numpy; d['numpy']=True\nexcept Exception: d['numpy']=False\nd['python']=sys.version.split()[0]\nprint(json.dumps(d))")
+    try:
+        r = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=180, cwd=cwd)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception as e: return {"torch": False, "torch_error": f"python d'execution inutilisable : {e}"[:200]}
+
+
+def engine_ok(runtime_root):
+    if not runtime_root: return False, "runtime absent"
+    e = pathlib.Path(runtime_root) / "vendor" / "openfront-engine"
+    if not (e / "node_modules").is_dir() or not (e / "src").is_dir(): return False, f"moteur absent dans {e}"
+    return True, ""
+
+
+def find_node(runtime_root):
+    if os.environ.get("OFSI_NODE"): return os.environ["OFSI_NODE"]
+    if runtime_root:
+        r = pathlib.Path(runtime_root).resolve()
+        for c in (r / "tools/node24/node-v24.22.3-win-x64/node.exe", r / "tools/node24/node_modules/node/bin/node"):
+            if c.exists(): return str(c)
+    return shutil.which("node") or ""
+
+
+def find_python(runtime_root, configured=""):
+    if configured: return str(pathlib.Path(configured).resolve()) if os.sep in configured or "/" in configured else (shutil.which(configured) or configured)
+    if runtime_root:
+        r = pathlib.Path(runtime_root).resolve()
+        for c in (r / ".venv/bin/python", r / ".venv/Scripts/python.exe", r / ".venv-gpu/Scripts/python.exe", r / ".venv-gpu/bin/python", r / "python/python.exe"):
+            if c.exists(): return str(c)
+    return sys.executable
+
+
+def detect(work_dir, runtime_root="", python="", probe=True):
+    tot, avail = ram_gb(); du = shutil.disk_usage(work_dir); ok, why = engine_ok(runtime_root)
+    hw = {"os": f"{platform.system()} {platform.release()}", "arch": platform.machine(), "cpu_model": cpu_model(), "cores": os.cpu_count() or 1,
+          "physical_cores": physical_cores(), "ram_gb": tot, "ram_avail_gb": avail, "disk_free_gb": round(du.free / 2**30, 1), "gpus": gpus(),
+          "engine": ok, "engine_error": why, "node": bool(find_node(runtime_root)) if ok else False}
+    if probe:
+        py = find_python(runtime_root, python); hw.update(probe_python(py)); hw["python_exe"] = os.path.basename(py)
+    return hw
+
+
+def live(work_dir):
+    tot, avail = ram_gb(); g = gpus()
+    try: load = os.getloadavg()[0]
+    except (AttributeError, OSError): load = None
+    return {"ram_avail_gb": avail, "disk_free_gb": round(shutil.disk_usage(work_dir).free / 2**30, 1), "load1": load,
+            "gpu_util": [x["util"] for x in g], "vram_free_gb": [x["vram_free_gb"] for x in g]}

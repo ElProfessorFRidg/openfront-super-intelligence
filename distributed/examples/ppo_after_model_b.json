@@ -1,0 +1,14 @@
+{
+ "_doc": "PPO X doit partir du modele B en cours d'entrainement : X ATTEND B (jamais lance depuis une ancienne version). Pendant ce temps, les autres machines font des evaluations independantes. Si B echoue, X est BLOQUE et une intervention est demandee (aucun repli n'est autorise ici). Remplacer <SHA_CHAMPION> par le SHA-256 du champion envoye avec `ofsi_dist.py upload ... --kind checkpoint --pin`.",
+ "experiment": {"id": "exp_bx_2026_12", "title": "PPO X depuis le modele B", "hypothesis": "B (preentrainement ancre) donne une meilleure initialisation que le champion actuel pour PPO X", "priority": 20,
+   "rules": [{"on": "task_failed", "task": "B_train", "then": [{"action": "attention", "value": "B a echoue : decider si X doit partir du champion"}]}]},
+ "tasks": [
+  {"id": "B_train", "kind": "ppo_train", "params": {"envs": 8, "T": 64, "max_decisions": 60000, "seed": 101, "ckpt_every": 5, "lr": "3e-5", "ent": 0.005, "value_warmup": 8, "kl_ref": 1.0, "bc_coef": 0.0},
+   "init_from": {"sha": "<SHA_CHAMPION>"}, "compat_need": "checkpoint", "req": {"cores": 8, "ram_gb": 6, "gpu": "prefer"}, "est_cost": 60000, "unit": "decisions", "priority": 10,
+   "watch": {"metric": "recent200_winrate", "patience": 60, "min_delta": 0.01, "on_stagnation": "attention", "regression_drop": 0.15}},
+  {"id": "X_ppo", "kind": "ppo_train", "params": {"envs": 8, "T": 64, "max_decisions": 120000, "seed": 202, "ckpt_every": 5, "lr": "3e-5", "kl_ref": 1.0},
+   "init_from": {"task": "B_train"}, "compat_need": "checkpoint", "req": {"cores": 8, "ram_gb": 6, "gpu": "prefer"}, "est_cost": 120000, "unit": "decisions", "priority": 10},
+  {"id": "teacher_baseline_hard", "kind": "eval", "params": {"agent": "teacher", "maps": "train+heldout", "per": 4, "difficulties": "Hard", "seed0": 7000000, "envs": 4, "sample": true},
+   "req": {"cores": 4, "ram_gb": 3}, "est_cost": 48, "unit": "games", "value": 0.5}
+ ]
+}

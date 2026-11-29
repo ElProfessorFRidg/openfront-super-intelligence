@@ -1,0 +1,37 @@
+# Validation du calcul distribue — 2026-11-29 (session Claude Cloud)
+
+Machine de test UNIQUE : cloud Linux, Xeon 2,1 GHz, 4 coeurs, 15,7 Go, sans GPU. Chaque « ordinateur » = un PROCESSUS worker separe (dossier, jeton,
+cache, versions propres). **Aucun test sur plusieurs ordinateurs reels, aucun Windows reel, aucun VPS reel, aucune publication sur GitHub reel.**
+
+## Executes et reussis
+| suite | contenu | resultat |
+|---|---|---|
+| `distributed.tests.test_units` | Ed25519 (2 vecteurs RFC 8032), signature de manifeste, bundle deterministe sans `runs/`, empreintes de compatibilite, extraction tar securisee, liste blanche des parametres | 5/5 OK |
+| `distributed.tests.test_infra` | 3 workers + coordinateur HTTP reel, taches synthetiques (contrat identique a ppo2.py : STOP/PAUSE/checkpoint SHA-256/--resume) : 14 scenarios (§11 du README) | 14/14 OK (~82 s) |
+| `distributed.tests.test_engine` | 2 workers sur le VRAI moteur officiel (`db8bf7c4`) et le VRAI code (`ppo2.py`, `eval2.py`) | 2/2 OK (225 s) |
+
+Detail `test_engine` (mesure) :
+- version publiee en CANARI -> auto-test sur le moteur reel (reset Onion + 200 ticks, debit mesure) -> approuvee automatiquement ;
+- PPO reel (2 env., T=16, 96 decisions) sur un worker PENDANT qu'une evaluation independante du professeur tourne sur l'autre ;
+- 2 fragments `paired_eval` (professeur vs candidat produit par le PPO, `{"from_task"}`), un par worker, 8 parties chacun ; agregation : n=16 ;
+- DETERMINISME : la partie A du fragment 0, telechargee depuis le coordinateur, est IDENTIQUE (identifiant, carte, victoire, fin, progression a 1e-6)
+  a une execution directe de `eval2.py` hors systeme distribue (meme commit, meme graine) ;
+- `kill -9` d'un worker pendant un PPO reel apres son 1er checkpoint -> bail expire -> l'autre worker relance `ppo2.py --resume` depuis le checkpoint
+  remonte (« reprise update 1 ») -> 192 decisions atteintes (6 MAJ).
+- Limite : parties tronquees a 150 decisions (toutes en timeout, 0 victoire) : on valide la MECANIQUE, pas le niveau de jeu.
+
+## Deploiement (manuel, reussi)
+- Image Docker du coordinateur : 177 Mo (variante sans git, le miroir Debian HTTP etant bloque par le proxy de la session) ; RAM au repos **22,1 Mio**.
+- `docker compose --profile tls up` avec Caddy 2.10.2 (`OFSI_DOMAIN=localhost` -> CA interne) : CLI `keygen` / `release --approve` (bundle 246 Kio) /
+  `enroll-token` / `submit` / `brief` et un worker, **tous en HTTPS** a travers Caddy, certificat verifie (`cafile`). La tache a echoue comme attendu car
+  le commit publie (tete de la PR) ne contenait pas encore `distributed/` : preuve que seul le code COMMITE est deploye.
+- Paquet worker Windows/Linux : 29 Kio.
+
+## Bugs trouves et corriges pendant la validation
+1. Montage du moteur par liens symboliques par dossier : le chargeur `tsx` resout les alias `src/*` sans suivre les liens -> modules charges deux fois ->
+   erreur moteur `Cannot read properties of undefined (reading 'unitInfo')` en cours de partie (l'auto-test court passait !). Correctif : instance du moteur
+   en arbre de LIENS PHYSIQUES (aucun espace disque) partagee par adaptateur.
+2. Metrique surveillee `None` (aucune partie terminee) -> heartbeat en erreur 500 -> le bail aurait expire. Correctif : valeurs non numeriques ignorees.
+3. Identifiants de parties entiers dans l'empreinte des fragments (`join`). Corrige.
+4. Python du runtime cherche en chemin relatif quand aucun runtime n'est configure. Corrige (chemins absolus).
+5. Taches de test identiques fusionnees par la deduplication (comportement voulu) ; ajout de `replica` pour les repetitions volontaires.

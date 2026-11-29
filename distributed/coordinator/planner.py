@@ -1,0 +1,459 @@
+"""Ordonnancement scientifique : graphe dynamique des taches, attribution, baux, idempotence, regles pilotees par les resultats.
+
+Principes (voir distributed/README.md §4) :
+- Une tache n'est PRETE que si ses dependances dures sont reussies ET son initialisation preferee (`init_from`) est resolue. Si le modele B dont PPO X
+  doit partir est encore en cours, X ATTEND (statut `waiting`) : on ne le lance jamais depuis une ancienne version, sauf repli explicite (`fallback`
+  + `max_wait_s`) declare par Claude. Pendant ce temps les autres machines recoivent les taches independantes pretes.
+- Une dependance invalidee (echec/annulation) BLOQUE les taches dependantes (`blocked`) avec la raison, et cree un evenement « intervention requise ».
+- Attribution = score explicite et journalise (decision + alternatives + raisons) : priorite x valeur scientifique / duree estimee SUR CETTE machine,
+  corrige par l'adequation materielle (GPU reserve aux taches GPU), le risque d'obsolescence, les echecs precedents et l'anciennete.
+- Baux temporaires + heartbeats : un worker qui disparait perd son bail a expiration ; la tache repart du DERNIER checkpoint remonte.
+- Resultats idempotents (`result_id` choisi par le worker) ; un resultat tardif est accepte s'il arrive avant toute autre fin, sinon ignore (doublon)."""
+import json, time, secrets, math
+from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint
+from .store import J, L
+
+LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
+OFFLINE_S = 90           # sans nouvelles depuis 90 s -> machine hors ligne
+DEFAULT_RATE = {"seconds": 1.0, "decisions": 4.0, "games": 0.004, "updates": 0.05}   # unites/s PAR COEUR quand rien n'est mesure (ESTIME, sert au classement)
+WATCH_DEFAULT = {"patience": 30, "min_delta": 0.01, "mode": "max", "on_stagnation": "attention", "regression_drop": 0.15}
+
+
+class Planner:
+    def __init__(self, store):
+        self.s = store
+
+    # =====================================================================  soumission
+    def submit(self, spec):
+        """spec = {experiment:{id,title,hypothesis,priority,rules}, tasks:[{id?,name,kind,params,req,version,compat_need,priority,value,est_cost,unit,
+        deps:[id],init_from:{task,fallback,max_wait_s},inputs:[{sha,path}],watch,obsolete_if:[id],max_attempts,held}]}
+        Deduplication : une tache identique (meme type, parametres, version, entrees, init) deja connue n'est pas recreee (calcul redondant evite)."""
+        ex = spec.get("experiment") or {}; eid = ex.get("id") or ("exp_" + secrets.token_hex(4)); out = {"experiment": eid, "created": [], "duplicates": []}
+        with self.s.tx() as db:
+            if not db.execute("SELECT 1 FROM experiments WHERE id=?", (eid,)).fetchone():
+                db.execute("INSERT INTO experiments(id,title,hypothesis,created,priority,rules,meta) VALUES(?,?,?,?,?,?,?)",
+                           (eid, ex.get("title", eid), ex.get("hypothesis", ""), time.time(), float(ex.get("priority", 0)), J(ex.get("rules", [])), J(ex.get("meta", {}))))
+                self.s.event(db, "experiment_created", experiment=eid, title=ex.get("title", eid), hypothesis=ex.get("hypothesis", ""))
+            elif ex.get("rules") is not None:
+                db.execute("UPDATE experiments SET rules=? WHERE id=?", (J(ex["rules"]), eid))
+            for t in spec.get("tasks", []):
+                if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
+                fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica")} | {"exp": eid if t.get("unique_per_experiment", True) else ""})
+                dup = db.execute("SELECT id FROM tasks WHERE fingerprint=? OR id=?", (fp, t.get("id") or "")).fetchone()
+                if dup: out["duplicates"].append(dup["id"]); continue
+                tid = t.get("id") or ("t_" + secrets.token_hex(5)); deps = list(t.get("deps", []))
+                for k in ("agent", "agent_a", "agent_b"):        # agent produit par une autre tache -> dependance dure ajoutee automatiquement
+                    src = (t.get("params") or {}).get(k)
+                    if isinstance(src, dict) and src.get("from_task") and src["from_task"] not in deps: deps.append(src["from_task"])
+                t = {**t, "deps": deps}
+                db.execute("""INSERT INTO tasks(id,experiment_id,name,kind,params,req,version,compat_need,priority,value,est_cost,unit,deps,init_from,inputs,watch,obsolete_if,
+                              status,max_attempts,fingerprint,created,updated,waiting_since) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           (tid, eid, t.get("name", tid), t["kind"], J(t.get("params", {})), J(t.get("req", {})), t.get("version", "latest"), t.get("compat_need", ""),
+                            float(t.get("priority", 0)), float(t.get("value", 1)), float(t.get("est_cost", 60)), t.get("unit", "seconds"), J(t.get("deps", [])),
+                            J(t.get("init_from")), J(t.get("inputs", [])), J(t.get("watch")), J(t.get("obsolete_if", [])), "held" if t.get("held") else "waiting",
+                            int(t.get("max_attempts", 3)), fp, time.time(), time.time(), time.time()))
+                self.s.event(db, "task_created", task=tid, experiment=eid, kind=t["kind"], name=t.get("name", tid), held=bool(t.get("held")))
+                out["created"].append(tid)
+            self._refresh(db)
+        return out
+
+    # =====================================================================  graphe des dependances
+    def _refresh(self, db):
+        """Recalcule waiting/ready/blocked pour toutes les taches non demarrees. Appele apres CHAQUE changement d'etat (cout negligeable a cette echelle)."""
+        tasks = {r["id"]: dict(r) for r in db.execute("SELECT id,status,checkpoint_sha,result FROM tasks")}
+        for t in db.execute("SELECT * FROM tasks WHERE status IN ('waiting','ready','blocked')").fetchall():
+            t = dict(t); state, reason, resolved = "ready", "", L(t["resolved"], {})
+            for d in L(t["deps"], []):
+                did = d if isinstance(d, str) else d.get("task"); dt = tasks.get(did)
+                if dt is None: state, reason = "blocked", f"dependance inconnue {did}"; break
+                if dt["status"] in ("failed", "cancelled"): state, reason = "blocked", f"dependance {did} : {dt['status']}"; break
+                if dt["status"] != "succeeded": state, reason = "waiting", f"attend {did} ({dt['status']})"
+            init = L(t["init_from"])
+            if state != "blocked" and init:
+                src = tasks.get(init.get("task")) if init.get("task") else None
+                if init.get("sha") and not init.get("task"): resolved["init_sha"] = init["sha"]; resolved["init_from"] = "sha"
+                elif src is None: state, reason = "blocked", f"init_from inconnue {init.get('task')}"
+                elif src["status"] == "succeeded" and src["checkpoint_sha"]:
+                    resolved["init_sha"] = src["checkpoint_sha"]; resolved["init_from"] = init["task"]
+                elif src["status"] in ("failed", "cancelled") or (src["status"] == "succeeded" and not src["checkpoint_sha"]):
+                    if init.get("fallback"): resolved["init_sha"] = init["fallback"]; resolved["init_from"] = "fallback"
+                    else: state, reason = "blocked", f"le modele source {init['task']} n'est pas disponible ({src['status']}) et aucun repli n'est autorise"
+                else:
+                    waited = time.time() - (t["waiting_since"] or time.time())
+                    if init.get("fallback") and init.get("max_wait_s") is not None and waited > float(init["max_wait_s"]):
+                        resolved["init_sha"] = init["fallback"]; resolved["init_from"] = "fallback_timeout"
+                    else:
+                        state = "waiting"; reason = f"attend le modele de {init['task']} ({src['status']}) au lieu de partir d'une version anterieure"
+            if state != t["status"] or reason != t["reason"] or resolved != L(t["resolved"], {}):
+                db.execute("UPDATE tasks SET status=?, reason=?, resolved=?, updated=? WHERE id=?", (state, reason, J(resolved), time.time(), t["id"]))
+                if state == "blocked" and t["status"] != "blocked":
+                    db.execute("UPDATE tasks SET attention=1 WHERE id=?", (t["id"],))
+                    self.s.event(db, "dependency_invalidated", "warning", task=t["id"], experiment=t["experiment_id"], attention=True, reason=reason)
+                elif state == "ready" and t["status"] != "ready":
+                    self.s.event(db, "task_ready", task=t["id"], experiment=t["experiment_id"], init=resolved.get("init_from", ""))
+                    if resolved.get("init_from", "").startswith("fallback"):
+                        self.s.event(db, "init_fallback_used", "warning", task=t["id"], experiment=t["experiment_id"], attention=True, why=resolved["init_from"])
+
+    def refresh(self):
+        with self.s.tx() as db: self._refresh(db)
+
+    # =====================================================================  versions
+    def _resolve_version(self, db, t, worker):
+        """Version a executer. 'latest' = la plus recente APPROUVEE compatible avec le checkpoint d'entree (cles COMPAT_FOR[compat_need]).
+        Une version `canary` n'est donnee qu'aux machines canari. Retourne (version_id, raison_refus)."""
+        need_keys = COMPAT_FOR.get(t["compat_need"] or "", [])
+        resolved = L(t["resolved"], {}); ref_sha = t["checkpoint_sha"] or resolved.get("init_sha")
+        ref_compat = None
+        if ref_sha and need_keys:
+            a = db.execute("SELECT compat FROM artifacts WHERE sha=?", (ref_sha,)).fetchone(); ref_compat = L(a["compat"], {}) if a else {}
+            if not ref_compat: ref_compat = None
+        if t["checkpoint_sha"] and resolved.get("version"):            # reprise : on reste sur la version deja utilisee si elle est toujours valide
+            v = db.execute("SELECT id,status FROM versions WHERE id=?", (resolved["version"],)).fetchone()
+            if v and v["status"] in ("approved", "canary"): return v["id"], ""
+        allowed = ("approved", "canary") if worker["canary"] else ("approved",)
+        if t["version"] and t["version"] != "latest":
+            v = db.execute("SELECT id,status FROM versions WHERE id=?", (t["version"],)).fetchone()
+            if not v: return None, f"version {t['version']} inconnue"
+            if v["status"] == "revoked": return None, f"version {t['version']} revoquee"
+            if v["status"] not in allowed and t["kind"] != "selftest": return None, f"version {t['version']} en canari (machine non canari)"
+            cands = [v["id"]]
+        else:
+            cands = [r["id"] for r in db.execute(f"SELECT id FROM versions WHERE status IN ({','.join('?' * len(allowed))}) ORDER BY created DESC", allowed)]
+            if not cands: return None, "aucune version approuvee"
+        for vid in cands:
+            if ref_compat is None: return vid, ""
+            vc = self.s.version_compat(vid); eq = vc.get("_equiv", {})
+            bad = [k for k in need_keys if ref_compat.get(k) != vc.get(k) and ref_compat.get(k) not in eq.get(k, [])]
+            if not bad: return vid, ""
+        return None, f"aucune version approuvee compatible avec le checkpoint d'entree (cles {need_keys})"
+
+    # =====================================================================  attribution
+    def _capacity(self, w):
+        hw, lim = L(w["hw"], {}), L(w["limits"], {})
+        cores = min(hw.get("cores", 1), lim.get("max_cores") or 10**6); ram = min(hw.get("ram_gb", 1), lim.get("max_ram_gb") or 10**6)
+        gpus = [g for g in hw.get("gpus", []) if lim.get("use_gpu", True)]
+        return {"cores": cores, "ram": ram, "gpu": bool(gpus), "vram": max([g.get("vram_gb", 0) for g in gpus] or [0]), "engine": hw.get("engine", False),
+                "torch": hw.get("torch", False), "cuda": hw.get("cuda", False) and bool(gpus), "disk": hw.get("disk_free_gb", 0), "kinds": lim.get("allowed_kinds"),
+                "max_h": lim.get("max_task_hours"), "os": hw.get("os", "")}
+
+    def _fit(self, t, cap, w):
+        req = L(t["req"], {})
+        if cap["kinds"] and t["kind"] not in cap["kinds"]: return False, f"type {t['kind']} refuse par la machine"
+        if w["id"] in L(t["excluded"], []): return False, "a deja echoue sur cette machine"
+        if req.get("cores", 1) > cap["cores"]: return False, f"{req.get('cores')} coeurs requis > {cap['cores']}"
+        if req.get("ram_gb", 0) > cap["ram"]: return False, f"{req.get('ram_gb')} Go RAM requis > {cap['ram']}"
+        if req.get("disk_gb", 0) > cap["disk"]: return False, f"{req.get('disk_gb')} Go disque requis"
+        if req.get("gpu") is True and not cap["cuda"]: return False, "GPU CUDA requis"
+        if req.get("vram_gb", 0) > cap["vram"] and req.get("gpu") is True: return False, f"{req['vram_gb']} Go VRAM requis"
+        if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"]: return False, "moteur OpenFront absent sur la machine"
+        if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
+        if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
+        return True, ""
+
+    def _rate(self, w, t, cap):
+        perf = L(w["perf"], {}).get(f"{t['kind']}:{t['unit']}")
+        if perf: return perf, "mesure"
+        return DEFAULT_RATE.get(t["unit"], 1.0) * (max(1, L(t["req"], {}).get("cores", 1)) if t["unit"] != "seconds" else 1), "estime"
+
+    def _score(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids):
+        rate, src = self._rate(w, t, cap); hours = max(t["est_cost"] / max(rate, 1e-9) / 3600, 1 / 120)
+        if cap["max_h"] and hours > cap["max_h"]: return None, f"duree estimee {hours:.1f} h > limite {cap['max_h']} h"
+        prio = exp_prio + t["priority"]; s = (2 ** (prio / 10)) * t["value"] / hours; why = [f"prio {prio:g}", f"valeur {t['value']:g}", f"~{hours:.2f} h ({src})"]
+        req = L(t["req"], {})
+        if req.get("gpu") == "prefer" and cap["cuda"]: s *= 3; why.append("GPU utile x3")
+        if not req.get("gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
+        obs = [o for o in L(t["obsolete_if"], []) if o in running_ids]
+        if obs: s *= 0.2; why.append(f"risque d'obsolescence ({','.join(obs)} en cours) x0,2")
+        if t["attempts"]: s *= 0.7 ** t["attempts"]; why.append(f"{t['attempts']} echec(s) x0,7^n")
+        age_h = (time.time() - t["created"]) / 3600; s *= 1 + min(age_h, 48) / 24
+        closed = [e - b for b, e in L(w["sessions"], [])[:-1]]
+        if len(closed) >= 3:
+            avg = sum(closed[-10:]) / len(closed[-10:]) / 3600
+            if hours > 2 * avg: s *= 0.5; why.append(f"machine disponible ~{avg:.1f} h en moyenne x0,5")
+        return s, ", ".join(why)
+
+    def claim(self, worker_id, live=None):
+        with self.s.tx() as db:
+            w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone())
+            self._touch(db, w, live)
+            if w["paused"]: db.execute("UPDATE workers SET idle_reason=? WHERE id=?", ("en pause", worker_id)); return {"task": None, "reason": "machine en pause"}
+            busy = db.execute("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchone()
+            if busy: return {"task": None, "reason": f"tache {busy['id']} deja en cours sur cette machine"}
+            self._refresh(db); cap = self._capacity(w)
+            ready = [dict(r) for r in db.execute("SELECT * FROM tasks WHERE status='ready'")]
+            exps = {r["id"]: dict(r) for r in db.execute("SELECT id,priority,status FROM experiments")}
+            running_ids = {r["id"] for r in db.execute("SELECT id FROM tasks WHERE status IN ('leased','running')")}
+            gpu_backlog = any(L(t["req"], {}).get("gpu") is True for t in ready)
+            scored, rejected = [], {}
+            for t in ready:
+                if exps.get(t["experiment_id"], {}).get("status") == "paused": rejected.setdefault("experience en pause", []).append(t["id"]); continue
+                ok, why = self._fit(t, cap, w)
+                if not ok: rejected.setdefault(why, []).append(t["id"]); continue
+                vid, vwhy = self._resolve_version(db, t, w)
+                if not vid: rejected.setdefault(vwhy, []).append(t["id"]); continue
+                s, swhy = self._score(db, t, w, cap, exps.get(t["experiment_id"], {}).get("priority", 0), gpu_backlog, running_ids)
+                if s is None: rejected.setdefault(swhy, []).append(t["id"]); continue
+                scored.append((s, t, vid, swhy))
+            if not scored:
+                waiting = db.execute("SELECT COUNT(*) n FROM tasks WHERE status='waiting'").fetchone()["n"]
+                reason = "; ".join(f"{k} ({len(v)})" for k, v in rejected.items()) or ("aucune tache prete" + (f", {waiting} en attente de dependances" if waiting else ""))
+                db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (reason[:500], worker_id)); return {"task": None, "reason": reason}
+            scored.sort(key=lambda x: -x[0]); s, t, vid, why = scored[0]
+            lease = "l_" + secrets.token_hex(8); resolved = L(t["resolved"], {}); resolved["version"] = vid
+            db.execute("UPDATE tasks SET status='leased', lease_id=?, lease_worker=?, lease_expires=?, resolved=?, updated=?, control='' WHERE id=?",
+                       (lease, worker_id, time.time() + LEASE_S, J(resolved), time.time(), t["id"]))
+            db.execute("UPDATE workers SET idle_reason='' WHERE id=?", (worker_id,))
+            self.s.event(db, "decision", task=t["id"], worker=worker_id, experiment=t["experiment_id"], score=round(s, 4), why=why, version=vid,
+                         alternatives=[{"task": x[1]["id"], "score": round(x[0], 4), "why": x[3]} for x in scored[1:4]],
+                         not_eligible={k: v[:5] for k, v in rejected.items()})
+            v = db.execute("SELECT manifest FROM versions WHERE id=?", (vid,)).fetchone()
+            params = L(t["params"], {})
+            for k in ("agent", "agent_a", "agent_b"):
+                if isinstance(params.get(k), dict) and params[k].get("from_task"):
+                    src = db.execute("SELECT checkpoint_sha FROM tasks WHERE id=?", (params[k]["from_task"],)).fetchone()
+                    params[k] = {"sha": src["checkpoint_sha"], "from_task": params[k]["from_task"]}
+            task = {k: t[k] for k in ("id", "experiment_id", "name", "kind", "unit")}
+            task.update(params=params, req=L(t["req"], {}), inputs=L(t["inputs"], []), init_sha=resolved.get("init_sha", ""), resume_sha=t["checkpoint_sha"],
+                        watch=L(t["watch"]), lease_id=lease, lease_s=LEASE_S, attempt=t["attempts"] + 1)
+            return {"task": task, "version": L(v["manifest"]), "decision": why}
+
+    # =====================================================================  suivi d'execution
+    def _touch(self, db, w, live=None):
+        """Derniere activite + sessions [debut, fin] (disponibilite moyenne mesuree de la machine, utilisee par l'attribution)."""
+        now = time.time(); sess = L(w["sessions"], [])
+        if not w["online"]:
+            db.execute("UPDATE workers SET online=1 WHERE id=?", (w["id"],)); self.s.event(db, "worker_online", worker=w["id"], name=w["name"]); sess.append([now, now])
+        elif sess: sess[-1][1] = now
+        else: sess = [[now, now]]
+        db.execute("UPDATE workers SET last_seen=?, sessions=?, live=COALESCE(?, live) WHERE id=?", (now, J(sess[-20:]), J(live) if live else None, w["id"]))
+
+    def _lease_ok(self, db, task_id, lease_id, worker_id):
+        t = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        return (dict(t) if t else None), bool(t and t["lease_id"] == lease_id and t["lease_worker"] == worker_id and t["status"] in ("leased", "running", "suspending"))
+
+    def heartbeat(self, worker_id, body):
+        with self.s.tx() as db:
+            w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w, body.get("live"))
+            resp = {"command": w["command"] or ("pause" if w["paused"] else ""), "limits": L(w["limits"], {})}
+            if w["command"]: db.execute("UPDATE workers SET command='' WHERE id=?", (worker_id,))
+            tid = body.get("task_id")
+            if not tid: return resp
+            t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
+            if not ok:
+                resp["task_command"] = "abort"; resp["reason"] = "bail perdu (tache reattribuee ou terminee ailleurs)"; return resp
+            if t["status"] == "leased":
+                db.execute("UPDATE tasks SET status='running', started=COALESCE(started, ?) WHERE id=?", (time.time(), tid))
+                self.s.event(db, "task_started", task=tid, worker=worker_id, experiment=t["experiment_id"], version=L(t["resolved"], {}).get("version"), attempt=t["attempts"] + 1)
+            prog = body.get("progress") or {}
+            if body.get("checkpoint_sha"): db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (body["checkpoint_sha"], tid))
+            if prog: self._watch(db, t, prog, worker_id)
+            for row in (body.get("metrics") or [])[-200:]:
+                db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, row.get("update", row.get("step")), time.time(), J(row)))
+            db.execute("UPDATE tasks SET lease_expires=?, progress=CASE WHEN ?='{}' THEN progress ELSE ? END, updated=? WHERE id=?",
+                       (time.time() + LEASE_S, J(prog), J(prog), time.time(), tid))
+            ctl = db.execute("SELECT control FROM tasks WHERE id=?", (tid,)).fetchone()["control"]
+            if ctl: resp["task_command"] = ctl
+            return resp
+
+    def _watch(self, db, t, prog, worker_id):
+        """Surveillance des metriques intermediaires : nouveau meilleur, stagnation (patience), regression (chute depuis le meilleur)."""
+        watch = L(t["watch"])
+        if not watch or not isinstance(prog.get(watch.get("metric")), (int, float)) or isinstance(prog.get(watch.get("metric")), bool): return
+        cfg = {**WATCH_DEFAULT, **watch}; val = float(prog[cfg["metric"]])
+        if val != val: return                                                    # NaN : ignore
+        step = prog.get("step", prog.get("update", 0)) or 0; best = L(t["best"], {})
+        better = best.get("value") is None or (val > best["value"] + cfg["min_delta"] if cfg["mode"] == "max" else val < best["value"] - cfg["min_delta"])
+        if better:
+            best = {"value": val, "step": step, "t": time.time(), "flags": best.get("flags", [])}
+            if "stagnation" in best["flags"]: best["flags"].remove("stagnation")
+            self.s.event(db, "new_best_metric", task=t["id"], worker=worker_id, experiment=t["experiment_id"], metric=cfg["metric"], value=val, step=step)
+        else:
+            flags = best.setdefault("flags", [])
+            if step - best.get("step", 0) >= cfg["patience"] and "stagnation" not in flags:
+                flags.append("stagnation")
+                act = cfg["on_stagnation"]
+                self.s.event(db, "stagnation", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], attention=(act == "attention"),
+                             metric=cfg["metric"], best=best["value"], since_step=best.get("step"), step=step, action=act)
+                if act in ("suspend", "cancel"): db.execute("UPDATE tasks SET control=? WHERE id=?", (act, t["id"]))
+            drop = (best["value"] - val) if cfg["mode"] == "max" else (val - best["value"])
+            if cfg.get("regression_drop") and drop >= cfg["regression_drop"] and "regression" not in flags:
+                flags.append("regression")
+                self.s.event(db, "regression", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], attention=True, metric=cfg["metric"], best=best["value"], value=val, step=step)
+        db.execute("UPDATE tasks SET best=? WHERE id=?", (J(best), t["id"]))
+
+    # =====================================================================  fin de tache (idempotente)
+    def complete(self, worker_id, body):
+        rid = body.get("result_id") or ""
+        if not rid: raise ValueError("result_id obligatoire (idempotence)")
+        with self.s.tx() as db:
+            prev = db.execute("SELECT response FROM results WHERE result_id=?", (rid,)).fetchone()
+            if prev: return {**L(prev["response"]), "idempotent_replay": True}
+            w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w)
+            tid, outcome = body["task_id"], body["outcome"]; t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
+            if t is None: raise ValueError("tache inconnue")
+            if not ok:
+                if t["status"] in TERMINAL or outcome != "succeeded":
+                    resp = {"accepted": False, "reason": f"resultat tardif ignore (tache {t['status']})"}
+                    self.s.event(db, "late_result_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"])
+                else:   # premiere fin reussie, meme si le bail a ete perdu : on l'accepte et on annule l'execution en double
+                    if t["lease_worker"] and t["lease_worker"] != worker_id: db.execute("UPDATE tasks SET control='cancel' WHERE id=?", (tid,))
+                    self._finish_success(db, t, worker_id, body); resp = {"accepted": True, "late": True}
+                    self.s.event(db, "late_result_accepted", task=tid, worker=worker_id, experiment=t["experiment_id"], other_holder=t["lease_worker"])
+            elif outcome == "succeeded": self._finish_success(db, t, worker_id, body); resp = {"accepted": True}
+            elif outcome == "suspended":
+                db.execute("UPDATE tasks SET status=?, control='', lease_id=NULL, lease_worker=NULL, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), progress=?, updated=? WHERE id=?",
+                           ("ready" if (t["control"] == "requeue" or body.get("requeue")) else "suspended", body.get("checkpoint_sha", ""), J(body.get("progress") or L(t["progress"], {})), time.time(), tid))
+                self._account(db, t, body); self.s.event(db, "task_suspended", task=tid, worker=worker_id, experiment=t["experiment_id"], checkpoint=body.get("checkpoint_sha", ""), requeued=t["control"] == "requeue" or bool(body.get("requeue")), why=body.get("error", ""))
+                resp = {"accepted": True}
+            elif outcome == "cancelled":
+                db.execute("UPDATE tasks SET status='cancelled', control='', lease_id=NULL, finished=?, updated=?, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha) WHERE id=?", (time.time(), time.time(), body.get("checkpoint_sha", ""), tid))
+                self._account(db, t, body); self.s.event(db, "task_cancelled", task=tid, worker=worker_id, experiment=t["experiment_id"], reason=body.get("error", "")); resp = {"accepted": True}
+            else: resp = self._finish_failure(db, t, worker_id, body)
+            db.execute("INSERT INTO results VALUES(?,?,?,?,?,?,?,?)", (rid, tid, body.get("lease_id"), worker_id, time.time(), outcome, J(resp.get("accepted")), J(resp)))
+            self._refresh(db)
+            return resp
+
+    def _account(self, db, t, body):
+        el = float(body.get("elapsed_s", 0)); col = "gpu_seconds" if body.get("used_gpu") else "cpu_seconds"
+        db.execute(f"UPDATE tasks SET {col}={col}+? WHERE id=?", (el, t["id"]))
+
+    def _finish_success(self, db, t, worker_id, body):
+        tid = t["id"]; res = dict(body.get("result") or {})
+        if body.get("artifacts"): res["artifacts"] = body["artifacts"]
+        db.execute("UPDATE tasks SET status='succeeded', result=?, finished=?, updated=?, control='', lease_id=NULL, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), progress=COALESCE(?,progress) WHERE id=?",
+                   (J(res), time.time(), time.time(), body.get("checkpoint_sha", ""), J(body["progress"]) if body.get("progress") else None, tid))
+        self._account(db, t, body)
+        if body.get("checkpoint_sha"):
+            db.execute("UPDATE artifacts SET compat=? WHERE sha=? AND compat='{}'", (J(self.s.version_compat(L(t["resolved"], {}).get("version")) or {}), body["checkpoint_sha"]))
+        # debit mesure (unites/s) -> attribution future plus juste sur CETTE machine
+        units, el = res.get("units_done"), float(body.get("elapsed_s", 0))
+        if units and el > 0:
+            w = db.execute("SELECT perf FROM workers WHERE id=?", (worker_id,)).fetchone(); perf = L(w["perf"], {}); key = f"{t['kind']}:{t['unit']}"; r = units / el
+            perf[key] = round(r if key not in perf else 0.7 * perf[key] + 0.3 * r, 6); db.execute("UPDATE workers SET perf=? WHERE id=?", (J(perf), worker_id))
+        self.s.event(db, "task_succeeded", task=tid, worker=worker_id, experiment=t["experiment_id"], summary=res.get("summary", ""), elapsed_s=body.get("elapsed_s"))
+        if res.get("champion"): self.s.event(db, "new_champion", "success", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=True, sha=body.get("checkpoint_sha", ""), detail=res.get("summary", ""))
+        if res.get("discovery"): self.s.event(db, "discovery", "success", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=True, detail=res["discovery"])
+        if body.get("checkpoint_sha") and res.get("champion"): db.execute("UPDATE artifacts SET pinned=1 WHERE sha=?", (body["checkpoint_sha"],))
+        self._publish_task(db, t, worker_id, body, "succeeded")
+        self._rules(db, t["experiment_id"], tid, "task_succeeded", res)
+
+    def _finish_failure(self, db, t, worker_id, body):
+        tid = t["id"]; err = (body.get("error") or "")[-4000:]; code = body.get("exit_code"); attempts = t["attempts"] + 1
+        oom = code in (137, -9, 3221225477) or "MemoryError" in err or "out of memory" in err.lower()
+        cls = "oom" if oom else ("env" if body.get("error_class") == "env" else "crash")
+        excluded = L(t["excluded"], []); req = L(t["req"], {})
+        if cls in ("oom", "env"): excluded.append(worker_id)                       # probleme propre a la machine : ne pas y retourner
+        if oom: req["ram_gb"] = round(max(req.get("ram_gb", 2), 2) * 1.5, 1)
+        retry = attempts < t["max_attempts"]
+        db.execute("UPDATE tasks SET status=?, attempts=?, excluded=?, req=?, reason=?, lease_id=NULL, lease_worker=NULL, control='', updated=?, finished=CASE WHEN ? THEN NULL ELSE ? END, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), attention=? WHERE id=?",
+                   ("ready" if retry else "failed", attempts, J(excluded), J(req), f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""), 0 if retry else 1, tid))
+        self._account(db, t, body)
+        self.s.event(db, "task_failed", "warning" if retry else "error", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=not retry,
+                     error_class=cls, exit_code=code, attempt=attempts, retry=retry, error=err[-1500:], checkpoint_kept=body.get("checkpoint_sha") or t["checkpoint_sha"])
+        if not retry:
+            self._publish_task(db, {**t, "attempts": attempts}, worker_id, body, "failed"); self._rules(db, t["experiment_id"], tid, "task_failed", {"error_class": cls})
+        return {"accepted": True, "retry": retry}
+
+    def _publish_task(self, db, t, worker_id, body, outcome):
+        """Resultat positif OU negatif publie sur GitHub (chemin unique : experience / tache / resultat)."""
+        w = db.execute("SELECT hw FROM workers WHERE id=?", (worker_id,)).fetchone(); hw = L(w["hw"], {}) if w else {}
+        resolved = L(t["resolved"], {}); vc = self.s.version_compat(resolved.get("version")) or {}
+        v = db.execute("SELECT commit_sha FROM versions WHERE id=?", (resolved.get("version"),)).fetchone()
+        doc = {"experiment": t["experiment_id"], "task": t["id"], "name": t["name"], "kind": t["kind"], "outcome": outcome, "result_id": body.get("result_id"),
+               "params": L(t["params"], {}), "req": L(t["req"], {}), "attempts": t["attempts"] + (1 if outcome == "succeeded" else 0),
+               "reproducibility": {"code_commit": v["commit_sha"] if v else None, "version": resolved.get("version"), "compat": {k: x for k, x in vc.items() if not k.startswith("_")},
+                                   "init_checkpoint_sha256": resolved.get("init_sha", ""), "init_from": resolved.get("init_from", ""), "inputs": L(t["inputs"], []),
+                                   "machine": {"worker": worker_id, "cpu": hw.get("cpu_model"), "cores": hw.get("cores"), "ram_gb": hw.get("ram_gb"), "os": hw.get("os"),
+                                               "gpu": [g.get("name") for g in hw.get("gpus", [])], "torch": hw.get("torch_version"), "device_used": body.get("device", "")}},
+               "result": body.get("result"), "error": (body.get("error") or "")[-3000:] or None, "elapsed_s": body.get("elapsed_s"),
+               "checkpoint": {"sha256": body.get("checkpoint_sha") or t["checkpoint_sha"] or None, "stored_on": "coordinateur (adresse par contenu)"},
+               "artifacts": body.get("artifacts", []), "metrics_tail": (body.get("metrics_tail") or [])[-20:], "published": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        self.s.enqueue_publish(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", doc)
+
+    # =====================================================================  regles pilotees par les resultats
+    def _rules(self, db, eid, tid, on, result):
+        """Regles declaratives de l'experience (aucun code execute) : {on, task, if:[{path,op,value}], then:[{action,target,value}]}.
+        Actions : set_priority, enable (tache 'held' -> waiting), cancel, suspend, attention, set_value."""
+        e = db.execute("SELECT rules FROM experiments WHERE id=?", (eid,)).fetchone()
+        for i, r in enumerate(L(e["rules"], []) if e else []):
+            if r.get("on") != on or r.get("task", "*") not in ("*", tid) or r.get("fired"): continue
+            if not all(_cond(result, c) for c in r.get("if", [])): continue
+            for a in r.get("then", []):
+                tgt = a.get("target")
+                if a["action"] == "set_priority": db.execute("UPDATE tasks SET priority=? WHERE id=?", (float(a["value"]), tgt))
+                elif a["action"] == "set_value": db.execute("UPDATE tasks SET value=? WHERE id=?", (float(a["value"]), tgt))
+                elif a["action"] == "enable": db.execute("UPDATE tasks SET status='waiting', waiting_since=? WHERE id=? AND status='held'", (time.time(), tgt))
+                elif a["action"] == "cancel": self._cancel(db, tgt, f"regle {i} ({on} {tid})")
+                elif a["action"] == "suspend": db.execute("UPDATE tasks SET control='suspend' WHERE id=? AND status IN ('leased','running')", (tgt,))
+                elif a["action"] == "attention": self.s.event(db, "rule_attention", "warning", task=tid, experiment=eid, attention=True, message=a.get("value", ""))
+            self.s.event(db, "rule_fired", task=tid, experiment=eid, rule=i, actions=r.get("then", []))
+            if r.get("once", True):
+                rules = L(e["rules"], []); rules[i]["fired"] = True; db.execute("UPDATE experiments SET rules=? WHERE id=?", (J(rules), eid))
+
+    # =====================================================================  controles (Claude / dashboard)
+    def _cancel(self, db, tid, why):
+        t = db.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()
+        if not t or t["status"] in TERMINAL: return False
+        if t["status"] in ("leased", "running", "suspending"): db.execute("UPDATE tasks SET control='cancel', reason=? WHERE id=?", (why, tid))
+        else: db.execute("UPDATE tasks SET status='cancelled', reason=?, finished=? WHERE id=?", (why, time.time(), tid))
+        self.s.event(db, "task_cancel_requested", task=tid, reason=why); return True
+
+    def control_task(self, tid, action, value=None, why=""):
+        with self.s.tx() as db:
+            t = db.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+            if not t: raise ValueError("tache inconnue")
+            if action == "cancel": self._cancel(db, tid, why or "demande")
+            elif action == "suspend":
+                if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='suspend', status='suspending' WHERE id=?", (tid,))
+                elif t["status"] in ("ready", "waiting"): db.execute("UPDATE tasks SET status='suspended' WHERE id=?", (tid,))
+            elif action == "requeue":   # liberer la machine mais laisser la tache continuer ailleurs depuis son checkpoint
+                if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='requeue', status='suspending' WHERE id=?", (tid,))
+            elif action == "resume":
+                if t["status"] in ("suspended", "blocked", "failed", "held"): db.execute("UPDATE tasks SET status='waiting', attention=0, attempts=CASE WHEN status='failed' THEN 0 ELSE attempts END, finished=NULL, waiting_since=? WHERE id=?", (time.time(), tid))
+            elif action == "priority": db.execute("UPDATE tasks SET priority=? WHERE id=?", (float(value), tid))
+            elif action == "value": db.execute("UPDATE tasks SET value=? WHERE id=?", (float(value), tid))
+            elif action == "init_from": db.execute("UPDATE tasks SET init_from=?, resolved='{}' WHERE id=?", (J(value), tid))
+            elif action == "unexclude": db.execute("UPDATE tasks SET excluded='[]' WHERE id=?", (tid,))
+            else: raise ValueError(f"action inconnue {action}")
+            self.s.event(db, "task_control", task=tid, action=action, value=value, why=why)
+            self._refresh(db)
+
+    # =====================================================================  balayage periodique (baux expires, machines hors ligne)
+    def sweep(self):
+        now = time.time(); out = {"expired": [], "offline": []}
+        with self.s.tx() as db:
+            for t in db.execute("SELECT * FROM tasks WHERE status IN ('leased','running','suspending') AND lease_expires < ?", (now,)).fetchall():
+                t = dict(t); attempts = t["attempts"] + 1; retry = attempts < t["max_attempts"] + 2      # une coupure reseau n'est pas un bug : marge de 2
+                db.execute("UPDATE tasks SET status=?, attempts=?, lease_id=NULL, lease_worker=NULL, control='', reason=?, attention=? WHERE id=?",
+                           ("ready" if retry else "failed", attempts, "bail expire (machine eteinte ou coupure reseau)", 0 if retry else 1, t["id"]))
+                self.s.event(db, "lease_expired", "warning", task=t["id"], worker=t["lease_worker"], experiment=t["experiment_id"], attention=not retry,
+                             resume_from=t["checkpoint_sha"] or "debut", retry=retry)
+                out["expired"].append(t["id"])
+            for w in db.execute("SELECT * FROM workers WHERE online=1 AND last_seen < ?", (now - OFFLINE_S,)).fetchall():
+                db.execute("UPDATE workers SET online=0 WHERE id=?", (w["id"],))
+                self.s.event(db, "worker_offline", "warning", worker=w["id"], name=w["name"]); out["offline"].append(w["id"])
+            self._refresh(db)
+        return out
+
+    def worker_restarted(self, worker_id):
+        """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration."""
+        with self.s.tx() as db:
+            for t in db.execute("SELECT * FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall():
+                db.execute("UPDATE tasks SET status='ready', lease_id=NULL, lease_worker=NULL, control='', attempts=attempts+1, reason='machine redemarree' WHERE id=?", (t["id"],))
+                self.s.event(db, "task_requeued", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut")
+            self._refresh(db)
+
+
+def _get(d, path):
+    for k in path.split("."):
+        if isinstance(d, dict) and k in d: d = d[k]
+        else: return None
+    return d
+
+
+def _cond(result, c):
+    v = _get({"result": result}, c["path"]) if c["path"].startswith("result.") else _get(result, c["path"])
+    op, x = c.get("op", "=="), c.get("value")
+    try:
+        return {"<": lambda: v < x, "<=": lambda: v <= x, ">": lambda: v > x, ">=": lambda: v >= x, "==": lambda: v == x, "!=": lambda: v != x, "exists": lambda: v is not None}[op]()
+    except TypeError: return False

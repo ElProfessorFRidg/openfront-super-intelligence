@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OFSI Distribué</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1f24;--mut:#5c6670;--line:#dde2e8;--ok:#13804b;--warn:#a15c00;--err:#b42318;--acc:#2d5bd7;--chip:#eef1f5}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1216;--card:#171b21;--fg:#e6e9ee;--mut:#9aa4af;--line:#2a313a;--ok:#4ade80;--warn:#f0b429;--err:#f87171;--acc:#7aa2ff;--chip:#222831}}
+:root[data-theme=dark]{--bg:#0f1216;--card:#171b21;--fg:#e6e9ee;--mut:#9aa4af;--line:#2a313a;--ok:#4ade80;--warn:#f0b429;--err:#f87171;--acc:#7aa2ff;--chip:#222831}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
+h1{font-size:16px;margin:0}h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;padding:12px 16px;max-width:1600px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}section.wide{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{color:var(--mut);font-weight:600}
+.scroll{overflow:auto;max-height:420px}.chip{display:inline-block;padding:1px 7px;border-radius:10px;background:var(--chip);font-size:12px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.mut{color:var(--mut)}
+button{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:5px;cursor:pointer}button:hover{border-color:var(--acc)}
+input,select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--fg)}
+.kpis{display:flex;flex-wrap:wrap;gap:16px}.kpi b{display:block;font-size:20px}svg{width:100%;height:180px}
+#login{max-width:420px;margin:60px auto;background:var(--card);padding:20px;border:1px solid var(--line);border-radius:8px}
+</style></head><body>
+<div id="login" hidden><h1>Coordinateur OpenFront SI</h1><p class="mut">Jeton d'administration (ou de lecture). Il reste dans cet onglet uniquement (sessionStorage).</p>
+<input id="tok" type="password" style="width:100%" autocomplete="off"><p><button onclick="setTok()">Se connecter</button></p></div>
+<div id="app" hidden>
+<header><h1>OpenFront SI · supervision distribuée</h1><span id="kp" class="kpis"></span><span style="flex:1"></span>
+<label class="mut"><input type="checkbox" id="auto" checked> actualisation 5 s</label><button onclick="logout()">déconnexion</button></header>
+<main>
+<section class="wide"><h2>Machines</h2><div class="scroll"><table id="workers"></table></div></section>
+<section><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button onclick="ackAll()">tout acquitter</button></p></section>
+<section><h2>Dépendances bloquantes et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
+<section class="wide"><h2>Tâches</h2><p><select id="fst"><option value="">toutes</option><option>running,leased,suspending</option><option>ready</option><option>waiting</option><option>blocked</option><option>suspended</option><option>held</option><option>succeeded</option><option>failed</option></select>
+<input id="fexp" placeholder="expérience"></p><div class="scroll"><table id="tasks"></table></div></section>
+<section><h2>Métriques intermédiaires <span id="mt" class="mut"></span></h2><select id="mkey"></select><svg id="chart" role="img" aria-label="courbe de la métrique choisie"></svg></section>
+<section><h2>Décisions de l'orchestrateur</h2><div class="scroll"><table id="dec"></table></div></section>
+<section><h2>Expériences (progression scientifique)</h2><div class="scroll"><table id="exps"></table></div></section>
+<section><h2>Versions, stockage, GitHub</h2><div id="vers"></div></section>
+<section class="wide"><h2>Événements</h2><div class="scroll"><table id="ev"></table></div></section>
+</main></div>
+<script>
+const $=id=>document.getElementById(id);let TOK=sessionStorage.getItem('ofsi_tok')||'';let SEL=null;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago=t=>{if(!t)return'—';const s=Date.now()/1000-t;return s<120?Math.round(s)+' s':s<7200?Math.round(s/60)+' min':Math.round(s/3600)+' h'};
+async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+TOK,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(r.status===401){logout();throw new Error('401')}const j=await r.json();if(!r.ok)alert(j.error||r.status);return j}
+function setTok(){TOK=$('tok').value.trim();sessionStorage.setItem('ofsi_tok',TOK);boot()}
+function logout(){sessionStorage.removeItem('ofsi_tok');TOK='';$('app').hidden=true;$('login').hidden=false}
+const tctl=(id,a,v)=>api(`/api/v1/tasks/${id}/control`,{action:a,value:v}).then(refresh);
+const wctl=(id,a,v)=>api(`/api/v1/workers/${id}/control`,{action:a,value:v}).then(refresh);
+const vctl=(id,a)=>api(`/api/v1/versions/${id}/control`,{action:a}).then(refresh);
+function prio(id){const v=prompt('Nouvelle priorité (plus grand = plus urgent)');if(v!==null)tctl(id,'priority',Number(v))}
+function lim(id){const v=prompt('Limites JSON, ex. {"max_cores":4,"use_gpu":false}');if(v)wctl(id,'limits',JSON.parse(v))}
+async function ackAll(){await api('/api/v1/events/ack',{all:true});refresh()}
+const st=s=>`<span class="chip ${s==='succeeded'?'ok':s==='failed'||s==='blocked'?'err':s==='waiting'||s==='suspended'?'warn':''}">${esc(s)}</span>`;
+async function refresh(){
+ const S=await api('/api/v1/status');const on=S.workers.filter(w=>w.online).length;const T=S.tasks;
+ $('kp').innerHTML=[['machines en ligne',on+'/'+S.workers.length],['en cours',(T.running||0)+(T.leased||0)],['prêtes',T.ready||0],['en attente',T.waiting||0],['bloquées',T.blocked||0],['interventions',S.attention],['inactives',S.idle_workers.length]].map(([k,v])=>`<span class="kpi"><b>${v}</b><span class="mut">${k}</span></span>`).join('');
+ $('workers').innerHTML='<tr><th>machine</th><th>matériel</th><th>charge</th><th>tâche / inactivité</th><th>perf. mesurée</th><th></th></tr>'+S.workers.map(w=>{const g=(w.hw.gpus||[])[0];const t=w.task;
+  return `<tr><td><b class="${w.online?'ok':'mut'}">●</b> ${esc(w.name)}<br><span class="mut">${w.id} · vu il y a ${ago(w.last_seen)}${w.paused?' · <b class=warn>pause</b>':''}${w.canary?' · canari':''}</span></td>
+  <td>${esc(w.hw.cpu_model||'?')}<br>${w.hw.cores||'?'} cœurs · ${w.hw.ram_gb||'?'} Go · ${g?esc(g.name)+' '+g.vram_gb+' Go':'sans GPU'} · disque ${w.hw.disk_free_gb??'?'} Go<br><span class="mut">moteur ${w.hw.engine?'ok':'absent'} · torch ${esc(w.hw.torch_version||'absent')}${w.hw.cuda?' (CUDA)':''}</span></td>
+  <td>RAM libre ${w.live.ram_avail_gb??'?'} Go<br>${(w.live.gpu_util||[]).length?'GPU '+w.live.gpu_util.join('/')+' %':''}</td>
+  <td>${t?`${st(t.status)} ${esc(t.kind)} <a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(JSON.stringify(t.progress).slice(0,140))}</span>`:`<span class="warn">${esc(w.idle_reason||'—')}</span>`}</td>
+  <td class="mut">${esc(Object.entries(w.perf).map(([k,v])=>k+': '+v.toPrecision(3)+'/s').join(', '))}</td>
+  <td>${w.paused?`<button onclick="wctl('${w.id}','resume')">reprendre</button>`:`<button onclick="wctl('${w.id}','pause')">pause</button>`} <button onclick="lim('${w.id}')">limites</button> <button onclick="confirm('Révoquer ${w.id} ?')&&wctl('${w.id}','revoke')">révoquer</button></td></tr>`}).join('');
+ const A=await api('/api/v1/events?attention=1&limit=200');
+ $('att').innerHTML=A.length?A.slice().reverse().map(e=>`<tr><td class="${e.severity==='error'?'err':'warn'}">${esc(e.type)}</td><td>${e.task_id?`<a href="#" onclick="sel('${e.task_id}');return false">${esc(e.task_id)}</a>`:''}</td><td class="mut">${esc(JSON.stringify(e.data).slice(0,240))}</td><td><button onclick="api('/api/v1/events/ack',{seqs:[${e.seq}]}).then(refresh)">ok</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
+ $('blk').innerHTML=[...S.blocked.map(b=>`<tr><td>${st('blocked')}</td><td>${esc(b.id)}</td><td>${esc(b.reason)}</td><td><button onclick="tctl('${b.id}','resume')">relancer</button></td></tr>`),...S.waiting.map(b=>`<tr><td>${st('waiting')}</td><td>${esc(b.id)}</td><td class="mut">${esc(b.reason)}</td><td></td></tr>`)].join('')||'<tr><td class="ok">aucune</td></tr>';
+ const q=new URLSearchParams();if($('fst').value)q.set('status',$('fst').value);if($('fexp').value)q.set('experiment',$('fexp').value);q.set('limit','300');
+ const TS=await api('/api/v1/tasks?'+q);
+ $('tasks').innerHTML='<tr><th>tâche</th><th>type</th><th>état</th><th>prio</th><th>progression / résultat</th><th>machine</th><th></th></tr>'+TS.map(t=>`<tr><td><a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(t.experiment_id)}</span></td><td>${esc(t.kind)}</td><td>${st(t.status)}<br><span class="mut">${esc(t.reason).slice(0,120)}</span></td><td>${t.priority}</td>
+  <td class="mut">${esc(t.result?t.result.summary:JSON.stringify(t.progress)).slice(0,180)}</td><td class="mut">${esc(t.lease_worker||'')}</td>
+  <td><button onclick="prio('${t.id}')">prio</button> ${['running','leased'].includes(t.status)?`<button onclick="tctl('${t.id}','suspend')">suspendre</button> <button onclick="tctl('${t.id}','requeue')">déplacer</button>`:''}${['suspended','held','failed','blocked'].includes(t.status)?`<button onclick="tctl('${t.id}','resume')">reprendre</button>`:''} ${['succeeded','failed','cancelled'].includes(t.status)?'':`<button onclick="confirm('Annuler ${t.id} ?')&&tctl('${t.id}','cancel')">annuler</button>`}</td></tr>`).join('');
+ const D=await api('/api/v1/events?type=decision&latest=1&limit=40');
+ $('dec').innerHTML=D.map(e=>`<tr><td class="mut">${ago(e.t)}</td><td>${esc(e.task_id)} → ${esc(e.worker_id)}</td><td>${esc(e.data.why)}${e.data.alternatives&&e.data.alternatives.length?'<br><span class=mut>écartées : '+esc(e.data.alternatives.map(a=>a.task+' ('+a.score+')').join(', '))+'</span>':''}${Object.keys(e.data.not_eligible||{}).length?'<br><span class=mut>inéligibles : '+esc(Object.keys(e.data.not_eligible).join(' ; '))+'</span>':''}</td></tr>`).join('');
+ $('exps').innerHTML='<tr><th>expérience</th><th>réussies / échouées / en cours / total</th><th>calcul</th><th></th></tr>'+S.experiments.map(e=>`<tr><td><b>${esc(e.title)}</b><br><span class="mut">${esc(e.id)} · ${esc(e.status)} · prio ${e.priority}<br>${esc(e.hypothesis).slice(0,160)}</span></td><td>${e.ok||0} / ${e.ko||0} / ${e.run||0} / ${e.n}</td><td class="mut">CPU ${((e.cpu_s||0)/3600).toFixed(2)} h<br>GPU ${((e.gpu_s||0)/3600).toFixed(2)} h</td>
+  <td><button onclick="api('/api/v1/experiments/${e.id}/control',{action:'${e.status==='paused'?'resume':'pause'}'}).then(refresh)">${e.status==='paused'?'reprendre':'pause'}</button></td></tr>`).join('');
+ const s=S.storage;$('vers').innerHTML=`<p>Stockage : ${(s.used_bytes/2**30).toFixed(2)} / ${(s.quota_bytes/2**30).toFixed(1)} Go · publication GitHub : ${esc(JSON.stringify(S.publish))}</p><table>`+S.versions.map(v=>`<tr><td>${esc(v.id)}</td><td>${st(v.status)}</td><td class="mut">${ago(v.created)}</td><td>${v.status!=='approved'?`<button onclick="vctl('${v.id}','approve')">approuver</button>`:''} ${v.status!=='revoked'?`<button onclick="confirm('Révoquer ${v.id} (rollback) ?')&&vctl('${v.id}','revoke')">révoquer</button>`:''}</td></tr>`).join('')+'</table>';
+ const E=await api('/api/v1/events?latest=1&limit=150');
+ $('ev').innerHTML=E.map(e=>`<tr><td class="mut">${new Date(e.t*1000).toLocaleString()}</td><td class="${e.severity==='error'?'err':e.severity==='warning'?'warn':e.severity==='success'?'ok':''}">${esc(e.type)}</td><td>${esc(e.task_id||'')}</td><td>${esc(e.worker_id||'')}</td><td class="mut">${esc(JSON.stringify(e.data).slice(0,260))}</td></tr>`).join('');
+ if(SEL)drawMetrics()}
+async function sel(id){SEL=id;$('mt').textContent=id;await drawMetrics()}
+async function drawMetrics(){const rows=await api(`/api/v1/tasks/${SEL}/metrics?n=600`);const keys=[...new Set(rows.flatMap(r=>Object.keys(r).filter(k=>typeof r[k]==='number')))];
+ const ks=$('mkey');if(ks.options.length!==keys.length||[...ks.options].some((o,i)=>o.value!==keys[i])){const cur=ks.value;ks.innerHTML=keys.map(k=>`<option>${k}</option>`).join('');ks.value=keys.includes(cur)?cur:(keys.find(k=>/winrate|score|return/.test(k))||keys[0]||'')}
+ const k=ks.value,pts=rows.map((r,i)=>[r.update??r.step??i,r[k]]).filter(p=>typeof p[1]==='number');const svg=$('chart');
+ if(!pts.length){svg.innerHTML='<text x="10" y="20" fill="currentColor">indisponible</text>';return}
+ const W=svg.clientWidth||400,H=180,xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs)||1,y0=Math.min(...ys),y1=Math.max(...ys);
+ const X=x=>40+(x-x0)/((x1-x0)||1)*(W-50),Y=y=>H-20-(y-y0)/((y1-y0)||1)*(H-35);
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=`<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>
+ <text x="2" y="14" font-size="11" fill="var(--mut)">${y1.toPrecision(4)}</text><text x="2" y="${H-22}" font-size="11" fill="var(--mut)">${y0.toPrecision(4)}</text><text x="${W-60}" y="${H-4}" font-size="11" fill="var(--mut)">pas ${x1}</text>`}
+$('mkey').onchange=drawMetrics;$('fst').onchange=refresh;$('fexp').onchange=refresh;
+function boot(){if(!TOK){$('login').hidden=false;return}$('login').hidden=true;$('app').hidden=false;refresh().catch(()=>{})}
+setInterval(()=>{if(TOK&&$('auto').checked)refresh().catch(()=>{})},5000);boot();
+</script></body></html>

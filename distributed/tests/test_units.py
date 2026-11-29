@@ -1,0 +1,63 @@
+"""Tests unitaires : Ed25519 (vecteurs officiels RFC 8032), signature de manifeste, bundle deterministe, extraction securisee, cles de compatibilite."""
+import io, json, pathlib, shutil, sys, tarfile, tempfile, unittest, gzip
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from distributed.common import ed25519, bundle as B
+from distributed.tests.harness import git
+
+
+class Units(unittest.TestCase):
+    def test_rfc8032_vectors(self):
+        for sk, pk, msg, sig in [
+            ("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
+             "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"),
+            ("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb", "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+             "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")]:
+            sk, pk, msg, sig = map(bytes.fromhex, (sk, pk, msg, sig))
+            self.assertEqual(ed25519.public_key(sk), pk); self.assertEqual(ed25519.sign(sk, msg), sig)
+            self.assertTrue(ed25519.verify(pk, msg, sig)); self.assertFalse(ed25519.verify(pk, msg + b"x", sig))
+            self.assertFalse(ed25519.verify(pk, msg, sig[:-1] + bytes([sig[-1] ^ 1])))
+
+    def test_manifest_signature(self):
+        sk, pk = ed25519.generate(); m = B.sign_manifest({"version": "abc", "bundle_sha256": "00", "compat": {"model": "x"}}, sk)
+        self.assertTrue(B.verify_manifest(m, pk))
+        self.assertFalse(B.verify_manifest({**m, "bundle_sha256": "11"}, pk), "manifeste modifie accepte")
+        self.assertFalse(B.verify_manifest(m, ed25519.generate()[1]), "mauvaise cle acceptee")
+
+    def test_bundle_deterministic_and_compat(self):
+        d = pathlib.Path(tempfile.mkdtemp()); r = d / "r"; (r / "ofsi/rl2").mkdir(parents=True); (r / "runs").mkdir()
+        (r / "ofsi/rl2/model.py").write_text("a=1\n"); (r / "ofsi/rl2/space.py").write_text("s=1\n"); (r / "runs/big.pt").write_bytes(b"0" * 1000)
+        (r / "ofsi.sh").write_text('ENGINE_COMMIT="' + "d" * 40 + '"\n')
+        git(r, "init", "-q"); git(r, "add", "-A"); git(r, "commit", "-qm", "1")
+        b1, m1 = B.build(r, "HEAD", d / "o1"); b2, m2 = B.build(r, "HEAD", d / "o2")
+        self.assertEqual(m1["bundle_sha256"], m2["bundle_sha256"], "meme commit -> meme bundle")
+        with tarfile.open(b1) as t: names = t.getnames()
+        self.assertFalse(any(n.startswith("runs") for n in names), "les checkpoints ne doivent pas etre dans le bundle")
+        self.assertEqual(m1["compat"]["engine"], "d" * 12)
+        (r / "ofsi/rl2/model.py").write_text("a=2\n"); git(r, "commit", "-qam", "2"); _, m3 = B.build(r, "HEAD", d / "o3")
+        self.assertNotEqual(m3["compat"]["model"], m1["compat"]["model"]); self.assertEqual(m3["compat"]["actions"], m1["compat"]["actions"])
+        shutil.rmtree(d)
+
+    def test_safe_extract_rejects_traversal_and_links(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        for name, kind in (("../evil.txt", "file"), ("/abs.txt", "file")):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as t:
+                ti = tarfile.TarInfo(name); data = b"x"; ti.size = 1; t.addfile(ti, io.BytesIO(data))
+            p = d / "b.tar.gz"; p.write_bytes(buf.getvalue())
+            with self.assertRaises(ValueError): B.safe_extract(p, d / "out")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as t:
+            ti = tarfile.TarInfo("lien"); ti.type = tarfile.SYMTYPE; ti.linkname = "/etc/passwd"; t.addfile(ti)
+        p = d / "l.tar.gz"; p.write_bytes(buf.getvalue()); B.safe_extract(p, d / "out2")
+        self.assertFalse((d / "out2" / "lien").exists(), "lien symbolique extrait")
+        shutil.rmtree(d)
+
+    def test_runner_param_whitelist(self):
+        from distributed.worker.runners import _safe, _args
+        for bad in ("../x", "/etc/passwd", "C:\\Windows", "a;rm -rf /", "$(id)"):
+            with self.assertRaises(ValueError): _safe(bad)
+        self.assertEqual(_args({"envs": 4, "evil": "--x"}, {"envs": "--envs"}), ["--envs", "4"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

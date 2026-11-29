@@ -1,0 +1,236 @@
+"""Tests d'integration de l'infrastructure distribuee (taches SYNTHETIQUES, sans moteur) : plusieurs workers = plusieurs processus sur une machine.
+Ce sont des tests SIMULES (une seule machine physique) ; ils valident les mecanismes, pas un deploiement multi-PC reel.
+Lancer : python -m unittest distributed.tests.test_infra -v"""
+import json, os, pathlib, signal, subprocess, sys, tempfile, time, unittest, hashlib, io
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from distributed.tests.harness import Cluster, make_code_repo, git, ADMIN
+from distributed.common.protocol import Client, HTTPError
+from distributed.common import ed25519
+
+
+def syn(tid, steps=10, step_s=0.15, **kw):
+    t = {"id": tid, "name": tid, "kind": "synthetic", "params": {"steps": steps, "step_s": step_s, "ckpt_every": kw.pop("ckpt_every", 3), "tag": tid, **kw.pop("params", {})},
+         "est_cost": steps * step_s, "unit": "seconds"}
+    t.update(kw); return t
+
+
+class Infra(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.remote = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_remote_")) / "results.git"; subprocess.run(["git", "init", "-q", "--bare", str(cls.remote)], check=True)
+        cls.c = Cluster(publish_remote=cls.remote); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v1 = cls.c.release(cls.repo)
+        for n in ("A", "B", "C"): cls.c.add_worker(n)
+        cls.c.wait(lambda: len([w for w in cls.c.admin.get("/api/v1/workers") if w["online"]]) == 3, 60, what="3 workers en ligne")
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def test_01_parallel_and_auto_claim(self):
+        """Plusieurs workers executent simultanement et reprennent automatiquement de nouvelles taches."""
+        ids = [f"par{i}" for i in range(6)]; self.c.submit({"experiment": {"id": "e_par"}, "tasks": [syn(i, steps=8) for i in ids]})
+        self.c.wait_status(ids, timeout=120); ts = [self.c.task(i) for i in ids]
+        holders = {e["worker_id"] for e in self.c.events(type="task_started") if e["task_id"] in ids}
+        self.assertGreaterEqual(len(holders), 3, f"taches reparties sur {holders}")
+        spans = sorted((t["started"], t["finished"]) for t in ts); overlap = any(spans[i + 1][0] < spans[i][1] for i in range(len(spans) - 1))
+        self.assertTrue(overlap, "aucune execution simultanee")
+        per = {}
+        for e in self.c.events(type="task_started"):
+            if e["task_id"] in ids: per[e["worker_id"]] = per.get(e["worker_id"], 0) + 1
+        self.assertTrue(any(v >= 2 for v in per.values()), f"aucun worker n'a enchaine deux taches automatiquement : {per}")
+
+    def test_02_dependencies_wait_for_better_model(self):
+        """PPO X doit partir du modele B : X ATTEND B (pas de depart depuis une ancienne version) ; les autres machines font des taches independantes."""
+        self.c.submit({"experiment": {"id": "e_dep"}, "tasks": [syn("dep_B", steps=20, step_s=0.2, priority=5),
+                       syn("dep_X", steps=5, init_from={"task": "dep_B"}, priority=100, compat_need="checkpoint")] + [syn(f"dep_I{i}", steps=6) for i in range(4)]})
+        time.sleep(1.5); x = self.c.task("dep_X"); self.assertEqual(x["status"], "waiting", x["reason"]); self.assertIn("attend le modele", x["reason"])
+        self.c.wait_status(["dep_B", "dep_X"] + [f"dep_I{i}" for i in range(4)], timeout=150)
+        ev = self.c.events(); seq = {(e["type"], e["task_id"]): e["seq"] for e in ev}
+        self.assertLess(seq[("task_succeeded", "dep_B")], seq[("task_ready", "dep_X")], "X pret avant la fin de B")
+        b, x = self.c.task("dep_B"), self.c.task("dep_X")
+        self.assertEqual(x["resolved"]["init_sha"], b["checkpoint_sha"], "X n'est pas parti du checkpoint final de B")
+        self.assertAlmostEqual(x["result"]["final_score"], b["result"]["final_score"] + 1.0, places=3)
+        indep_during_b = [t for t in (self.c.task(f"dep_I{i}") for i in range(4)) if t["started"] < b["finished"]]
+        self.assertGreaterEqual(len(indep_during_b), 2, "les autres machines n'ont pas travaille pendant B")
+
+    def test_03_kill_worker_resume_from_checkpoint(self):
+        """Extinction brutale (SIGKILL) : bail expire, reprise sur une autre machine depuis le dernier checkpoint remonte."""
+        self.c.submit({"experiment": {"id": "e_kill"}, "tasks": [syn("kill_T", steps=40, step_s=0.25, ckpt_every=4, priority=200)]})
+        t = self.c.wait(lambda: (lambda t: t if t["checkpoint_sha"] and t["status"] == "running" else None)(self.c.task("kill_T")), 60, what="checkpoint remonte")
+        victim = [n for n in self.c.workers if self.c.wid(n) == t["lease_worker"]][0]; self.c.kill(victim)
+        self.c.wait_status("kill_T", timeout=150); t2 = self.c.task("kill_T")
+        self.assertNotEqual(t2["lease_worker"], t["lease_worker"]); ev = [e for e in self.c.events(type="lease_expired") if e["task_id"] == "kill_T"]
+        self.assertTrue(ev and ev[0]["data"]["resume_from"] != "debut", "reprise depuis le debut au lieu du checkpoint")
+        log = "".join(p.read_text() for p in self.c.tmp.glob("w_*/data/logs/kill_T.log"))
+        self.assertRegex(log, r"reprise au pas [1-9]")
+        self.c.spawn(victim)                                     # la machine se rallume : elle signale son redemarrage
+        self.c.wait(lambda: any(e["worker_id"] == self.c.wid(victim) for e in self.c.events(type="worker_online")[-5:]) or True, 30)
+
+    def test_04_failures_retry_block_and_oom(self):
+        """Plantage -> nouvel essai puis echec definitif ; dependance invalidee -> bloquee + intervention ; saturation memoire -> machine exclue, RAM requise relevee."""
+        self.c.submit({"experiment": {"id": "e_fail"}, "tasks": [syn("fail_T", steps=6, params={"fail_at": 2}, max_attempts=2), syn("fail_dep", steps=3, deps=["fail_T"]),
+                       syn("oom_T", steps=6, params={"oom_at": 2}, max_attempts=2, req={"ram_gb": 0.5})]})
+        self.c.wait_status(["fail_T", "oom_T"], statuses=("failed",), timeout=120)
+        self.c.wait_status("fail_dep", statuses=("blocked",), timeout=20)
+        att = [e for e in self.c.events(attention=1) if e["task_id"] in ("fail_T", "fail_dep", "oom_T")]
+        self.assertTrue(any(e["type"] == "dependency_invalidated" for e in att)); self.assertTrue(any(e["type"] == "task_failed" and e["task_id"] == "fail_T" for e in att))
+        o = self.c.task("oom_T"); self.assertGreaterEqual(o["req"]["ram_gb"], 0.75); self.assertGreaterEqual(len(o["excluded"]), 1)
+        self.assertIn("oom", [e["data"]["error_class"] for e in self.c.events(type="task_failed") if e["task_id"] == "oom_T"])
+        f = self.c.task("fail_T"); self.assertIn("plantage simule", json.dumps([e["data"] for e in f["events"]]))
+
+    def test_05_priority_change_while_working(self):
+        """Modification des priorites en cours de travail : la tache rendue prioritaire passe devant les autres."""
+        for n in ("B", "C"): self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "pause"})
+        try:
+            self.c.submit({"experiment": {"id": "e_prio"}, "tasks": [syn(f"prio{i}", steps=6) for i in range(4)]})
+            first = self.c.wait(lambda: [t for t in self.c.admin.get("/api/v1/tasks?experiment=e_prio") if t["status"] in ("running", "leased")], 30, what="une tache demarre")
+            others = sorted(t["id"] for t in self.c.admin.get("/api/v1/tasks?experiment=e_prio") if t["status"] == "ready")
+            target = others[-1]; self.c.admin.post(f"/api/v1/tasks/{target}/control", {"action": "priority", "value": 90})
+            self.c.wait_status(first[0]["id"], timeout=60)
+            nxt = self.c.wait(lambda: [t for t in self.c.admin.get("/api/v1/tasks?experiment=e_prio") if t["status"] in ("running", "leased", "succeeded") and t["id"] != first[0]["id"]], 30)
+            self.assertEqual(nxt[0]["id"], target, "la priorite modifiee n'a pas ete respectee")
+            d = [e for e in self.c.events(type="decision") if e["task_id"] == target][-1]; self.assertIn("prio 90", d["data"]["why"])
+            self.c.wait_status([f"prio{i}" for i in range(4)], timeout=90)
+        finally:
+            for n in ("B", "C"): self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "resume"})
+
+    def test_06_suspend_resume_and_local_pause(self):
+        """Suspension par Claude puis reprise depuis le checkpoint ; PAUSE locale de l'utilisateur -> la tache repart sur une autre machine."""
+        self.c.submit({"experiment": {"id": "e_susp"}, "tasks": [syn("susp_T", steps=30, step_s=0.2, ckpt_every=3, priority=300)]})
+        self.c.wait(lambda: self.c.task("susp_T")["status"] == "running" and self.c.task("susp_T")["progress"].get("step", 0) >= 4, 60)
+        self.c.admin.post("/api/v1/tasks/susp_T/control", {"action": "suspend"}); self.c.wait_status("susp_T", statuses=("suspended",), timeout=40)
+        ck = self.c.task("susp_T")["checkpoint_sha"]; self.assertTrue(ck)
+        self.c.admin.post("/api/v1/tasks/susp_T/control", {"action": "resume"})
+        t = self.c.wait(lambda: (lambda t: t if t["status"] == "running" and t["progress"].get("step", 0) >= 3 else None)(self.c.task("susp_T")), 60)
+        holder = [n for n in self.c.workers if self.c.wid(n) == t["lease_worker"]][0]; (self.c.workers[holder]["dir"] / "data" / "PAUSE").touch()
+        try:
+            self.c.wait(lambda: any(e["task_id"] == "susp_T" and e["data"].get("requeued") for e in self.c.events(type="task_suspended")), 40, what="suspension par PAUSE")
+            self.c.wait_status("susp_T", timeout=120); self.assertNotEqual(self.c.task("susp_T")["lease_worker"], t["lease_worker"])
+        finally: (self.c.workers[holder]["dir"] / "data" / "PAUSE").unlink(missing_ok=True)
+
+    def test_07_versions_compat_rollback(self):
+        """Coexistence de versions ; checkpoint v1 jamais repris par une version incompatible ; revocation = retour a la version precedente ; migration declaree."""
+        self.c.submit({"experiment": {"id": "e_ver"}, "tasks": [syn("ver_A", steps=4)]}); self.c.wait_status("ver_A")
+        a = self.c.task("ver_A"); self.assertEqual(a["resolved"]["version"], self.v1["version"])
+        (self.repo / "ofsi/rl2/model.py").write_text((self.repo / "ofsi/rl2/model.py").read_text() + "\n# changement d'architecture simule\n")
+        git(self.repo, "commit", "-qam", "v2 : modele modifie"); v2 = self.c.release(self.repo)
+        self.assertNotEqual(v2["compat"]["model"], self.v1["compat"]["model"])
+        self.c.submit({"experiment": {"id": "e_ver"}, "tasks": [syn("ver_resume", steps=4, init_from={"task": "ver_A"}, compat_need="checkpoint"), syn("ver_new", steps=3)]})
+        self.c.wait_status(["ver_resume", "ver_new"])
+        self.assertEqual(self.c.task("ver_resume")["resolved"]["version"], self.v1["version"], "checkpoint v1 lance avec un modele incompatible")
+        self.assertEqual(self.c.task("ver_new")["resolved"]["version"], v2["version"])
+        self.c.admin.post(f"/api/v1/versions/{v2['version']}/control", {"action": "revoke", "why": "test rollback"})
+        self.c.submit({"experiment": {"id": "e_ver"}, "tasks": [syn("ver_after_revoke", steps=3)]}); self.c.wait_status("ver_after_revoke")
+        self.assertEqual(self.c.task("ver_after_revoke")["resolved"]["version"], self.v1["version"])
+        self.c.admin.post(f"/api/v1/versions/{v2['version']}/control", {"action": "approve"})
+        self.c.admin.post(f"/api/v1/versions/{v2['version']}/control", {"action": "equiv", "value": {"model": [self.v1["compat"]["model"]]}})
+        self.c.submit({"experiment": {"id": "e_ver"}, "tasks": [syn("ver_migrated", steps=3, init_from={"task": "ver_A"}, compat_need="checkpoint")]})
+        self.c.wait_status("ver_migrated"); self.assertEqual(self.c.task("ver_migrated")["resolved"]["version"], v2["version"])
+        vdirs = {p.name for p in self.c.tmp.glob("w_*/data/versions/*") if (p / ".ready").exists()}
+        self.assertTrue({self.v1["version"], v2["version"]} <= vdirs, f"les deux versions doivent coexister : {vdirs}")
+
+    def test_08_idempotency_and_late_results(self):
+        """Resultat renvoye deux fois = compte une fois ; resultat tardif accepte s'il arrive le premier, ignore sinon."""
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"uses": 2})["enroll_token"]; cl = Client(self.c.url)
+        f1 = cl.post("/api/v1/enroll", {"enroll_token": tok, "name": "fake1", "hw": {"cores": 64, "ram_gb": 64}}); f2 = cl.post("/api/v1/enroll", {"enroll_token": tok, "name": "fake2", "hw": {"cores": 64, "ram_gb": 64}})
+        w1, w2 = Client(self.c.url, f1["token"]), Client(self.c.url, f2["token"])
+        for n in "ABC": self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "pause"})
+        try:
+            time.sleep(1.5); self.c.submit({"experiment": {"id": "e_idem"}, "tasks": [syn("idem_T", steps=3, max_attempts=5)]})
+            r1 = w1.post("/api/v1/worker/claim", {}); self.assertEqual(r1["task"]["id"], "idem_T")
+            self.c.wait(lambda: self.c.task("idem_T")["status"] == "ready", 30, what="bail expire")       # w1 se tait -> bail expire
+            r2 = w2.post("/api/v1/worker/claim", {}); self.assertEqual(r2["task"]["id"], "idem_T")
+            late = {"task_id": "idem_T", "lease_id": r1["task"]["lease_id"], "result_id": "r_late1", "outcome": "succeeded", "result": {"summary": "tardif"}}
+            a = w1.post("/api/v1/worker/complete", late); self.assertTrue(a["accepted"]) ; self.assertTrue(a.get("late"))
+            again = w1.post("/api/v1/worker/complete", late); self.assertTrue(again.get("idempotent_replay"))
+            hb = w2.post("/api/v1/worker/heartbeat", {"task_id": "idem_T", "lease_id": r2["task"]["lease_id"]}); self.assertEqual(hb["task_command"], "abort")
+            dup = w2.post("/api/v1/worker/complete", {**late, "lease_id": r2["task"]["lease_id"], "result_id": "r_dup"}); self.assertFalse(dup["accepted"])
+            self.assertEqual(sum(1 for e in self.c.events(type="task_succeeded") if e["task_id"] == "idem_T"), 1)
+        finally:
+            for n in "ABC": self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "resume"})
+            for f in (f1, f2): self.c.admin.post(f"/api/v1/workers/{f['worker_id']}/control", {"action": "revoke"})
+
+    def test_09_artifact_integrity_and_auth(self):
+        """Artefact corrompu rejete ; jeton revoque refuse ; un worker ne peut pas piloter le systeme."""
+        data = b"x" * 1000; good = hashlib.sha256(data).hexdigest(); bad = hashlib.sha256(b"autre").hexdigest()
+        with self.assertRaises(HTTPError) as e: self.c.admin._req("PUT", f"/api/v1/artifacts/{bad}?kind=file", raw=data)
+        self.assertEqual(e.exception.code, 400)
+        self.assertEqual(self.c.admin._req("PUT", f"/api/v1/artifacts/{good}?kind=file", raw=data)["status"], 201)
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"uses": 1})["enroll_token"]; f = Client(self.c.url).post("/api/v1/enroll", {"enroll_token": tok, "name": "evil", "hw": {}})
+        evil = Client(self.c.url, f["token"])
+        for path, body in (("/api/v1/experiments", {"tasks": []}), ("/api/v1/tasks/par0/control", {"action": "cancel"}), ("/api/v1/enroll-tokens", {})):
+            with self.assertRaises(HTTPError) as e: evil.post(path, body)
+            self.assertIn(e.exception.code, (403, 404))
+        with self.assertRaises(HTTPError) as e: evil.get("/api/v1/status")
+        self.assertIn(e.exception.code, (403, 404))
+        with self.assertRaises(HTTPError) as e: Client(self.c.url).post("/api/v1/enroll", {"enroll_token": tok, "name": "again"})
+        self.assertEqual(e.exception.code, 403)
+        self.c.admin.post(f"/api/v1/workers/{f['worker_id']}/control", {"action": "revoke"})
+        with self.assertRaises(HTTPError) as e: evil.post("/api/v1/worker/claim", {})
+        self.assertEqual(e.exception.code, 401)
+
+    def test_10_unsigned_or_forged_version_refused(self):
+        """Un worker dont la cle publique ne correspond pas refuse d'executer la version (VPS compromis = pas d'execution de code non approuve)."""
+        _, other_pk = ed25519.generate()
+        for n in "ABC": self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "pause"})
+        try:
+            self.c.add_worker("Z", public_key=other_pk); time.sleep(1)
+            self.c.submit({"experiment": {"id": "e_sig"}, "tasks": [syn("sig_T", steps=2, max_attempts=1)]})
+            self.c.wait_status("sig_T", statuses=("failed",), timeout=60)
+            err = [e for e in self.c.events(type="task_failed") if e["task_id"] == "sig_T"][0]["data"]["error"]; self.assertIn("signature INVALIDE", err)
+            self.assertFalse(list((self.c.workers["Z"]["dir"] / "data" / "versions").glob("*/ofsi")), "du code a ete extrait malgre une signature invalide")
+        finally:
+            self.c.kill("Z")
+            for n in "ABC": self.c.admin.post(f"/api/v1/workers/{self.c.wid(n)}/control", {"action": "resume"})
+
+    def test_11_stagnation_rules_dedupe(self):
+        """Stagnation detectee en cours d'entrainement -> suspension automatique ; regle sur resultat -> active une tache et change une priorite ; doublon evite."""
+        rules = [{"on": "task_succeeded", "task": "rule_src", "if": [{"path": "result.final_score", "op": ">=", "value": 0.9}],
+                  "then": [{"action": "enable", "target": "rule_followup"}, {"action": "set_priority", "target": "rule_followup", "value": 77}, {"action": "cancel", "target": "rule_useless"}]}]
+        spec = {"experiment": {"id": "e_rules", "rules": rules}, "tasks": [
+            syn("stag_T", steps=60, step_s=0.15, params={"curve": "flat"}, watch={"metric": "score", "patience": 5, "on_stagnation": "suspend"}),
+            syn("rule_src", steps=4), syn("rule_followup", steps=2, held=True), syn("rule_useless", steps=200, step_s=0.2, held=True)]}
+        r = self.c.submit(spec); self.assertEqual(len(r["created"]), 4)
+        r2 = self.c.submit(spec); self.assertEqual(len(r2["duplicates"]), 4, "doublon non detecte")
+        self.c.wait_status("stag_T", statuses=("suspended",), timeout=90)
+        self.assertTrue([e for e in self.c.events(type="stagnation") if e["task_id"] == "stag_T"])
+        self.assertLess(self.c.task("stag_T")["progress"].get("step", 99), 60, "la tache stagnante n'a pas ete arretee tot (calcul inutile)")
+        self.c.wait_status(["rule_src", "rule_followup"], timeout=90)
+        self.assertEqual(self.c.task("rule_followup")["priority"], 77); self.assertEqual(self.c.task("rule_useless")["status"], "cancelled")
+
+    def test_12_publication_github_append_only(self):
+        """Publication sur une branche dediee (depot git distant local) : ajouts seulement, aucun doublon, aucun ecrasement."""
+        r = self.c.admin.post("/api/v1/publish/flush"); self.assertGreater(r.get("published", 0), 0, r)
+        r2 = self.c.admin.post("/api/v1/publish/flush"); self.assertEqual(r2.get("published", 0), 0)
+        clone = self.c.tmp / "check_clone"; subprocess.run(["git", "clone", "-q", "-b", "ofsi-distributed-results", str(self.remote), str(clone)], check=True)
+        files = list(clone.glob("results/*/*/*.json")); self.assertGreater(len(files), 10)
+        doc = json.loads(next(f for f in files if "dep_X" in str(f)).read_text())
+        self.assertEqual(doc["reproducibility"]["code_commit"], self.v1["commit"]); self.assertTrue(doc["reproducibility"]["init_checkpoint_sha256"])
+        self.assertTrue(any("failed_" in f.name for f in files), "les resultats negatifs doivent aussi etre publies")
+        p = files[0].relative_to(clone).as_posix()
+        with self.c.app.store.tx() as db: db.execute("UPDATE publish SET status='pending', content='{\"falsifie\":1}' WHERE path=?", (p,))
+        r3 = self.c.admin.post("/api/v1/publish/flush"); self.assertEqual(r3.get("conflicts"), 1, r3)
+        subprocess.run(["git", "-C", str(clone), "pull", "-q"], check=True); self.assertNotIn("falsifie", (clone / p).read_text())
+
+    def test_13_coordinator_restart(self):
+        """Redemarrage du VPS en plein travail : les workers reessaient, l'etat persiste (SQLite), le travail se termine."""
+        self.c.submit({"experiment": {"id": "e_restart"}, "tasks": [syn(f"rs{i}", steps=25, step_s=0.2) for i in range(3)]})
+        self.c.wait(lambda: sum(t["status"] == "running" for t in self.c.admin.get("/api/v1/tasks?experiment=e_restart")) >= 2, 30)
+        self.c.stop_coordinator(); time.sleep(4); self.c.start_coordinator()
+        self.c.wait_status([f"rs{i}" for i in range(3)], timeout=150)
+
+    def test_14_aggregate_paired_shards(self):
+        """Agregation de fragments d'evaluation appariee : somme des paires discordantes puis McNemar exact global."""
+        from distributed.coordinator.server import mcnemar_exact
+        self.assertAlmostEqual(mcnemar_exact(10, 2), 0.0385742, places=6); self.assertEqual(mcnemar_exact(0, 0), 1.0)
+        with self.c.app.store.tx() as db:
+            for i, (b, c_) in enumerate([(3, 1), (4, 0), (2, 1)]):
+                db.execute("INSERT INTO experiments(id,title,created) VALUES('e_agg','agg',0) ON CONFLICT DO NOTHING")
+                db.execute("INSERT INTO tasks(id,experiment_id,name,kind,params,status,result,fingerprint,created,resolved,lease_worker) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                           (f"agg{i}", "e_agg", "x", "paired_eval", json.dumps({"compare_key": "champ_vs_cand"}), "succeeded",
+                            json.dumps({"n": 20, "a_wins": 8, "b_wins": 8 + b - c_, "b_only": b, "a_only": c_}), f"fpagg{i}", 0, "{}", "w_x"))
+        g = self.c.admin.get("/api/v1/aggregate/e_agg")["champ_vs_cand"]
+        self.assertEqual((g["n"], g["b_only"], g["a_only"]), (60, 9, 2)); self.assertAlmostEqual(g["p_mcnemar_exact"], mcnemar_exact(9, 2))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

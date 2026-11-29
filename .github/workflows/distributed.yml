@@ -1,0 +1,35 @@
+name: OpenFront SI distributed
+
+on:
+  push:
+    branches: [claude/keen-euler-5j6ch0]
+    paths: ['distributed/**', '.github/workflows/distributed.yml']
+  pull_request:
+    paths: ['distributed/**', '.github/workflows/distributed.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  infra:
+    name: Infrastructure tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.13'
+      - name: Ed25519 RFC 8032 vector and bundle round trip
+        run: python -m unittest distributed.tests.test_units -v
+      - name: Multi-worker integration (simulated machines, synthetic tasks)
+        run: python -W ignore -m unittest distributed.tests.test_infra -v
+      - name: Worker package
+        run: python -m distributed.worker.make_package --coordinator https://example.invalid --out ofsi-worker.zip

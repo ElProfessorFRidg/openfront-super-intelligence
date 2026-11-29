@@ -1,0 +1,14 @@
+WORKER OPENFRONT SI - INSTALLATION EN 3 ETAPES
+
+Windows :
+ 1. Extraire la distribution portable OpenFront SI (ZIP CPU ou CUDA) dans un dossier ou vous pouvez ecrire.
+ 2. Extraire CE paquet (ofsi-worker.zip) dans le MEME dossier (a cote de python\, tools\, vendor\).
+ 3. Double-cliquer START_WORKER.bat. Au premier lancement : coller l'adresse du coordinateur (https://...) et le jeton d'enrolement (enr_...).
+Linux :
+ 1. git clone du projet puis ./ofsi.sh setup (moteur + Python).  2. Extraire ce paquet a la racine du checkout.  3. ./start_worker.sh
+
+Controle :
+ PAUSE_WORKER.bat / RESUME_WORKER.bat : pause immediate (la tache sauvegarde son checkpoint et continue sur une autre machine).
+ STOP_WORKER.bat : arret propre.  INSTALL_AUTOSTART.bat : lancement automatique a l'ouverture de session.
+ worker-data\limits.json (facultatif) : {"max_cores": 4, "use_gpu": false, "active_hours": "22-8", "min_free_ram_gb": 3} - pris en compte sans redemarrer.
+Le worker n'execute QUE du code signe par la cle publique de worker.json. Il n'a aucun acces a GitHub. Supprimez le dossier pour tout desinstaller.

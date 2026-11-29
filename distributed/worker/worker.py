@@ -1,0 +1,338 @@
+"""Worker autonome OpenFront SI : se connecte au coordinateur, declare son materiel, demande la meilleure tache, l'execute, remonte progression et
+checkpoints, transmet les resultats, recommence. Bibliotheque standard uniquement ; fonctionne sous Windows (paquet portable) et Linux.
+
+Garanties :
+- JAMAIS de `git pull` : chaque version de code est un bundle SIGNE, verifie (Ed25519 + SHA-256) puis extrait dans versions/<id>/ ; plusieurs versions
+  coexistent ; une tache en cours n'est jamais touchee par une mise a jour.
+- Resultat persiste dans outbox/ AVANT envoi (identifiant unique) : une coupure reseau ou une extinction n'en perd aucun, et un renvoi n'est jamais compte deux fois.
+- Fichier PAUSE dans le dossier du worker (ou PAUSE_WORKER.bat) : la tache courante sauvegarde son checkpoint et repart sur une autre machine.
+- Garde memoire : si la RAM libre passe sous `min_free_ram_gb`, la tache est suspendue proprement (votre PC reste utilisable).
+Usage : python -m distributed.worker.worker --config worker.json"""
+import argparse, json, os, pathlib, platform, random, shutil, sys, threading, time, traceback, uuid
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from distributed.common.protocol import Client, HTTPError, sha256_file
+from distributed.common import bundle as B
+from distributed.worker import hw as HW
+from distributed.worker.runners import KINDS
+
+AGENT_VERSION = "1.0"
+DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
+            "public_key": "", "allow_unsigned": False, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
+                                           "active_hours": "", "min_free_ram_gb": 1.0}}
+
+
+def log(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+class Fatal(Exception): pass
+
+
+class Worker:
+    def __init__(self, cfg):
+        self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
+        self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
+        for d in ("cache", "versions", "outbox", "logs", "engines"): (self.base / d).mkdir(parents=True, exist_ok=True)
+        self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
+        self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
+        self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
+        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"]); self.stop_evt = threading.Event()
+        self.server_paused = False; self.hw = {}
+
+    def save_state(self):
+        tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
+
+    # ------------------------------------------------------------------ reseau avec reprise
+    def call(self, fn, *a, retries=None, **kw):
+        delay, n = 2, 0
+        while True:
+            try: return fn(*a, **kw)
+            except HTTPError as e:
+                if e.code == 401: raise Fatal("jeton refuse (machine revoquee ?) : supprimez state.json et re-enrolez avec un nouveau jeton")
+                if e.code in (400, 403, 404, 409, 413): raise
+                err = e
+            except OSError as e: err = e
+            n += 1
+            if retries is not None and n > retries: raise err
+            log(f"coordinateur injoignable ({type(err).__name__}: {str(err)[:120]}), nouvel essai dans {delay}s")
+            if self.stop_evt.wait(delay): raise Fatal("arret")
+            delay = min(delay * 2, 60)
+
+    def enroll(self):
+        if self.state.get("token"): return
+        if not self.cfg["enroll_token"]: raise Fatal("aucun jeton : renseignez enroll_token (fourni par l'administrateur du coordinateur)")
+        r = self.call(self.client.post, "/api/v1/enroll", {"enroll_token": self.cfg["enroll_token"], "name": self.cfg["name"], "hw": self.hw})
+        self.state.update(worker_id=r["worker_id"], token=r["token"]); self.save_state(); self.client.token = r["token"]
+        log(f"machine enregistree : {r['worker_id']}")
+
+    def limits(self):
+        lim = dict(self.cfg["limits"]); f = self.base / "limits.json"
+        if f.exists():
+            try: lim.update(json.loads(f.read_text()))
+            except ValueError: pass
+        return lim
+
+    def hello(self, restarted):
+        r = self.call(self.client.post, "/api/v1/worker/hello", {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits()})
+        self.server_paused = r.get("paused", False)
+
+    # ------------------------------------------------------------------ pause / horaires
+    def locally_paused(self):
+        if (self.base / "PAUSE").exists(): return "fichier PAUSE"
+        ah = self.limits().get("active_hours") or ""
+        if ah:
+            a, b = [int(x) for x in ah.split("-")]; h = time.localtime().tm_hour
+            inside = (a <= h < b) if a < b else (h >= a or h < b)
+            if not inside: return f"hors des heures autorisees ({ah})"
+        return ""
+
+    # ------------------------------------------------------------------ artefacts et versions
+    def fetch(self, sha):
+        p = self.base / "cache" / sha
+        if p.exists() and sha256_file(p) == sha: os.utime(p); return p
+        tmp = p.with_suffix(".part"); self.call(self.client.download, f"/api/v1/artifacts/{sha}", str(tmp))
+        if sha256_file(tmp) != sha: tmp.unlink(missing_ok=True); raise RuntimeError(f"artefact {sha[:12]} corrompu au telechargement")
+        os.replace(tmp, p); return p
+
+    def upload(self, path, kind, task_id, name=None):
+        sha = sha256_file(path)
+        for i in range(6):
+            try:
+                self.call(self.client.put_file, f"/api/v1/artifacts/{sha}?kind={kind}&task={task_id}&name={name or pathlib.Path(path).name}", str(path), retries=8)
+                return sha
+            except HTTPError as e:
+                if e.code == 507 and i < 5: log("coordinateur plein, nouvel essai d'envoi dans 60 s"); self.stop_evt.wait(60); continue
+                raise
+        return None
+
+    def prepare_version(self, man):
+        vid = man["version"]; vdir = self.base / "versions" / vid
+        if (vdir / ".ready").exists(): os.utime(vdir / ".ready"); return vdir
+        if self.cfg["public_key"]:
+            if not B.verify_manifest(man, self.cfg["public_key"]): raise RuntimeError(f"signature INVALIDE pour la version {vid} : refusee")
+        elif not self.cfg["allow_unsigned"]: raise RuntimeError("aucune cle publique configuree : versions non signees refusees (public_key dans worker.json)")
+        bp = self.base / "cache" / f"bundle_{vid}.tar.gz"
+        if not bp.exists() or sha256_file(bp) != man["bundle_sha256"]:
+            self.call(self.client.download, f"/api/v1/versions/{vid}/bundle", str(bp))
+            if sha256_file(bp) != man["bundle_sha256"]: bp.unlink(missing_ok=True); raise RuntimeError(f"bundle {vid} : SHA-256 different du manifeste signe")
+        tmp = vdir.with_name(vid + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); B.safe_extract(bp, tmp)
+        if self.runtime and HW.engine_ok(self.runtime)[0]: link_engine(pathlib.Path(self.runtime), tmp)
+        (tmp / "version.json").write_text(json.dumps(man, indent=1)); (tmp / ".ready").write_text(time.strftime("%F %T"))
+        shutil.rmtree(vdir, ignore_errors=True); os.replace(tmp, vdir); log(f"version {vid} installee ({man.get('subject', '')[:60]})")
+        return vdir
+
+    def gc(self, keep_vid=None):
+        vs = sorted((p for p in (self.base / "versions").iterdir() if (p / ".ready").exists()), key=lambda p: (p / ".ready").stat().st_mtime, reverse=True)
+        for p in vs[self.cfg["keep_versions"]:]:
+            if p.name != keep_vid: shutil.rmtree(p, ignore_errors=True)       # le lien vers l'instance du moteur est supprime, pas sa cible
+        used = {os.path.realpath(v / "vendor" / "openfront-engine") for v in (self.base / "versions").iterdir()}
+        for inst in (self.base / "engines").iterdir():
+            if os.path.realpath(inst) not in used: shutil.rmtree(inst, ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
+        files =sorted((p for p in (self.base / "cache").iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True); tot = 0
+        for p in files:
+            tot += p.stat().st_size
+            if tot > self.cfg["cache_gb"] * 2**30: p.unlink(missing_ok=True)
+
+    # ------------------------------------------------------------------ resultats (boite d'envoi persistante)
+    def send_outbox(self):
+        for f in sorted((self.base / "outbox").glob("*.json")):
+            body = json.loads(f.read_text())
+            try:
+                r = self.call(self.client.post, "/api/v1/worker/complete", body, retries=3)
+                log(f"resultat {body['task_id']} ({body['outcome']}) transmis : {r}"); f.unlink()
+            except (OSError, HTTPError) as e:
+                if isinstance(e, HTTPError) and e.code == 400: log(f"resultat refuse definitivement : {e}"); f.rename(f.with_suffix(".rejected"))
+                else: return False
+        return True
+
+    # ------------------------------------------------------------------ execution d'une tache
+    def task_env(self, task):
+        lim = self.limits(); env = dict(os.environ); cores = str(lim.get("max_cores") or os.cpu_count() or 1)
+        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_DIST_TASK=task["id"])
+        if self.node: env["OFSI_NODE"] = self.node
+        use_gpu = lim.get("use_gpu", True) and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
+        if not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
+        return env, use_gpu and bool(self.hw.get("cuda"))
+
+    def execute(self, task, man):
+        tid = task["id"]; log(f"tache {tid} ({task['kind']}, {task['name']}) essai {task['attempt']}")
+        self.state["current"] = {"task_id": tid, "lease_id": task["lease_id"]}; self.save_state()
+        t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False
+        try:
+            vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
+            run = KINDS[task["kind"]](task, vdir, self.python, env, self.base / "logs" / f"{tid}.log")
+            init_path = None; agent_paths = {}
+            for i in task.get("inputs", []):                                   # donnees / modeles d'entree (verifies par SHA-256)
+                dst = (vdir / i["path"]).resolve()
+                if not str(dst).startswith(str(vdir.resolve())) or ".." in i["path"]: raise ValueError(f"chemin d'entree interdit {i['path']}")
+                dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(self.fetch(i["sha"]), dst)
+            if task.get("resume_sha"): run.place_ckpt(self.fetch(task["resume_sha"]), "ckpt_latest.pt", task["resume_sha"]); run.last_ck = task["resume_sha"]
+            elif task.get("init_sha"): init_path = run.place_ckpt(self.fetch(task["init_sha"]), "init.pt", task["init_sha"])
+            for k in ("agent", "agent_a", "agent_b"):
+                if isinstance(task["params"].get(k), dict): agent_paths[k] = run.place_ckpt(self.fetch(task["params"][k]["sha"]), f"{k}.pt", task["params"][k]["sha"])
+            if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
+            else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
+            run.start(); last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
+            while True:
+                rc = run.poll(); done = rc is not None
+                rows = run.new_metrics(); pending_rows += rows
+                if done or time.time() - last_hb >= self.cfg["heartbeat_s"]:
+                    ck_sha = ""
+                    ck = run.checkpoint() if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
+                    if ck:
+                        try: ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""; uploaded_ck = ck_sha or uploaded_ck; last_ck_up = time.time()
+                        except Exception as e: log(f"envoi du checkpoint differe : {e}")
+                    if done: break
+                    prog = {k: v for k, v in (pending_rows[-1] if pending_rows else {}).items() if not isinstance(v, (list, dict))}
+                    if prog: prog["step"] = prog.get("update", prog.get("step", 0))
+                    body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
+                            "checkpoint_sha": ck_sha, "live": HW.live(self.base)}
+                    try:
+                        r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
+                        cmd = r.get("task_command") or ""
+                        if cmd and not run.stopping:
+                            log(f"commande du coordinateur pour {tid} : {cmd} {r.get('reason', '')}"); run.request_stop(cmd)
+                            if cmd == "abort": run.kill()
+                        if r.get("command") == "pause": self.server_paused = True
+                        if r.get("command") == "stop": self.stop_evt.set()
+                    except (OSError, HTTPError) as e: log(f"heartbeat en echec ({e}) : la tache continue, le resultat sera transmis plus tard"); last_hb = time.time()
+                    why = self.locally_paused() or ("pause demandee par le coordinateur" if self.server_paused else "") or ("fichier STOP" if (self.base / "STOP").exists() else "")
+                    if (why or self.stop_evt.is_set()) and not run.stopping: log(f"suspension de {tid} : {why or 'arret du worker'}"); run.request_stop("requeue")
+                    free = HW.ram_gb()[1]
+                    if free < self.limits().get("min_free_ram_gb", 1.0) and not run.stopping:
+                        log(f"RAM libre {free} Go < seuil : suspension de {tid}"); run.request_stop("requeue"); error = f"suspendue : RAM libre {free} Go"
+                if run.stopping and time.time() - getattr(run, "_stop_t", time.time()) > 600: run.kill()
+                if run.stopping and not hasattr(run, "_stop_t"): run._stop_t = time.time()
+                time.sleep(0.5)
+            if run.stopping == "abort": log(f"{tid} abandonnee (bail perdu)"); return
+            if rc == 0 and run.stopping in ("suspend", "requeue"): outcome = "suspended"; requeue = run.stopping == "requeue"
+            elif run.stopping == "cancel": outcome = "cancelled"
+            elif rc == 0: outcome = "succeeded"
+            else: outcome = "failed"; error = "\n".join(run.tail(80))
+        except Fatal: raise
+        except Exception as e:
+            outcome = "failed"; error = f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}"; rc = rc if rc is not None else -1
+            if run and run.proc: run.kill()
+            env_err = isinstance(e, (RuntimeError, ValueError, OSError))
+        else: env_err = False
+        result, arts = None, []
+        if outcome == "succeeded":
+            try:
+                result = run.result()
+                for p, kind in run.artifacts(): arts.append({"sha": self.upload(p, kind, tid, p.name), "kind": kind, "name": p.name, "size": p.stat().st_size})
+            except Exception as e: outcome, error = "failed", f"collecte du resultat impossible : {e}\n" + "\n".join(run.tail(40))
+        body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
+                "exit_code": rc, "error_class": "env" if env_err else "", "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
+                "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
+                "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
+        (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
+        self.state.pop("current", None); self.save_state(); self.send_outbox()
+        if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur
+        log(f"tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
+
+    # ------------------------------------------------------------------ boucle principale
+    def run(self, once=False, max_tasks=None):
+        self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
+        log(f"materiel : {self.hw.get('cpu_model')} | {self.hw['cores']} coeurs | {self.hw['ram_gb']} Go | GPU {[g['name'] for g in self.hw['gpus']] or 'aucun'} | "
+            f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
+        self.enroll(); restarted = "current" in self.state; self.hello(restarted)
+        if restarted: log("redemarrage apres interruption : le coordinateur reattribue la tache depuis son dernier checkpoint"); self.state.pop("current", None); self.save_state()
+        self.send_outbox(); done = 0; idle_logged = ""
+        while not self.stop_evt.is_set():
+            if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); (self.base / "STOPPED").touch(); log("fichier STOP : arret demande"); break
+            why = self.locally_paused()
+            if why or self.server_paused:
+                if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
+                try:
+                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base)}, retries=1)
+                    self.server_paused = r.get("command") == "pause"
+                    if r.get("command") == "stop": break
+                except (OSError, HTTPError): pass
+                self.stop_evt.wait(self.cfg["poll_s"]); continue
+            self.send_outbox()
+            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base)})
+            if not r.get("task"):
+                if r.get("reason") == "machine en pause": self.server_paused = True
+                if idle_logged != r.get("reason"): log(f"aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
+                if once: break
+                self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
+            idle_logged = ""; log(f"decision du coordinateur : {r.get('decision')}")
+            self.execute(r["task"], r["version"]); done += 1; self.gc()
+            if max_tasks and done >= max_tasks: break
+        log("worker arrete")
+
+
+def link_engine(runtime, vdir):
+    """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (engines/<empreinte>/).
+    Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
+    de la version. Un arbre REEL (et non des liens symboliques par dossier) est indispensable : le chargeur tsx resout les alias `src/*` sans suivre les liens,
+    ce qui chargeait deux fois les memes modules (erreur moteur `unitInfo` mesuree le 2026-11-29). Plusieurs versions partagent la meme instance."""
+    import hashlib
+    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(str(src.resolve()).encode())
+    for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
+        if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
+    inst = vdir.parents[1] / "engines" / h.hexdigest()[:16]
+    if not (inst / ".ready").exists():
+        tmp = inst.with_name(inst.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True)
+        for d, dirs, files in os.walk(src):
+            rel = pathlib.Path(d).relative_to(src)
+            if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
+            (tmp / rel).mkdir(parents=True, exist_ok=True)
+            for name in list(dirs):
+                p = pathlib.Path(d) / name
+                if p.is_symlink(): dirs.remove(name); _copy_link(p, tmp / rel / name)
+            for name in files:
+                p = pathlib.Path(d) / name; t = tmp / rel / name
+                if p.is_symlink(): _copy_link(p, t); continue
+                try: os.link(p, t)
+                except OSError: shutil.copy2(p, t)
+        shutil.copytree(vdir / "adapter", tmp / "osi")
+        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(inst, ignore_errors=True); os.replace(tmp, inst)
+    dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform.startswith("win"):
+        import _winapi; _winapi.CreateJunction(str(inst), str(dst))
+    else: os.symlink(inst, dst, target_is_directory=True)
+
+
+def _copy_link(p, t):
+    try: os.symlink(os.readlink(p), t, target_is_directory=p.is_dir())
+    except OSError:
+        (shutil.copytree(p, t, symlinks=False) if p.is_dir() else shutil.copy2(p, t))
+
+
+def init_config(cfgp):
+    """Configuration interactive (premier lancement de START_WORKER.bat / start_worker.sh) : adresse du VPS et jeton d'enrolement."""
+    ex = cfgp.with_name("worker.example.json"); cfg = json.loads(ex.read_text(encoding="utf-8-sig")) if ex.exists() else {}
+    print("=== Configuration du worker OpenFront SI ===")
+    url = input(f"Adresse du coordinateur (ex. https://ofsi.exemple.fr) [{cfg.get('coordinator', '')}] : ").strip() or cfg.get("coordinator", "")
+    tok = input("Jeton d'enrolement (enr_...) : ").strip()
+    name = input(f"Nom de cette machine [{platform.node()[:32]}] : ").strip() or platform.node()[:32]
+    cores = input(f"Coeurs max a utiliser [{os.cpu_count()}] : ").strip()
+    gpu = input("Utiliser le GPU s'il existe ? [O/n] : ").strip().lower() not in ("n", "non", "no")
+    if not url.startswith("https://") and not url.startswith("http://127.0.0.1"): print("ATTENTION : utilisez une adresse https:// (communications chiffrees).")
+    cfg.update(coordinator=url, enroll_token=tok, name=name, work_dir=cfg.get("work_dir", "worker-data"), runtime_root=cfg.get("runtime_root", "."))
+    cfg.setdefault("limits", {}).update(max_cores=int(cores) if cores else None, use_gpu=gpu)
+    if not cfg.get("public_key"): print("ATTENTION : aucune cle publique de signature dans worker.example.json : les versions seront refusees.")
+    cfgp.write_text(json.dumps(cfg, indent=1), encoding="utf-8"); print(f"configuration ecrite dans {cfgp}")
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--config", default="worker.json"); ap.add_argument("--once", action="store_true"); ap.add_argument("--max-tasks", type=int)
+    ap.add_argument("--init", action="store_true", help="creer worker.json de facon interactive")
+    a = ap.parse_args(); cfgp = pathlib.Path(a.config)
+    if a.init or not cfgp.exists():
+        if not sys.stdin or not sys.stdin.isatty(): sys.exit(f"configuration absente : {cfgp} (copiez worker.example.json)")
+        init_config(cfgp)
+    cfg = json.loads(cfgp.read_text(encoding="utf-8-sig"))
+    if not cfg.get("work_dir"): cfg["work_dir"] = str(cfgp.resolve().parent / "worker-data")
+    elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
+    if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])
+    w = Worker(cfg)
+    try: w.run(once=a.once, max_tasks=a.max_tasks)
+    except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
+    except KeyboardInterrupt: log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
+
+
+if __name__ == "__main__":
+    main()

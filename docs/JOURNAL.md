@@ -564,3 +564,11 @@ Réserves : (a) le facteur d'oubli (0,98 / 0,95 / 0,90) a été choisi parmi 3 v
 - Correctif : `make_specs(..., bots_mode="mix")` par défaut (alternance réelle) ; `bots_mode="legacy"` conservé pour reproduire les anciens fichiers (mêmes graines ; seul le nombre de bots diffère). Vérifié : legacy → 100 % de 12 pour tout `per` pair ; mix → ≈ 50/50.
 - PORTÉE de l'erreur : toutes les évaluations (professeur, champion, candidats, ligues sauf `league.py` qui fixe 6 bots, planificateur, évolution, confirmations, Hard) portent sur des parties à 12 bots + nations par défaut ; AUCUNE conclusion ne portait sur 8 bots. Les comparaisons appariées restent valides (même configuration pour tous les agents) mais ne généralisent PAS à d'autres tailles de partie ; elles sont de toute façon des évaluations sur petites cartes (cf. priorité ci-dessous).
 - Autres anomalies signalées par l'audit (réward, reprise d'entraînement, checkpoints après divergence, cache d'évaluation, validation des candidats) : à auditer UNE PAR UNE (tâches ouvertes ci-dessous) ; je ne les réfute pas a priori.
+
+## 2026-11-29 — Calcul distribue (coordinateur VPS + workers + supervision par Claude) : implemente, teste sur UNE machine
+- Ajout de `distributed/` (bibliotheque standard Python, SQLite) sans rien changer au reste, hormis un panneau de 7 lignes dans `ofsi/dashboard.py`. Workers = processus qui tirent les taches en HTTPS ;
+  graphe de dependances (PPO X attend le modele B), baux et heartbeats, evenements persistants, resultats idempotents, bundles de code signes Ed25519,
+  cles de compatibilite (moteur, adaptateur, actions, obs, modele, recompense, protocoles), canari, rollback, publication GitHub en ajouts seulement sur une branche dediee.
+- Valide : 5/5 tests unitaires, 14/14 scenarios d'infrastructure (3 workers), 2/2 sur le VRAI moteur (canari, PPO reel -> evaluations appariees
+  sur 2 workers, determinisme identique a `eval2.py` direct, `kill -9` pendant un PPO reel -> `--resume` sur l'autre worker). Details et bugs corriges : `distributed/VALIDATION.md`.
+- NON valide : plusieurs ordinateurs reels, Windows reel, VPS reel, GitHub reel. NON implemente : un PPO unique alimente par plusieurs machines (justification chiffree dans `distributed/README.md` §2).

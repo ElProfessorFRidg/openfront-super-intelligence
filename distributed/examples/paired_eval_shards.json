@@ -1,0 +1,232 @@
+{
+ "_doc": "Comparaison appariee champion vs X fragmentee en 8 morceaux de 48 parties (Easy+Medium, cartes d'entrainement + inedites) = 384 parties appariees (puissance ~ 60-65 % pour +10 points, cf. docs/PORTABILITY.md \u00a77). Chaque fragment joue LES DEUX agents sur les MEMES parties sur la MEME machine en CPU fp32 (regle d'appariement du projet). Agregation : ofsi_dist.py aggregate exp_bx_2026_12. Les graines (seed0) sont espacees de 1000 : aucun recouvrement.",
+ "experiment": {
+  "id": "exp_bx_2026_12"
+ },
+ "tasks": [
+  {
+   "id": "cmp_shard00",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9000000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard01",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9001000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard02",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9002000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard03",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9003000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard04",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9004000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard05",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9005000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard06",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9006000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  },
+  {
+   "id": "cmp_shard07",
+   "kind": "paired_eval",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": {
+     "from_task": "X_ppo"
+    },
+    "maps": "train+heldout",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9007000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_X",
+    "device": "cpu"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 96,
+   "unit": "games",
+   "priority": 15
+  }
+ ]
+}

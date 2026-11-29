@@ -60,6 +60,7 @@ Sans GPU, le petit reseau reste utilisable ; le reseau v2 (attention) est inutil
 | `ofsi/rl2/` | espace d'actions v2 (32 types + pointeurs), reseau, PPO, preentrainement, ligue, contrefactuels |
 | `registry/` | registre des mecaniques et matrice de preuves (generes depuis le moteur) |
 | `benchmarks/`, `runs/`, `data/` | resultats mesures, checkpoints (SHA-256), demonstrations |
+| `distributed/` | calcul distribue : coordinateur VPS, workers Windows/Linux, supervision par Claude (`distributed/README.md`) |
 | `runs/_archive_invalides/` | checkpoints INVALIDES conserves comme preuves (ne jamais les utiliser) |
 
 ## Desinstallation propre

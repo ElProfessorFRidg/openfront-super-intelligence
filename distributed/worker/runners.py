@@ -1,0 +1,204 @@
+"""Executeurs de taches. Le coordinateur n'envoie JAMAIS de commande : seulement un type de tache + des parametres, convertis ici en arguments
+par LISTE BLANCHE vers les scripts du projet (dans le bundle signe). Aucun chemin absolu ni '..' n'est accepte dans les parametres.
+
+Contrat commun (celui de ofsi/rl2/ppo2.py) : dossier de run <version>/runs/dist_<tache>/ ; metrics.jsonl (progression) ; ckpt_latest.pt + .sha256 ;
+STOP = sauvegarde puis arret propre ; PAUSE = attente. La reprise sur une autre machine part du dernier checkpoint remonte au coordinateur."""
+import json, math, os, pathlib, re, signal, subprocess, sys, time, glob
+
+SAFE = re.compile(r"^[\w.,:+=@/ -]{0,200}$")
+
+
+def _safe(v):
+    s = str(v)
+    if not SAFE.match(s) or ".." in s or s.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", s): raise ValueError(f"parametre refuse : {s!r}")
+    return s
+
+
+def _args(params, allowed, bools=()):
+    out = []
+    for k, flag in allowed.items():
+        if k in params and params[k] is not None and params[k] != "": out += [flag, _safe(params[k])]
+    for k, flag in bools:
+        if params.get(k): out.append(flag)
+    return out
+
+
+def mcnemar_exact(b, c):
+    n = b + c
+    if n == 0: return 1.0
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)
+
+
+class Run:
+    """Processus d'une tache. `steps` = liste de commandes executees a la suite (paired_eval : deux evaluations)."""
+
+    def __init__(self, task, vdir, python, env, log_path):
+        self.t, self.vdir, self.py, self.env, self.log_path = task, pathlib.Path(vdir), python, env, log_path
+        self.rd = self.vdir / "runs" / f"dist_{task['id']}"; self.rd.mkdir(parents=True, exist_ok=True)
+        self.proc = None; self.steps = []; self.si = 0; self.t0 = time.time(); self.metrics_pos = 0; self.last_ck = None; self.stopping = None
+        self.rc = None
+
+    # --- placement des entrees ---
+    def place_ckpt(self, src, name, sha):
+        """Copie un checkpoint du cache (deja verifie par SHA-256) vers le run + son .sha256 (ofsi/rl2/ckpt.load re-verifie la somme)."""
+        import shutil
+        dst = self.rd / name; shutil.copyfile(src, dst); (self.rd / (name + ".sha256")).write_text(sha); return dst
+
+    def start(self):
+        self.proc = None; self.si = 0; self._next()
+
+    def _next(self):
+        cmd = self.steps[self.si]; self.log = open(self.log_path, "a", encoding="utf-8")
+        self.log.write(f"\n=== {time.strftime('%H:%M:%S')} {' '.join(map(str, cmd))}\n"); self.log.flush()
+        kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform.startswith("win") else {"start_new_session": True}
+        self.proc = subprocess.Popen([str(c) for c in cmd], cwd=self.vdir, stdout=self.log, stderr=subprocess.STDOUT, env=self.env, **kw)
+
+    def poll(self):
+        if self.proc is None: return self.rc
+        rc = self.proc.poll()
+        if rc is None: return None
+        self.log.close()
+        if rc == 0 and self.si + 1 < len(self.steps) and not self.stopping: self.si += 1; self._next(); return None
+        self.rc = rc; self.proc = None; return rc
+
+    def request_stop(self, mode):
+        """suspend/requeue/cancel : fichier STOP (le script sauvegarde son checkpoint) ; abort/kill : arret immediat apres un court delai."""
+        self.stopping = mode; (self.rd / "STOP").touch()
+
+    def kill(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                if sys.platform.startswith("win"): self.proc.send_signal(signal.CTRL_BREAK_EVENT); time.sleep(2); self.proc.kill()
+                else: os.killpg(self.proc.pid, signal.SIGTERM); time.sleep(2); os.killpg(self.proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError): pass
+
+    def new_metrics(self):
+        f = self.rd / "metrics.jsonl"; rows = []
+        if f.exists():
+            with open(f, "rb") as fh:
+                fh.seek(self.metrics_pos); data = fh.read(); last_nl = data.rfind(b"\n")
+                if last_nl >= 0:
+                    for l in data[:last_nl].splitlines():
+                        try: rows.append(json.loads(l))
+                        except ValueError: pass
+                    self.metrics_pos += last_nl + 1
+        return rows
+
+    def checkpoint(self):
+        """Nouveau checkpoint COMPLET (le .sha256 est ecrit apres le remplacement atomique) -> (chemin, sha) sinon None."""
+        ck, sh = self.rd / "ckpt_latest.pt", self.rd / "ckpt_latest.pt.sha256"
+        if not (ck.exists() and sh.exists()): return None
+        sha = sh.read_text().strip()
+        if sha == self.last_ck: return None
+        from ..common.protocol import sha256_file
+        if sha256_file(ck) != sha: return None                      # ecriture en cours : on reessaiera au prochain heartbeat
+        self.last_ck = sha; return ck, sha
+
+    def progress(self, rows): return rows[-1] if rows else {}
+    def result(self): return {"summary": f"code {self.rc}"}
+    def artifacts(self): return []
+    def tail(self, n=60):
+        try: return pathlib.Path(self.log_path).read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+        except OSError: return []
+
+
+class Synthetic(Run):
+    def build(self, init_path=None, resume=False):
+        p = self.t["params"]; cmd = [self.py, "-u", "distributed/worker/synthetic_task.py", "--run", f"runs/dist_{self.t['id']}"]
+        cmd += _args(p, {"steps": "--steps", "step_s": "--step-s", "ckpt_every": "--ckpt-every", "fail_at": "--fail-at", "oom_at": "--oom-at", "curve": "--curve", "fail_if_init": "--fail-if-init"})
+        if init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
+        if resume: cmd.append("--resume")
+        self.steps = [cmd]
+
+    def result(self):
+        rows = [json.loads(l) for l in (self.rd / "metrics.jsonl").read_text().splitlines()] if (self.rd / "metrics.jsonl").exists() else []
+        last = rows[-1] if rows else {}; final = last.get("score")
+        r = {"summary": f"synthetique : {len(rows)} pas, score final {final}", "final_score": final, "units_done": float(self.t["params"].get("steps", 20)) * float(self.t["params"].get("step_s", 0.2))}
+        if self.t["params"].get("champion_if_score") is not None and final is not None and final >= self.t["params"]["champion_if_score"]: r["champion"] = True
+        return r
+
+
+class PPOTrain(Run):
+    ALLOWED = {"envs": "--envs", "T": "--T", "max_decisions": "--max-decisions", "seed": "--seed", "ckpt_every": "--ckpt-every", "lr": "--lr", "ent": "--ent",
+               "value_warmup": "--value-warmup", "kl_ref": "--kl-ref", "bc_coef": "--bc-coef", "bc_data": "--bc-data", "stage0": "--stage0", "max_steps": "--max-steps",
+               "d_model": "--d-model", "layers": "--layers", "heads": "--heads", "ff": "--ff", "selfplay_opp": "--selfplay-opp", "device": "--device"}
+
+    def build(self, init_path=None, resume=False):
+        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env")])
+        if resume: cmd.append("--resume")
+        elif init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
+        self.steps = [cmd]
+
+    def result(self):
+        rows = [json.loads(l) for l in (self.rd / "metrics.jsonl").read_text().splitlines() if l.strip()] if (self.rd / "metrics.jsonl").exists() else []
+        last = rows[-1] if rows else {}
+        return {"summary": f"PPO : {last.get('update', 0)} MAJ, {last.get('env_steps', 0)} decisions, victoires recentes {last.get('recent200_winrate')}",
+                "last": {k: last.get(k) for k in ("update", "env_steps", "recent200_winrate", "recent200_mean_return", "decisions_per_s", "entropy", "approx_kl")},
+                "units_done": last.get("env_steps", 0) - (self.t.get("_resume_steps") or 0)}
+
+    def artifacts(self): return [(self.rd / "metrics.jsonl", "metrics")] if (self.rd / "metrics.jsonl").exists() else []
+
+
+EVAL_ALLOWED = {"per": "--per", "difficulties": "--difficulties", "maps": "--maps", "bots": "--bots", "seed0": "--seed0", "max_steps": "--max-steps",
+                "only": "--only", "envs": "--envs", "agent_params": "--agent-params"}
+
+
+def _summ(out):
+    d = json.loads(pathlib.Path(out).read_text()); parties = d.get("parties", [])
+    return d, {p["cfg"]["_id"]: bool(p["win"]) for p in parties}
+
+
+class Eval(Run):
+    def _agent(self, which, paths):
+        a = self.t["params"].get(which, "teacher")
+        if isinstance(a, dict): return str(paths[which].relative_to(self.vdir))
+        if a not in ("teacher", "random"): raise ValueError("agent : 'teacher', 'random' ou {'sha': ...}")
+        return a
+
+    def build(self, init_path=None, resume=False, agent_paths=None):
+        p = self.t["params"]; base = _args(p, EVAL_ALLOWED, [("sample", "--sample")])
+        self.outs = []
+        for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
+            out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out))
+            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base)
+
+    def result(self):
+        if self.t["kind"] == "eval":
+            d, wins = _summ(self.outs[0][1]); k = sum(wins.values())
+            return {"summary": f"{k}/{len(wins)} victoires", "n": len(wins), "wins": k, "by_difficulty": d.get("resume"), "units_done": len(wins), "seconds": d.get("secondes")}
+        (_, fa), (_, fb) = self.outs; da, A = _summ(fa); db, B = _summ(fb); ids = sorted(set(A) & set(B))
+        b = sum(1 for i in ids if B[i] and not A[i]); c = sum(1 for i in ids if A[i] and not B[i])
+        return {"summary": f"A {sum(A[i] for i in ids)}/{len(ids)} vs B {sum(B[i] for i in ids)}/{len(ids)} (B seul {b}, A seul {c}, p={mcnemar_exact(b, c):.3g})",
+                "n": len(ids), "a_wins": sum(A[i] for i in ids), "b_wins": sum(B[i] for i in ids), "b_only": b, "a_only": c, "p": mcnemar_exact(b, c),
+                "game_ids_hash": __import__("hashlib").sha256(",".join(map(str, ids)).encode()).hexdigest()[:16], "units_done": 2 * len(ids),
+                "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")}}
+
+    def artifacts(self): return [(p, "eval") for _, p in self.outs if p.exists()]
+
+
+class Script(Run):
+    def build(self, init_path=None, resume=False):
+        p = self.t["params"]; allowed = json.loads((self.vdir / "distributed/allowed_scripts.json").read_text())["scripts"]
+        if p.get("script") not in allowed: raise ValueError(f"script hors liste blanche : {p.get('script')}")
+        self.steps = [[self.py, "-u", p["script"]] + [_safe(x) for x in p.get("args", [])]]
+
+    def result(self): return {"summary": f"script {self.t['params']['script']} termine", "units_done": time.time() - self.t0}
+
+    def artifacts(self):
+        out = []
+        for g in self.t["params"].get("outputs", []):
+            _safe(g)
+            for f in sorted(glob.glob(str(self.vdir / g)))[:200]: out.append((pathlib.Path(f), self.t["params"].get("output_kind", "dataset")))
+        return out
+
+
+class SelfTest(Run):
+    def build(self, init_path=None, resume=False): self.steps = [[self.py, "-u", "distributed/worker/selftest_task.py"]]
+
+    def result(self):
+        try: r = json.loads(self.tail(5)[-1])
+        except (ValueError, IndexError): r = {"ok": False}
+        return {**r, "summary": f"auto-test {'OK' if r.get('ok') else 'ECHEC'} ({r.get('ticks_per_s', '?')} ticks/s)", "units_done": time.time() - self.t0}
+
+
+KINDS = {"synthetic": Synthetic, "ppo_train": PPOTrain, "eval": Eval, "paired_eval": Eval, "script": Script, "selftest": SelfTest}

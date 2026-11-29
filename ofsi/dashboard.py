@@ -41,6 +41,7 @@ button:hover{background:#38506a} canvas{width:100%;height:150px;background:#1016
 <canvas id="rpCanvas" width="480" height="480" style="width:480px;height:480px;image-rendering:pixelated;margin-top:6px"></canvas>
 <div class="na" id="rpLegend">gris fonce = mer · gris = terre neutre · <span style="color:#4ade80">vert = moi</span> · <span style="color:#60a5fa">bleu = allie</span> · <span style="color:#f87171">rouge = ennemi</span></div></div>
 <div class="card"><h2>Notifications</h2><div id="notifs" class="na">aucune</div></div>
+<!--DIST-->
 <div class="card"><h2>Materiel</h2><div class="kv" id="hw"></div></div>
 </main>
 <script>
@@ -75,6 +76,10 @@ $('rp').onchange=e=>rpLoad(e.target.value);$('rpSlider').oninput=e=>rpDraw(+e.ta
 $('rpPlay').onclick=()=>{if(rpTimer){clearInterval(rpTimer);rpTimer=null;$('rpPlay').textContent='Lecture';return}$('rpPlay').textContent='Pause';rpTimer=setInterval(()=>{const sl=$('rpSlider');if(!RP||+sl.value>=+sl.max){clearInterval(rpTimer);rpTimer=null;$('rpPlay').textContent='Lecture';return}sl.value=+sl.value+1;rpDraw(+sl.value)},80)};
 rpList();refresh();setInterval(refresh,3000);$('run').onchange=e=>{run=e.target.value;refresh()};
 </script></html>"""
+try:                                                    # panneau du calcul distribue (distributed/dashboard_panel.py), sans effet si le dossier est absent
+    from distributed import dashboard_panel as _dp
+    PAGE = PAGE.replace("<!--DIST-->", _dp.HTML).replace("</script></html>", _dp.JS + "</script></html>")
+except ImportError: pass
 
 
 def read_metrics(run, n):
@@ -140,6 +145,8 @@ class H(BaseHTTPRequestHandler):
             from ofsi import notify; notify.scan(); return self._send(200, json.dumps(notify.status(), ensure_ascii=False))
         if u.path == "/api/notifications":
             from ofsi import notify; return self._send(200, json.dumps(notify.read(30), ensure_ascii=False))
+        if u.path == "/api/distributed":
+            from distributed import dashboard_panel; return self._send(200, json.dumps(dashboard_panel.status(), ensure_ascii=False))
         if u.path == "/api/hardware":
             du = shutil.disk_usage(ROOT)
             return self._send(200, json.dumps({"CPU logiques": os.cpu_count(), "Disque libre": f"{du.free / 2**30:.1f} Go", "GPU CUDA": "non disponible (cuInit=100, aucun peripherique)",
