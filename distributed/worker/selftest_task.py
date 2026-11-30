@@ -8,10 +8,30 @@ try:
 except Exception as e: res["checks"]["torch"] = f"ECHEC {e}"
 try:
     from ofsi.client import OFEnvProc
-    e = OFEnvProc(); t = time.time(); r = e.reset(map="Onion", seed="selftest1", agents=1, bots=8, difficulty="Easy"); c = e.spawn_candidates()
-    r = e.step(1, [{"type": "spawn", "tile": c[len(c) // 2]}]); t1 = time.time(); tick0 = r["tick"]
-    for _ in range(10): r = e.step(20)
-    dt = time.time() - t1; e.close(); res["checks"]["engine"] = "ok"; res["ticks_per_s"] = round((r["tick"] - tick0) / dt, 1); res["reset_s"] = round(t1 - t, 2)
+    e = OFEnvProc()
+    try:
+        start = time.monotonic()
+        reset = e.reset(map="Onion", seed="selftest1", agents=1, bots=8, difficulty="Easy")
+        candidates = e.spawn_candidates()
+        spawn = {"type": "spawn", "tile": candidates[len(candidates) // 2], "clientID": reset["agentIds"][0]}
+        response = e.step(1, [spawn])
+        if not response["ok"]:
+            raise RuntimeError(response.get("error") or "echec du spawn")
+        ready = time.monotonic()
+        tick0 = response["tick"]
+        for _ in range(12):
+            response = e.step(20)
+            if not response["ok"]:
+                raise RuntimeError(response.get("error") or "echec d'un pas moteur")
+        ticks = response["tick"] - tick0
+        if ticks != 240 or response["spawnPhase"] or e.observe(0)["self"]["tiles"] <= 0:
+            raise RuntimeError("la partie de test n'a pas avance apres le spawn")
+        elapsed = time.monotonic() - ready
+        res["checks"]["engine"] = "ok"
+        res["ticks_per_s"] = round(ticks / elapsed, 1)
+        res["reset_s"] = round(ready - start, 2)
+    finally:
+        e.close()
     res["ok"] = isinstance(res["checks"].get("torch"), str) and not res["checks"]["torch"].startswith("ECHEC")
 except Exception as ex: res["checks"]["engine"] = f"ECHEC {type(ex).__name__}: {ex}"[:300]
 print(json.dumps(res)); sys.exit(0 if res["ok"] else 1)

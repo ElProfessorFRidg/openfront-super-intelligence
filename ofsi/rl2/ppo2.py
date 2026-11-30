@@ -86,7 +86,8 @@ def main():
     json.dump({"args": vars(a), "init": a.init, "torch": torch.__version__, "device": dev}, open(rd / "config.json", "w"), indent=1)
     wait_ram(0.45 * a.envs + 3.5, tag=" ppo2")       # MESURE : ~0,4 Go par moteur (18 processus Node = 3,3 Go) + ~3,3 Go pour Python/PyTorch + marge
     env = (VecSelfPlay2(a.envs, lambda: cur.sample(rng), a.selfplay_opp, max_steps=a.max_steps) if a.selfplay_opp else (VecEnv2Proc if a.proc_env else VecEnv2)(a.envs, lambda: cur.sample(rng), max_steps=a.max_steps)); N, T = a.envs, a.T; metf = open(rd / "metrics.jsonl", "a"); ep_buf = collections.deque(maxlen=200); t_run = time.time()
-    diverged = False; obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
+    bf16 = dev == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
+    diverged = False; obs = env.obs; upd = upd0; amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=bf16)
     for upd in range(upd0 + 1, a.updates + 1):
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
         while (rd / "PAUSE").exists(): time.sleep(1)

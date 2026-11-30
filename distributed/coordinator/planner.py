@@ -149,7 +149,8 @@ class Planner:
         if req.get("cores", 1) > cap["cores"]: return False, f"{req.get('cores')} coeurs requis > {cap['cores']}"
         if req.get("ram_gb", 0) > cap["ram"]: return False, f"{req.get('ram_gb')} Go RAM requis > {cap['ram']}"
         if req.get("disk_gb", 0) > cap["disk"]: return False, f"{req.get('disk_gb')} Go disque requis"
-        if req.get("gpu") is True and not cap["cuda"]: return False, "GPU CUDA requis"
+        needs_cuda = req.get("gpu") is True or (t["kind"] == "ppo_train" and L(t["params"], {}).get("device") == "cuda")
+        if needs_cuda and not cap["cuda"]: return False, "PyTorch CUDA requis"
         if req.get("vram_gb", 0) > cap["vram"] and req.get("gpu") is True: return False, f"{req['vram_gb']} Go VRAM requis"
         if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"]: return False, "moteur OpenFront absent sur la machine"
         if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
