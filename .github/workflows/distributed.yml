@@ -74,10 +74,13 @@ jobs:
             $out = & (Join-Path $d 'control.ps1') -Action status *>&1 | Out-String
             if ($out -notmatch 'EN COURS') { throw "worker tenu non detecte : $out" }
             $out = & (Join-Path $d 'control.ps1') -Action stop -NoPrompt -WaitSeconds 4 *>&1 | Out-String
+            if ($LASTEXITCODE -ne 2) { throw "code de sortie attendu 2 (worker toujours en cours), obtenu $LASTEXITCODE" }
+            $global:LASTEXITCODE = 0      # sinon ce code 2 volontaire est repris comme code de sortie de l'etape
             if (-not (Test-Path (Join-Path $d 'worker-data\STOP'))) { throw 'fichier STOP non cree' }
             if ($out -notmatch 'tourne encore') { throw "le stop aurait du attendre : $out" }
           } finally { $held.Close() }
           $out = & (Join-Path $d 'control.ps1') -Action status *>&1 | Out-String
           if ($out -notmatch 'arrete') { throw "etat apres liberation : $out" }
+          exit 0
       - name: Worker package
         run: python -m distributed.worker.make_package --coordinator https://example.invalid --out ofsi-worker.zip
