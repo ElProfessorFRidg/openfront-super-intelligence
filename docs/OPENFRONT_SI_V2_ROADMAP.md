@@ -8,15 +8,15 @@ Base de référence : PR #2, 3ac4aa05b380e21f388e6d6b6d91d14d8b7a305b ; aspects 
 
 **Produit :** logiciel installable et autonome sur chaque PC autorisé. Responsable proposé : équipe Windows/packaging.
 
-> **Implémentation (lot EXE, Windows + Linux)** : `distributed/exe/` (voir son README), tests `distributed/tests/test_exe.py`, CI `.github/workflows/exe.yml`. `[x]` = livré et testé automatiquement ; `[~]` = livré partiellement (limites listées dans `distributed/exe/README.md` : pas de service SCM natif ni GUI native, pas de bundles Full Setup hors ligne, pas de canari/téléchargement d'updates, EXE non signés). **Non validé sur un PC Windows vierge réel** : seule la CI `windows-latest` l'exercera.
+> **Implémentation (lot EXE, Windows + Linux)** : `distributed/exe/` (voir son README), tests `distributed/tests/test_exe.py` et `test_exe_install.py` (59 tests), CI `.github/workflows/exe.yml`. `[x]` = livré et testé automatiquement ; `[~]` = livré avec limites listées dans `distributed/exe/README.md` (matrice CUDA non validée sur GPU réels, pas de GUI native, secrets sans DPAPI, rollout sans retour télémétrique). **Non validé sur un PC Windows vierge réel** : seule la CI `windows-latest` l'exercera (tests, build, Full Setup hors ligne réel, cycle de vie du service SCM).
 
 - [x] Connect.exe : diagnostic proxy, DNS, TLS, authentification, VPS, erreurs explicatives ; sans Python/Node préinstallés.
-- [~] Setup.exe : détection et réutilisation sécurisée des installations Python, Node, npm, TSX, moteur, PyTorch ; installation isolée si absent/incompatible ; migration v1.4.
-- [ ] Full Setup CPU/CUDA : bundles hors ligne, téléchargement reprenable, compatibilité GPU/driver et test réel moteur.
-- [~] Manager.exe : interface locale, logs, commandes, ressources, profils et réparation.
-- [~] Worker.exe/superviseur : démarrage classique visible, arrière-plan, login utilisateur, service Windows avant login sur autorisation, arrêt/reprise/désinstallation.
-- [~] Updater.exe : versions signées, canari, activation atomique, rollback, protection identité/checkpoints, auto-réparation.
-- [ ] Builds Windows CI, signatures et licences, tests Windows vierge et proxy sous compte de service.
+- [x] Setup.exe : détection/réutilisation des Python/Node/moteur, runtime isolé (venv, torch CPU/CUDA, Node + npm épinglés, moteur au commit épinglé) avec smoke test réel, migration v1.4 sans perte d'identité, réparation ciblée par étape.
+- [x] Full Setup CPU/CUDA : bundles hors ligne signés Ed25519 (roues, Node, npm, moteur, cache npm), téléchargement reprenable, matrice GPU/pilote avec repli CPU explicite. Bundle CPU réel construit et installé hors ligne ici (Linux).
+- [~] Manager.exe : GUI locale (page web `127.0.0.1`), logs, commandes, profils, réparation ; pas d'interface native ni d'icône de notification.
+- [~] Worker.exe/superviseur : manuel visible/arrière-plan, login (tâche planifiée/systemd), **vrai service Windows SCM** avant login (consentement + admin, ACL, checkpoint avant veille), arrêt gracieux, relance bornée, un seul superviseur, profils eco/balanced/high. Service SCM testé uniquement en CI.
+- [x] Updater.exe : manifestes et index signés, canaux stable/beta/canary (opt-in), déploiement progressif, anti-rejeu, halt/révocation/épinglage/report, A/B, auto-test, rollback automatique, téléchargement reprenable à débit limité, versions conservées.
+- [~] Builds Windows CI (hash, SBOM CycloneDX, avis de licences, attestation de provenance hors PR, signature Authenticode si certificat fourni) ; **restent** : tests sur Windows vierge et proxy sous compte de service réels.
 
 Spécifications : [Worker Manager, sections 1–4 et 7](WORKER_MANAGER_V2_PLAN.md). Dépendances critiques : sécurité service/ACL, arrêt local et checkpoint fiable (voir catégorie 03 et revue). Livrable initial : diagnostic autonome + setup fonctionnel CPU/CUDA avec tests ; ne pas attendre la refonte du dashboard.
 

@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   exe:
@@ -19,7 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,13 +30,60 @@ jobs:
         with:
           python-version: '3.13.13'
       - name: Unit and process tests (Connect, Setup, supervisor, Updater, Manager)
-        run: python -W ignore -m unittest distributed.tests.test_exe -v
+        run: python -W ignore -m unittest distributed.tests.test_exe distributed.tests.test_exe_install -v
       - name: Worker regression (Ed25519, bundles)
         run: python -m unittest distributed.tests.test_units -v
       - name: Install PyInstaller
         run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
-      - name: Build the five executables and smoke test each one
-        run: python -m distributed.exe.build --out dist-exe
+      - name: Ephemeral Ed25519 key (exercises bundle signature verification)
+        run: |
+          python -c "import os; from distributed.common import ed25519; sk = os.urandom(32); open('ci_sk.hex','w').write(sk.hex()); open('ci_pk.hex','w').write(ed25519.public_key(sk).hex())"
+      - name: Build the five executables, SBOM, and the signed offline Full Setup (CPU)
+        run: python -m distributed.exe.build --out dist-exe --full-setup cpu --secret-key-file ci_sk.hex
+      - name: Optional Authenticode signature (only when the certificate secret exists)
+        if: runner.os == 'Windows' && env.HAS_CERT == 'true'
+        shell: pwsh
+        env:
+          HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_B64 != '' }}
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_B64 }}
+          CERT_PWD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\c.pfx", [Convert]::FromBase64String($env:CERT_B64))
+          Get-ChildItem dist-exe\OFSI-*.exe | ForEach-Object { & signtool sign /f "$env:RUNNER_TEMP\c.pfx" /p $env:CERT_PWD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName; if ($LASTEXITCODE) { throw "signtool a echoue" } }
+          Remove-Item "$env:RUNNER_TEMP\c.pfx"
+      - name: Offline Full Setup on this OS (real venv + torch CPU + Node + engine, no network for the install itself)
+        shell: python
+        run: |
+          import glob, os, subprocess, sys, zipfile, json, tempfile, pathlib
+          z = glob.glob("dist-exe/OFSI-Full-Setup-cpu-*.zip")[0]; d = tempfile.mkdtemp(prefix="fs_"); zipfile.ZipFile(z).extractall(d)
+          pk = open("ci_pk.hex").read().strip(); home = os.path.join(d, "home"); exe = os.path.join(d, "OFSI-Setup.exe" if os.name == "nt" else "OFSI-Setup")
+          if os.name != "nt": os.chmod(exe, 0o755)
+          env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+          def run(*a):
+              r = subprocess.run([exe, "--home", home, "--json", *a], capture_output=True, text=True, cwd=d, env=env); print(r.stdout[-1500:], r.stderr[-1500:]); return r
+          os.makedirs(home, exist_ok=True); json.dump({"coordinator": "http://127.0.0.1:9", "public_key": pk}, open(os.path.join(home, "worker.json"), "w"))
+          r = run("runtime", "install", "--variant", "cpu", "--bundle", os.path.join(d, "bundle")); assert r.returncode == 0, "installation hors ligne en echec"
+          r = run("runtime", "verify"); assert r.returncode == 0 and json.loads(r.stdout)["ok"], "runtime non sain"
+          r = run("setup", "--check", "--deep"); print("setup --check rc", r.returncode)
+          r = run("runtime", "install", "--variant", "cpu", "--bundle", os.path.join(d, "bundle")); assert r.returncode == 0
+      - name: Windows service lifecycle (SCM install, start, stop, uninstall) with the frozen executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $home_ = Join-Path $env:RUNNER_TEMP 'svc-home'; New-Item -ItemType Directory $home_ | Out-Null
+          $exe = (Resolve-Path 'dist-exe\OFSI-Worker.exe').Path
+          '{"coordinator":"http://127.0.0.1:9","enroll_token":"x"}' | Set-Content (Join-Path $home_ 'worker.json')
+          & $exe --home $home_ setup --url http://127.0.0.1:9 --noninteractive --yes
+          & $exe --home $home_ service install --yes ; if ($LASTEXITCODE) { throw "service install" }
+          & $exe --home $home_ service start ; if ($LASTEXITCODE) { throw "service start" }
+          Start-Sleep 8
+          $o = & $exe --home $home_ status --json | ConvertFrom-Json; if (-not $o.supervised) { throw "superviseur non detecte sous le service : $($o | ConvertTo-Json)" }
+          & $exe --home $home_ service status
+          Start-Sleep 2
+          & $exe --home $home_ service stop ; if ($LASTEXITCODE) { throw "service stop (arret gracieux) en echec" }
+          $o = & $exe --home $home_ status --json | ConvertFrom-Json; if ($o.running) { throw "toujours en cours apres stop" }
+          & $exe --home $home_ service uninstall ; if ($LASTEXITCODE) { throw "service uninstall" }
+          if ((& sc.exe query OpenFrontSIWorker 2>&1 | Out-String) -notmatch '1060') { throw "service encore present" }
       - name: Frozen Connect against a local coordinator, without Python on PATH of the test
         shell: python
         run: |
@@ -49,6 +98,10 @@ jobs:
           print(r.stdout, r.stderr); assert r.returncode == 0 and json.loads(r.stdout)["ok"] is True
           r = subprocess.run([exe, "--json", "--url", "http://127.0.0.1:9", "--no-system-proxy"], capture_output=True, text=True)
           assert r.returncode == 10 and json.loads(r.stdout)["diagnostic"]["code"] in ("NET_TCP_REFUSED", "NET_TCP_TIMEOUT", "NET_TCP_FAIL"), r.stdout
+      - uses: actions/attest-build-provenance@v2
+        if: github.event_name != 'pull_request'
+        with:
+          subject-path: 'dist-exe/OFSI-*'
       - uses: actions/upload-artifact@v7
         with:
           name: ofsi-exe-${{ matrix.os }}

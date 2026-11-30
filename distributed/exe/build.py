@@ -4,7 +4,7 @@ Usage : python -m distributed.exe.build [--out dist-exe] [--only Connect Setup .
 import argparse, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PRODUCTS = ["Connect", "Setup", "Manager", "Worker", "Updater"]
-HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater",
+HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom",
           "distributed.worker.worker", "distributed.worker.runners", "distributed.worker.hw", "distributed.worker.synthetic_task", "distributed.worker.selftest_task",
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
 
@@ -14,7 +14,7 @@ def build_one(name, out, work):
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
            "--paths", str(ROOT), "--console", "--exclude-module", "tkinter", "--exclude-module", "unittest"]
     for h in HIDDEN: cmd += ["--hidden-import", h]
-    cmd += ["--add-data", f"{ROOT / 'distributed' / 'allowed_scripts.json'}{os.pathsep}distributed"]
+    cmd += ["--add-data", f"{ROOT / 'distributed' / 'allowed_scripts.json'}{os.pathsep}distributed", "--add-data", f"{ROOT / 'requirements-lock.txt'}{os.pathsep}."]
     cmd.append(str(ROOT / "distributed" / "exe" / "entries" / f"ofsi_{name.lower()}.py"))
     subprocess.run(cmd, check=True, cwd=str(ROOT))
     return out / (exe_name + (".exe" if os.name == "nt" else ""))
@@ -29,8 +29,32 @@ def smoke(path):
     return info
 
 
+def full_setup(out, variant, secret_file=None):
+    """Full Setup hors ligne : ZIP = OFSI-Setup + bundle signe (roues, Node, moteur, cache npm) + scripts d'installation. Aucun telechargement a l'installation."""
+    import zipfile
+    from distributed.exe import runtime, sbom
+    bdir = out / f"bundle-{variant}"; t = time.time()
+    m = runtime.build_bundle(bdir, variant, secret_hex=(open(secret_file).read().strip() if secret_file else None))
+    (bdir.parent / f"bundle-{variant}.sbom.cdx.json").write_text(json.dumps(sbom.bundle_sbom(bdir), indent=1), encoding="utf-8")
+    plat = f"{'windows' if os.name == 'nt' else 'linux'}-{platform.machine().lower().replace('amd64', 'x86_64')}"
+    zname = out / f"OFSI-Full-Setup-{variant}-{plat}.zip"; setup = out / ("OFSI-Setup.exe" if os.name == "nt" else "OFSI-Setup")
+    cmd = "OFSI-Setup.exe" if os.name == "nt" else "./OFSI-Setup"
+    script = (f"@echo off\r\ncd /d %~dp0\r\n{cmd} install && {cmd} runtime install --variant {variant} --bundle bundle {'--allow-unsigned' if not m.get('signature') else ''} && echo Installation terminee.\r\n" if os.name == "nt"
+              else f"#!/bin/sh\ncd \"$(dirname \"$0\")\" && {cmd} install && {cmd} runtime install --variant {variant} --bundle bundle {'--allow-unsigned' if not m.get('signature') else ''}\n")
+    with zipfile.ZipFile(zname, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:                 # niveau 1 : les roues sont deja compressees, on gagne du temps
+        for exe in sorted(out.glob("OFSI-*")):
+            if exe.suffix.lower() in ("", ".exe") and exe.is_file(): z.write(exe, exe.name)           # les cinq EXE : `install` les place en A/B
+        for f in sorted(bdir.rglob("*")):
+            if f.is_file(): z.write(f, "bundle/" + f.relative_to(bdir).as_posix())
+        zi = zipfile.ZipInfo("install." + ("cmd" if os.name == "nt" else "sh")); zi.external_attr = 0o755 << 16; z.writestr(zi, script)
+    shutil.rmtree(bdir, ignore_errors=True)
+    return {"name": zname.name, "size": zname.stat().st_size, "sha256": hashlib.sha256(zname.read_bytes()).hexdigest(), "seconds": round(time.time() - t), "smoke": {"signed": bool(m.get("signature")), "files": len(m["files"])}}
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default="dist-exe"); ap.add_argument("--only", nargs="*", choices=PRODUCTS); ap.add_argument("--no-smoke", action="store_true")
+    ap.add_argument("--full-setup", nargs="*", metavar="VARIANT", help="construit aussi le(s) Full Setup hors ligne (ex: cpu, cu128) : bundle + OFSI-Setup dans un ZIP")
+    ap.add_argument("--secret-key-file", help="cle privee Ed25519 (hex) pour signer les bundles")
     a = ap.parse_args(); out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True); work = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_build_"))
     built = []
     try:
@@ -39,6 +63,10 @@ def main():
             built.append({"name": p.name, "size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "seconds": round(time.time() - t), "smoke": info})
             print(f"{p.name}: {built[-1]['size'] // 1024} Kio", flush=True)
     finally: shutil.rmtree(work, ignore_errors=True)
+    from distributed.exe import sbom
+    exes = [out / b["name"] for b in built]
+    (out / "sbom.cdx.json").write_text(json.dumps(sbom.exe_sbom(exes, ROOT), indent=1), encoding="utf-8"); (out / "THIRD_PARTY_NOTICES.txt").write_text(sbom.NOTICES, encoding="utf-8")
+    for v in (a.full_setup or []): built.append(full_setup(out, v, a.secret_key_file))
     (out / "SHA256SUMS.txt").write_text("".join(f"{b['sha256']}  {b['name']}\n" for b in built), encoding="utf-8")
     (out / "build-info.json").write_text(json.dumps({"platform": platform.platform(), "python": platform.python_version(), "machine": platform.machine(), "signed": False, "files": built}, indent=1), encoding="utf-8")
     print("EXE non signes (Authenticode absent) : SmartScreen/antivirus peuvent avertir ; verifier SHA256SUMS.txt.")

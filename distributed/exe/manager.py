@@ -8,9 +8,25 @@ MAX_LOG_BYTES = 2 * 2**20
 def snapshot(home):
     cfg = core.read_json(home.config, {}) or {}
     st = supervisor.status(home)
-    return {"tool": "OFSI-Manager", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "time": core.now_iso(), "status": st, "autostart": autostart.current(home),
+    return {"tool": "OFSI-Manager", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "time": core.now_iso(), "status": st, "autostart": autostart.current(home), "profile": supervisor.profile_of(home)[0], "runtime": _runtime_info(home), "service": _service_state(),
+            "update": {"current": (core.read_json(home.versions / "current.json", {}) or {}).get("current") or core.EXE_VERSION, **{k: v for k, v in (core.read_json(home.supervisor_dir / "update-state.json", {}) or {}).items() if k in ("checked", "sequence")}},
             "config": {"coordinator": cfg.get("coordinator", ""), "name": cfg.get("name", ""), "proxy": cfg.get("proxy", ""), "limits": cfg.get("limits", {}), "configured": bool(cfg.get("coordinator"))},
             "log_tail": [_scrub(l, cfg) for l in supervisor.tail(home.data / "worker.log", 20)]}
+
+
+def _runtime_info(home):
+    root = home.root / "runtime"; out = []
+    if root.is_dir():
+        for d in sorted(root.iterdir()):
+            m = core.read_json(d / "install.json", None)
+            if m: out.append({"variant": d.name, "installed": m.get("installed"), "node": m.get("node"), "engine": (m.get("engine") or "")[:12], "smoke_ok": (m.get("smoke") or {}).get("ok")})
+    return out
+
+
+def _service_state():
+    if not core.IS_WINDOWS: return None
+    from distributed.exe import winservice
+    return winservice.state()
 
 
 def export_support(home, out):
@@ -48,8 +64,8 @@ button{padding:.5rem .9rem;margin:.2rem;font:inherit}.s{font-size:1.3rem;font-we
 <p><button onclick="a('pause')">Pause</button><button onclick="a('resume')">Reprendre</button><button onclick="a('start')">Demarrer</button><button onclick="a('stop')">Arreter (propre)</button></p>
 <h3>Journal</h3><pre id=l></pre><p><small>Fermer cette page n'arrete pas le worker.</small></p>
 <script>const T=location.hash.slice(1);async function g(){const r=await fetch('/api/snapshot',{headers:{'X-OFSI-Token':T}});if(!r.ok){s.textContent='Acces refuse (jeton)';return}
-const d=await r.json();s.textContent='Etat : '+d.status.state+(d.status.reason?' - '+d.status.reason:'');c.innerHTML='Coordinateur : <code></code> - demarrage auto : <code></code>';
-c.querySelectorAll('code')[0].textContent=d.config.coordinator||'(non configure)';c.querySelectorAll('code')[1].textContent=d.autostart;l.textContent=d.log_tail.join('\\n')}
+const d=await r.json();s.textContent='Etat : '+d.status.state+(d.status.reason?' - '+d.status.reason:'');c.innerHTML='Coordinateur : <code></code> - demarrage auto : <code></code> - profil : <code></code> - runtime : <code></code> - version : <code></code>';
+c.querySelectorAll('code')[0].textContent=d.config.coordinator||'(non configure)';const k=c.querySelectorAll('code');k[1].textContent=d.autostart;k[2].textContent=d.profile;k[3].textContent=d.runtime.map(r=>r.variant+(r.smoke_ok?' ok':' ?')).join(', ')||'(non installe)';k[4].textContent=d.update.current;l.textContent=d.log_tail.join('\\n')}
 async function a(x){await fetch('/api/'+x,{method:'POST',headers:{'X-OFSI-Token':T}});setTimeout(g,800)}g();setInterval(g,5000)</script>"""
 
 

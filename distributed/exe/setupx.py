@@ -34,6 +34,9 @@ def python_candidates(runtime_root="", configured=""):
         for c in (".venv/bin/python", ".venv/Scripts/python.exe", ".venv-gpu/Scripts/python.exe", ".venv-gpu/bin/python", "python/python.exe"):
             if (r / c).exists(): add(r / c, "runtime")
     for n in (("python.exe", "python") if core.IS_WINDOWS else ("python3", "python")): add(shutil.which(n), "PATH")
+    if core.IS_WINDOWS and shutil.which("py"):                                  # py launcher : Python 3 reel, y compris installe hors PATH
+        rc, o = _run(["py", "-3", "-c", "import sys;print(sys.executable)"], 15)
+        if rc == 0 and o.strip(): add(o.strip().splitlines()[-1], "py-launcher")
     if not core.FROZEN: add(sys.executable, "self")
     return out
 
@@ -170,7 +173,23 @@ def repair(home, cfg=None, dry_run=False):
         if (home.data / stale).exists() and not _running(home):
             actions.append(f"supprimer le reliquat {stale}")
             if not dry_run: (home.data / stale).unlink()
+    rt = _runtime_repair(home, cfg, dry_run)
+    if rt: actions.append(rt)
     return {"actions": actions, "dry_run": dry_run, "checkpoints": verify_checkpoints(home)}
+
+
+def _runtime_repair(home, cfg, dry_run):
+    """Runtime installe par OFSI-Setup : verifie chaque etape et refait SEULEMENT celles qui sont defectueuses (jamais les checkpoints)."""
+    root = home.root / "runtime"
+    if not root.is_dir(): return None
+    from distributed.exe import runtime
+    for d in sorted(root.iterdir()):
+        if not (d / "install.json").exists(): continue
+        ins = runtime.Installer(home, d.name, cfg or {}, log=lambda *a: print(*a, file=sys.stderr)); v = ins.verify()
+        if v["ok"]: return f"runtime {d.name} : sain"
+        if dry_run: return f"runtime {d.name} : etapes a refaire : {', '.join(v['failed_steps'])}"
+        r = ins.repair(); return f"runtime {d.name} : refait {', '.join(r.get('repaired', []))} -> {'ok' if r['ok'] else 'ECHEC (voir smoke)'}"
+    return None
 
 
 def _running(home):
@@ -178,15 +197,16 @@ def _running(home):
     return supervisor.status(home)["running"]
 
 
-def install_runtime(home, runtime_root, dry_run=False):
-    """Lance le setup officiel du projet (ofsi.sh setup / OpenFront-SI.ps1 setup) : seul chemin qui telecharge (Node, moteur epingle, torch). Explicite (--install-runtime)."""
-    root = pathlib.Path(runtime_root or home.root)
-    cmd = ["bash", str(root / "ofsi.sh"), "setup"] if not core.IS_WINDOWS else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "OpenFront-SI.ps1"), "setup"]
-    script = root / ("ofsi.sh" if not core.IS_WINDOWS else "OpenFront-SI.ps1")
-    if not script.exists(): return {"ok": False, "error": f"{script} introuvable : placer l'EXE dans le dossier de la distribution OpenFront SI ou indiquer --runtime-root"}
-    if dry_run: return {"ok": True, "dry_run": True, "command": cmd}
-    rc = subprocess.call(cmd, cwd=str(root))
-    return {"ok": rc == 0, "returncode": rc, "command": cmd}
+def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None):
+    """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py."""
+    from distributed.exe import runtime
+    cfg = core.read_json(home.config, {}) or {}
+    v = variant or runtime.choose_variant()["variant"]
+    ins = runtime.Installer(home, v, cfg, bundle, log=lambda *a: print(*a, file=sys.stderr))
+    if dry_run: return {"ok": True, "dry_run": True, "variant": v, "root": str(ins.p.root), "steps": runtime.STEPS}
+    r = ins.install()
+    if r["ok"] and cfg: cfg["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, cfg)
+    return r
 
 
 def human(rep):
@@ -202,7 +222,7 @@ def run(args, home):
     if args.rollback_migration:
         ok, msg = rollback_migration(home); core.emit({"ok": ok, "message": msg}, as_json, msg); return core.EXIT_OK if ok else core.EXIT_CONFIG
     if args.install_runtime:
-        r = install_runtime(home, args.runtime_root, args.dry_run); core.emit(r, as_json, json.dumps(r)); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
+        r = install_runtime(home, args.runtime_root, args.dry_run, None, getattr(args, 'bundle', None)); core.emit(r, as_json, json.dumps(r)); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
     if args.repair:
         r = repair(home, dry_run=args.dry_run); core.emit(r, as_json, "\n".join(r["actions"]) or "Rien a reparer."); return core.EXIT_OK
     if args.url:

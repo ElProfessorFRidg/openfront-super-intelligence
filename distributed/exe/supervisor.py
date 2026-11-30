@@ -51,8 +51,40 @@ def worker_command(home):
     return [sys.executable, "-X", "utf8", "-B", "-m", "distributed.worker.worker", "--config", cfg]
 
 
+PROFILES = {"eco": {"nice": 10, "win_class": 0x4000, "frac": 0.25, "reserve": 0}, "balanced": {"nice": 0, "win_class": 0x20, "frac": 1.0, "reserve": 2}, "high": {"nice": 0, "win_class": 0x20, "frac": 1.0, "reserve": 0}}
+# Profils prudents uniquement : pas de priorite temps reel, pas de changement systeme. Le profil Extreme (opt-in, machine dediee) releve de la categorie 04 (autotuning mesure).
+
+
+def profile_of(home):
+    cfg = core.read_json(home.config, {}) or {}; name = cfg.get("profile", "balanced")
+    return (name if name in PROFILES else "balanced"), cfg
+
+
+def thread_budget(name, cfg, phys=None):
+    if phys is None:
+        from distributed.worker import hw as HW
+        phys = HW.physical_cores() or os.cpu_count() or 1
+    mc = (cfg.get("limits") or {}).get("max_cores")
+    if mc: return max(1, int(mc))
+    p = PROFILES[name]; return max(1, min(phys, int(phys * p["frac"]) if p["frac"] < 1 else phys - p["reserve"]))
+
+
+def apply_priority(pid, name):
+    """Priorite du worker selon le profil (abaissee seulement pour eco ; jamais relevee au-dessus de normal)."""
+    p = PROFILES[name]
+    try:
+        if core.IS_WINDOWS:
+            import ctypes
+            k = ctypes.windll.kernel32; h = k.OpenProcess(0x0200 | 0x1000, False, pid)         # SET_INFORMATION | QUERY_LIMITED
+            if h: k.SetPriorityClass(h, p["win_class"]); k.CloseHandle(h)
+        elif p["nice"]: os.setpriority(os.PRIO_PROCESS, pid, p["nice"])
+    except (OSError, AttributeError): pass
+
+
 def worker_env(home):
     env = dict(os.environ); env.setdefault("PYTHONUTF8", "1")
+    name, cfg = profile_of(home); n = str(thread_budget(name, cfg))
+    for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"): env.setdefault(k, n)        # evite la sur-souscription CPU (workers x threads)
     root = str(pathlib.Path(__file__).resolve().parents[2])
     if core.FROZEN: env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"        # un EXE gele qui en lance un autre ne doit pas reutiliser le dossier d'extraction du parent
     if not core.FROZEN: env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
@@ -124,7 +156,7 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
         while not stopping["v"] and not stop_req.exists():
             for stale in ("STOP", "STOPPED"): (home.data / stale).unlink(missing_ok=True)
             started = time.time(); mono = time.monotonic(); wall = time.time()
-            proc = _spawn(cmd, home, env); runs += 1
+            proc = _spawn(cmd, home, env); runs += 1; apply_priority(proc.pid, profile_of(home)[0])
             write_state(home, state="ready", worker_pid=proc.pid, restarts=restarts, reason="")
             while proc.poll() is None:
                 time.sleep(0.5)

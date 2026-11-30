@@ -5,10 +5,11 @@ Cinq exécutables, **un seul code** (`distributed/exe`, bibliothèque standard P
 | EXE | Commande par défaut | Rôle |
 |---|---|---|
 | `OFSI-Connect` | `connect` | Diagnostic réseau en lecture seule : routes autorisées (proxy explicite / `HTTPS_PROXY` / proxy système Windows / direct), DNS, TCP, TLS, `/healthz`, horloge, jeton. Codes stables (`NET_PROXY_407`, `NET_TLS_UNTRUSTED`…), `--json`. |
-| `OFSI-Setup` | `setup` | Inventaire borné (Python, Node, moteur, GPU, RAM, disque), `--check`, `--repair`, configuration/enrôlement local, migration v1.4 sur place avec sauvegarde et `--rollback-migration`, `--install-runtime` (lance `ofsi.sh setup` / `OpenFront-SI.ps1 setup`). |
+| `OFSI-Setup` | `setup` | Inventaire borné (Python, Node, moteur, GPU, RAM, disque), `--check`, `--repair` (refait **seulement** l'étape du runtime défectueuse), configuration/enrôlement local, migration v1.4 sur place avec sauvegarde et `--rollback-migration`, `install` (A/B), `runtime install/verify/repair` (CPU ou CUDA, en ligne ou hors ligne). |
 | `OFSI-Manager` | `gui` | Interface locale `127.0.0.1` (jeton aléatoire) + `status`, `logs`, `diagnose`, `export-support` (ZIP expurgé), `autostart`, `uninstall`. Fermer l'interface n'arrête rien. |
-| `OFSI-Worker` | `supervise` | Superviseur : lance le worker existant (embarqué : `worker-run`), verrou « un seul superviseur », relance avec backoff, arrêt gracieux, pas de relance sur erreur fatale, détection de boucle de crash. |
-| `OFSI-Updater` | `update` | Mise à jour A/B : manifeste signé Ed25519, SHA-256, plateforme/protocole, pas de downgrade silencieux, auto-test, activation atomique, rollback automatique et `rollback`. |
+| `OFSI-Worker` | `supervise` | Superviseur + **service Windows SCM** (`service install/start/stop/uninstall`), profils `eco/balanced/high` : lance le worker existant (embarqué : `worker-run`), verrou « un seul superviseur », relance avec backoff, arrêt gracieux, pas de relance sur erreur fatale, détection de boucle de crash. |
+| `OFSI-Updater` | `update` | Mise à jour A/B : manifeste signé Ed25519, SHA-256, plateforme/protocole, pas de downgrade silencieux, auto-test, activation atomique, rollback automatique et `rollback`. **Source distante** (`--url`) avec canaux stable/beta/canary, index signé anti-rejeu, déploiement progressif, halt/révocation/épinglage/report, téléchargement reprenable à débit limité. |
+| **Full Setup** (`OFSI-Full-Setup-<cpu\|cuXXX>-<plateforme>.zip`) | — | `OFSI-Setup` + bundle signé (roues Python verrouillées, Node, npm, moteur, cache npm) : installation du runtime **sans aucun téléchargement**. Construit par `python -m distributed.exe.build --full-setup cpu`. |
 
 Tous les EXE comprennent toutes les commandes : `connect setup status start stop pause resume logs diagnose export-support autostart gui update rollback uninstall version`. Toutes acceptent `--json`.
 
@@ -26,6 +27,14 @@ ofsi pause / resume / stop [--wait 120] [--force] / status / logs -f
 ofsi autostart login|boot|manual|off [--dry-run] [--yes]        # boot = administrateur + consentement
 ofsi update --manifest m.json --package p.zip --drain           # public_key lu dans worker.json
 ofsi export-support --out support.zip                            # secrets masqués
+ofsi install                                                     # copie les EXE dans <home>/app-versions/<v> + lanceurs <home>/bin (A/B)
+ofsi runtime variant                                             # CPU ou CUDA selon GPU/pilote (matrice documentée, validée par un vrai calcul GPU)
+ofsi runtime install [--variant cpu|cu128|cu126|cu121] [--bundle dossier] [--allow-unsigned]   # venv + torch + Node + npm + moteur ; renseigne runtime_root
+ofsi runtime verify | repair                                     # état par étape ; réparation ciblée
+ofsi runtime bundle-build --variant cpu --out bundle --secret-key-file sk.hex                 # construit un bundle hors ligne signé
+ofsi update --url https://releases.exemple/ofsi --channel stable [--check]                  # mise à jour distante signée
+ofsi service install --yes && ofsi service start                 # Windows : service avant ouverture de session (administrateur)
+ofsi profile eco|balanced|high                                   # priorité + threads (Extreme = catégorie 04)
 ```
 Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s'il contient `worker.json` (installation 1.4 réutilisée sur place), sinon `%LOCALAPPDATA%\OFSI` / `~/.local/share/ofsi`.
 
@@ -35,11 +44,21 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - Démarrage avant ouverture de session : refusé sans `--yes` et sans droits administrateur.
 - Mise à jour : signature invalide, hash faux, plateforme/protocole incompatible, zip-slip, fichier hors manifeste, auto-test en échec ⇒ refus, rien d'activé.
 
+## Performances (mesurées ou par construction)
+- Démarrage d'un EXE : ~0,65 s (onefile, Linux) ; imports paresseux par commande (seule la commande demandée charge ses modules).
+- Transferts : reprise par `Range`, SHA-256 calculé en flux, débit limitable, téléchargements indépendants en parallèle, jamais de re-téléchargement d'un fichier déjà valide ; vérification d'un bundle en parallèle.
+- Installation idempotente : une étape déjà saine n'est pas refaite ; la réparation ne touche que la pièce défectueuse.
+- Profils : `OMP/MKL/OPENBLAS_NUM_THREADS` fixés selon le profil (évite la sur-souscription CPU), priorité abaissée seulement pour `eco`. Aucun profil ne relève la priorité au-dessus de la normale.
+- Constat réel : le moteur exige npm ≥ 12.1 (Node 24.22.3 embarque npm 11) ; l'installateur épingle npm 12.2.3 (sha512 vérifié).
+
 ## Limites connues (honnêtes)
-- **Windows** : le code est testé en CI (`.github/workflows/exe.yml`, `windows-latest`), pas sur un PC Windows vierge réel : à valider sur la matrice du plan (§10). L'EXE Windows n'existe qu'après ce build.
-- **EXE non signés** (pas de certificat Authenticode) : SmartScreen/antivirus peuvent avertir ; vérifier `SHA256SUMS.txt`. Aucune désactivation de SmartScreen.
-- Pas de service Windows SCM natif : mode « avant login » = tâche planifiée `SYSTEM` (repli documenté par le plan) ou unité systemd. Pas de GUI native (WPF/WinUI) : Manager = page web locale.
-- `--install-runtime` s'appuie sur les scripts existants (`ofsi.sh`/`OpenFront-SI.ps1`) et nécessite le réseau ; les bundles « Full Setup » hors ligne CPU/CUDA ne sont pas produits.
-- Canari, téléchargement des mises à jour depuis le coordinateur et distribution via release privée : non implémentés (l'updater consomme un manifeste + paquet locaux).
-- Les EXE embarquent Python mais le **runtime d'entraînement** (Python/Node/PyTorch/moteur) reste externe, comme prévu par le plan.
-- Pas de signature de build/SBOM/attestation : à ajouter en CI quand un certificat existe.
+- **Windows** : testé en CI (`.github/workflows/exe.yml`, `windows-latest` : tests, build, Full Setup hors ligne réel, cycle de vie du service SCM), jamais sur un PC Windows vierge réel : à valider sur la matrice du plan (§10). L'EXE Windows n'existe qu'après ce build.
+- **EXE non signés** sauf si le secret `WINDOWS_CERT_PFX_B64` est fourni à la CI (Authenticode). Sinon SmartScreen/antivirus peuvent avertir ; vérifier `SHA256SUMS.txt`/attestation. Aucune désactivation de SmartScreen.
+- Matrice CUDA (`runtime.CUDA_MATRIX`) = point de départ **non validé sur GPU réels** ici : le choix est confirmé par un vrai calcul GPU après installation, sinon repli CPU explicite (`runtime install --variant cpu`). Pas d'AMD/DirectML/ROCm.
+- Les bundles CUDA sont volumineux (plusieurs Go) : produits à la demande (`--full-setup cu128`), pas en CI par défaut.
+- Pas de GUI native (WPF/WinUI) : Manager = page web locale ; pas d'icône de notification.
+- Secrets : le jeton du worker reste dans `worker-data/state.json` (ACL du dossier) ; DPAPI/Credential Manager non implémenté.
+- Rollout : le pourcentage et le `halt` sont décidés côté serveur ; l'arrêt automatique sur taux d'échec nécessite un retour télémétrique (catégorie 03/09), non implémenté.
+- Intégrité de Node : SHA-256 de `SHASUMS256.txt` récupéré en TLS (pas la signature GPG de Node).
+- Les EXE embarquent Python mais le **runtime d'entraînement** reste un runtime isolé installé par Setup (jamais global), comme prévu par le plan.
+- Pas d'attestation de provenance sur les PR (seulement sur push) ; SBOM = composants embarqués et bundle, pas une analyse de licences.

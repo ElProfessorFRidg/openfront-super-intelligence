@@ -89,7 +89,7 @@ def find_node(runtime_root):
     if os.environ.get("OFSI_NODE"): return os.environ["OFSI_NODE"]
     if runtime_root:
         r = pathlib.Path(runtime_root).resolve()
-        for c in (r / "node/node.exe", r / "tools/node24/node-v24.22.3-win-x64/node.exe", r / "tools/node24/node_modules/node/bin/node"):   # node/ = distribution portable Windows
+        for c in (r / "node/node.exe", r / "node/bin/node", r / "tools/node24/node-v24.22.3-win-x64/node.exe", r / "tools/node24/node_modules/node/bin/node"):   # node/ = distribution portable Windows
             if c.exists(): return str(c)
     return shutil.which("node") or ""
 

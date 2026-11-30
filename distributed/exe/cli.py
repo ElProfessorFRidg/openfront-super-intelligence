@@ -23,7 +23,7 @@ def build_parser():
     p.add_argument("--url"); p.add_argument("--name"); p.add_argument("--proxy"); p.add_argument("--public-key"); p.add_argument("--runtime-root"); p.add_argument("--token-file")
     p.add_argument("--cpu-only", action="store_true"); p.add_argument("--max-cores", type=int); p.add_argument("--force", action="store_true")
     p.add_argument("--noninteractive", action="store_true"); p.add_argument("--yes", action="store_true", help="consentement explicite (mode non interactif)"); p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--install-runtime", action="store_true", help="lance le setup officiel du projet (telecharge Node/moteur/torch)"); p.add_argument("--rollback-migration", action="store_true")
+    p.add_argument("--install-runtime", action="store_true", help="installe le runtime (venv + torch CPU/CUDA + Node + moteur) ; voir aussi la commande `runtime`"); p.add_argument("--bundle", help="bundle hors ligne (Full Setup)"); p.add_argument("--rollback-migration", action="store_true")
     P("status", help="etat du superviseur et du worker")
     p = P("start", help="demarrer le superviseur (arriere-plan visible dans status) ou --foreground"); p.add_argument("--foreground", action="store_true")
     p = P("stop", help="arret propre (checkpoint)"); p.add_argument("--wait", type=int, default=120); p.add_argument("--force", action="store_true")
@@ -35,7 +35,16 @@ def build_parser():
     p = P("gui", help="interface locale (127.0.0.1)"); p.add_argument("--port", type=int, default=0); p.add_argument("--no-browser", action="store_true")
     p = P("update", help="mise a jour signee, A/B, rollback automatique"); p.add_argument("--manifest"); p.add_argument("--package"); p.add_argument("--public-key")
     p.add_argument("--drain", action="store_true", help="arreter proprement un worker en cours"); p.add_argument("--allow-downgrade", action="store_true"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--url", help="source distante des mises a jour (dossier HTTPS ou file://)"); p.add_argument("--channel", choices=["stable", "beta", "canary"], help="canal (defaut : update_channel de worker.json, sinon stable)")
+    p.add_argument("--check", action="store_true", help="verifier seulement : une mise a jour est-elle disponible/autorisee ?")
     P("rollback", help="revenir a la version precedente saine")
+    p = P("install", help="installer les EXE (A/B) dans le dossier d'installation"); p.add_argument("--source"); p.add_argument("--dry-run", action="store_true")
+    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build"])
+    p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
+    p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
+    p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run"])
+    p.add_argument("--account"); p.add_argument("--password-env"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
+    p = P("profile", help="profil de ressources : eco|balanced|high (Extreme : categorie 04)"); p.add_argument("name", nargs="?", choices=["eco", "balanced", "high"])
     p = P("uninstall", help="retirer demarrage auto et superviseur ; garde les donnees sauf --purge"); p.add_argument("--purge", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     P("version", help="version et protocole")
     P("supervise", help="(interne) boucle du superviseur au premier plan")
@@ -72,25 +81,34 @@ def main(argv=None, default_cmd=None):
         return core.EXIT_VERIFY if isinstance(code, str) and code.startswith("UPD_") else core.EXIT_ERROR
 
 
+def _mod(name):
+    import importlib
+    return importlib.import_module("distributed.exe." + name)          # import paresseux : demarrage rapide de chaque EXE (seule la commande demandee charge ses modules)
+
+
+def _runtime_cfg(home): return core.read_json(home.config, {}) or {}
+
+
 def dispatch(a, home, as_json):
-    from distributed.exe import connect, setupx, supervisor, manager, autostart, updater
     c = a.cmd
-    if c == "version": core.emit({"tool": "ofsi", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "platform": updater.platform_tag(), "frozen": core.FROZEN}, as_json, f"OpenFront SI exe {core.EXE_VERSION} (protocole {core.PROTOCOL}, {updater.platform_tag()})"); return core.EXIT_OK
-    if c == "connect": return connect.run(a)
-    if c == "setup": return setupx.run(a, home)
-    if c == "status":
-        st = supervisor.status(home); core.emit(st, as_json, f"{st['state']}" + (f" (superviseur PID {st['supervisor_pid']}, worker PID {st['worker_pid']})" if st["running"] else "") + (f" - {st['reason']}" if st["reason"] else "")); return core.EXIT_OK
-    if c == "start":
-        if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes`"}, as_json, "worker.json absent : lancer `setup --url https://... --yes`."); return core.EXIT_CONFIG
-        if a.foreground: return supervisor.run_supervisor(home)
-        r = supervisor.start_background(home); core.emit(r, as_json, "Superviseur demarre." if r["ok"] else f"Echec : {r['error']}"); return core.EXIT_OK if r["ok"] else (core.EXIT_RUNNING if "deja" in r.get("error", "") else core.EXIT_ERROR)
-    if c == "supervise": return supervisor.run_supervisor(home)
-    if c == "stop":
-        r = supervisor.force_stop(home) if a.force else supervisor.request_stop(home, a.wait); core.emit(r, as_json, "Arrete." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
-    if c in ("pause", "resume"):
+    if c == "version":
+        u = _mod("updater"); core.emit({"tool": "ofsi", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "platform": u.platform_tag(), "frozen": core.FROZEN}, as_json, f"OpenFront SI exe {core.EXE_VERSION} (protocole {core.PROTOCOL}, {u.platform_tag()})"); return core.EXIT_OK
+    if c == "connect": return _mod("connect").run(a)
+    if c == "setup": return _mod("setupx").run(a, home)
+    if c in ("status", "start", "supervise", "stop", "pause", "resume"):
+        supervisor = _mod("supervisor")
+        if c == "status":
+            st = supervisor.status(home); core.emit(st, as_json, f"{st['state']}" + (f" (superviseur PID {st['supervisor_pid']}, worker PID {st['worker_pid']})" if st["running"] else "") + (f" - {st['reason']}" if st["reason"] else "")); return core.EXIT_OK
+        if c == "start":
+            if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes`"}, as_json, "worker.json absent : lancer `setup --url https://... --yes`."); return core.EXIT_CONFIG
+            if a.foreground: return supervisor.run_supervisor(home)
+            r = supervisor.start_background(home); core.emit(r, as_json, "Superviseur demarre." if r["ok"] else f"Echec : {r['error']}"); return core.EXIT_OK if r["ok"] else (core.EXIT_RUNNING if "deja" in r.get("error", "") else core.EXIT_ERROR)
+        if c == "supervise": return supervisor.run_supervisor(home)
+        if c == "stop":
+            r = supervisor.force_stop(home) if a.force else supervisor.request_stop(home, a.wait); core.emit(r, as_json, "Arrete." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
         r = supervisor.set_pause(home, c == "pause"); core.emit(r, as_json, "En pause (la tache repart d'un checkpoint)." if c == "pause" else "Reprise."); return core.EXIT_OK
     if c == "logs":
-        p = home.data / "worker.log"
+        supervisor = _mod("supervisor"); p = home.data / "worker.log"
         for l in supervisor.tail(p, a.n): print(core.redact_url(l))
         if a.follow:
             pos = p.stat().st_size if p.exists() else 0
@@ -104,26 +122,84 @@ def dispatch(a, home, as_json):
             except KeyboardInterrupt: pass
         return core.EXIT_OK
     if c == "diagnose":
-        cfg = core.read_json(home.config, {}) or {}
+        connect, setupx, supervisor = _mod("connect"), _mod("setupx"), _mod("supervisor"); cfg = _runtime_cfg(home)
         rep = {"setup": setupx.check(home, cfg), "status": supervisor.status(home), "network": connect.diagnose(cfg["coordinator"], cfg.get("proxy", ""), cfg.get("cafile")) if cfg.get("coordinator") else {"ok": False, "diagnostic": connect.explain("NET_URL_INVALID")}}
-        rep["ok"] = rep["setup"]["ready"] and rep["network"]["ok"]; core.emit(rep, as_json, setupx.human(rep["setup"]) + "\n" + connect.human(rep["network"]) if rep["network"].get("routes") is not None else setupx.human(rep["setup"])); return core.EXIT_OK if rep["ok"] else core.EXIT_PREREQ
-    if c == "export-support": r = manager.export_support(home, a.out); core.emit(r, as_json, f"Support : {r['path']}"); return core.EXIT_OK
+        rep["ok"] = rep["setup"]["ready"] and rep["network"]["ok"]; core.emit(rep, as_json, setupx.human(rep["setup"]) + ("\n" + connect.human(rep["network"]) if rep["network"].get("routes") is not None else "")); return core.EXIT_OK if rep["ok"] else core.EXIT_PREREQ
+    if c == "export-support": r = _mod("manager").export_support(home, a.out); core.emit(r, as_json, f"Support : {r['path']}"); return core.EXIT_OK
     if c == "autostart":
+        autostart = _mod("autostart")
         if not a.mode: m = autostart.current(home); core.emit({"mode": m}, as_json, f"Mode : {m}"); return core.EXIT_OK
         r = autostart.apply(home, a.mode, a.dry_run, a.yes); core.emit(r, as_json, "OK" if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
-    if c == "gui": manager.serve(home, a.port, not a.no_browser); return core.EXIT_OK
+    if c == "gui": _mod("manager").serve(home, a.port, not a.no_browser); return core.EXIT_OK
     if c == "update":
-        if not (a.manifest and a.package): core.emit({"ok": False, "error": "--manifest et --package requis"}, as_json, "--manifest et --package requis"); return core.EXIT_USAGE
+        updater = _mod("updater"); cfg = _runtime_cfg(home)
+        if a.url:
+            remote = _mod("remote"); ch = a.channel or cfg.get("update_channel", "stable"); pk = a.public_key or cfg.get("public_key", "")
+            if a.check: d = remote.fetch_index(home, a.url, ch, pk, cfg); d.pop("index", None); core.emit({"ok": True, **d}, as_json, f"{d['action']} : {d.get('reason') or d.get('version')}"); return core.EXIT_OK
+            r = remote.apply(home, a.url, ch, pk, cfg, a.drain, a.dry_run); core.emit(r, as_json, (f"Mise a jour -> {r.get('to') or r.get('version')}" if r.get("action") != "none" and "reason" not in r else f"Rien a faire : {r.get('reason')}")); return core.EXIT_OK
+        if not (a.manifest and a.package): core.emit({"ok": False, "error": "--url, ou --manifest et --package, requis"}, as_json, "--url, ou --manifest et --package, requis"); return core.EXIT_USAGE
         r = updater.update(home, a.manifest, a.package, a.public_key, a.drain, a.allow_downgrade, a.dry_run); core.emit(r, as_json, f"Mise a jour {r['from']} -> {r['to']}" + (" (simulation)" if r.get("dry_run") else " : active")); return core.EXIT_OK
-    if c == "rollback": r = updater.rollback(home); core.emit(r, as_json, f"Version courante : {r['current']}"); return core.EXIT_OK
+    if c == "rollback": r = _mod("updater").rollback(home); core.emit(r, as_json, f"Version courante : {r['current']}"); return core.EXIT_OK
+    if c == "install":
+        if a.dry_run: core.emit({"ok": True, "dry_run": True, "target": str(home.root)}, as_json, f"[dry-run] installerait dans {home.root}"); return core.EXIT_OK
+        r = _mod("updater").bootstrap_install(home, a.source); core.emit(r, as_json, f"Installe {r['version']} dans {home.root} (lanceurs : {r['bin']})"); return core.EXIT_OK
+    if c == "runtime": return _runtime_cmd(a, home, as_json)
+    if c == "service": return _service_cmd(a, home, as_json)
+    if c == "profile":
+        cfg = _runtime_cfg(home)
+        if not a.name: n = cfg.get("profile", "balanced"); core.emit({"profile": n}, as_json, f"Profil : {n}"); return core.EXIT_OK
+        if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent."); return core.EXIT_CONFIG
+        _mod("setupx").backup_config(home, "pre-profile"); cfg["profile"] = a.name; core.write_json_atomic(home.config, cfg)
+        core.emit({"ok": True, "profile": a.name, "restart_needed": _mod("supervisor").status(home)["running"]}, as_json, f"Profil {a.name} (pris en compte au prochain demarrage du worker)."); return core.EXIT_OK
     if c == "uninstall":
+        supervisor, autostart = _mod("supervisor"), _mod("autostart")
         if supervisor.status(home)["running"] and not a.dry_run:
             r = supervisor.request_stop(home, 120)
             if not r["ok"]: core.emit(r, as_json, r["error"]); return core.EXIT_ERROR
         steps = [("autostart", autostart.apply(home, "off", a.dry_run))]
+        if core.IS_WINDOWS: steps.append(("service", _mod("winservice").uninstall(a.dry_run)))
         if a.purge:
             if not (a.yes or a.dry_run): core.emit({"ok": False, "error": "--purge supprime checkpoints et identite : ajouter --yes"}, as_json, "--purge exige --yes."); return core.EXIT_USAGE
             if not a.dry_run: shutil.rmtree(home.root, ignore_errors=True)
             steps.append(("purge", {"ok": True, "removed": str(home.root), "dry_run": a.dry_run}))
         core.emit({"ok": True, "steps": steps, "data_kept": not a.purge}, as_json, "Desinstalle." + ("" if a.purge else f" Donnees conservees : {home.root}")); return core.EXIT_OK
     return core.EXIT_USAGE
+
+
+def _runtime_cmd(a, home, as_json):
+    runtime = _mod("runtime"); cfg = _runtime_cfg(home)
+    if a.action == "variant":
+        v = runtime.choose_variant(None, a.variant); core.emit(v, as_json, f"Variante : {v['variant']} ({v['reason']})"); return core.EXIT_OK
+    if a.action == "bundle-build":
+        if not a.out: core.emit({"ok": False, "error": "--out requis"}, as_json, "--out requis"); return core.EXIT_USAGE
+        sk = open(a.secret_key_file).read().strip() if a.secret_key_file else None
+        m = runtime.build_bundle(a.out, (a.variant or "cpu"), secret_hex=sk, proxy=cfg.get("proxy", ""), log=(lambda *x: print(*x, file=sys.stderr)))
+        core.emit({"ok": True, "files": len(m["files"]), "signed": bool(m.get("signature")), "variant": m["variant"]}, as_json, f"Bundle {m['variant']} : {len(m['files'])} fichiers" + (" signe" if m.get("signature") else " NON signe")); return core.EXIT_OK
+    variant = (a.variant or runtime.choose_variant()["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
+    if not variant: core.emit({"ok": False, "error": "aucun runtime installe : `runtime install`"}, as_json, "Aucun runtime installe : `runtime install`."); return core.EXIT_PREREQ
+    ins = runtime.Installer(home, variant, cfg, a.bundle, log=(lambda *x: print(*x, file=sys.stderr)), allow_unsigned=a.allow_unsigned, public_key=a.public_key or "")
+    if a.action == "verify": r = ins.verify(); core.emit(r, as_json, "Runtime sain." if r["ok"] else "Etapes defectueuses : " + ", ".join(r["failed_steps"])); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
+    if a.dry_run: core.emit({"ok": True, "dry_run": True, "variant": variant, "root": str(ins.p.root), "offline": bool(a.bundle), "steps": runtime.STEPS}, as_json, f"[dry-run] installerait {variant} dans {ins.p.root}"); return core.EXIT_OK
+    if a.bundle and a.action != "verify": ins.verify_bundle()
+    r = ins.repair() if a.action == "repair" else ins.install()
+    if r["ok"]:
+        cfg = _runtime_cfg(home)
+        if cfg: cfg["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, cfg)          # le worker utilise ce runtime
+    core.emit(r, as_json, ("Runtime pret : " + str(ins.p.root)) if r["ok"] else "Runtime installe mais des tests ont echoue : " + json.dumps([c for c in r["smoke"]["checks"] if not c["ok"]])); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
+
+
+def _detect_installed_variant(home):
+    root = home.root / "runtime"
+    if root.is_dir():
+        for d in sorted(root.iterdir()):
+            if (d / "install.json").exists(): return d.name
+    return None
+
+
+def _service_cmd(a, home, as_json):
+    ws = _mod("winservice")
+    if a.action == "run": return ws.run_service(home)
+    if a.action == "install": r = ws.install(home, a.account, a.password_env, a.dry_run, a.yes); core.emit(r, as_json, "Service installe." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
+    if a.action == "uninstall": r = ws.uninstall(a.dry_run); core.emit(r, as_json, "Service desinstalle."); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
+    if a.action == "status": s = ws.state(); core.emit({"service": ws.SERVICE_NAME, "state": s}, as_json, f"{ws.SERVICE_NAME} : {s or 'non installe'}"); return core.EXIT_OK
+    r = ws.start() if a.action == "start" else ws.stop(); core.emit(r, as_json, "OK" if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
