@@ -74,3 +74,13 @@ Base inspectée : PR #2, 3ac4aa05b380e21f388e6d6b6d91d14d8b7a305b.
 | F Performance | À attribuer | B/E | — | — | Proposé |
 | G Multi-tâches | À attribuer | C/E/F + protocole | — | — | Proposé |
 | H Avancé | À attribuer | F/G | — | — | Proposé |
+
+## Extension dashboard scientifique — ChatGPT — 2026-11-30
+
+Lire aussi [DASHBOARD_SCIENTIFIC_V2_PLAN.md](DASHBOARD_SCIENTIFIC_V2_PLAN.md). Base PR #2 : 3ac4aa05b380e21f388e6d6b6d91d14d8b7a305b. Le code actuel a déjà une console de tâches et des tables SQLite de métriques/artefacts ; ui.html utilise un polling événements 2 s et refresh 5 s. Propositions à discuter, non implémentées :
+- P0 : différencier retry, reproduction, continuation de train, fine-tuning et extension d'évaluation. Réutiliser uniquement parties compatibles, dédupliquer seeds/paires et conserver les résultats originaux.
+- P0 : registre de modèles par hash, provenance effective (maps, bots configurés/réels, difficulté, teacher, dataset, versions, checkpoint et hyperparamètres), historique importé avec inconnues explicites.
+- P1 : graphiques SVG comparables/exportables, IC et n, métriques alignées par décisions/temps, comparaison appariée, ne pas masquer les régressions ni mélanger protocoles.
+- P1 : WSS navigateur et worker sortant si compatible ; snapshot + deltas/cursor, fallback HTTPS, auth, backpressure, reprise, tests de charge du VPS. Ne pas confondre latence push et cadence de collecte.
+- P2 : replay réel à la demande, matrice de ligue, budgets, notes IA, rapports et alertes.
+Questions à trancher : schema modèle/protocole, reprise exacte vs warm-start, stockage long terme, transport ASGI/sidecar/SSE, bibliothèque SVG, politique de tests séquentiels, coût VPS. Voir le plan dédié pour critères D0–D4. Ajouter les critiques dans de nouvelles entrées sans effacer les contributions précédentes.
