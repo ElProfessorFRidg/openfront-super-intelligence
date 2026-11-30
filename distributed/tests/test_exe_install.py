@@ -4,7 +4,7 @@ Lancer : python -m unittest distributed.tests.test_exe_install -v"""
 import hashlib, http.server, io, json, os, pathlib, stat, subprocess, sys, tarfile, tempfile, threading, time, unittest, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
-from distributed.exe import secrets as sec, core, transfer, runtime, remote, updater, winservice, supervisor, cli
+from distributed.exe import lite, release, secrets as sec, core, transfer, runtime, remote, updater, winservice, supervisor, cli
 from distributed.tests.test_exe import TmpHome, make_release, free_port
 from distributed.tests.harness import rmtree_force
 
@@ -307,6 +307,50 @@ class SecretsAndBreakerTests(TmpHome):
         self.assertIn("2.5.0", updater.failed_versions(self.home))
         idx["sequence"] = 2; (site / "stable.json").write_text(json.dumps(B.sign_manifest(idx, sk.hex())))
         r = remote.apply(self.home, site.as_uri(), "stable", pk, {"public_key": pk}); self.assertEqual(r["action"], "none"); self.assertIn("disjoncteur", r["reason"])
+
+
+FAKE_EXE = "#!/bin/sh\nprintf '{\\n \"version\": \"%s\",\\n \"protocol\": 1\\n}\\n'\n"          # JSON indente multi-lignes, comme le vrai `version --json`
+
+
+@unittest.skipIf(os.name == "nt", "faux EXE = script POSIX ; Lite reel teste par la CI (EXE geles)")
+class LiteTests(TmpHome):
+    def setUp(self):
+        super().setUp(); self.sk = os.urandom(32); self.pk = ed25519.public_key(self.sk).hex(); self.dist = self.tmp / "dist"; self.dist.mkdir()
+        for n in ("OFSI-Connect", "OFSI-Setup", "OFSI-Worker", "OFSI-Manager", "OFSI-Updater"): (self.dist / n).write_text(FAKE_EXE % "2.9.0"); (self.dist / n).chmod(0o755)
+        self.rel = self.tmp / "rel"; release.make_release(self.dist, self.rel, self.sk.hex(), version="2.9.0")
+    def lite(self, *a): return lite.main(["--home", str(self.home.root), "--json", *a])
+
+    def test_download_exes_from_signed_release_then_idempotent(self):
+        self.assertEqual(self.lite("--url", self.rel.as_uri(), "--public-key", self.pk, "--components", "exes", "--source", str(self.tmp / "vide"), "--yes"), 0)
+        self.assertEqual(updater.read_pointer(self.home)["current"], "2.9.0"); self.assertTrue((self.home.root / "bin" / "OFSI-Worker").exists()); self.assertTrue((self.home.versions / "2.9.0" / "OFSI-Setup").exists())
+        self.assertEqual(self.lite("--url", self.rel.as_uri(), "--public-key", self.pk, "--components", "exes", "--check"), 0)           # deja en place : rien a faire
+
+    def test_wrong_key_refused_and_nothing_installed(self):
+        self.assertNotEqual(self.lite("--url", self.rel.as_uri(), "--public-key", ed25519.public_key(os.urandom(32)).hex(), "--components", "exes", "--source", str(self.tmp / "vide"), "--yes"), 0)
+        self.assertFalse(updater.pointer_path(self.home).exists())
+
+    def test_uses_local_source_without_any_url(self):
+        self.assertEqual(self.lite("--source", str(self.dist), "--components", "exes", "--yes"), 0); self.assertEqual(updater.read_pointer(self.home)["current"], core.EXE_VERSION)
+
+    def test_nothing_available_is_reported_and_consent_required(self):
+        self.assertEqual(self.lite("--source", str(self.tmp / "vide"), "--components", "exes", "--check"), core.EXIT_PREREQ)
+        self.assertEqual(self.lite("--source", str(self.dist), "--components", "exes"), core.EXIT_USAGE)                                  # non interactif sans --yes
+
+    def test_plan_prefers_local_bundle_for_runtime(self):
+        b = self.tmp / "src" / "bundle"; b.mkdir(parents=True); (b / "bundle.json").write_text("{}"); plan = lite.inspect(self.home, lite.argparse.Namespace(url="", public_key="", source=str(self.tmp / "src"), bundle=None, variant="cpu", allow_unsigned=True), {})
+        self.assertEqual(plan["components"]["runtime"]["action"], "local-source"); self.assertEqual(plan["components"]["exes"]["action"], "missing")
+
+
+@unittest.skipIf(os.name == "nt", "wrapper POSIX")
+class StandalonePythonTests(TmpHome):
+    def test_bundle_python_used_when_system_has_none(self):
+        arch = self.tmp / "pbs.tar.gz"; w = f"#!/bin/sh\nexec {sys.executable} \"$@\"\n".encode()
+        with tarfile.open(arch, "w:gz") as t:
+            ti = tarfile.TarInfo("python/bin/python3"); ti.size = len(w); ti.mode = 0o755; t.addfile(ti, io.BytesIO(w))
+        b = self.tmp / "b"; (b / "python").mkdir(parents=True); (b / "python" / arch.name).write_bytes(arch.read_bytes())
+        ins = runtime.Installer(self.home, "cpu", {}, str(b), log=lambda *a: None, lock="x==1\n"); py = ins._standalone_python()
+        self.assertTrue(py and py.endswith("python/bin/python3")); self.assertTrue(pathlib.Path(py).exists())
+        ins2 = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="x==1\n"); self.assertIsNone(ins2._standalone_python())                  # sans archive ni python_url+sha256 : jamais de telechargement non verifie
 
 
 class NativeGuiTests(TmpHome):

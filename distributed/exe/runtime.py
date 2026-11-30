@@ -177,12 +177,30 @@ class Installer:
 
     # ------------------------------------------------------------------ etapes
     def step_venv(self):
-        py = self.base_python or _pick_python(self.home, self.cfg)
-        if not py: raise RuntimeError("aucun Python >= 3.10 64 bits trouve : installer Python ou utiliser un bundle Full Setup avec Python embarque")
+        py = self.base_python or _pick_python(self.home, self.cfg) or self._standalone_python()
+        if not py: raise RuntimeError("aucun Python >= 3.10 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
         _run([py, "-m", "venv", str(self.p.venv)], env=self._env(), log=self.log)
         self._save("venv", base_python=py)
+
+    def _standalone_python(self):
+        """Python autonome (type python-build-standalone) quand le systeme n'en a pas : archive du bundle, ou python_url + python_sha256 (obligatoire) de la configuration. Jamais sans empreinte."""
+        arc = None
+        if self.bundle and (self.bundle / "python").is_dir():
+            c = sorted(f for f in (self.bundle / "python").iterdir() if f.is_file()); arc = c[0] if c else None
+        elif self.cfg.get("python_url") and self.cfg.get("python_sha256"):
+            arc = pathlib.Path(self._dl(self.cfg["python_url"], self.p.root / "dl" / pathlib.PurePosixPath(self.cfg["python_url"]).name, sha256=self.cfg["python_sha256"])["path"])
+        if not arc: return None
+        dest = self.p.root / "python"
+        if dest.exists(): shutil.rmtree(dest)
+        safe_extract(arc, dest, strip=1)
+        for c in (dest / "python.exe", dest / "bin/python3", dest / "bin/python"):
+            if c.is_file():
+                if not core.IS_WINDOWS: c.chmod(0o755)
+                from distributed.exe import setupx
+                if setupx.probe_python(str(c))["ok"]: return str(c)
+        return None
 
     def step_pip(self):
         lock = lock_for_variant(self.lock_text, self.variant); lf = self.p.root / "lock.txt"; lf.write_text(lock, encoding="utf-8")
@@ -322,7 +340,7 @@ def _pick_python(home, cfg):
 
 
 # ------------------------------------------------------------------ bundles hors ligne (Full Setup)
-def build_bundle(out, variant, lock_text=None, secret_hex=None, base_python=None, node_base="https://nodejs.org/dist", engine_tar_url=None, proxy="", skip=(), log=print):
+def build_bundle(out, variant, lock_text=None, secret_hex=None, base_python=None, node_base="https://nodejs.org/dist", engine_tar_url=None, proxy="", skip=(), log=print, python_archive=None):
     """Construit le bundle hors ligne : roues Python verrouillees, Node, archive du moteur, cache npm ; manifeste signe Ed25519 si une cle privee est fournie."""
     out = pathlib.Path(out).resolve(); out.mkdir(parents=True, exist_ok=True)
     lock_text = lock_text if lock_text is not None else lock_path().read_text(encoding="utf-8"); lock = lock_for_variant(lock_text, variant)
@@ -354,6 +372,7 @@ def build_bundle(out, variant, lock_text=None, secret_hex=None, base_python=None
             _run([str(nb), str(cli), "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", str(out / "npm-cache")], cwd=str(tmp / "engine"), env=e2, timeout=3600, log=log)
         finally: shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(out / "dl", ignore_errors=True)
+    if python_archive: (out / "python").mkdir(exist_ok=True); shutil.copy2(python_archive, out / "python" / pathlib.Path(python_archive).name)
     return write_manifest(out, variant, lock, secret_hex, _pyver(base_python) if base_python else f"{sys.version_info[0]}.{sys.version_info[1]}", skip)
 
 
@@ -400,7 +419,8 @@ def verify_bundle(bdir, variant, public_key="", allow_unsigned=False, workers=4)
         if not B.verify_manifest(m, public_key): raise RuntimeError("signature du bundle invalide")
     elif not allow_unsigned: raise RuntimeError("bundle non signe : refuse (allow_unsigned_bundle=true pour accepter l'integrite par empreintes seules)")
     if m["variant"] != variant: raise RuntimeError(f"bundle {m['variant']} != variante demandee {variant}")
-    if m.get("python") and "wheels" not in m.get("skipped", []) and not python_ok(m["python"]): raise RuntimeError(f"les roues du bundle sont pour Python {m['python']} (autre version trouvee) : utiliser un bundle correspondant")
+    standalone = any(f["name"].startswith("python/") for f in m["files"])           # Python autonome fourni : la version systeme n'a pas d'importance
+    if m.get("python") and not standalone and "wheels" not in m.get("skipped", []) and not python_ok(m["python"]): raise RuntimeError(f"les roues du bundle sont pour Python {m['python']} (autre version trouvee) : utiliser un bundle correspondant")
     declared = set()
     def chk(f):
         n = f["name"]

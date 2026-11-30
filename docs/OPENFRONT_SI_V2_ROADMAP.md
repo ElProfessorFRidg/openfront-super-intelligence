@@ -11,6 +11,7 @@ Base de référence : PR #2, 3ac4aa05b380e21f388e6d6b6d91d14d8b7a305b ; aspects 
 > **Implémentation (lot EXE, Windows + Linux)** : `distributed/exe/` (voir son README), tests `distributed/tests/test_exe.py` et `test_exe_install.py` (59 tests), CI `.github/workflows/exe.yml`. `[x]` = livré et testé automatiquement ; `[~]` = livré avec limites listées dans `distributed/exe/README.md` (matrice CUDA non validée sur GPU réels, pas de GUI native, secrets sans DPAPI, rollout sans retour télémétrique). **Non validé sur un PC Windows vierge réel** : seule la CI `windows-latest` l'exercera (tests, build, Full Setup hors ligne réel, cycle de vie du service SCM).
 
 - [x] Connect.exe : diagnostic proxy, DNS, TLS, authentification, VPS, erreurs explicatives ; sans Python/Node préinstallés.
+- [x] Lite.exe (~13 Mo) : amorceur qui réutilise le local et ne télécharge que le manquant depuis une release signée (EXE + runtime).
 - [x] Setup.exe : détection/réutilisation des Python/Node/moteur, runtime isolé (venv, torch CPU/CUDA, Node + npm épinglés, moteur au commit épinglé) avec smoke test réel, migration v1.4 sans perte d'identité, réparation ciblée par étape.
 - [x] Full Setup CPU/CUDA : bundles hors ligne signés Ed25519 (roues, Node, npm, moteur, cache npm), téléchargement reprenable, matrice GPU/pilote avec repli CPU explicite. Bundle CPU réel construit et installé hors ligne ici (Linux).
 - [~] Manager.exe : GUI locale (page web `127.0.0.1` + fenêtre native tkinter `--native`), logs, commandes, profils, réparation ; pas d'icône de notification (tray).

@@ -3,7 +3,8 @@ l'EXE Windows se construit sur Windows (CI : .github/workflows/exe.yml). Produit
 Usage : python -m distributed.exe.build [--out dist-exe] [--only Connect Setup ...] [--no-smoke]"""
 import argparse, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PRODUCTS = ["Connect", "Setup", "Manager", "Worker", "Updater"]
+PRODUCTS = ["Lite", "Connect", "Setup", "Manager", "Worker", "Updater"]
+LITE_HIDDEN = ["distributed.exe.lite", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.runtime", "distributed.exe.updater", "distributed.exe.supervisor", "distributed.exe.setupx", "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519", "distributed.exe.core", "distributed.exe.connect"]
 HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
           "distributed.worker.worker", "distributed.worker.runners", "distributed.worker.hw", "distributed.worker.synthetic_task", "distributed.worker.selftest_task",
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
@@ -16,7 +17,9 @@ def build_one(name, out, work):
     exe_name = f"OFSI-{name}"
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if is_onedir(name) else "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
            "--paths", str(ROOT), "--console", "--exclude-module", "unittest"]
-    for h in HIDDEN: cmd += ["--hidden-import", h]
+    for h in HIDDEN if name != "Lite" else LITE_HIDDEN: cmd += ["--hidden-import", h]
+    if name == "Lite":                                                                          # taille minimale : ni interface graphique, ni tests, ni pydoc/xml/sqlite
+        for m in ("tkinter", "unittest", "pydoc", "xml", "sqlite3", "distutils", "lib2to3", "idlelib", "turtle", "curses", "pdb", "doctest", "distributed.exe.cli", "distributed.exe.manager", "distributed.exe.nativegui", "distributed.worker.worker"): cmd += ["--exclude-module", m]
     cmd += ["--add-data", f"{ROOT / 'distributed' / 'allowed_scripts.json'}{os.pathsep}distributed", "--add-data", f"{ROOT / 'requirements-lock.txt'}{os.pathsep}."]
     cmd.append(str(ROOT / "distributed" / "exe" / "entries" / f"ofsi_{name.lower()}.py"))
     subprocess.run(cmd, check=True, cwd=str(ROOT))
@@ -60,6 +63,7 @@ def full_setup(out, variant, secret_file=None):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default="dist-exe"); ap.add_argument("--only", nargs="*", choices=PRODUCTS); ap.add_argument("--no-smoke", action="store_true")
     ap.add_argument("--full-setup", nargs="*", metavar="VARIANT", help="construit aussi le(s) Full Setup hors ligne (ex: cpu, cu128) : bundle + OFSI-Setup dans un ZIP")
+    ap.add_argument("--release-key", help="cle privee Ed25519 (hex) : produit aussi release/<plateforme>/ (index + manifeste signes + paquet) pour OFSI-Lite/Updater")
     ap.add_argument("--secret-key-file", help="cle privee Ed25519 (hex) pour signer les bundles")
     a = ap.parse_args(); out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True); work = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_build_"))
     built = []
@@ -72,6 +76,9 @@ def main():
     from distributed.exe import sbom
     exes = [out / b["name"] for b in built]
     (out / "sbom.cdx.json").write_text(json.dumps(sbom.exe_sbom(exes, ROOT), indent=1), encoding="utf-8"); (out / "THIRD_PARTY_NOTICES.txt").write_text(sbom.NOTICES, encoding="utf-8")
+    if a.release_key:
+        from distributed.exe import release
+        print("release:", release.make_release(out, out / "release", open(a.release_key).read().strip()))
     for v in (a.full_setup or []): built.append(full_setup(out, v, a.secret_key_file))
     (out / "SHA256SUMS.txt").write_text("".join(f"{b['sha256']}  {b['name']}\n" for b in built), encoding="utf-8")
     (out / "build-info.json").write_text(json.dumps({"platform": platform.platform(), "python": platform.python_version(), "machine": platform.machine(), "signed": False, "files": built}, indent=1), encoding="utf-8")

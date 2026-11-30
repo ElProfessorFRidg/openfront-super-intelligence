@@ -41,7 +41,7 @@ def build_parser():
     p = P("install", help="installer les EXE (A/B) dans le dossier d'installation"); p.add_argument("--source"); p.add_argument("--dry-run", action="store_true")
     p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build"])
     p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
-    p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
+    p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--python-archive", help="bundle-build : archive Python autonome a inclure (machines sans Python)"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
     p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|refresh|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run", "refresh"])
     p.add_argument("--account"); p.add_argument("--password-env"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = P("profile", help="profil de ressources : eco|balanced|high (Extreme : categorie 04)"); p.add_argument("name", nargs="?", choices=["eco", "balanced", "high"])
@@ -175,7 +175,7 @@ def _runtime_cmd(a, home, as_json):
     if a.action == "bundle-build":
         if not a.out: core.emit({"ok": False, "error": "--out requis"}, as_json, "--out requis"); return core.EXIT_USAGE
         sk = open(a.secret_key_file).read().strip() if a.secret_key_file else None
-        m = runtime.build_bundle(a.out, (a.variant or "cpu"), secret_hex=sk, proxy=cfg.get("proxy", ""), log=(lambda *x: print(*x, file=sys.stderr)))
+        m = runtime.build_bundle(a.out, (a.variant or "cpu"), secret_hex=sk, proxy=cfg.get("proxy", ""), python_archive=a.python_archive, log=(lambda *x: print(*x, file=sys.stderr)))
         core.emit({"ok": True, "files": len(m["files"]), "signed": bool(m.get("signature")), "variant": m["variant"]}, as_json, f"Bundle {m['variant']} : {len(m['files'])} fichiers" + (" signe" if m.get("signature") else " NON signe")); return core.EXIT_OK
     variant = (a.variant or runtime.choose_variant()["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
     if not variant: core.emit({"ok": False, "error": "aucun runtime installe : `runtime install`"}, as_json, "Aucun runtime installe : `runtime install`."); return core.EXIT_PREREQ

@@ -87,7 +87,7 @@ def selftest(version_dir, manifest, timeout=30, runner=None):
     cmd = [str(version_dir / entry), "version", "--json"] if not entry.endswith(".py") else [sys.executable, str(version_dir / entry), "version", "--json"]
     try:
         r = (runner or subprocess.run)(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, "OFSI_NO_REEXEC": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"}, **hidden_kwargs())
-        info = json.loads(r.stdout.strip().splitlines()[-1])
+        info = json.loads(r.stdout)              # sortie JSON complete (indentee), pas la derniere ligne
         if r.returncode == 0 and info.get("version") == manifest["version"] and info.get("protocol") == core.PROTOCOL: return True, "ok"
         return False, f"auto-test : version/protocole inattendus ({info})"
     except Exception as e: return False, f"auto-test impossible : {e}"[:200]
@@ -190,3 +190,15 @@ def bootstrap_install(home, source_dir=None, version=None):
         shutil.copytree(n, dst) if n.is_dir() else shutil.copy2(n, dst)
     activate(home, version, read_pointer(home).get("current"))
     return {"ok": True, "version": version, "files": [n.name for n in names], "bin": str(home.root / "bin")}
+
+
+def link_bin(home, version):
+    """Lanceurs stables <home>/bin : copie des OFSI-* de la version active (ils redirigent vers la version courante apres chaque mise a jour)."""
+    src = home.versions / version; dst = home.root / "bin"; dst.mkdir(parents=True, exist_ok=True)
+    for p in sorted(src.iterdir()):
+        if not p.name.startswith("OFSI-"): continue
+        t = dst / p.name
+        if p.is_dir():
+            if t.exists(): shutil.rmtree(t)
+            shutil.copytree(p, t)
+        else: shutil.copy2(p, t)

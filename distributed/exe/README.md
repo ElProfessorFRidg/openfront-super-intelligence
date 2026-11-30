@@ -1,9 +1,10 @@
 # OpenFront SI — EXE Windows et Linux (catégorie 01 de la roadmap)
 
-Cinq exécutables, **un seul code** (`distributed/exe`, bibliothèque standard Python), construits par PyInstaller **sur chaque plateforme** (pas de compilation croisée) :
+Sept livrables (**Lite**, Setup, Full Setup, Connect, Manager, Worker, Updater), **un seul code** (`distributed/exe`, bibliothèque standard Python), construits par PyInstaller **sur chaque plateforme** (pas de compilation croisée) :
 
 | EXE | Commande par défaut | Rôle |
 |---|---|---|
+| **`OFSI-Lite`** (~13 Mo) | `install` | **Amorceur minimal** : utilise ce qui existe en local (EXE déjà installés, dossier/clé USB/partage `--source`, `bundle/` voisin, runtime sain) et ne télécharge **que le manquant** depuis une release signée (`--url`, `lite.json` pré-configuré à côté de l'EXE, ou `OFSI_RELEASE_URL`). `--check` montre le plan (local / local-source / download), `--components exes,runtime`, `--yes` obligatoire en non interactif. |
 | `OFSI-Connect` | `connect` | Diagnostic réseau en lecture seule : routes autorisées (proxy explicite / `HTTPS_PROXY` / proxy système Windows / direct), DNS, TCP, TLS, `/healthz`, horloge, jeton. Codes stables (`NET_PROXY_407`, `NET_TLS_UNTRUSTED`…), `--json`. |
 | `OFSI-Setup` | `setup` | Inventaire borné (Python, Node, moteur, GPU, RAM, disque), `--check`, `--repair` (refait **seulement** l'étape du runtime défectueuse), configuration/enrôlement local, migration v1.4 sur place avec sauvegarde et `--rollback-migration`, `install` (A/B), `runtime install/verify/repair` (CPU ou CUDA, en ligne ou hors ligne). |
 | `OFSI-Manager` | `gui` | Interface locale `127.0.0.1` (jeton aléatoire) + `status`, `logs`, `diagnose`, `export-support` (ZIP expurgé), `autostart`, `uninstall`. Fermer l'interface n'arrête rien. |
@@ -27,6 +28,9 @@ ofsi pause / resume / stop [--wait 120] [--force] / status / logs -f
 ofsi autostart login|boot|manual|off [--dry-run] [--yes]        # boot = administrateur + consentement
 ofsi update --manifest m.json --package p.zip --drain           # public_key lu dans worker.json
 ofsi export-support --out support.zip                            # secrets masqués
+OFSI-Lite --url https://releases.exemple/ofsi --public-key <hex> --yes     # tout télécharger (EXE signés + runtime) ; réutilise le local
+OFSI-Lite --source E:\ofsi --bundle E:\ofsi\bundle --yes                      # tout depuis une clé USB, sans réseau
+python -m distributed.exe.build --release-key sk.hex                       # produit release/<plateforme>/{stable.json, manifeste, paquet}
 ofsi install                                                     # copie les EXE dans <home>/app-versions/<v> + lanceurs <home>/bin (A/B)
 ofsi runtime variant                                             # CPU ou CUDA selon GPU/pilote (matrice documentée, validée par un vrai calcul GPU)
 ofsi runtime install [--variant cpu|cu128|cu126|cu121] [--bundle dossier] [--allow-unsigned]   # venv + torch + Node + npm + moteur ; renseigne runtime_root
@@ -59,6 +63,7 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - **Windows** : testé en CI (`.github/workflows/exe.yml`, `windows-latest` : tests, build, Full Setup hors ligne **réel**, cycle de vie du service SCM : install, démarrage RUNNING, superviseur détecté, arrêt gracieux, désinstallation), jamais sur un PC Windows vierge réel ni avec proxy sous compte de service : à valider sur la matrice du plan (§10). L'EXE Windows n'existe qu'après ce build.
 - **EXE non signés** sauf si le secret `WINDOWS_CERT_PFX_B64` est fourni à la CI (Authenticode). Sinon SmartScreen/antivirus peuvent avertir ; vérifier `SHA256SUMS.txt`/attestation. Aucune désactivation de SmartScreen.
 - Matrice CUDA (`runtime.CUDA_MATRIX`) = point de départ **non validé sur GPU réels** ici : le choix est confirmé par un vrai calcul GPU après installation, sinon repli CPU explicite (`runtime install --variant cpu`). Pas d'AMD/DirectML/ROCm.
+- Machines **sans Python** : le runtime a besoin d'un Python 3.10+ ; sinon fournir un Python autonome (`runtime bundle-build --python-archive <archive>` ou `python_url` + `python_sha256` dans `worker.json`, empreinte obligatoire). Non testé avec une vraie archive python-build-standalone (accès GitHub restreint ici).
 - Les bundles CUDA sont volumineux (plusieurs Go) : produits à la demande (`--full-setup cu128`), pas en CI par défaut.
 - GUI : fenêtre native légère `gui --native` (tkinter : état, profil, démarrer/pause/reprendre/arrêt propre, journal) + page web locale `gui`. Pas de WPF/WinUI ni d'icône de notification (tray) ; la fenêtre native n'est exercée automatiquement que sous Windows (Linux CI sans affichage).
 - Secrets : le jeton d'enrôlement est stocké **protégé** (DPAPI sous Windows, `--machine-scope` pour un service ; base64 + fichier 0600 sous Linux, donc sans chiffrement) ; le jeton du worker, lui, reste dans `worker-data/state.json` (ACL du dossier).

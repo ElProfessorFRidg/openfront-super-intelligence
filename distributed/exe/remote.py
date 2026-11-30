@@ -57,8 +57,8 @@ def fetch_index(home, base, channel, public_key, cfg=None, now=None, current=Non
     return {"action": "update", "version": v, "urgent": bool(idx.get("urgent")), "notes": idx.get("notes", ""), "index": idx}
 
 
-def apply(home, base, channel, public_key, cfg=None, drain=True, dry_run=False, now=None):
-    cfg = cfg or {}; d = fetch_index(home, base, channel, public_key, cfg, now)
+def apply(home, base, channel, public_key, cfg=None, drain=True, dry_run=False, now=None, first_install=False):
+    cfg = cfg or {}; d = fetch_index(home, base, channel, public_key, cfg, now, current="0.0.0" if first_install else None)
     if d["action"] != "update": return {"ok": True, **{k: v for k, v in d.items() if k != "index"}}
     idx = d["index"]; tmp = home.supervisor_dir / "dl"; kw = dict(proxy=cfg.get("proxy", ""), cafile=cfg.get("cafile"), limit_bps=int(cfg.get("update_limit_kbps", 0)) * 1024 // 8)
     mp = transfer.download(_join(base, idx["manifest"]), tmp / f"manifest-{idx['version']}.json", **kw)["path"]
@@ -66,7 +66,7 @@ def apply(home, base, channel, public_key, cfg=None, drain=True, dry_run=False, 
     if manifest.get("version") != idx["version"]: raise updater.UpdateError("UPD_MANIFEST", "le manifeste ne correspond pas a l'index")
     if dry_run: return {"ok": True, "dry_run": True, "action": "update", "version": idx["version"], "package": idx["package"]}
     pk = transfer.download(_join(base, idx["package"]), tmp / f"pkg-{idx['version']}.zip", sha256=manifest.get("package_sha256"), size=idx.get("size"), **kw)["path"]
-    try: r = updater.update(home, mp, pk, public_key, drain=drain)
+    try: r = updater.update(home, mp, pk, public_key, drain=drain, current_version="0.0.0" if first_install else None)
     except updater.UpdateError as e:
         if e.code in ("UPD_SELFTEST", "UPD_HEALTH"): updater._record_failure(home, idx["version"], str(e))        # disjoncteur : pas de nouvelle tentative automatique de cette version
         raise
