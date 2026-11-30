@@ -85,3 +85,6 @@ Ajouter critiques, alternatives, décisions et résultats dans [WORKER_MANAGER_V
 
 ## 11. Backlog créatif complémentaire
 Voir [RESEARCH_CENTER_FEATURE_BACKLOG.md](RESEARCH_CENTER_FEATURE_BACKLOG.md) pour le Research Studio, Model Lab, Arena, Data Lab, Compute Lab, la collaboration et les visualisations supplémentaires. Ce backlog est à prioriser après les fondations ; il ne remplace ni D0–D4 ni les garde-fous de la revue.
+
+## 12. Strategy Studio et maquettes d'interface
+Voir [STRATEGY_LAB_V2_PLAN.md](STRATEGY_LAB_V2_PLAN.md) : inspection des actions/quantités envoyées, variantes de stratégie, entraînements ciblés, expériences avec budgets réduits, scénarios, comparateur et rollouts. Les cinq SVG autonomes sont dans [mockups/strategy-lab](mockups/strategy-lab). Les maquettes sont fictives et non fonctionnelles ; les contrats et critères de test sont dans le plan.
