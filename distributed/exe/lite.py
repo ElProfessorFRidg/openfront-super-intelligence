@@ -81,6 +81,12 @@ def main(argv=None):
     ap.add_argument("--variant"); ap.add_argument("--components", help="exes,runtime (defaut : les deux)"); ap.add_argument("--allow-unsigned", action="store_true")
     ap.add_argument("--check", action="store_true"); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--yes", action="store_true"); ap.add_argument("--json", action="store_true")
     argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv and sys.stdin and sys.stdin.isatty():                      # double-clic : assistant guide (questions + installation + demarrage)
+        from distributed.exe import wizard
+        return wizard.main([])
+    if argv[:1] == ["wizard"]:
+        from distributed.exe import wizard
+        return wizard.main(argv[1:])
     if argv[:1] == ["version"] or "--version" in argv:
         print(json.dumps({"tool": "OFSI-Lite", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "frozen": core.FROZEN}, indent=1)); return core.EXIT_OK
     a = ap.parse_args(argv)

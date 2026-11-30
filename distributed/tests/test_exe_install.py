@@ -5,7 +5,7 @@ import hashlib, http.server, io, json, os, pathlib, stat, subprocess, sys, tarfi
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
 from distributed.exe import lite, release, secrets as sec, core, transfer, runtime, remote, updater, winservice, supervisor, cli
-from distributed.tests.test_exe import TmpHome, make_release, free_port
+from distributed.tests.test_exe import TmpHome, make_release, free_port, FakeCoordinator
 from distributed.tests.harness import rmtree_force
 
 
@@ -351,6 +351,52 @@ class StandalonePythonTests(TmpHome):
         ins = runtime.Installer(self.home, "cpu", {}, str(b), log=lambda *a: None, lock="x==1\n"); py = ins._standalone_python()
         self.assertTrue(py and py.endswith("python/bin/python3")); self.assertTrue(pathlib.Path(py).exists())
         ins2 = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="x==1\n"); self.assertIsNone(ins2._standalone_python())                  # sans archive ni python_url+sha256 : jamais de telechargement non verifie
+
+
+class WizardTests(TmpHome):
+    def io(self, answers, lines=None):
+        from distributed.exe import wizard
+        out = []; return wizard.IO(answers, say=out.append, scripted=True), out
+
+    def test_scripted_wizard_creates_everything_and_tests_connection(self):
+        from distributed.exe import wizard
+        c = FakeCoordinator()
+        try:
+            io, out = self.io({"home": str(self.home.root), "url": c.url, "name": "pc-test", "token": "ENROLL-XYZ", "profile": "eco", "gpu": False, "autostart": "manual", "install_exes": False, "install_runtime": False, "start": False})
+            os.environ["NO_PROXY"] = "127.0.0.1"
+            self.assertEqual(wizard.run(None, io, components=True), 0)
+        finally: c.close(); os.environ.pop("NO_PROXY", None)
+        cfg = json.loads(self.home.config.read_text()); raw = self.home.config.read_text()
+        self.assertEqual((cfg["name"], cfg["profile"], cfg["limits"]["use_gpu"], cfg["coordinator"]), ("pc-test", "eco", False, c.url)); self.assertNotIn("ENROLL-XYZ", raw); self.assertEqual(sec.reveal(cfg["enroll_token"]), "ENROLL-XYZ")
+        txt = "\n".join(out); self.assertIn("serveur joignable", txt); self.assertIn("Jeton enregistre protege", txt); self.assertNotIn("ENROLL-XYZ", txt)
+
+    def test_invalid_answers_abort_cleanly(self):
+        from distributed.exe import wizard
+        io, out = self.io({"home": str(self.home.root), "url": "ftp://nope"})
+        with self.assertRaises(wizard.Aborted): wizard.run(None, io)
+        self.assertFalse(self.home.config.exists())
+        io, out = self.io({"home": str(self.home.root), "url": "http://example.com"})                                       # http hors machine locale : refuse
+        with self.assertRaises(wizard.Aborted): wizard.run(None, io)
+
+    def test_interactive_retry_with_proxy_then_success(self):
+        from distributed.exe import wizard
+        c = FakeCoordinator(); said = []
+        # url refuse d'abord (port ferme), l'utilisateur corrige l'adresse puis la connexion marche
+        bad = f"http://127.0.0.1:{free_port()}"; seq = iter([str(self.home.root), bad, "n", "n", "o", c.url, "pc", "", "", "balanced", "o", "manual", "n", "n", "n"])      # dossier, url KO, pas de proxy, ne pas continuer, reessayer, bonne url, nom, cle, releases, profil, gpu, demarrage, exes, runtime, start
+        def ask(prompt): return next(seq)
+        io = wizard.IO({}, say=said.append, ask=ask, secret=lambda p: "TOKEN1")
+        os.environ["NO_PROXY"] = "127.0.0.1"
+        try: rc = wizard.run(None, io)
+        finally: c.close(); os.environ.pop("NO_PROXY", None)
+        self.assertEqual(rc, 0); txt = "\n".join(said); self.assertIn("ECHEC", txt); self.assertIn("NET_TCP_REFUSED", txt); self.assertIn("serveur joignable", txt); self.assertEqual(json.loads(self.home.config.read_text())["coordinator"], c.url)
+
+    def test_cli_wizard_requires_tty_or_answers_and_reads_answers_file(self):
+        from distributed.exe import wizard
+        c = FakeCoordinator(); af = self.tmp / "a.json"; af.write_text(json.dumps({"home": str(self.home.root), "url": c.url, "name": "n", "token": "T", "autostart": "manual", "install_exes": False, "install_runtime": False, "start": False}))
+        os.environ["NO_PROXY"] = "127.0.0.1"
+        try: self.assertEqual(wizard.main(["--answers", str(af)]), 0)
+        finally: c.close(); os.environ.pop("NO_PROXY", None)
+        self.assertTrue(self.home.config.exists()); self.assertEqual(wizard.main(["--answers", str(self.tmp / "absent.json")]), core.EXIT_USAGE)
 
 
 class NativeGuiTests(TmpHome):

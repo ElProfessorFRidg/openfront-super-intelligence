@@ -120,6 +120,16 @@ jobs:
           assert os.path.isdir(os.path.join(home, "bin")) and len(os.listdir(os.path.join(home, "bin"))) >= 5
           assert json.loads(run("--check").stdout)["nothing_to_do"] is True
           print("taille OFSI-Lite :", os.path.getsize(lite) // 1024, "Kio")
+      - name: Guided wizard (scripted answers) with the frozen OFSI-Lite
+        shell: python
+        run: |
+          import glob, json, os, subprocess, tempfile
+          lite = glob.glob("dist-exe/OFSI-Lite*")[0]; lite = lite if os.path.isfile(lite) else glob.glob("dist-exe/OFSI-Lite/OFSI-Lite*")[0]
+          home = tempfile.mkdtemp(prefix="wz_"); af = os.path.join(home, "a.json")
+          json.dump({"home": os.path.join(home, "h"), "url": "https://127.0.0.1:9", "name": "ci-pc", "token": "CI-TOKEN-123", "profile": "eco", "autostart": "manual", "install_exes": False, "install_runtime": False, "start": False}, open(af, "w"))
+          env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+          r = subprocess.run([lite, "wizard", "--answers", af], capture_output=True, text=True, env=env); print(r.stdout, r.stderr); assert r.returncode == 0
+          raw = open(os.path.join(home, "h", "worker.json")).read(); assert "CI-TOKEN-123" not in raw and json.loads(raw)["name"] == "ci-pc"
       - uses: actions/attest-build-provenance@v2
         if: github.event_name != 'pull_request' && runner.os == 'Windows'
         with:

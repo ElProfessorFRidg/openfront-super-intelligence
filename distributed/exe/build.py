@@ -4,8 +4,8 @@ Usage : python -m distributed.exe.build [--out dist-exe] [--only Connect Setup .
 import argparse, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PRODUCTS = ["Lite", "Connect", "Setup", "Manager", "Worker", "Updater"]
-LITE_HIDDEN = ["distributed.exe.lite", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.runtime", "distributed.exe.updater", "distributed.exe.supervisor", "distributed.exe.setupx", "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519", "distributed.exe.core", "distributed.exe.connect"]
-HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
+LITE_HIDDEN = ["distributed.exe.wizard", "distributed.exe.autostart", "distributed.exe.lite", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.runtime", "distributed.exe.updater", "distributed.exe.supervisor", "distributed.exe.setupx", "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519", "distributed.exe.core", "distributed.exe.connect"]
+HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.wizard", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
           "distributed.worker.worker", "distributed.worker.runners", "distributed.worker.hw", "distributed.worker.synthetic_task", "distributed.worker.selftest_task",
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
 

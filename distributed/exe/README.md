@@ -18,6 +18,9 @@ Tous les EXE comprennent toutes les commandes : `connect setup status start stop
 `0` ok · `1` erreur interne · `2` usage · `10` diagnostic réseau en échec · `11` prérequis manquants · `12` configuration absente · `13` déjà en cours · `14` signature/empreinte invalide (updater).
 Le superviseur (`supervise`) rend `0` arrêt normal, `2` erreur fatale du worker, `3` déjà en cours, `4` boucle de crash.
 
+## Assistant guidé (double-clic)
+Lancer **OFSI-Setup** ou **OFSI-Lite** sans argument (ou `wizard`) : l'assistant pose les questions dans l'ordre — dossier, **adresse du serveur** (testée tout de suite avec les diagnostics de Connect : DNS, proxy, TLS ; en cas d'échec il explique, propose un proxy, une autre adresse ou de réessayer), **nom du PC**, **jeton d'enrôlement** (saisie masquée, stocké protégé), clé publique et adresse des mises à jour (facultatives), profil, GPU, démarrage automatique (manuel / ouverture de session / avant login), installation des EXE et du runtime (téléchargement ou bundle hors ligne) — puis crée `worker.json`, installe, démarre le worker et **vérifie l'enrôlement dans le journal** (réussi / jeton refusé / serveur injoignable). Une installation existante est détectée (identité et checkpoints conservés, configuration sauvegardée). Installation scriptée pour un parc : `wizard --answers reponses.json` (mêmes questions, sans interaction).
+
 ## Utilisation
 ```bash
 ofsi connect --url https://coordinateur.exemple --json          # diagnostic (lecture seule)

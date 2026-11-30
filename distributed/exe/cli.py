@@ -46,6 +46,7 @@ def build_parser():
     p.add_argument("--account"); p.add_argument("--password-env"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = P("profile", help="profil de ressources : eco|balanced|high (Extreme : categorie 04)"); p.add_argument("name", nargs="?", choices=["eco", "balanced", "high"])
     p = P("uninstall", help="retirer demarrage auto et superviseur ; garde les donnees sauf --purge"); p.add_argument("--purge", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
+    p = P("wizard", help="assistant d'installation guide (questions, test de connexion, installation, demarrage)"); p.add_argument("--answers", help="fichier JSON de reponses (sans question)")
     P("version", help="version et protocole")
     P("supervise", help="(interne) boucle du superviseur au premier plan")
     p = sub.add_parser("worker-run", help="(interne) execute le worker Python embarque"); p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -62,6 +63,7 @@ def main(argv=None, default_cmd=None):
         sys.argv = ["worker"] + argv[1:]; worker.main(); return core.EXIT_OK
     ap = build_parser()
     commands = set(next(act for act in ap._actions if isinstance(act, argparse._SubParsersAction)).choices)
+    if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty(): default_cmd = "wizard"          # double-clic sur OFSI-Setup : assistant guide
     if default_cmd and not any(x in commands for x in argv) and not any(x in argv for x in ("-h", "--help", "--version")): argv = [default_cmd] + argv      # EXE de produit : commande par defaut seulement si aucune autre n'est donnee
     a = ap.parse_args(argv)
     if a.version: a.cmd = "version"
@@ -93,6 +95,7 @@ def dispatch(a, home, as_json):
     c = a.cmd
     if c == "version":
         u = _mod("updater"); core.emit({"tool": "ofsi", "version": core.EXE_VERSION, "protocol": core.PROTOCOL, "platform": u.platform_tag(), "frozen": core.FROZEN}, as_json, f"OpenFront SI exe {core.EXE_VERSION} (protocole {core.PROTOCOL}, {u.platform_tag()})"); return core.EXIT_OK
+    if c == "wizard": return _mod("wizard").main((["--home", a.home] if getattr(a, "home", None) else []) + (["--answers", a.answers] if a.answers else []))
     if c == "connect": return _mod("connect").run(a)
     if c == "setup": return _mod("setupx").run(a, home)
     if c in ("status", "start", "supervise", "stop", "pause", "resume"):
