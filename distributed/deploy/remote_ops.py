@@ -1,0 +1,54 @@
+"""Operations d'administration executees DANS le conteneur du coordinateur (tache planifiee Coolify) : pour une session Claude qui pilote le VPS
+par l'API Coolify sans acces reseau direct au coordinateur. Commandes courtes (Coolify refuse les commandes longues et certains caracteres).
+
+  release <commit> <created> <signature>   reconstruit le bundle du commit PUBLIC (deterministe), verifie la signature Ed25519 (cle privee gardee
+                                          hors du conteneur) puis publie la version en canari (auto-test) ou approuvee si 'approve' est ajoute.
+  submit <commit> <chemin_spec.json>       soumet une experience dont la specification est un fichier VERSIONNE du depot public (relisible, sans secret).
+  brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache."""
+import json, os, pathlib, shutil, subprocess, sys, tempfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from distributed.common.protocol import Client
+from distributed.common import bundle as B
+
+REPO = "https://github.com/ElProfessorFRidg/openfront-super-intelligence.git"
+
+
+def client(): return Client("http://127.0.0.1:8787", os.environ["OFSI_ADMIN_TOKEN"], timeout=300)
+
+
+def fetch(commit):
+    d = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_ops_")) / "src"
+    subprocess.run(["git", "clone", "-q", "--filter=blob:limit=2m", "--no-checkout", REPO, str(d)], check=True, timeout=600)
+    subprocess.run(["git", "-C", str(d), "fetch", "-q", "--filter=blob:limit=2m", "origin", commit], check=True, timeout=600)
+    return d
+
+
+def release(commit, created, signature, mode="canary"):
+    src = fetch(commit)
+    try:
+        bp, man = B.build(src, commit, src.parent / "b"); man = {**man, "created": created, "signature": signature}
+        if not B.verify_manifest(man, os.environ.get("OFSI_SIGNING_PUBKEY", "")): print("RESULT signature INVALIDE pour le bundle reconstruit : refus"); return 1
+        c = client(); print("RESULT manifeste", c.post("/api/v1/versions", {"manifest": man}))
+        r = c._req("PUT", f"/api/v1/versions/{man['version']}/bundle?status={'approved' if mode == 'approve' else 'canary'}&auto_approve=1", raw=bp.read_bytes())
+        print("RESULT version", man["version"], r, "compat", json.dumps(man["compat"])); return 0
+    finally: shutil.rmtree(src.parent, ignore_errors=True)
+
+
+def submit(commit, path):
+    src = fetch(commit)
+    try:
+        spec = json.loads(subprocess.run(["git", "-C", str(src), "show", f"{commit}:{path}"], check=True, capture_output=True).stdout)
+        r = client().post("/api/v1/experiments", spec); print("RESULT soumis", json.dumps(r)); return 0
+    finally: shutil.rmtree(src.parent, ignore_errors=True)
+
+
+def brief():
+    s = client().get("/api/v1/status")
+    print("RESULT machines", [(w["name"], w["online"], (w["task"] or {}).get("id"), w["idle_reason"]) for w in s["workers"]])
+    print("RESULT taches", s["tasks"], "interventions", s["attention"], "stockage", s["storage"], "champion", s["champion"])
+    print("RESULT versions", [(v["id"], v["status"]) for v in s["versions"]]); return 0
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "brief": brief}[a[0]]())
