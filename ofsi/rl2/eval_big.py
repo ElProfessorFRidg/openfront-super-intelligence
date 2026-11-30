@@ -21,12 +21,12 @@ def play(job):
         elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v4 import TeacherV4
-            ag = TeacherAgent(TeacherV4, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+            ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
         elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
         elif agent == "random": ag = make_agent("random", seed=spec["_id"])
         else: ag = make_agent(agent)
         cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact") if k in spec})
-        import collections; trace = collections.deque(maxlen=14); obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
+        import collections; from ofsi.rl2.action_ledger import Ledger; ledger = Ledger(); trace = collections.deque(maxlen=14); obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
         while steps < horizon:
             if obs is None: end = "dead"; break
             st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); acts = ag.act(obs, st, costs, cands)
@@ -36,6 +36,7 @@ def play(job):
                               "inc_troops": sum(a["troops"] for a in inc), "inc_n": len(inc), "inc_from": [{"id": a["from"], "troops": a["troops"], "type": str((byid.get(a["from"]) or {}).get("type")), "their_troops": (byid.get(a["from"]) or {}).get("troops")} for a in sorted(inc, key=lambda a: -a["troops"])[:3]],
                               "out_n": len(st["outgoingAttacks"]), "acts": [S.TYPES[a[0]] for a in acts], "nalive": st.get("nOthersAlive")})
             r = sess.apply(acts); steps += 1
+            if "self" in st and not was and "self" in r["state"]: ledger.step(st, costs, cands, acts, r["state"])
             if was:
                 sess.spawn_wait(); r = sess.last
                 if "self" not in r["state"]: end = "spawn_failed"; break
@@ -52,7 +53,7 @@ def play(job):
         types = {}
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
-                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
+                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
     except Exception as e:
         return {"spec": spec, "error": str(e)[:300]}
     finally:
