@@ -14,10 +14,17 @@ def play(job):
     from ofsi.rl2 import space as S
     spec, agent, horizon = job; t0 = time.time(); sess = Session(20, horizon + 50)
     try:
+        planner = None
         if agent.startswith("teacher:"):
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v2 import TeacherV2
             ag = TeacherAgent(TeacherV2, 0, **json.loads(agent.split(":", 1)[1]))
+        elif agent.startswith(("planner", "hier")):                  # RECHERCHE sur snapshots exacts (ofsi/rl2/planner.py) au-dessus du professeur v2 : "planner:<json>" | "hier:<json>" ; json = {"params": {...v2}, "pl": {H, every, margin, budget...}}
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v2 import TeacherV2
+            from ofsi.rl2.planner import Planner, HierPlanner
+            cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
+            ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
         elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v4 import TeacherV4
@@ -30,6 +37,7 @@ def play(job):
         while steps < horizon:
             if obs is None: end = "dead"; break
             st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); acts = ag.act(obs, st, costs, cands)
+            if planner is not None: acts = planner.choose(sess, obs, acts, steps)
             if "self" in st and not was:
                 me_ = st["self"]; byid = {q["id"]: q for q in st["players"]}; inc = [a for a in st["incomingAttacks"] if not a["retreating"]]
                 trace.append({"step": steps, "tiles": me_["tiles"], "troops": me_["troops"], "maxTroops": me_["maxTroops"], "gold": me_["gold"], "units": dict(me_["units"]),
@@ -53,7 +61,7 @@ def play(job):
         types = {}
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
-                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
+                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
     except Exception as e:
         return {"spec": spec, "error": str(e)[:300]}
     finally:
