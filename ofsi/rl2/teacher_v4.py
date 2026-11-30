@@ -28,7 +28,7 @@ class TeacherV4(TeacherV2):
         super().__init__(seed=seed, **kw)
         self.mods = set(PROFILES[mods]) if isinstance(mods, str) and mods in PROFILES else (set(mods.split(",")) if isinstance(mods, str) and mods else set(mods or ()))
         bad = self.mods - set(ALL_MODS); assert not bad, f"modules inconnus {bad}"
-        self.last, self.boat_seen = {}, {}; self.used, self.proposed, self.selected, self.dropped = {}, {}, {}, {}
+        self.last, self.boat_seen, self.bombed = {}, {}, {}; self.used, self.proposed, self.selected, self.dropped = {}, {}, {}, {}
 
     def _due(self, key, every):
         if self.i - self.last.get(key, -10**9) >= every: self.last[key] = self.i; return True
@@ -71,8 +71,9 @@ class TeacherV4(TeacherV2):
                 nc = cands["nuke"]; no = S.OFF["nuke"][0]
                 for nk, mult in (("MIRV", 1.2), ("Hydrogen Bomb", 1.3), ("Atom Bomb", 1.5)):          # la plus puissante que l'on peut PAYER avec marge
                     if tm[T["NUKE_" + nk]] and gold >= mult * costs.get(nk, 1e18):
-                        ok = [j for j in slots("NUKE_" + nk) if j - no < len(nc) and not (byid.get(nc[j - no]["owner"]) or {}).get("allied")]
-                        if ok: want("NUKE_" + nk, max(ok, key=lambda j: nc[j - no]["ownerTiles"])); break
+                        ok = [j for j in slots("NUKE_" + nk) if j - no < len(nc) and not (byid.get(nc[j - no]["owner"]) or {}).get("allied") and self.i - self.bombed.get(nc[j - no]["tile"], -10**9) > 20]     # jamais deux fois la meme tuile en 20 decisions (v2 bombardait la meme tuile en boucle)
+                        if ok:
+                            j = max(ok, key=lambda j: nc[j - no]["ownerTiles"]); self.bombed[nc[j - no]["tile"]] = self.i; want("NUKE_" + nk, j); break
         # --- marine de guerre : construire pres des ports ; deplacer vers le barycentre des ports (defense du littoral)
         if "warship" in self.mods and n_port >= 1:
             nw = u.get("Warship", 0)

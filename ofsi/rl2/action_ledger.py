@@ -47,7 +47,7 @@ class Ledger:
         b, name, it = p["before"], p["name"], p["it"]; sb, sa = b["self"], after["self"]
         if name in BUILDS or name in NUKES or name == "BUILD_Warship":
             k = BUILDS.get(name) or NUKES.get(name) or "Warship"; cost = p["costs"].get(k, 0)
-            if name in NUKES: return sa["gold"] < sb["gold"]                                   # le moteur debite le cout a l'acceptation
+            if name in NUKES: return any(u["type"] == k for u in after["units"]) or sa["gold"] < sb["gold"]      # la bombe apparait comme unite (en vol ~1 decision) ; l'or ne baisse pas sous infiniteGold (scenario de test)
             return self._units(after).get(k, 0) > self._units(b).get(k, 0) or sa["gold"] <= sb["gold"] - 0.9 * cost
         if name in ("ATTACK_NEUTRAL", "ATTACK_PLAYER"): return len(after["outgoingAttacks"]) > len(b["outgoingAttacks"]) or sa["troops"] < 0.97 * sb["troops"]
         if name == "BOAT": return self._units(after).get("Transport", 0) > self._units(b).get("Transport", 0)
