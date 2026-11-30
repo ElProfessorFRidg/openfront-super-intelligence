@@ -3,7 +3,7 @@
  "eval_criblage": {"maps": "Asia,SouthAmerica", "bots": "20,100", "games": 4, "horizon": 600},
  "eval_confirmation_reservee": {"maps": "GiantWorldMap,Australia,MiddleEast", "seed0": 30000000, "min_pairs": 128},
  "taches": [
-  {"id": "e1_decodage", "deps": [], "cost": "10 min", "cmd": "python ofsi/rl2/eval_big.py --agent runs/bc_real_v3b/ckpt_latest.pt --greedy ... (option a ajouter)"},
+  {"id": "e1_decodage", "deps": [], "cost": "10 min", "cmd": "OFSI_OBS=v3 python ofsi/rl2/eval_big.py --agent greedy:runs/bc_real_v3b/ckpt_latest.pt --maps Asia,SouthAmerica --bots 20,100 --games 4 --horizon 600 --workers 4 --out benchmarks/holdout_bc_real_v3b_greedy.json"},
   {"id": "e2_lw0.05", "deps": [], "cost": "45 min CPU", "cmd": "python ofsi/rl2/pretrain.py --method bc --data 'data/demos_real_v3ab/*.npz' --out runs/bc_lw005 --loser-weight 0.05 --patience 3"},
   {"id": "e2_lw0.1", "deps": [], "cost": "45 min CPU", "cmd": "python ofsi/rl2/pretrain.py --method bc --data 'data/demos_real_v3ab/*.npz' --out runs/bc_lw01 --loser-weight 0.1 --patience 3"},
   {"id": "e4_dagger", "deps": ["e1_decodage"], "cost": "dev + 2 h/iteration", "cmd": "A IMPLEMENTER : ofsi/rl2/dagger.py"},
