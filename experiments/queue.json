@@ -1,0 +1,12 @@
+{"_note": "File d'experiences (format projet). Conversion vers le coordinateur de la PR #2 NON FAITE et NON VALIDEE. Toutes les commandes exigent OFSI_OBS=v3 (et OFSI_REWARD=log pour PPO).",
+ "ref_provisoire": "runs/bc_real_v3b/ckpt_latest.pt",
+ "eval_criblage": {"maps": "Asia,SouthAmerica", "bots": "20,100", "games": 4, "horizon": 600},
+ "eval_confirmation_reservee": {"maps": "GiantWorldMap,Australia,MiddleEast", "seed0": 30000000, "min_pairs": 128},
+ "taches": [
+  {"id": "e1_decodage", "deps": [], "cost": "10 min", "cmd": "python ofsi/rl2/eval_big.py --agent runs/bc_real_v3b/ckpt_latest.pt --greedy ... (option a ajouter)"},
+  {"id": "e2_lw0.05", "deps": [], "cost": "45 min CPU", "cmd": "python ofsi/rl2/pretrain.py --method bc --data 'data/demos_real_v3ab/*.npz' --out runs/bc_lw005 --loser-weight 0.05 --patience 3"},
+  {"id": "e2_lw0.1", "deps": [], "cost": "45 min CPU", "cmd": "python ofsi/rl2/pretrain.py --method bc --data 'data/demos_real_v3ab/*.npz' --out runs/bc_lw01 --loser-weight 0.1 --patience 3"},
+  {"id": "e4_dagger", "deps": ["e1_decodage"], "cost": "dev + 2 h/iteration", "cmd": "A IMPLEMENTER : ofsi/rl2/dagger.py"},
+  {"id": "e5_selection_force", "deps": [], "cost": "1 h dev", "cmd": "A IMPLEMENTER : pretrain --save-every-epoch + eval criblage par epoque"},
+  {"id": "e6_ppo_balayage", "deps": ["e4_dagger"], "cost": "2.5 h x 12", "cmd": "python ofsi/pipeline_real.py ... (balayage KL/BC/lr, 2 graines)"}
+ ]}
