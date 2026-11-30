@@ -6,6 +6,7 @@ par l'API Coolify sans acces reseau direct au coordinateur. Commandes courtes (C
   submit <commit> <chemin_spec.json>       soumet une experience dont la specification est un fichier VERSIONNE du depot public (relisible, sans secret).
   version <id> <approve|revoke|canary>     change le statut d'une version (revoke = rollback : les taches repartent sur la version precedente)
   task <id> <cancel|suspend|resume|priority> [valeur]   pilote une tache
+  show <id>                                detail d'une tache : version, essais, params, fin de l'erreur
   report                                   taches non terminees avec raison + evenements « intervention requise » (compact)
   brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
@@ -53,6 +54,15 @@ def task(tid, action, value=None):
     print("RESULT", tid, action, client().post(f"/api/v1/tasks/{tid}/control", {"action": action, "value": value, "why": "remote_ops"})); return 0
 
 
+def show(tid):
+    t = client().get(f"/api/v1/tasks/{tid}")
+    print("RESULT", tid, t["kind"], t["status"], "essais", t["attempts"], "/", t["max_attempts"], "| version demandee", t["version"], "| version utilisee", (t["resolved"] or {}).get("version"), "| env", json.dumps(t["env"]))
+    print("RESULT params", json.dumps(t["params"], ensure_ascii=False)[:500])
+    for e in t.get("events", []):
+        if e["type"] == "task_failed": print("RESULT erreur", (e["data"].get("error") or "")[-900:].replace("\n", " // ")); break
+    return 0
+
+
 def report():
     c = client(); T = c.get("/api/v1/tasks?limit=300")
     for t in T:
@@ -72,4 +82,4 @@ def brief():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "report": report, "brief": brief}[a[0]]())
+    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "show": lambda: show(a[1]), "report": report, "brief": brief}[a[0]]())
