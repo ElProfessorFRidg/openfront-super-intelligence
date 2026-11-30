@@ -141,15 +141,19 @@ def prod1(manifest_b64):
     check("prod.workers_enrolled", wait(lambda: len([w for w in c.get("/api/v1/workers") if w["online"] and w["name"].startswith("selfcheck-")]) == 2, 90))
     eid = "selfcheck_" + time.strftime("%Y%m%d_%H%M%S"); (WORK / "eid").write_text(eid)
     c.post("/api/v1/experiments", {"experiment": {"id": eid, "title": "Auto-verification de production (taches synthetiques)", "priority": 90},
-                                    "tasks": [syn(f"{eid}_a", steps=6), syn(f"{eid}_b", steps=6),
-                                              syn(f"{eid}_kill", steps=60, step_s=0.5, ckpt_every=4, priority=50),
-                                              syn(f"{eid}_restart", steps=400, step_s=0.5, ckpt_every=4, priority=40, deps=[f"{eid}_a"])]})
-    check("prod.parallel", wait(lambda: all(c.get(f"/api/v1/tasks/{eid}_{x}")["status"] == "succeeded" for x in "ab"), 120))
+                                    "tasks": [syn(f"{eid}_a", steps=6), syn(f"{eid}_b", steps=6)]})
+    check("prod.parallel", wait(lambda: all(c.get(f"/api/v1/tasks/{eid}_{x}")["status"] == "succeeded" for x in "ab"), 120),
+          {e["worker_id"] for e in c.get(f"/api/v1/events?type=task_started&limit=500") if (e["task_id"] or "").startswith(eid)})
+    c.post("/api/v1/experiments", {"experiment": {"id": eid}, "tasks": [syn(f"{eid}_kill", steps=60, step_s=0.5, ckpt_every=4, priority=50)]})
     t = wait(lambda: (lambda t: t if t["checkpoint_sha"] and t["status"] == "running" else None)(c.get(f"/api/v1/tasks/{eid}_kill")), 120)
-    victim = holder_name(c, f"{eid}_kill", workers); kill(workers[victim][0]); print("worker tue (kill -9) :", victim, flush=True)
+    victim = holder_name(c, f"{eid}_kill", workers) if t else None
+    check("prod.kill_target_found", victim, f"{victim} etape {(t or {}).get('progress', {}).get('step')}")
+    if victim: kill(workers[victim][0]); print("worker tue (kill -9) :", victim, flush=True)
     ok = wait(lambda: c.get(f"/api/v1/tasks/{eid}_kill")["status"] == "succeeded", 360, every=3)
     ev = [e for e in c.get(f"/api/v1/events?type=lease_expired&task={eid}_kill") if e["task_id"] == f"{eid}_kill"]
-    check("prod.kill9_resume_from_checkpoint", ok and ev and ev[0]["data"]["resume_from"] != "debut", ev[:1])
+    t2 = c.get(f"/api/v1/tasks/{eid}_kill")
+    check("prod.kill9_resume_from_checkpoint", ok and ev and ev[0]["data"]["resume_from"] != "debut" and t2["result"]["final_score"] >= 0.999, ev[:1])
+    c.post("/api/v1/experiments", {"experiment": {"id": eid}, "tasks": [syn(f"{eid}_restart", steps=400, step_s=0.5, ckpt_every=4, priority=40)]})
     r = wait(lambda: (lambda t: t if t["status"] == "running" and t["checkpoint_sha"] else None)(c.get(f"/api/v1/tasks/{eid}_restart")), 120)
     check("prod.long_task_running_for_phase2", r, (r or {}).get("progress"))
     for p, _ in workers.values():                                      # les workers de test s'arretent ; la tache longue reste « en cours »
