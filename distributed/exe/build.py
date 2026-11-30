@@ -9,15 +9,18 @@ HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
 
 
+def is_onedir(name): return os.name == "nt" and name == "Worker"       # un service Windows ne peut PAS etre un EXE onefile : le SCM est attache au processus parent du bootloader
+
+
 def build_one(name, out, work):
     exe_name = f"OFSI-{name}"
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if is_onedir(name) else "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
            "--paths", str(ROOT), "--console", "--exclude-module", "tkinter", "--exclude-module", "unittest"]
     for h in HIDDEN: cmd += ["--hidden-import", h]
     cmd += ["--add-data", f"{ROOT / 'distributed' / 'allowed_scripts.json'}{os.pathsep}distributed", "--add-data", f"{ROOT / 'requirements-lock.txt'}{os.pathsep}."]
     cmd.append(str(ROOT / "distributed" / "exe" / "entries" / f"ofsi_{name.lower()}.py"))
     subprocess.run(cmd, check=True, cwd=str(ROOT))
-    return out / (exe_name + (".exe" if os.name == "nt" else ""))
+    return out / exe_name / (exe_name + ".exe") if is_onedir(name) else out / (exe_name + (".exe" if os.name == "nt" else ""))
 
 
 def smoke(path):
@@ -37,13 +40,16 @@ def full_setup(out, variant, secret_file=None):
     m = runtime.build_bundle(bdir, variant, secret_hex=(open(secret_file).read().strip() if secret_file else None))
     (bdir.parent / f"bundle-{variant}.sbom.cdx.json").write_text(json.dumps(sbom.bundle_sbom(bdir), indent=1), encoding="utf-8")
     plat = f"{'windows' if os.name == 'nt' else 'linux'}-{platform.machine().lower().replace('amd64', 'x86_64')}"
-    zname = out / f"OFSI-Full-Setup-{variant}-{plat}.zip"; setup = out / ("OFSI-Setup.exe" if os.name == "nt" else "OFSI-Setup")
+    zname = out / f"OFSI-Full-Setup-{variant}-{plat}.zip"; setup = out / ("OFSI-Setup.exe" if os.name == "nt" else "OFSI-Setup")  # (inclus par la boucle ci-dessous)
     cmd = "OFSI-Setup.exe" if os.name == "nt" else "./OFSI-Setup"
     script = (f"@echo off\r\ncd /d %~dp0\r\n{cmd} install && {cmd} runtime install --variant {variant} --bundle bundle {'--allow-unsigned' if not m.get('signature') else ''} && echo Installation terminee.\r\n" if os.name == "nt"
               else f"#!/bin/sh\ncd \"$(dirname \"$0\")\" && {cmd} install && {cmd} runtime install --variant {variant} --bundle bundle {'--allow-unsigned' if not m.get('signature') else ''}\n")
     with zipfile.ZipFile(zname, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:                 # niveau 1 : les roues sont deja compressees, on gagne du temps
         for exe in sorted(out.glob("OFSI-*")):
             if exe.suffix.lower() in ("", ".exe") and exe.is_file(): z.write(exe, exe.name)           # les cinq EXE : `install` les place en A/B
+            elif exe.is_dir() and not exe.name.startswith("OFSI-Full"):                                # EXE onedir (Worker sous Windows) : dossier complet
+                for f in sorted(exe.rglob("*")):
+                    if f.is_file(): z.write(f, f.relative_to(out).as_posix())
         for f in sorted(bdir.rglob("*")):
             if f.is_file(): z.write(f, "bundle/" + f.relative_to(bdir).as_posix())
         zi = zipfile.ZipInfo("install." + ("cmd" if os.name == "nt" else "sh")); zi.external_attr = 0o755 << 16; z.writestr(zi, script)
@@ -60,7 +66,7 @@ def main():
     try:
         for n in (a.only or PRODUCTS):
             t = time.time(); p = build_one(n, out, work); info = None if a.no_smoke else smoke(p)
-            built.append({"name": p.name, "size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "seconds": round(time.time() - t), "smoke": info})
+            built.append({"name": p.relative_to(out).as_posix(), "size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "seconds": round(time.time() - t), "smoke": info})
             print(f"{p.name}: {built[-1]['size'] // 1024} Kio", flush=True)
     finally: shutil.rmtree(work, ignore_errors=True)
     from distributed.exe import sbom

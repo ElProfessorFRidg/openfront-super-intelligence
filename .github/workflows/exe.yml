@@ -71,7 +71,7 @@ jobs:
         shell: pwsh
         run: |
           $home_ = Join-Path $env:RUNNER_TEMP 'svc-home'; New-Item -ItemType Directory $home_ | Out-Null
-          $exe = (Resolve-Path 'dist-exe\OFSI-Worker.exe').Path
+          $exe = (Resolve-Path 'dist-exe\OFSI-Worker\OFSI-Worker.exe').Path
           '{"coordinator":"http://127.0.0.1:9","enroll_token":"x"}' | Set-Content (Join-Path $home_ 'worker.json')
           & $exe --home $home_ setup --url http://127.0.0.1:9 --noninteractive --yes
           & $exe --home $home_ service install --yes ; if ($LASTEXITCODE) { throw "service install" }

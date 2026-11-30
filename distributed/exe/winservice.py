@@ -13,6 +13,30 @@ DESCRIPTION = "Noeud de calcul OpenFront SI (superviseur du worker). Arret propr
 MARKER = "PAUSE.by-service"
 
 
+def stub_dir(home): return home.root / "service" / "OFSI-Worker"
+
+
+def stub_exe(home): return stub_dir(home) / ("OFSI-Worker.exe" if core.IS_WINDOWS else "OFSI-Worker")
+
+
+def find_worker_onedir():
+    """Dossier onedir de OFSI-Worker (exe + _internal). Un service Windows exige un EXE onedir : avec onefile le SCM est attache au bootloader parent, pas au Python (erreur 1053)."""
+    me = pathlib.Path(sys.executable).resolve()
+    for c in (me.parent, me.parent / "OFSI-Worker", me.parent.parent / "OFSI-Worker"):
+        if (c / "_internal").is_dir() and any((c / n).is_file() for n in ("OFSI-Worker.exe", "OFSI-Worker")): return c
+    return None
+
+
+def install_stub(home):
+    """Copie l'EXE onedir dans <home>/service/ : chemin STABLE du service (non touche par les mises a jour des versions ; `service refresh` le renouvelle)."""
+    src = find_worker_onedir()
+    if not src: raise RuntimeError("EXE onedir OFSI-Worker introuvable : lancer cette commande depuis OFSI-Worker\\OFSI-Worker.exe (le service ne peut pas etre un EXE onefile)")
+    import shutil
+    d = stub_dir(home)
+    if d.exists(): shutil.rmtree(d)
+    d.parent.mkdir(parents=True, exist_ok=True); shutil.copytree(src, d); return stub_exe(home)
+
+
 def service_command(home, exe=None):
     base = [exe or sys.executable] if core.FROZEN or exe else [sys.executable, "-X", "utf8", "-m", "distributed.exe"]
     return base + ["service", "run", "--home", str(home.root)]
@@ -26,9 +50,17 @@ def install_plan(home, account=None, password_env=None, exe=None):
     plan = [create, ["sc.exe", "description", SERVICE_NAME, DESCRIPTION],
             ["sc.exe", "failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/30000/restart/60000/none/0"], ["sc.exe", "failureflag", SERVICE_NAME, "1"]]
     app = home.root
-    for d in (home.versions, home.root / "bin"):
+    for d in (home.versions, home.root / "bin", home.root / "service"):
         plan.append(["icacls.exe", str(d), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"])    # SYSTEM, Administrateurs : controle total ; Utilisateurs : lecture/execution
     return plan
+
+
+def refresh(home):
+    """Renouvelle le binaire du service apres une mise a jour (service arrete). Le service s'execute depuis <home>/service : les mises a jour des versions ne le remplacent pas seules."""
+    if state() not in ("STOPPED", None): return {"ok": False, "error": "arreter le service d'abord (service stop)"}
+    try: install_stub(home)
+    except RuntimeError as e: return {"ok": False, "error": str(e)}
+    return {"ok": True, "stub": str(stub_exe(home))}
 
 
 def uninstall_plan(): return [["sc.exe", "stop", SERVICE_NAME], ["sc.exe", "delete", SERVICE_NAME]]
@@ -51,6 +83,7 @@ def state():
 
 
 def install(home, account=None, password_env=None, dry_run=False, consent=False, exe=None):
+    exe = exe or (str(stub_exe(home)) if core.FROZEN else None)
     plan = install_plan(home, account, password_env, exe)
     safe = [[("***" if i and c[i - 1] == "password=" else p) for i, p in enumerate(c)] for c in plan]
     if dry_run: return {"ok": True, "dry_run": True, "plan": safe}
@@ -61,6 +94,9 @@ def install(home, account=None, password_env=None, dry_run=False, consent=False,
     if state(): return {"ok": False, "error": f"le service {SERVICE_NAME} existe deja (uninstall d'abord)"}
     if not home.config.exists(): return {"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes` d'abord"}
     home.versions.mkdir(parents=True, exist_ok=True); (home.root / "bin").mkdir(parents=True, exist_ok=True)
+    if core.FROZEN:
+        try: install_stub(home)
+        except RuntimeError as e: return {"ok": False, "error": str(e)}
     done = []
     try:
         for c in plan:
@@ -70,7 +106,7 @@ def install(home, account=None, password_env=None, dry_run=False, consent=False,
     return {"ok": True, "installed": SERVICE_NAME, "start": "delayed-auto", "account": account or "LocalSystem"}
 
 
-def uninstall(dry_run=False):
+def uninstall(dry_run=False, home=None):
     if dry_run: return {"ok": True, "dry_run": True, "plan": uninstall_plan()}
     if not core.IS_WINDOWS: return {"ok": True, "note": "aucun service Windows"}
     if not state(): return {"ok": True, "already": True}
@@ -78,7 +114,10 @@ def uninstall(dry_run=False):
     for _ in range(120):
         if state() in ("STOPPED", None): break
         time.sleep(1)
-    r = _sc(["sc.exe", "delete", SERVICE_NAME]); return {"ok": r.returncode == 0, "error": (r.stdout + r.stderr).strip()[:200] if r.returncode else ""}
+    r = _sc(["sc.exe", "delete", SERVICE_NAME])
+    if r.returncode == 0:
+        import shutil; shutil.rmtree(stub_dir(home or core.Home(core.default_home())).parent, ignore_errors=True)
+    return {"ok": r.returncode == 0, "error": (r.stdout + r.stderr).strip()[:200] if r.returncode else ""}
 
 
 def start(wait=60):

@@ -288,6 +288,15 @@ class ServiceAndProfileTests(TmpHome):
         finally: os.environ.pop("PW_T")
         self.assertEqual(winservice.uninstall(dry_run=True)["plan"][-1][1], "delete")
 
+    def test_service_stub_requires_onedir(self):
+        self.assertIsNone(winservice.find_worker_onedir() if not (pathlib.Path(sys.executable).parent / "_internal").is_dir() else None)
+        d = self.tmp / "w" / "OFSI-Worker"; (d / "_internal").mkdir(parents=True); (d / ("OFSI-Worker.exe" if core.IS_WINDOWS else "OFSI-Worker")).write_bytes(b"x")
+        old = sys.executable; sys.executable = str(d / ("OFSI-Worker.exe" if core.IS_WINDOWS else "OFSI-Worker"))
+        try:
+            self.assertEqual(winservice.find_worker_onedir(), d.resolve()); exe = winservice.install_stub(self.home); self.assertTrue(exe.exists()); self.assertEqual(exe, winservice.stub_exe(self.home)); self.assertTrue((exe.parent / "_internal").is_dir())
+            self.assertEqual(winservice.refresh(self.home)["ok"] if not core.IS_WINDOWS else True, True)
+        finally: sys.executable = old
+
     def test_service_refusals_and_linux_behaviour(self):
         r = winservice.install(self.home, dry_run=False, consent=False)
         self.assertFalse(r["ok"])
@@ -308,8 +317,9 @@ class ServiceAndProfileTests(TmpHome):
     def test_bootstrap_install_idempotent_and_reexec_pointer(self):
         src = self.tmp / "dist"; src.mkdir()
         for n in ("OFSI-Connect", "OFSI-Worker"): (src / n).write_bytes(b"#!/bin/sh\necho " + n.encode()); (src / n).chmod(0o755)
+        (src / "OFSI-Dir").mkdir(); (src / "OFSI-Dir" / "_internal").mkdir(); (src / "OFSI-Dir" / "OFSI-Dir").write_bytes(b"x"); (src / "OFSI-Dir" / "_internal" / "lib.so").write_bytes(b"y")     # EXE onedir
         (src / "notes.txt").write_text("x"); self.home.config.write_text('{"keep":1}')
-        r = updater.bootstrap_install(self.home, src, "2.0.0"); self.assertEqual(sorted(r["files"]), ["OFSI-Connect", "OFSI-Worker"]); self.assertEqual(updater.read_pointer(self.home)["current"], "2.0.0")
+        r = updater.bootstrap_install(self.home, src, "2.0.0"); self.assertEqual(sorted(r["files"]), ["OFSI-Connect", "OFSI-Dir", "OFSI-Worker"]); self.assertTrue((self.home.versions / "2.0.0" / "OFSI-Dir" / "_internal" / "lib.so").exists()); self.assertTrue((self.home.root / "bin" / "OFSI-Dir" / "_internal").is_dir()); self.assertEqual(updater.read_pointer(self.home)["current"], "2.0.0")
         self.assertTrue((self.home.root / "bin" / "OFSI-Worker").exists()); self.assertTrue((self.home.versions / "2.0.0" / "OFSI-Connect").exists())
         updater.bootstrap_install(self.home, src, "2.0.0"); self.assertEqual(json.loads(self.home.config.read_text()), {"keep": 1})
         with self.assertRaises(updater.UpdateError): updater.bootstrap_install(self.home, self.tmp / "vide", "2.0.0")

@@ -42,7 +42,7 @@ def build_parser():
     p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build"])
     p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
     p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
-    p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run"])
+    p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|refresh|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run", "refresh"])
     p.add_argument("--account"); p.add_argument("--password-env"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = P("profile", help="profil de ressources : eco|balanced|high (Extreme : categorie 04)"); p.add_argument("name", nargs="?", choices=["eco", "balanced", "high"])
     p = P("uninstall", help="retirer demarrage auto et superviseur ; garde les donnees sauf --purge"); p.add_argument("--purge", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
@@ -69,7 +69,7 @@ def main(argv=None, default_cmd=None):
     as_json = bool(getattr(a, "json", False))
     try:
         home = _home(a)
-        if a.cmd not in ("connect", "version", "worker-run") and core.FROZEN:
+        if a.cmd not in ("connect", "version", "worker-run", "service") and core.FROZEN:
             from distributed.exe import updater
             rc = updater.maybe_reexec(home, argv)
             if rc is not None: return rc
@@ -157,7 +157,7 @@ def dispatch(a, home, as_json):
             r = supervisor.request_stop(home, 120)
             if not r["ok"]: core.emit(r, as_json, r["error"]); return core.EXIT_ERROR
         steps = [("autostart", autostart.apply(home, "off", a.dry_run))]
-        if core.IS_WINDOWS: steps.append(("service", _mod("winservice").uninstall(a.dry_run)))
+        if core.IS_WINDOWS: steps.append(("service", _mod("winservice").uninstall(a.dry_run, home)))
         if a.purge:
             if not (a.yes or a.dry_run): core.emit({"ok": False, "error": "--purge supprime checkpoints et identite : ajouter --yes"}, as_json, "--purge exige --yes."); return core.EXIT_USAGE
             if not a.dry_run: shutil.rmtree(home.root, ignore_errors=True)
@@ -200,6 +200,7 @@ def _service_cmd(a, home, as_json):
     ws = _mod("winservice")
     if a.action == "run": return ws.run_service(home)
     if a.action == "install": r = ws.install(home, a.account, a.password_env, a.dry_run, a.yes); core.emit(r, as_json, "Service installe." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
-    if a.action == "uninstall": r = ws.uninstall(a.dry_run); core.emit(r, as_json, "Service desinstalle."); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
+    if a.action == "uninstall": r = ws.uninstall(a.dry_run, home); core.emit(r, as_json, "Service desinstalle."); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
+    if a.action == "refresh": r = ws.refresh(home); core.emit(r, as_json, "Service renouvele." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
     if a.action == "status": s = ws.state(); core.emit({"service": ws.SERVICE_NAME, "state": s}, as_json, f"{ws.SERVICE_NAME} : {s or 'non installe'}"); return core.EXIT_OK
     r = ws.start() if a.action == "start" else ws.stop(); core.emit(r, as_json, "OK" if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR

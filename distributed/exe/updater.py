@@ -152,7 +152,9 @@ def maybe_reexec(home, argv):
     if not core.FROZEN or os.environ.get("OFSI_NO_REEXEC") or os.environ.get("OFSI_REEXECED"): return None
     ptr = read_pointer(home); cur = ptr.get("current")
     if not cur: return None
-    me = pathlib.Path(sys.executable).resolve(); target = (home.versions / cur / me.name)
+    me = pathlib.Path(sys.executable).resolve()
+    rel = pathlib.Path(me.parent.name) / me.name if (me.parent / "_internal").is_dir() else pathlib.Path(me.name)        # EXE onedir : <nom>/<nom>.exe
+    target = home.versions / cur / rel
     if not target.is_file() or target.resolve() == me: return None
     return subprocess.call([str(target)] + argv, env={**os.environ, "OFSI_REEXECED": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
 
@@ -162,16 +164,19 @@ def bootstrap_install(home, source_dir=None, version=None):
     puis place des lanceurs stables dans <home>/bin (copie de l'EXE : il redirige vers la version active). Idempotent ; ne touche ni config ni donnees."""
     version = version or core.EXE_VERSION
     src = pathlib.Path(source_dir) if source_dir else pathlib.Path(sys.executable).resolve().parent
-    names = [p for p in sorted(src.iterdir()) if p.is_file() and p.name.startswith("OFSI-") and p.suffix.lower() in ("", ".exe")] if src.is_dir() else []
+    names = [p for p in sorted(src.iterdir()) if p.name.startswith("OFSI-") and ((p.is_file() and p.suffix.lower() in ("", ".exe")) or (p.is_dir() and not p.name.startswith("OFSI-Full")))] if src.is_dir() else []
     if core.FROZEN and not names: names = [pathlib.Path(sys.executable).resolve()]
     if not names: raise UpdateError("UPD_MISSING_FILE", f"aucun executable OFSI-* dans {src}")
     vdir = home.versions / version; tmp = home.versions / (version + ".staging"); home.versions.mkdir(parents=True, exist_ok=True)
     if tmp.exists(): shutil.rmtree(tmp)
     tmp.mkdir()
-    for n in names: shutil.copy2(n, tmp / n.name)
+    for n in names: shutil.copytree(n, tmp / n.name) if n.is_dir() else shutil.copy2(n, tmp / n.name)
     if vdir.exists(): shutil.rmtree(vdir)
     os.replace(tmp, vdir)
     (home.root / "bin").mkdir(parents=True, exist_ok=True)
-    for n in names: shutil.copy2(n, home.root / "bin" / n.name)
+    for n in names:
+        dst = home.root / "bin" / n.name
+        if dst.is_dir(): shutil.rmtree(dst)
+        shutil.copytree(n, dst) if n.is_dir() else shutil.copy2(n, dst)
     activate(home, version, read_pointer(home).get("current"))
     return {"ok": True, "version": version, "files": [n.name for n in names], "bin": str(home.root / "bin")}
