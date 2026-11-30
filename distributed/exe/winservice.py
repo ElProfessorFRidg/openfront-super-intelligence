@@ -210,7 +210,7 @@ def _run_service(home):
         report(ST_STOPPED, 0, 0, 0 if ctx["rc"] in (0, 3) else 1066)
 
     m_ref = MAIN(service_main)
-    table = (ENTRY * 2)(ENTRY(SERVICE_NAME, m_ref), ENTRY(None, None))
+    table = (ENTRY * 2)(ENTRY(SERVICE_NAME, m_ref), ENTRY(None, MAIN()))
     if not adv.StartServiceCtrlDispatcherW(table):
         err = ctypes.get_last_error(); _slog(home, f"StartServiceCtrlDispatcherW a echoue : erreur {err}")
         print("Ce mode est lance par le Gestionnaire de services Windows (erreur %d). Utiliser `service install` puis `service start`." % err, file=sys.stderr)
