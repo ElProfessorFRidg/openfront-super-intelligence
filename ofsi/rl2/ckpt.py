@@ -35,6 +35,17 @@ def meta():
     return {"torch": torch.__version__, "cuda": bool(torch.cuda.is_available()), "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", "platform": platform.platform()[:60], "cpus": __import__("os").cpu_count(), "git": commit, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
 
 
+def _replace(src, dst, tries=40):
+    """os.replace avec nouvel essai : sous Windows, remplacer un fichier qu'un autre processus lit au meme instant (worker distribue qui envoie le
+    checkpoint, antivirus) echoue avec PermissionError (WinError 5/32) ; ailleurs le premier essai reussit toujours. Delai total maximal ~10 s."""
+    import time
+    for i in range(tries):
+        try: return os.replace(src, dst)
+        except PermissionError:
+            if i == tries - 1: raise
+            time.sleep(0.25)
+
+
 def save(path, payload, keep=3):
     if "model" in payload:                                  # JAMAIS de poids non finis : un modele diverge ne doit pas ecraser un bon checkpoint ni evincer les copies datees
         bad = [k for k, v in payload["model"].items() if v.is_floating_point() and not torch.isfinite(v).all()]
@@ -44,7 +55,7 @@ def save(path, payload, keep=3):
     tmp = path + ".tmp"
     torch.save(payload, tmp)
     digest = sha(tmp)
-    os.replace(tmp, path)
+    _replace(tmp, path)
     with open(path + ".sha256", "w") as f:
         f.write(digest)
     if keep and "update" in payload:                        # copie datee pour retour arriere

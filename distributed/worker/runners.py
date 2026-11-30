@@ -87,15 +87,23 @@ class Run:
                     self.metrics_pos += last_nl + 1
         return rows
 
-    def checkpoint(self):
-        """Nouveau checkpoint COMPLET (le .sha256 est ecrit apres le remplacement atomique) -> (chemin, sha) sinon None."""
+    def checkpoint(self, snap_dir):
+        """Nouveau checkpoint COMPLET -> copie instantanee (chemin, sha) hors du dossier de la tache, sinon None.
+        Le fichier vivant n'est lu qu'UNE fois, le plus vite possible (sous Windows, une lecture concurrente fait echouer le remplacement atomique
+        du checkpoint par la tache) ; verification et envoi se font ensuite sur la copie."""
         ck, sh = self.rd / "ckpt_latest.pt", self.rd / "ckpt_latest.pt.sha256"
         if not (ck.exists() and sh.exists()): return None
         sha = sh.read_text().strip()
         if sha == self.last_ck: return None
-        from ..common.protocol import sha256_file
-        if sha256_file(ck) != sha: return None                      # ecriture en cours : on reessaiera au prochain heartbeat
-        self.last_ck = sha; return ck, sha
+        import hashlib
+        from ..common.protocol import open_shared
+        try:
+            with open_shared(ck) as f: data = f.read()
+        except OSError: return None                                  # remplacement en cours : on reessaiera au prochain heartbeat
+        if hashlib.sha256(data).hexdigest() != sha: return None      # ecriture en cours
+        snap = pathlib.Path(snap_dir) / sha
+        if not snap.exists(): tmp = snap.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, snap)
+        self.last_ck = sha; return snap, sha
 
     def progress(self, rows): return rows[-1] if rows else {}
     def result(self): return {"summary": f"code {self.rc}"}

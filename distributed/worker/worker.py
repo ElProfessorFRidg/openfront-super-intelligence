@@ -182,7 +182,7 @@ class Worker:
                 if rows: last_row = rows[-1]
                 if done or time.time() - last_hb >= self.cfg["heartbeat_s"]:
                     ck_sha = ""
-                    ck = run.checkpoint() if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
+                    ck = run.checkpoint(self.base / "cache") if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
                     if ck:
                         try: ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""; uploaded_ck = ck_sha or uploaded_ck; last_ck_up = time.time()
                         except Exception as e: log(f"envoi du checkpoint differe : {e}")

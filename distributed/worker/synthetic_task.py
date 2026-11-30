@@ -5,8 +5,16 @@ Options de panne pour les tests : --fail-at N (plantage code 3), --oom-at N (cod
 import argparse, hashlib, json, os, pathlib, sys, time
 
 
+def _replace(src, dst):
+    for i in range(40):                      # meme protection que ofsi/rl2/ckpt.py (Windows : fichier lu au meme instant par le worker)
+        try: return os.replace(src, dst)
+        except PermissionError:
+            if i == 39: raise
+            time.sleep(0.25)
+
+
 def save(path, obj):
-    tmp = path.with_suffix(".tmp"); tmp.write_text(json.dumps(obj)); os.replace(tmp, path)
+    tmp = path.with_suffix(".tmp"); tmp.write_text(json.dumps(obj)); _replace(tmp, path)
     (path.parent / (path.name + ".sha256")).write_text(hashlib.sha256(path.read_bytes()).hexdigest())
 
 

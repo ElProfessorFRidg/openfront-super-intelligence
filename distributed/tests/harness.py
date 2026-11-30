@@ -92,16 +92,17 @@ class Cluster:
     def events(self, **kw): return self.admin.get("/api/v1/events?limit=2000&" + "&".join(f"{k}={v}" for k, v in kw.items()))
 
     def wait(self, cond, timeout=120, every=0.5, what=""):
+        """`what` peut etre une fonction : evaluee AU MOMENT de l'echec (sinon on affiche l'etat du debut de l'attente, trompeur)."""
         t0 = time.time()
         while time.time() - t0 < timeout:
             r = cond()
             if r: return r
             time.sleep(every)
-        raise AssertionError(f"delai depasse ({timeout}s) : {what}\n" + self.logs())
+        raise AssertionError(f"delai depasse ({timeout}s) : {what() if callable(what) else what}\n" + self.logs())
 
     def wait_status(self, tids, statuses=("succeeded",), timeout=180):
         tids = [tids] if isinstance(tids, str) else tids
-        return self.wait(lambda: all(self.task(t)["status"] in statuses for t in tids), timeout, what=f"{tids} -> {statuses} : " + str({t: self.task(t)["status"] for t in tids}))
+        return self.wait(lambda: all(self.task(t)["status"] in statuses for t in tids), timeout, what=lambda: f"{tids} -> {statuses} : " + str({t: self.task(t)["status"] for t in tids}))
 
     def logs(self, n=25):
         """Diagnostic en cas d'echec : journaux des workers, fin des journaux de TACHES et derniers evenements du coordinateur."""
