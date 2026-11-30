@@ -25,6 +25,10 @@ def play(job):
             from ofsi.rl2.planner import Planner, HierPlanner
             cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
             ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
+        elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v5 import TeacherV5
+            ag = TeacherAgent(TeacherV5, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
         elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v4 import TeacherV4
