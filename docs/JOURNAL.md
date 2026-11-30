@@ -651,3 +651,13 @@ Reference : professeur v2 (`teacher_threats`), survie 14/18, 6 victoires, territ
 **Niveaux** : (1) couverture technique : demontree pour les 30 types jouables (`docs/AUDIT_ACTIONS.md`) ; (2) maitrise tactique : NON etablie (cibles/placements choisis par critere mais jamais valides en scenario cible) ; (3) maitrise strategique : **aucune mecanique ajoutee n'ameliore le professeur ; plusieurs le degradent**. Conclusion : v2 reste la reference ; **v4 n'est utilisable qu'avec `mods="none"`** (= v2) ou un profil neutre pour des donnees de couverture.
 **Interpretation (hypotheses, non testees)** : (a) l'embargo/la diplomatie active (rejets d'alliance, extensions) gaspillent des decisions ou des alliances utiles ; (b) les navires de guerre coutent cher sans usage evident dans les regles du professeur (aucune logique d'engagement) ; (c) la trahison (ALLY_BREAK) provoque la perte d'alliances/reputation ; (d) aucune de ces mecaniques n'est « mauvaise » par nature : c'est leur **regle d'emploi** qui est naive. Ameliorer = apprendre quand les utiliser (RL/recherche), pas les forcer.
 En cours : variantes de parametres de v2 pour l'hypothese « reserve de troupes epuisee a la mort » (`perf/run_v2_params.sh`).
+
+## 2026-11-30 (suite 5) — Variantes de PARAMETRES du professeur v2 (hypothese « reserve de troupes ») : aucune n'ameliore la reference
+Memes 18 parties appariees (`perf/run_v2_params.sh`, `benchmarks/v2par_*.json`, ref v2 `ally_mode=threats` : survie 14/18, 6 victoires, territoire 0,43) :
+| variante | survie | victoires | diff. territoire [IC95] |
+|---|---|---|---|
+| reserve 0,5 | 11 (p = 0,45) | 5 | −0,162 [−0,370 ; +0,059] |
+| reserve 0,7 | 13 (p = 1) | 4 | −0,150 [−0,318 ; +0,005] |
+| defend 0,3 (poste de defense des 30 % de menace) | 9 (p = 0,18) | 3 | **−0,264 [−0,463 ; −0,063]** |
+| ally_mode « all » (demander a tous) | 15 (p = 1) | 3 | −0,201 [−0,415 ; +0,021] |
+**Lecture** : l'hypothese « une reserve de troupes plus haute reduit les morts » n'est PAS soutenue (13/18 et 11/18 contre 14/18) ; defend 0,3 est probablement nuisible ; demander l'alliance a tous ne change pas la survie mais reduit les victoires. n = 18 : on ne peut exclure de petits gains/pertes (puissance ≈ faible pour ±10 points). **Bilan de l'ingenierie du professeur par regles/parametres** : 6 profils de mecaniques + 4 variantes de parametres, **aucune amelioration demontree** ; v2 reste la reference. Poursuivre l'optimisation manuelle de regles a un rendement faible ; les voies a plus fort potentiel sont celles qui apprennent QUAND utiliser les mecaniques : recherche sur snapshots (expert iteration), RL avec reward adapte, population/self-play.
