@@ -4,7 +4,8 @@
     setup      verifie/prepare l'environnement (Node portable, moteur, venv GPU), compile, smoke test, diagnostic CUDA
     doctor     diagnostic complet (GPU, RAM, disque, versions, checkpoints) sans rien modifier
     repair     reconstruit ce qui manque (adaptateur synchronise, dependances) sans toucher aux checkpoints
-    dashboard  demarre le tableau de bord local (127.0.0.1 uniquement) et ouvre le navigateur
+    dashboard  ouvre le suivi des entrainements locaux (127.0.0.1)
+    dashboard-live  ouvre les parties, rejeux et journaux en direct [--port 8766]
     train      lance/reprend l'entrainement PPO v2 en arriere-plan (arret propre : .\OpenFront-SI.ps1 stop)
     stop       demande l'arret propre (checkpoint sauvegarde) de tous les entrainements
     benchmark  mesure le debit du moteur et du GPU
@@ -69,6 +70,15 @@ switch ($Cmd.ToLower()) {
         $already = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "dashboard.py" }
         if (-not $already) { Start-Process -WindowStyle Hidden -FilePath python -ArgumentList "ofsi\dashboard.py" -WorkingDirectory $Root -RedirectStandardOutput "$Root\dashboard.log" -RedirectStandardError "$Root\dashboard.err" | Out-Null; Start-Sleep 2 }
         Say "Tableau de bord : http://127.0.0.1:8765 (loopback uniquement)" "Green"; Start-Process "http://127.0.0.1:8765"
+    }
+    "dashboard-live" {
+        if (-not (Test-Path $PyGpu) -or -not (Test-Path "$Node\node.exe") -or -not (Test-Path "$Root\vendor\openfront-engine\node_modules")) {
+            Say "Dependances manquantes. Lancez .\scripts\fetch_dependencies.ps1 puis relancez dashboard-live." "Red"
+            exit 1
+        }
+        & powershell -NoProfile -File "$Root\adapter\sync_adapter.ps1"
+        & $PyGpu -X utf8 "$Root\portable-windows\portable.py" dashboard @Rest
+        exit $LASTEXITCODE
     }
     "train"     {
         if ((Get-FreeRamGB) -lt 7) { Say "RAM libre insuffisante ($(Get-FreeRamGB) Go) : fermez d'autres applications avant d'entrainer" "Red"; exit 1 }

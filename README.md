@@ -13,7 +13,7 @@ Le dashboard pilote une partie locale depuis le navigateur. Il affiche la carte 
 | Environnement | Commande depuis le dossier du projet |
 | --- | --- |
 | ZIP Windows extrait | Double-clique sur `DASHBOARD.bat`. |
-| Checkout Windows PowerShell | Lance `.\OpenFront-SI.ps1 setup` une fois, puis `.\.venv-gpu\Scripts\python.exe portable-windows/portable.py dashboard`. |
+| Checkout Windows PowerShell | Lance `.\scripts\fetch_dependencies.ps1` à la première installation, puis `.\OpenFront-SI.ps1 dashboard-live`. |
 | Checkout Linux | Lance `bash ./ofsi.sh setup` une fois, puis `./.venv/bin/python portable-windows/portable.py dashboard`. |
 
 Adresse locale par défaut `http://127.0.0.1:8765`. Choisis la carte, la difficulté, le nombre de bots et les nations. **Relancer après une défaite** génère une nouvelle graine jusqu'à une victoire confirmée ou un arrêt manuel. Le dashboard enregistre les rejeux dans `runs/_replays/` et les rapports dans `reports/`.
