@@ -118,20 +118,19 @@ def prod_client():
     return Client("http://127.0.0.1:8787", tok)
 
 
-def prod1(manifest_b64):
-    c = prod_client(); man = json.loads(base64.b64decode(manifest_b64))
+def prod1(commit, created, signature):
+    """Le manifeste est RECONSTRUIT ici depuis le commit public (bundle deterministe), avec la date et la signature fournies : la signature
+    Ed25519 (cle privee gardee hors du conteneur) n'est valide que si le bundle reconstruit est identique, octet pour octet, a celui signe."""
+    c = prod_client(); pub = os.environ.get("OFSI_SIGNING_PUBKEY", "")
     check("prod.health", Client("http://127.0.0.1:8787").get("/healthz").get("ok"))
     try: Client("http://127.0.0.1:8787", "mauvais-jeton").get("/api/v1/status"); check("prod.auth_401", False)
     except HTTPError as e: check("prod.auth_401", e.code == 401, e.code)
-    pub = os.environ.get("OFSI_SIGNING_PUBKEY", ""); check("prod.manifest_signature", B.verify_manifest(man, pub), man.get("version"))
-    shutil.rmtree(WORK, ignore_errors=True); WORK.mkdir(parents=True)
-    vs = {v["id"] for v in c.get("/api/v1/versions")}
-    if man["version"] not in vs:
-        src = WORK / "src"
-        subprocess.run(["git", "clone", "-q", "--filter=blob:limit=2m", "--no-checkout", REPO, str(src)], check=True, timeout=300)
-        subprocess.run(["git", "-C", str(src), "fetch", "-q", "--filter=blob:limit=2m", "origin", man["commit"]], check=True, timeout=300)
-        bp, m2 = B.build(src, man["commit"], WORK / "b")
-        check("prod.bundle_reproducible", m2["bundle_sha256"] == man["bundle_sha256"], f"{m2['bundle_sha256'][:12]} vs {man['bundle_sha256'][:12]}")
+    shutil.rmtree(WORK, ignore_errors=True); WORK.mkdir(parents=True); src = WORK / "src"
+    subprocess.run(["git", "clone", "-q", "--filter=blob:limit=2m", "--no-checkout", REPO, str(src)], check=True, timeout=300)
+    subprocess.run(["git", "-C", str(src), "fetch", "-q", "--filter=blob:limit=2m", "origin", commit], check=True, timeout=300)
+    bp, man = B.build(src, commit, WORK / "b"); man = {**man, "created": created, "signature": signature}
+    check("prod.manifest_signature_on_rebuilt_bundle", B.verify_manifest(man, pub), f"{man['version']} {man['bundle_sha256'][:12]}")
+    if man["version"] not in {v["id"] for v in c.get("/api/v1/versions")}:
         c.post("/api/v1/versions", {"manifest": man}); r = c._req("PUT", f"/api/v1/versions/{man['version']}/bundle?status=approved", raw=bp.read_bytes())
         check("prod.version_registered", r.get("ok"), r)
     workers = {}
@@ -180,6 +179,6 @@ def prod2():
 
 if __name__ == "__main__":
     phase = sys.argv[1]
-    try: {"isolated": isolated, "prod1": lambda: prod1(sys.argv[2]), "prod2": prod2}[phase]()
+    try: {"isolated": isolated, "prod1": lambda: prod1(*sys.argv[2:5]), "prod2": prod2}[phase]()
     except Exception as e: check(f"{phase}.exception", False, f"{type(e).__name__}: {e}")
     print("SELFCHECK " + json.dumps({"phase": phase, **out}), flush=True); sys.exit(0 if out["ok"] else 1)
