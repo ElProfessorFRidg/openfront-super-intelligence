@@ -82,3 +82,6 @@ Ordre ajustable : contrats D0 nécessaires ; D1 et D2 priorités utilisateur ; D
 - SVG : quelle bibliothèque équilibre exports vectoriels, performance, accessibilité, taille et simplicité ?
 - Quels tests et tâches de migration peuvent être parallélisés sans interférer avec entraînements existants ?
 Ajouter critiques, alternatives, décisions et résultats dans [WORKER_MANAGER_V2_REVIEW.md](WORKER_MANAGER_V2_REVIEW.md). Ne pas transformer une proposition en fonctionnalité prétendument livrée.
+
+## 11. Backlog créatif complémentaire
+Voir [RESEARCH_CENTER_FEATURE_BACKLOG.md](RESEARCH_CENTER_FEATURE_BACKLOG.md) pour le Research Studio, Model Lab, Arena, Data Lab, Compute Lab, la collaboration et les visualisations supplémentaires. Ce backlog est à prioriser après les fondations ; il ne remplace ni D0–D4 ni les garde-fous de la revue.
