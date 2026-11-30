@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, experiment_id TEXT, name T
   attempts INTEGER DEFAULT 0, max_attempts INTEGER DEFAULT 3, lease_id TEXT, lease_worker TEXT, lease_expires REAL, progress TEXT DEFAULT '{}',
   best TEXT DEFAULT '{}', checkpoint_sha TEXT DEFAULT '', resolved TEXT DEFAULT '{}', result TEXT DEFAULT 'null', excluded TEXT DEFAULT '[]',
   fingerprint TEXT UNIQUE, created REAL, updated REAL, started REAL, finished REAL, waiting_since REAL, attention INTEGER DEFAULT 0, gpu_seconds REAL DEFAULT 0,
-  cpu_seconds REAL DEFAULT 0);
+  cpu_seconds REAL DEFAULT 0, env TEXT DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
 CREATE TABLE IF NOT EXISTS artifacts(sha TEXT PRIMARY KEY, size INTEGER, kind TEXT, name TEXT, created REAL, worker TEXT, task_id TEXT, pinned INTEGER DEFAULT 0,
   last_access REAL, compat TEXT DEFAULT '{}', meta TEXT DEFAULT '{}');
@@ -32,6 +32,7 @@ CREATE INDEX IF NOT EXISTS metrics_task ON metrics(task_id, id);
 CREATE TABLE IF NOT EXISTS champions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REAL, sha TEXT, experiment TEXT, compare_key TEXT, evidence TEXT, why TEXT);
 CREATE TABLE IF NOT EXISTS publish(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, content TEXT, created REAL, status TEXT DEFAULT 'pending', commit_sha TEXT, error TEXT);
 """
+MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'")]
 J = json.dumps
 def L(s, default=None):
     if s is None: return default
@@ -46,7 +47,10 @@ class Store:
         self.db = sqlite3.connect(self.dir / "coordinator.sqlite3", check_same_thread=False, isolation_level=None); self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock(); self.quota = int(artifact_quota_gb * 2**30); self.max_artifact = int(max_artifact_mb * 2**20)
         self.min_free = float(os.environ.get("OFSI_MIN_FREE_DISK_GB", "8") if min_free_disk_gb is None else min_free_disk_gb) * 2**30
-        with self.lock: self.db.executescript(SCHEMA); self.db.execute("PRAGMA synchronous=NORMAL")
+        with self.lock:
+            self.db.executescript(SCHEMA); self.db.execute("PRAGMA synchronous=NORMAL")
+            for table, col, decl in MIGRATIONS:                       # bases creees par une version anterieure : ajout des colonnes manquantes
+                if col not in {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}: self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
 
     # ---------- transactions ----------
     def tx(self):

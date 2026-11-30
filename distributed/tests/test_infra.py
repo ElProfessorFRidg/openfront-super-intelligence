@@ -212,6 +212,17 @@ class Infra(unittest.TestCase):
         self.c.wait_status(["rule_src", "rule_followup"], timeout=90)
         self.assertEqual(self.c.task("rule_followup")["priority"], 77); self.assertEqual(self.c.task("rule_useless")["status"], "cancelled")
 
+    def test_11b_task_env_profiles(self):
+        """Profils du projet par tache (OFSI_OBS...) : liste blanche, transmis au processus, herites du modele source, difference = blocage."""
+        with self.assertRaises(HTTPError) as e: self.c.submit({"experiment": {"id": "e_env"}, "tasks": [syn("env_bad", steps=2, env={"LD_PRELOAD": "x"})]})
+        self.assertEqual(e.exception.code, 400)
+        self.c.submit({"experiment": {"id": "e_env"}, "tasks": [syn("env_src", steps=3, env={"OFSI_OBS": "v3", "OFSI_REWARD": "log"}),
+                       syn("env_inherit", steps=2, init_from={"task": "env_src"}), syn("env_clash", steps=2, init_from={"task": "env_src"}, env={"OFSI_OBS": "v2"})]})
+        self.c.wait_status(["env_src", "env_inherit"], timeout=90); self.c.wait_status("env_clash", statuses=("blocked",), timeout=30)
+        self.assertEqual(self.c.task("env_src")["result"]["obs_profile"], "v3", "profil non transmis au processus de la tache")
+        self.assertEqual(self.c.task("env_inherit")["result"]["obs_profile"], "v3", "profil non herite du modele source")
+        self.assertIn("profil different", self.c.task("env_clash")["reason"])
+
     def test_12_publication_github_append_only(self):
         """Publication sur une branche dediee (depot git distant local) : ajouts seulement, aucun doublon, aucun ecrasement."""
         r = self.c.admin.post("/api/v1/publish/flush"); self.assertGreater(r.get("published", 0), 0, r)

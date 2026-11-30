@@ -116,7 +116,7 @@ class Synthetic(Run):
     def result(self):
         rows = [json.loads(l) for l in (self.rd / "metrics.jsonl").read_text().splitlines()] if (self.rd / "metrics.jsonl").exists() else []
         last = rows[-1] if rows else {}; final = last.get("score")
-        r = {"summary": f"synthetique : {len(rows)} pas, score final {final}", "final_score": final, "units_done": float(self.t["params"].get("steps", 20)) * float(self.t["params"].get("step_s", 0.2))}
+        r = {"summary": f"synthetique : {len(rows)} pas, score final {final}", "final_score": final, "obs_profile": last.get("obs_profile"), "units_done": float(self.t["params"].get("steps", 20)) * float(self.t["params"].get("step_s", 0.2))}
         if self.t["params"].get("champion_if_score") is not None and final is not None and final >= self.t["params"]["champion_if_score"]: r["champion"] = True
         return r
 
@@ -124,10 +124,11 @@ class Synthetic(Run):
 class PPOTrain(Run):
     ALLOWED = {"envs": "--envs", "T": "--T", "max_decisions": "--max-decisions", "seed": "--seed", "ckpt_every": "--ckpt-every", "lr": "--lr", "ent": "--ent",
                "value_warmup": "--value-warmup", "kl_ref": "--kl-ref", "bc_coef": "--bc-coef", "bc_data": "--bc-data", "stage0": "--stage0", "max_steps": "--max-steps",
-               "d_model": "--d-model", "layers": "--layers", "heads": "--heads", "ff": "--ff", "selfplay_opp": "--selfplay-opp", "device": "--device"}
+               "d_model": "--d-model", "layers": "--layers", "heads": "--heads", "ff": "--ff", "selfplay_opp": "--selfplay-opp", "device": "--device", "updates": "--updates", "epochs": "--epochs", "mb": "--mb", "clip": "--clip",
+               "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs"}
 
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env")])
+        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
         if resume: cmd.append("--resume")
         elif init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         self.steps = [cmd]

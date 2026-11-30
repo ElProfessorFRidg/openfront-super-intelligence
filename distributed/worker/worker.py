@@ -11,7 +11,7 @@ Usage : python -m distributed.worker.worker --config worker.json"""
 import argparse, json, os, pathlib, platform, random, shutil, sys, threading, time, traceback, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from distributed.common.protocol import Client, HTTPError, sha256_file
+from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env
 from distributed.common import bundle as B
 from distributed.worker import hw as HW
 from distributed.worker.runners import KINDS
@@ -151,6 +151,8 @@ class Worker:
         lim = self.limits(); env = dict(os.environ); cores = str(lim.get("max_cores") or os.cpu_count() or 1)
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_DIST_TASK=task["id"])
         if self.node: env["OFSI_NODE"] = self.node
+        for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
+        env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
         use_gpu = lim.get("use_gpu", True) and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
         return env, use_gpu and bool(self.hw.get("cuda"))

@@ -52,6 +52,15 @@ class Units(unittest.TestCase):
         self.assertFalse((d / "out2" / "lien").exists(), "lien symbolique extrait")
         rmtree_force(d)
 
+    def test_schema_migration_adds_columns(self):
+        import sqlite3, tempfile
+        from distributed.coordinator.store import Store
+        d = pathlib.Path(tempfile.mkdtemp()); db = sqlite3.connect(d / "coordinator.sqlite3")
+        db.execute("CREATE TABLE tasks(id TEXT PRIMARY KEY, status TEXT)"); db.execute("INSERT INTO tasks VALUES('ancienne','succeeded')"); db.commit(); db.close()
+        s = Store(d); cols = {r["name"] for r in s.q("PRAGMA table_info(tasks)")}
+        self.assertIn("env", cols); self.assertEqual(s.q1("SELECT status FROM tasks WHERE id='ancienne'")["status"], "succeeded")
+        s.db.close(); rmtree_force(d)
+
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
         for bad in ("../x", "/etc/passwd", "C:\\Windows", "a;rm -rf /", "$(id)"):

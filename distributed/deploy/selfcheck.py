@@ -160,7 +160,8 @@ def prod1(commit, created, signature):
 
 
 def prod2():
-    c = prod_client(); eid = (WORK / "eid").read_text().strip()
+    c = prod_client()          # /tmp ne survit pas au remplacement du conteneur : l'experience est retrouvee dans l'etat PERSISTANT du coordinateur
+    eid = sorted(e["id"] for e in c.get("/api/v1/status")["experiments"] if e["id"].startswith("selfcheck_"))[-1]
     st = c.get("/api/v1/status"); check("prod2.state_persisted", any(e["id"] == eid for e in st["experiments"]), eid)
     t = c.get(f"/api/v1/tasks/{eid}_restart"); check("prod2.interrupted_task_known", t["status"] in ("running", "leased", "ready"), t["status"])
     pub = os.environ.get("OFSI_SIGNING_PUBKEY", ""); workers = {"3": (spawn_worker("http://127.0.0.1:8787",

@@ -33,6 +33,6 @@ while step < a.steps:
     if step == a.fail_at: print("Traceback: plantage simule", file=sys.stderr, flush=True); sys.exit(3)
     if step == a.oom_at: print("MemoryError: saturation simulee", file=sys.stderr, flush=True); sys.exit(137)
     score = base + (step / a.steps if a.curve == "rising" else 0.3 if a.curve == "flat" else max(0.0, 0.8 - step / a.steps))
-    with open(rd / "metrics.jsonl", "a") as f: f.write(json.dumps({"update": step, "score": round(score, 4), "decisions_per_s": 10.0, "wall_s": round(time.time() - t0, 2)}) + "\n")
+    with open(rd / "metrics.jsonl", "a") as f: f.write(json.dumps({"update": step, "score": round(score, 4), "decisions_per_s": 10.0, "wall_s": round(time.time() - t0, 2), "obs_profile": os.environ.get("OFSI_OBS", "")}) + "\n")
     if step % a.ckpt_every == 0 or step == a.steps: save(ck, {"step": step, "base": base, "final_score": score})
 print(json.dumps({"final_score": score, "steps": step}), flush=True)

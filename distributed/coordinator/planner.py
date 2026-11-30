@@ -10,7 +10,7 @@ Principes (voir distributed/README.md §4) :
 - Baux temporaires + heartbeats : un worker qui disparait perd son bail a expiration ; la tache repart du DERNIER checkpoint remonte.
 - Resultats idempotents (`result_id` choisi par le worker) ; un resultat tardif est accepte s'il arrive avant toute autre fin, sinon ignore (doublon)."""
 import json, time, secrets, math
-from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint
+from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
 from .store import J, L
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
@@ -38,7 +38,8 @@ class Planner:
                 db.execute("UPDATE experiments SET rules=? WHERE id=?", (J(ex["rules"]), eid))
             for t in spec.get("tasks", []):
                 if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
-                fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica")} | {"exp": eid if t.get("unique_per_experiment", True) else ""})
+                t = {**t, "env": check_task_env(t.get("env"))}
+                fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""})
                 dup = db.execute("SELECT id FROM tasks WHERE fingerprint=? OR id=?", (fp, t.get("id") or "")).fetchone()
                 if dup: out["duplicates"].append(dup["id"]); continue
                 tid = t.get("id") or ("t_" + secrets.token_hex(5)); deps = list(t.get("deps", []))
@@ -47,11 +48,11 @@ class Planner:
                     if isinstance(src, dict) and src.get("from_task") and src["from_task"] not in deps: deps.append(src["from_task"])
                 t = {**t, "deps": deps}
                 db.execute("""INSERT INTO tasks(id,experiment_id,name,kind,params,req,version,compat_need,priority,value,est_cost,unit,deps,init_from,inputs,watch,obsolete_if,
-                              status,max_attempts,fingerprint,created,updated,waiting_since) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              status,max_attempts,fingerprint,created,updated,waiting_since,env) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (tid, eid, t.get("name", tid), t["kind"], J(t.get("params", {})), J(t.get("req", {})), t.get("version", "latest"), t.get("compat_need", ""),
                             float(t.get("priority", 0)), float(t.get("value", 1)), float(t.get("est_cost", 60)), t.get("unit", "seconds"), J(t.get("deps", [])),
                             J(t.get("init_from")), J(t.get("inputs", [])), J(t.get("watch")), J(t.get("obsolete_if", [])), "held" if t.get("held") else "waiting",
-                            int(t.get("max_attempts", 3)), fp, time.time(), time.time(), time.time()))
+                            int(t.get("max_attempts", 3)), fp, time.time(), time.time(), time.time(), J(t["env"])))
                 self.s.event(db, "task_created", task=tid, experiment=eid, kind=t["kind"], name=t.get("name", tid), held=bool(t.get("held")))
                 out["created"].append(tid)
             self._refresh(db)
@@ -60,7 +61,7 @@ class Planner:
     # =====================================================================  graphe des dependances
     def _refresh(self, db):
         """Recalcule waiting/ready/blocked pour toutes les taches non demarrees. Appele apres CHAQUE changement d'etat (cout negligeable a cette echelle)."""
-        tasks = {r["id"]: dict(r) for r in db.execute("SELECT id,status,checkpoint_sha,result FROM tasks")}
+        tasks = {r["id"]: dict(r) for r in db.execute("SELECT id,status,checkpoint_sha,result,env FROM tasks")}
         for t in db.execute("SELECT * FROM tasks WHERE status IN ('waiting','ready','blocked')").fetchall():
             t = dict(t); state, reason, resolved = "ready", "", L(t["resolved"], {})
             for d in L(t["deps"], []):
@@ -84,6 +85,11 @@ class Planner:
                         resolved["init_sha"] = init["fallback"]; resolved["init_from"] = "fallback_timeout"
                     else:
                         state = "waiting"; reason = f"attend le modele de {init['task']} ({src['status']}) au lieu de partir d'une version anterieure"
+            if state != "blocked" and init and init.get("task") in tasks:          # profil d'observation/recompense du modele source
+                mine, src_env = L(t["env"], {}), L(tasks[init["task"]]["env"], {})
+                diff = [k for k in PROFILE_KEYS if k in src_env and k in mine and src_env[k] != mine[k]]
+                if diff: state, reason = "blocked", f"profil different du modele source {init['task']} : {', '.join(f'{k}={mine[k]} contre {src_env[k]}' for k in diff)}"
+                else: resolved["env"] = {**{k: v for k, v in src_env.items() if k in PROFILE_KEYS}, **mine}
             if state != t["status"] or reason != t["reason"] or resolved != L(t["resolved"], {}):
                 db.execute("UPDATE tasks SET status=?, reason=?, resolved=?, updated=? WHERE id=?", (state, reason, J(resolved), time.time(), t["id"]))
                 if state == "blocked" and t["status"] != "blocked":
@@ -213,7 +219,7 @@ class Planner:
                     src = db.execute("SELECT checkpoint_sha FROM tasks WHERE id=?", (params[k]["from_task"],)).fetchone()
                     params[k] = {"sha": src["checkpoint_sha"], "from_task": params[k]["from_task"]}
             task = {k: t[k] for k in ("id", "experiment_id", "name", "kind", "unit")}
-            task.update(params=params, req=L(t["req"], {}), inputs=L(t["inputs"], []), init_sha=resolved.get("init_sha", ""), resume_sha=t["checkpoint_sha"],
+            task.update(env={**L(t["env"], {}), **resolved.get("env", {})}, params=params, req=L(t["req"], {}), inputs=L(t["inputs"], []), init_sha=resolved.get("init_sha", ""), resume_sha=t["checkpoint_sha"],
                         watch=L(t["watch"]), lease_id=lease, lease_s=LEASE_S, attempt=t["attempts"] + 1)
             return {"task": task, "version": L(v["manifest"]), "decision": why}
 

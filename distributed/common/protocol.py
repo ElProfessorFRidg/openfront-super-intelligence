@@ -17,8 +17,8 @@ COMPAT_FILES = {
     "actions": ["ofsi/rl2/space.py"],
     "obs": ["adapter/observe.mts", "adapter/state2.mts", "ofsi/rl2/space.py"],
     "model": ["ofsi/rl2/model.py", "ofsi/rl2/ckpt.py"],
-    "reward": ["ofsi/rl2/env2.py"],
-    "training": ["ofsi/rl2/ppo2.py"],
+    "reward": ["ofsi/rl2/env2.py", "ofsi/rl2/vecenv2.py"],
+    "training": ["ofsi/rl2/ppo2.py", "ofsi/rl2/realistic.py", "ofsi/rl2/pretrain.py"],
     "eval": ["ofsi/rl2/eval2.py"],
     "deps": ["requirements-lock.txt"],
 }
@@ -28,6 +28,21 @@ COMPAT_FOR = {
     "resume": ["model", "actions", "obs", "reward", "training"],               # reprendre un entrainement (meme protocole)
     "eval_compare": ["engine", "adapter", "actions", "obs", "eval"],           # comparer deux evaluations entre elles
 }
+# Variables d'environnement qu'une tache peut fixer (profils du projet). Tout le reste est refuse. Elles font partie de l'empreinte de la tache,
+# sont heritees du modele source (init_from) et une difference de profil entre un checkpoint et la tache qui le reprend BLOQUE la tache.
+TASK_ENV = {"OFSI_OBS": r"v2|v3", "OFSI_REWARD": r"linear|log", "OFSI_N_PLAYERS": r"[1-9][0-9]{0,2}", "OFSI_AGG": r"0|1"}
+PROFILE_KEYS = ["OFSI_OBS", "OFSI_N_PLAYERS", "OFSI_AGG", "OFSI_REWARD"]
+
+
+def check_task_env(env):
+    import re as _re
+    env = env or {}
+    if not isinstance(env, dict): raise ValueError("env : objet attendu")
+    for k, v in env.items():
+        if k not in TASK_ENV or not _re.fullmatch(TASK_ENV[k], str(v)): raise ValueError(f"variable d'environnement refusee : {k}={v!r}")
+    return {k: str(v) for k, v in env.items()}
+
+
 TASK_KINDS = ["synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"]
 TERMINAL = {"succeeded", "failed", "cancelled"}
 STATUSES = ["held", "waiting", "ready", "leased", "running", "suspending", "suspended", "succeeded", "failed", "cancelled", "blocked"]
