@@ -50,3 +50,10 @@ Detail `test_engine` (mesure) :
 - Workers de test dans le conteneur du coordinateur, tâches synthétiques : **aucun ordinateur externe réel n'est encore connecté**.
 - Tests ajoutés : promotion uniquement sur preuve (`Promotion`, 2 tests : refus pour n, p, GPU, sélection, graines réutilisées, référence périmée ; acceptation),
   profils par tâche (`test_11b`), migration de schéma (`test_schema_migration_adds_columns`). Total : 6 unitaires, 18 intégration.
+
+## Premier ordinateur RÉEL (2026-11-30) : PC Windows 10/11, i7-10700, 16 cœurs, 31,8 Go, RTX 2060 SUPER, distribution portable CPU, réseau d'organisation
+- Enrôlement, auto-test canari sur le VRAI moteur Windows (8 899 ticks/s mesurés), approbation automatique de la version `08b14d70de50` : **réussis**.
+- Trouvailles : (1) le portable range Node dans `node\`, non détecté par le worker (corrigé) ; (2) le réseau refuse toute connexion directe au port 443
+  (le navigateur passe par un proxy HTTP `172.26.0.254:3128` découvert par les réglages système/PAC, que `urllib` ne lit pas) : le worker détecte désormais
+  le proxy du système (PowerShell `GetSystemWebProxy`) ou accepte `"proxy"` dans `worker.json` ; test `test_client_proxy_routing`.
+- Reste à valider sur ce PC : une tâche réelle longue (PPO, évaluation), la pause/reprise, l'arrêt brutal, le GPU (le portable installé est la variante CPU : `torch 2.15.0+cpu`).

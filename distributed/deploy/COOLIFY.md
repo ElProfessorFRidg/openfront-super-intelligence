@@ -58,6 +58,7 @@ Jeton d'enrôlement : interface → ou `python3 distributed/cli/ofsi_dist.py enr
 - **Windows CPU / Windows CUDA** : distribution portable OpenFront SI (ZIP CPU ou CUDA), puis paquet worker extrait dans le même dossier
   (`python -m distributed.worker.make_package --coordinator https://ofsi.57.128.183.60.sslip.io --public-key <OFSI_SIGNING_PUBKEY>`), puis `START_WORKER.bat`.
   Le GPU est détecté automatiquement (`nvidia-smi` + `torch.cuda`) ; les tâches `"gpu": "prefer"` vont en priorité aux machines CUDA.
+- **Réseau d'organisation / proxy** : le worker détecte le proxy du système sous Windows (réglages Internet, PAC, WPAD) ; sinon `"proxy": "http://hote:port"` dans `worker.json`. Un proxy qui exige une authentification (407) n'est pas pris en charge : demander à l'administrateur d'autoriser le domaine. Premier PC réel branché ainsi le 2026-11-30.
 - **Claude Cloud** : une session dans l'environnement « OpenFront SI » (réseau non restreint) peut être un worker : `./ofsi.sh setup`, puis
   `python3 -m distributed.worker.worker --config worker.json` avec `runtime_root` = racine du dépôt. Une session dans l'environnement par défaut
   (réseau restreint) ne peut **pas** joindre le coordinateur, sauf si vous ajoutez `ofsi.57.128.183.60.sslip.io` aux hôtes autorisés de cet environnement.
