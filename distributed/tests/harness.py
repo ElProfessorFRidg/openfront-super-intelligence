@@ -66,7 +66,7 @@ class Cluster:
         tok = self.admin.post("/api/v1/enroll-tokens", {"label": name, "uses": 1})["enroll_token"]
         wd = self.tmp / f"w_{name}"; wd.mkdir()
         cfg = {"coordinator": self.url, "enroll_token": tok, "name": name, "work_dir": str(wd / "data"), "runtime_root": runtime_root,
-               "public_key": public_key or self.pk, "heartbeat_s": 1, "poll_s": 1, "ckpt_upload_every_s": 0, "limits": {"min_free_ram_gb": 0.2, **(limits or {})}, **(extra or {})}
+               "public_key": public_key or self.pk, "heartbeat_s": 1, "poll_s": 1, "reauth_poll_s": 2, "ckpt_upload_every_s": 0, "limits": {"min_free_ram_gb": 0.2, **(limits or {})}, **(extra or {})}
         (wd / "worker.json").write_text(json.dumps(cfg)); self.workers[name] = {"dir": wd, "cfg": cfg}; self.spawn(name); return wd
 
     def spawn(self, name):

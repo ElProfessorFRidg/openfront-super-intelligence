@@ -1,14 +1,25 @@
 @echo off
-rem Worker OpenFront SI (Windows). Premier lancement : demande l adresse du VPS et le jeton. Redemarre automatiquement apres une erreur.
+rem Worker OpenFront SI (Windows). Premier lancement : demande l adresse du VPS et le jeton. Redemarre tout seul apres une erreur.
 setlocal
 cd /d "%~dp0"
 if exist "%~dp0python\python.exe" (set PYCMD="%~dp0python\python.exe") else (set PYCMD=py -3)
-if not exist worker.json %PYCMD% -X utf8 -B -m distributed.worker.worker --config worker.json --init
+if exist worker.json goto run
+if defined OFSI_NONINTERACTIVE (echo worker.json absent : lancez d abord START_WORKER.bat a la main. & exit /b 1)
+%PYCMD% -X utf8 -B -m distributed.worker.worker --config worker.json --init
 if not exist worker.json (echo Configuration absente. & pause & exit /b 1)
-:loop
+:run
 %PYCMD% -X utf8 -B -m distributed.worker.worker --config worker.json
-if %errorlevel%==2 (echo Arret definitif : voir le message ci-dessus. & pause & exit /b 2)
+set RC=%errorlevel%
+if %RC%==3 goto already
+if %RC%==2 goto fatal
 if exist worker-data\STOPPED (del worker-data\STOPPED & exit /b 0)
-echo Le worker s est arrete. Redemarrage dans 30 s (fermer la fenetre pour arreter)...
-timeout /t 30 /nobreak >nul
-goto loop
+echo Le worker s est arrete. Redemarrage dans 30 s ^(fermer la fenetre pour arreter^)...
+ping -n 31 127.0.0.1 >nul
+goto run
+:already
+if not defined OFSI_NONINTERACTIVE (echo Un worker tourne deja avec ce dossier ^(demarrage automatique ?^). & pause)
+exit /b 0
+:fatal
+echo Arret definitif : voir le message ci-dessus.
+if not defined OFSI_NONINTERACTIVE pause
+exit /b 2

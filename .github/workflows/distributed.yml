@@ -43,5 +43,19 @@ jobs:
             ${{ runner.temp }}/ofsi-tests/**/*.log
             ${{ runner.temp }}/ofsi-tests/**/coordinator.sqlite3
           if-no-files-found: ignore
+      - name: Windows autostart script (scheduled task as SYSTEM, all users)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'autostart'; New-Item -ItemType Directory $d | Out-Null
+          Copy-Item distributed/worker/package/* $d; '{}' | Set-Content (Join-Path $d 'worker.json')
+          & (Join-Path $d 'autostart.ps1') -NoStart -TaskName OfsiCiTest
+          $t = Get-ScheduledTask -TaskName OfsiCiTest
+          if ($t.Settings.ExecutionTimeLimit -ne 'PT0S') { throw "limite d'execution inattendue : $($t.Settings.ExecutionTimeLimit)" }
+          if ($t.Principal.UserId -ne 'SYSTEM') { throw "compte inattendu : $($t.Principal.UserId)" }
+          if ($t.Triggers[0].CimClass.CimClassName -ne 'MSFT_TaskBootTrigger') { throw "declencheur inattendu : $($t.Triggers[0].CimClass.CimClassName)" }
+          if ($t.Settings.DisallowStartIfOnBatteries) { throw 'la tache ne doit pas refuser de demarrer sur batterie' }
+          & (Join-Path $d 'autostart.ps1') -Remove -TaskName OfsiCiTest
+          if (Get-ScheduledTask -TaskName OfsiCiTest -ErrorAction SilentlyContinue) { throw 'tache non supprimee' }
       - name: Worker package
         run: python -m distributed.worker.make_package --coordinator https://example.invalid --out ofsi-worker.zip

@@ -157,15 +157,19 @@ publier des versions.
 
 ## 7. Ajouter un ordinateur
 
-**Créer un jeton d'enrôlement** (Claude ou vous) : `ofsi_dist.py enroll-token --label "PC salon" --uses 1 --ttl-h 72`, qui donne `enr_...`.
-Le jeton n'est valable que pour l'enrôlement ; chaque machine reçoit ensuite **son propre jeton**, révocable seul (`worker-ctl <id> revoke`).
+**Jeton d'enrôlement** : dans l'interface, bouton **« + Ajouter un ordinateur »** (ou `ofsi_dist.py enroll-token --label "mes PC"`). Il **n'expire pas** et peut servir pour
+**autant de machines que vous voulez** (options `--ttl-h` et `--uses` pour le limiter). Il se **réaffiche, se copie, se révoque et se réautorise** depuis la section
+« Jetons d'enrôlement » ; « + machines » révoque aussi les ordinateurs qui s'en sont servi (leurs tâches repartent ailleurs). Chaque machine reçoit ensuite **son propre
+jeton**, révocable seul (bouton « révoquer » de la machine) et réautorisable depuis « Machines révoquées ». Un worker révoqué **ne s'arrête pas** : il abandonne sa tâche
+et reprend tout seul dès qu'il est réautorisé. **Risque assumé** : un jeton permanent qui fuite permet d'enrôler des machines (elles n'exécutent que du code signé, mais pourraient
+fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un champion exige de toute façon une évaluation appariée fiable.
 
 **Windows (portable)**
 1. Extraire la distribution portable OpenFront SI (ZIP CPU ou CUDA, workflow `windows-portable.yml`).
 2. Extraire **dans le même dossier** le paquet worker (`python -m distributed.worker.make_package --coordinator https://VOTRE-DOMAINE --public-key <clé publique>`,
    qui produit `ofsi-worker.zip`, 29 Kio).
 3. Double-cliquer `START_WORKER.bat` ; au premier lancement, coller l'adresse et le jeton `enr_...`. Le worker redémarre tout seul après une erreur.
-   `PAUSE_WORKER.bat`, `RESUME_WORKER.bat`, `STOP_WORKER.bat`, `INSTALL_AUTOSTART.bat` (lancement à l'ouverture de session, sans droits administrateur).
+   `PAUSE_WORKER.bat`, `RESUME_WORKER.bat`, `STOP_WORKER.bat`. **`INSTALL_AUTOSTART.bat`** : démarrage automatique **au démarrage de Windows pour tous les utilisateurs** (tâche planifiée sous le compte SYSTEM, sans limite de durée ; droits administrateur demandés, sinon installation pour votre compte seulement) ; `UNINSTALL_AUTOSTART.bat` l'annule. Un seul worker tourne par dossier.
 
 **Linux** : `git clone` puis `./ofsi.sh setup` (runtime), extraire le paquet à la racine, puis `./start_worker.sh`.
 

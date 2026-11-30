@@ -107,6 +107,11 @@ class Client:
         """proxy : None = comportement par defaut d'urllib (variables HTTPS_PROXY, proxy fixe du registre) ; 'none' = connexion directe ; 'http://hote:port' = ce proxy."""
         self.base = base.rstrip("/"); self.token = token; self.timeout = timeout; self.proxy = proxy
         self.ctx = ssl.create_default_context(cafile=cafile) if cafile else None
+        self.set_proxy(proxy)
+
+    def set_proxy(self, proxy):
+        """Change la route reseau SANS recreer le client (les methodes deja liees restent valides)."""
+        self.proxy = proxy
         handlers = [urllib.request.HTTPSHandler(context=self.ctx)] if self.ctx else []
         if proxy: handlers.append(urllib.request.ProxyHandler({} if proxy == "none" else {"http": proxy, "https": proxy}))
         self.opener = urllib.request.build_opener(*handlers)

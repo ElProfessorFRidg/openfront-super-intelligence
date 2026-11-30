@@ -9,6 +9,7 @@ Linux :
 
 Controle :
  PAUSE_WORKER.bat / RESUME_WORKER.bat : pause immediate (la tache sauvegarde son checkpoint et continue sur une autre machine).
- STOP_WORKER.bat : arret propre.  INSTALL_AUTOSTART.bat : lancement automatique a l'ouverture de session.
+ STOP_WORKER.bat : arret propre.  INSTALL_AUTOSTART.bat : lancement automatique au DEMARRAGE de Windows pour TOUS les utilisateurs (droits administrateur ; sinon, pour votre compte seulement).
+ UNINSTALL_AUTOSTART.bat : supprime le demarrage automatique. Journal du demarrage automatique : worker-data\service.log. Un seul worker tourne par dossier.
  worker-data\limits.json (facultatif) : {"max_cores": 4, "use_gpu": false, "active_hours": "22-8", "min_free_ram_gb": 3} - pris en compte sans redemarrer.
 Le worker n'execute QUE du code signe par la cle publique de worker.json. Il n'a aucun acces a GitHub. Supprimez le dossier pour tout desinstaller.

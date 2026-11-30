@@ -7,7 +7,9 @@ comme « network secret » : mettre alors OFSI_COORD_TOKEN=injected). Facultatif
   submit <spec.json>            -> soumettre une experience (taches + dependances + regles)
   task-ctl <id> <cancel|suspend|requeue|resume|priority|value|init_from|unexclude> [valeur]
   worker-ctl <id> <pause|resume|revoke|limits|canary|stop> [valeur-json]     experiment-ctl <id> <pause|resume|priority|cancel> [valeur]
-  enroll-token [--label L] [--uses N] [--ttl-h H] [--canary]
+  enroll-token [--label L] [--uses N] [--ttl-h H] [--canary]   (defaut : n'expire jamais, enrolements illimites ; se revoque)
+  enroll-tokens                 liste les jetons d'enrolement (avec leur valeur)
+  enroll-ctl <id> <revoke|allow|delete> [--machines]   (--machines : agit aussi sur les machines enrolees avec ce jeton)
   keygen <fichier_cle_privee>   release [--commit C] --key <fichier> [--approve] [--no-auto-approve] [--repo .]
   version-ctl <id> <approve|revoke|canary|equiv> [valeur-json]
   upload <fichier> [--kind checkpoint|dataset|file] [--pin]   download <sha> <dest>   aggregate <experience>   ack <seq...|--all>   publish-flush   gc"""
@@ -50,7 +52,7 @@ def brief(c):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("cmd"); ap.add_argument("args", nargs="*")
     ap.add_argument("--status"); ap.add_argument("--experiment"); ap.add_argument("--attention", action="store_true"); ap.add_argument("--after", default="0"); ap.add_argument("--type")
-    ap.add_argument("--label", default=""); ap.add_argument("--uses", type=int, default=10); ap.add_argument("--ttl-h", type=float, default=72); ap.add_argument("--canary", action="store_true")
+    ap.add_argument("--label", default=""); ap.add_argument("--uses", type=int, default=0); ap.add_argument("--ttl-h", type=float, default=0); ap.add_argument("--machines", action="store_true"); ap.add_argument("--canary", action="store_true")
     ap.add_argument("--commit", default="HEAD"); ap.add_argument("--key"); ap.add_argument("--approve", action="store_true"); ap.add_argument("--no-auto-approve", action="store_true")
     ap.add_argument("--repo", default="."); ap.add_argument("--kind", default="file"); ap.add_argument("--pin", action="store_true"); ap.add_argument("--all", action="store_true")
     ap.add_argument("--notes", default=""); ap.add_argument("--n", default="400")
@@ -79,6 +81,9 @@ def main():
         elif cmd == "worker-ctl": out(c.post(f"/api/v1/workers/{args[0]}/control", {"action": args[1], "value": json.loads(args[2]) if len(args) > 2 else None}))
         elif cmd == "experiment-ctl": out(c.post(f"/api/v1/experiments/{args[0]}/control", {"action": args[1], "value": args[2] if len(args) > 2 else None, "why": a.notes}))
         elif cmd == "version-ctl": out(c.post(f"/api/v1/versions/{args[0]}/control", {"action": args[1], "value": json.loads(args[2]) if len(args) > 2 else None, "why": a.notes}))
+        elif cmd == "enroll-tokens":
+            for t in c.get("/api/v1/enroll-tokens"): print(f"{t['id']} {t['state']:8s} {t['label'][:24]:24s} machines {t['machines_active']}/{t['machines']} utilisations {t['uses_total']}  {t.get('token', '')}")
+        elif cmd == "enroll-ctl": out(c.post(f"/api/v1/enroll-tokens/{args[0]}/control", {"action": args[1], "machines": a.machines}))
         elif cmd == "enroll-token": out(c.post("/api/v1/enroll-tokens", {"label": a.label, "uses": a.uses, "ttl_h": a.ttl_h, "canary": a.canary}))
         elif cmd == "release":
             if not a.key: sys.exit("--key <fichier de cle privee> requis (ofsi_dist.py keygen)")

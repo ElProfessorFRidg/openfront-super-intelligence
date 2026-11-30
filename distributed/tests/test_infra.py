@@ -258,6 +258,67 @@ class Infra(unittest.TestCase):
         self.assertEqual((g["n"], g["b_only"], g["a_only"]), (60, 9, 2)); self.assertAlmostEqual(g["p_mcnemar_exact"], mcnemar_exact(9, 2))
 
 
+class Enrollment(unittest.TestCase):
+    """Jetons d'enrolement permanents, revocables et reautorisables ; machines revoquees/reautorisees depuis l'interface ; worker unique par dossier."""
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v = cls.c.release(cls.repo)
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def enroll(self, tok, name="m"):
+        return Client(self.c.url).post("/api/v1/enroll", {"enroll_token": tok, "name": name, "hw": {"cores": 2, "ram_gb": 4}})
+
+    def test_token_lifecycle(self):
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"label": "tous mes PC"})["enroll_token"]
+        t = [x for x in self.c.admin.get("/api/v1/enroll-tokens") if x["token"] == tok][0]
+        self.assertIsNone(t["expires"]); self.assertIsNone(t["uses_left"]); self.assertEqual(t["state"], "actif")
+        ws = [self.enroll(tok, f"pc{i}") for i in range(4)]                       # illimite : 4 machines avec le meme jeton
+        t = [x for x in self.c.admin.get("/api/v1/enroll-tokens") if x["token"] == tok][0]; self.assertEqual((t["machines"], t["uses_total"]), (4, 4))
+        from distributed.coordinator.store import hash_token
+        self.assertFalse(any("token" in x for x in self.c.app.store.enroll_tokens(with_secret=False)), "jeton visible hors admin")
+        cl = Client(self.c.url, ws[0]["token"])
+        self.c.admin.post(f"/api/v1/enroll-tokens/{t['id']}/control", {"action": "revoke"})                 # jeton seul
+        with self.assertRaises(HTTPError) as e: self.enroll(tok)
+        self.assertEqual(e.exception.code, 403); self.assertIn("task", cl.post("/api/v1/worker/claim", {}))   # les machines deja enrolees continuent
+        self.c.admin.post(f"/api/v1/enroll-tokens/{t['id']}/control", {"action": "allow"}); self.assertTrue(self.enroll(tok)["worker_id"])
+        self.c.admin.post(f"/api/v1/enroll-tokens/{t['id']}/control", {"action": "revoke", "machines": True})   # jeton + machines
+        with self.assertRaises(HTTPError) as e: cl.post("/api/v1/worker/claim", {})
+        self.assertEqual(e.exception.code, 401)
+        st = self.c.admin.get("/api/v1/status"); self.assertEqual(len([w for w in st["revoked_workers"] if w["enroll_label"] == "tous mes PC"]), 5)
+        self.c.admin.post(f"/api/v1/workers/{ws[0]['worker_id']}/control", {"action": "allow"})                  # une machine reautorisee depuis la liste
+        self.assertIn("task", cl.post("/api/v1/worker/claim", {})); self.assertEqual(len(self.c.admin.get("/api/v1/status")["revoked_workers"]), 4)
+        self.c.admin.post(f"/api/v1/enroll-tokens/{t['id']}/control", {"action": "allow", "machines": True}); self.assertEqual(self.c.admin.get("/api/v1/status")["revoked_workers"], [])
+        self.c.admin.post(f"/api/v1/enroll-tokens/{t['id']}/control", {"action": "delete"})
+        with self.assertRaises(HTTPError): self.enroll(tok)
+        self.assertEqual(len([x for x in self.c.admin.get("/api/v1/enroll-tokens") if x["token"] == tok]), 0)
+
+    def test_expiring_and_limited_tokens_still_work(self):
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"label": "une fois", "uses": 1})["enroll_token"]; self.enroll(tok)
+        with self.assertRaises(HTTPError) as e: self.enroll(tok)
+        self.assertEqual(e.exception.code, 403)
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"label": "expire", "ttl_h": 0.0001})["enroll_token"]; time.sleep(0.5)
+        with self.assertRaises(HTTPError): self.enroll(tok)
+
+    def test_revoked_worker_abandons_task_then_resumes_after_allow_and_single_instance(self):
+        self.c.add_worker("R"); self.c.wait(lambda: len([w for w in self.c.admin.get("/api/v1/workers") if w["online"] and w["name"] == "R"]) == 1, 60)
+        wid = self.c.wid("R")
+        self.c.submit({"experiment": {"id": "e_revoke"}, "tasks": [syn("rev_T", steps=60, step_s=0.25, ckpt_every=4)]})
+        self.c.wait(lambda: self.c.task("rev_T")["status"] == "running" and self.c.task("rev_T")["checkpoint_sha"], 60)
+        # un second processus dans le meme dossier doit refuser de demarrer (verrou d'instance unique)
+        p2 = subprocess.Popen([sys.executable, "-m", "distributed.worker.worker", "--config", str(self.c.workers["R"]["dir"] / "worker.json")], cwd=str(pathlib.Path(__file__).resolve().parents[2]),
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.assertEqual(p2.wait(timeout=60), 3, "deuxieme instance non refusee")
+        self.c.admin.post(f"/api/v1/workers/{wid}/control", {"action": "revoke"})
+        self.c.wait(lambda: self.c.task("rev_T")["status"] == "ready", 30, what="tache liberee par la revocation")
+        self.c.wait(lambda: "machine revoquee pendant rev_T" in (self.c.workers["R"]["dir"] / "worker.log").read_text(errors="replace"), 30, what="le worker abandonne la tache")
+        time.sleep(3); self.assertEqual(self.c.task("rev_T")["status"], "ready", "une machine revoquee a repris du travail")
+        self.assertIsNone(self.c.workers["R"]["proc"].poll(), "le worker ne doit pas s'arreter quand il est revoque")
+        self.c.admin.post(f"/api/v1/workers/{wid}/control", {"action": "allow"})
+        self.c.wait_status("rev_T", timeout=120)                                                   # reprise toute seule, depuis le checkpoint
+        self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_R/data/logs/rev_T.log")))
+
+
 class Promotion(unittest.TestCase):
     """Un worker ne peut pas promouvoir ; la promotion exige une evaluation appariee fiable (n, p, CPU, une version, confirmation inedite)."""
     @classmethod

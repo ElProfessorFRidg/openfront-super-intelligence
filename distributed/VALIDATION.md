@@ -57,3 +57,11 @@ Detail `test_engine` (mesure) :
   (le navigateur passe par un proxy HTTP `172.26.0.254:3128` découvert par les réglages système/PAC, que `urllib` ne lit pas) : le worker détecte désormais
   le proxy du système (PowerShell `GetSystemWebProxy`) ou accepte `"proxy"` dans `worker.json` ; test `test_client_proxy_routing`.
 - Reste à valider sur ce PC : une tâche réelle longue (PPO, évaluation), la pause/reprise, l'arrêt brutal, le GPU (le portable installé est la variante CPU : `torch 2.15.0+cpu`).
+
+## Jetons permanents, révocation/réautorisation, démarrage automatique (2026-11-30)
+- Jetons d'enrôlement sans expiration ni limite d'usage par défaut, stockés en clair côté coordinateur (visibles de l'administrateur seulement), listés, révocables,
+  réautorisables, supprimables, avec option « + machines ». Machines : révoquer, réautoriser, liste des machines révoquées. Test `Enrollment` (3 tests) : cycle de vie complet,
+  jetons limités/expirants toujours valables, **machine révoquée en pleine tâche : tâche abandonnée puis reprise depuis le checkpoint après réautorisation, le worker ne s'arrête pas**,
+  deuxième instance refusée (verrou). Test unitaire : mémoire du dernier proxy et rotation des routes.
+- `autostart.ps1` (tâche planifiée au démarrage de Windows, compte SYSTEM, sans limite de durée) : vérifié dans la CI Windows (création, paramètres, suppression) ; **non encore exécuté sur un PC réel**.
+  Sous SYSTEM, le proxy du système n'est pas lisible : le worker réutilise le dernier proxy qui a fonctionné (mémorisé dans `worker-data\state.json` lors d'un lancement par l'utilisateur).

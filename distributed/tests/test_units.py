@@ -77,6 +77,18 @@ class Units(unittest.TestCase):
         with self.assertRaises(OSError): Client("http://coordinator.invalid:8787", proxy="none", timeout=5).get("/healthz")
         srv.shutdown()
 
+    def test_worker_route_memory_and_lock(self):
+        import json as _j
+        from distributed.worker.worker import Worker, acquire_lock
+        d = pathlib.Path(tempfile.mkdtemp()); (d / "data").mkdir(); (d / "data" / "state.json").write_text(_j.dumps({"proxy": "http://127.0.0.1:9"}))
+        w = Worker({"coordinator": "http://127.0.0.1:1", "work_dir": str(d / "data")})
+        self.assertEqual(w.routes, ["http://127.0.0.1:9", None], "dernier proxy connu d'abord, puis le defaut")
+        self.assertEqual(w.client.proxy, "http://127.0.0.1:9"); w._route_failed(); self.assertIsNone(w.client.proxy)
+        w._route_ok(); self.assertNotIn("proxy", _j.loads((d / "data" / "state.json").read_text()), "un acces direct qui marche doit oublier l'ancien proxy")
+        w2 = Worker({"coordinator": "http://127.0.0.1:1", "work_dir": str(d / "data"), "proxy": "none"}); self.assertEqual(w2.routes, ["none"])
+        l1 = acquire_lock(d / "data" / "worker.lock"); self.assertIsNotNone(l1); self.assertIsNone(acquire_lock(d / "data" / "worker.lock"), "second verrou accorde")
+        l1.close(); l3 = acquire_lock(d / "data" / "worker.lock"); self.assertIsNotNone(l3); l3.close(); rmtree_force(d)
+
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
         for bad in ("../x", "/etc/passwd", "C:\\Windows", "a;rm -rf /", "$(id)"):

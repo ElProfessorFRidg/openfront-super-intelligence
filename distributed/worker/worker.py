@@ -18,7 +18,7 @@ from distributed.worker.runners import KINDS
 
 AGENT_VERSION = "1.0"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
-            "public_key": "", "allow_unsigned": False, "proxy": "", "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
                                            "active_hours": "", "min_free_ram_gb": 1.0}}
 
@@ -37,12 +37,30 @@ class Worker:
         self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
         self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
-        proxy = self.cfg["proxy"]                       # "" = automatique (proxy du systeme sous Windows) ; "none" = direct ; "http://hote:port"
-        if not proxy:
-            proxy = system_proxy(self.cfg["coordinator"])
-            if proxy: log(f"proxy du systeme detecte et utilise : {proxy}")
-        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=proxy or None); self.stop_evt = threading.Event()
+        self.routes = self._build_routes(); self.route_i = 0
+        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
         self.server_paused = False; self.hw = {}
+
+    def _build_routes(self):
+        """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
+        fonctionne (indispensable quand le worker demarre en SYSTEM au boot : aucun reglage utilisateur) puis le comportement par defaut d'urllib."""
+        p = self.cfg["proxy"]
+        if p: return [p]                                   # "none" = connexion directe ; "http://hote:port"
+        routes = []
+        for cand in (system_proxy(self.cfg["coordinator"]), self.state.get("proxy")):
+            if cand and cand not in routes: routes.append(cand)
+        routes.append(None)
+        if routes[0]: log(f"proxy utilise : {routes[0]}")
+        return routes
+
+    def _route_failed(self):
+        if len(self.routes) < 2: return
+        self.route_i = (self.route_i + 1) % len(self.routes); self.client.set_proxy(self.routes[self.route_i]); log(f"route reseau suivante : {self.routes[self.route_i] or 'par defaut'}")
+
+    def _route_ok(self):
+        r = self.routes[self.route_i]
+        if r and r != "none" and self.state.get("proxy") != r: self.state["proxy"] = r; self.save_state()
+        elif not r and self.state.get("proxy"): self.state.pop("proxy", None); self.save_state()      # acces direct qui marche : l'ancien proxy n'a plus lieu d'etre
 
     def save_state(self):
         tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
@@ -51,23 +69,34 @@ class Worker:
     def call(self, fn, *a, retries=None, **kw):
         delay, n = 2, 0
         while True:
-            try: return fn(*a, **kw)
+            try:
+                r = fn(*a, **kw); self._route_ok(); return r
             except HTTPError as e:
                 if e.code == 407: raise Fatal("le proxy exige une authentification (407) : indiquez un proxy sans authentification dans worker.json (\"proxy\") ou demandez a votre administrateur reseau d'autoriser ce domaine")
-                if e.code == 401: raise Fatal("jeton refuse (machine revoquee ?) : supprimez state.json et re-enrolez avec un nouveau jeton")
-                if e.code in (400, 403, 404, 409, 413): raise
-                err = e
-            except OSError as e: err = e
+                if e.code == 401:
+                    if retries is not None: raise                  # en cours de tache : l'appelant abandonne tout de suite (machine revoquee)
+                    err = e; log("non autorise : machine revoquee ? Elle reprendra toute seule des qu'elle sera reautorisee dans l'interface (sinon supprimez worker-data\\state.json pour la reenroler)")
+                elif e.code in (400, 403, 404, 409, 413): raise
+                else: err = e
+            except OSError as e:
+                err = e; self._route_failed()
             n += 1
             if retries is not None and n > retries: raise err
-            log(f"coordinateur injoignable ({type(err).__name__}: {str(err)[:120]}), nouvel essai dans {delay}s")
+            auth = isinstance(err, HTTPError) and err.code == 401
+            if auth: delay = self.cfg["reauth_poll_s"]
+            else: log(f"coordinateur injoignable ({type(err).__name__}: {str(err)[:120]}), nouvel essai dans {delay}s")
             if self.stop_evt.wait(delay): raise Fatal("arret")
-            delay = min(delay * 2, 60)
+            if not auth: delay = min(delay * 2, 60)
 
     def enroll(self):
         if self.state.get("token"): return
         if not self.cfg["enroll_token"]: raise Fatal("aucun jeton : renseignez enroll_token (fourni par l'administrateur du coordinateur)")
-        r = self.call(self.client.post, "/api/v1/enroll", {"enroll_token": self.cfg["enroll_token"], "name": self.cfg["name"], "hw": self.hw})
+        while True:
+            try: r = self.call(self.client.post, "/api/v1/enroll", {"enroll_token": self.cfg["enroll_token"], "name": self.cfg["name"], "hw": self.hw}); break
+            except HTTPError as e:
+                if e.code != 403: raise
+                log(f"jeton d'enrolement refuse (revoque, epuise ou invalide) : nouvel essai dans {self.cfg['reauth_poll_s']} s ; il suffit de le reautoriser dans l'interface")
+                if self.stop_evt.wait(self.cfg["reauth_poll_s"]): raise Fatal("arret")
         self.state.update(worker_id=r["worker_id"], token=r["token"]); self.save_state(); self.client.token = r["token"]
         log(f"machine enregistree : {r['worker_id']}")
 
@@ -204,7 +233,11 @@ class Worker:
                             if cmd == "abort": run.kill()
                         if r.get("command") == "pause": self.server_paused = True
                         if r.get("command") == "stop": self.stop_evt.set()
-                    except (OSError, HTTPError) as e: log(f"heartbeat en echec ({e}) : la tache continue, le resultat sera transmis plus tard"); last_hb = time.time()
+                    except (OSError, HTTPError) as e:
+                        last_hb = time.time()
+                        if isinstance(e, HTTPError) and e.code == 401 and not run.stopping:
+                            log(f"machine revoquee pendant {tid} : tache abandonnee (le coordinateur l'a deja reattribuee)"); run.request_stop("abort"); run.kill()
+                        else: log(f"heartbeat en echec ({e}) : la tache continue, le resultat sera transmis plus tard")
                     why = self.locally_paused() or ("pause demandee par le coordinateur" if self.server_paused else "") or ("fichier STOP" if (self.base / "STOP").exists() else "")
                     if (why or self.stop_evt.is_set()) and not run.stopping: log(f"suspension de {tid} : {why or 'arret du worker'}"); run.request_stop("requeue")
                     free = HW.ram_gb()[1]
@@ -213,7 +246,7 @@ class Worker:
                 if run.stopping and time.time() - getattr(run, "_stop_t", time.time()) > 600: run.kill()
                 if run.stopping and not hasattr(run, "_stop_t"): run._stop_t = time.time()
                 time.sleep(0.5)
-            if run.stopping == "abort": log(f"{tid} abandonnee (bail perdu)"); return
+            if run.stopping == "abort": log(f"{tid} abandonnee (bail perdu ou machine revoquee)"); self.state.pop("current", None); self.save_state(); return
             if rc == 0 and run.stopping in ("suspend", "requeue"): outcome = "suspended"; requeue = run.stopping == "requeue"
             elif run.stopping == "cancel": outcome = "cancelled"
             elif rc == 0: outcome = "succeeded"
@@ -271,6 +304,20 @@ class Worker:
             self.execute(r["task"], r["version"]); done += 1; self.gc()
             if max_tasks and done >= max_tasks: break
         log("worker arrete")
+
+
+def acquire_lock(path):
+    """Une seule instance par dossier (demarrage automatique + double-clic, plusieurs sessions Windows). Retourne le fichier verrouille (a garder ouvert) ou None."""
+    f = open(path, "a+")
+    try:
+        f.seek(0); f.write(str(os.getpid()) + "\n"); f.flush(); f.seek(0)
+        if os.name == "nt":
+            import msvcrt; msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close(); return None
 
 
 def link_engine(runtime, vdir):
@@ -339,6 +386,8 @@ def main():
     elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
     if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])
     w = Worker(cfg)
+    lock = acquire_lock(w.base / "worker.lock")
+    if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
     except KeyboardInterrupt: log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")

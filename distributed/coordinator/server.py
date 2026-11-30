@@ -55,14 +55,16 @@ class App:
     # ------------------------------------------------------------------ vues
     def status(self):
         s = self.store; q = s.q
-        workers = q("SELECT id,name,online,paused,revoked,last_seen,hw,limits,perf,live,canary,idle_reason,agent FROM workers ORDER BY online DESC, last_seen DESC")
+        workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,"
+                    "(SELECT label FROM enroll e WHERE e.token_hash=w.enroll_hash) enroll_label FROM workers w ORDER BY w.online DESC, w.last_seen DESC")
+        revoked = [{"id": w["id"], "name": w["name"], "last_seen": w["last_seen"], "hw": L(w["hw"], {}), "enroll_label": w["enroll_label"]} for w in workers if w["revoked"]]
         running = {t["lease_worker"]: t for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending')")}
         ws = []
         for w in workers:
             if w["revoked"]: continue
             r = running.get(w["id"])
             ws.append({"id": w["id"], "name": w["name"], "online": bool(w["online"]), "paused": bool(w["paused"]), "canary": bool(w["canary"]), "last_seen": w["last_seen"],
-                       "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"],
+                       "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"], "enroll_label": w["enroll_label"],
                        "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
                        "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
@@ -71,7 +73,7 @@ class App:
         exps = q("SELECT e.id,e.title,e.status,e.priority,e.hypothesis, SUM(t.status='succeeded') ok, SUM(t.status='failed') ko, SUM(t.status IN ('running','leased')) run, COUNT(t.id) n, "
                  "SUM(t.cpu_seconds) cpu_s, SUM(t.gpu_seconds) gpu_s FROM experiments e LEFT JOIN tasks t ON t.experiment_id=e.id GROUP BY e.id ORDER BY e.created DESC")
         pub = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM publish GROUP BY status")}
-        return {"t": time.time(), "workers": ws, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
+        return {"t": time.time(), "workers": ws, "revoked_workers": revoked, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
                 "experiments": exps, "storage": {"used_bytes": s.used_bytes(), "quota_bytes": s.quota},
                 "versions": q("SELECT id,commit_sha,status,created,notes FROM versions ORDER BY created DESC LIMIT 20"), "publish": pub,
                 "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "champion": (q("SELECT sha,experiment,compare_key,t FROM champions ORDER BY id DESC LIMIT 1") or [None])[0], "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
@@ -174,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(path, "application/gzip")
             if role == "worker": return self._worker(method, p, w)
             if method != "GET" and role != "admin": return self._send(403, {"error": "lecture seule"})
-            return self._admin(method, p, qs)
+            return self._admin(method, p, qs, role)
         except (ValueError, KeyError) as e: return self._send(400, {"error": str(e)})
         except Exception as e:
             traceback.print_exc(); return self._send(500, {"error": f"{type(e).__name__}: {e}"})
@@ -209,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
                 app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
 
-    def _admin(self, method, p, qs):
+    def _admin(self, method, p, qs, role="admin"):
         app = self.app; s = app.store
         if method == "GET":
             if p == "/api/v1/status": return self._send(200, app.status())
@@ -230,6 +232,7 @@ class Handler(BaseHTTPRequestHandler):
                 for r in rows: r["manifest"] = L(r["manifest"]); r["equiv"] = L(r["equiv"])
                 return self._send(200, rows)
             if p == "/api/v1/artifacts": return self._send(200, s.q("SELECT sha,size,kind,name,created,worker,task_id,pinned FROM artifacts ORDER BY created DESC LIMIT 500"))
+            if p == "/api/v1/enroll-tokens": return self._send(200, s.enroll_tokens(with_secret=(role == "admin")))
             if p == "/api/v1/champions":
                 rows = s.q("SELECT id,t,sha,experiment,compare_key,why,evidence FROM champions ORDER BY id DESC")
                 for r in rows: r["evidence"] = L(r["evidence"])
@@ -265,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "pause": db.execute("UPDATE workers SET paused=1 WHERE id=?", (wid,))
                 elif act == "resume": db.execute("UPDATE workers SET paused=0 WHERE id=?", (wid,))
                 elif act == "revoke": db.execute("UPDATE workers SET revoked=1, online=0 WHERE id=?", (wid,))
+                elif act == "allow": db.execute("UPDATE workers SET revoked=0 WHERE id=?", (wid,))          # reautorisation : le worker reprend tout seul
                 elif act == "limits": db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["value"]), wid))
                 elif act == "canary": db.execute("UPDATE workers SET canary=? WHERE id=?", (1 if b.get("value", True) else 0, wid))
                 elif act in ("stop", "update"): db.execute("UPDATE workers SET command=? WHERE id=?", (act, wid))
@@ -273,7 +277,11 @@ class Handler(BaseHTTPRequestHandler):
             if act == "revoke": app.planner.worker_restarted(wid)
             return self._send(200, {"ok": True})
         if p == "/api/v1/enroll-tokens" and method == "POST":
-            return self._send(200, {"enroll_token": s.create_enroll(b.get("label", ""), float(b.get("ttl_h", 72)), int(b.get("uses", 10)), bool(b.get("canary")))})
+            return self._send(200, {"enroll_token": s.create_enroll(b.get("label", ""), float(b.get("ttl_h", 0)), int(b.get("uses", 0)), bool(b.get("canary")))})
+        m = re.fullmatch(r"/api/v1/enroll-tokens/([0-9a-f]{12})/control", p)
+        if m:
+            for wid in s.enroll_control(m.group(1), b["action"], bool(b.get("machines"))): app.planner.worker_restarted(wid)
+            return self._send(200, {"ok": True})
         if p == "/api/v1/versions" and method == "POST":
             man = b["manifest"]
             if app.pubkey and not B.verify_manifest(man, app.pubkey): return self._send(400, {"error": "signature du manifeste invalide"})

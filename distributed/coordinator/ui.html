@@ -21,15 +21,17 @@ input,select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-ra
 <div id="login" hidden><h1>Coordinateur OpenFront SI</h1><p class="mut">Jeton d'administration (ou de lecture). Il reste dans cet onglet uniquement (sessionStorage).</p>
 <input id="tok" type="password" style="width:100%" autocomplete="off"><p><button onclick="setTok()">Se connecter</button></p></div>
 <dialog id="dlg" style="max-width:min(560px,92vw);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px"><h2 style="text-transform:none">Ajouter un ordinateur</h2>
-<p>Collez ces deux valeurs quand <code>START_WORKER.bat</code> les demande (premier lancement). Le jeton ne s'affiche <b>qu'une fois</b>, vaut pour <b>une seule</b> machine et expire dans 24 h.</p>
-<p class="mut">Adresse du coordinateur</p><input id="dUrl" readonly style="width:100%"><p class="mut">Jeton d'enrôlement</p><input id="dTok" readonly style="width:100%" onfocus="this.select()">
-<p><button onclick="document.getElementById('dlg').close()">Fermer</button></p></dialog>
+<p>Collez ces deux valeurs quand <code>START_WORKER.bat</code> les demande (premier lancement). Ce jeton <b>n'expire pas</b> et sert pour <b>autant de machines que vous voulez</b> ; il se révoque depuis cette page (section « Jetons d'enrôlement »).</p>
+<p class="mut">Adresse du coordinateur</p><input id="dUrl" readonly style="width:100%" onfocus="this.select()"><p class="mut">Jeton d'enrôlement</p><input id="dTok" readonly style="width:100%" onfocus="this.select()">
+<p><button onclick="copyTok()">Copier le jeton</button> <button onclick="document.getElementById('dlg').close()">Fermer</button></p></dialog>
 <div id="app" hidden>
 <header><h1>OpenFront SI · supervision distribuée</h1><span id="kp" class="kpis"></span><span style="flex:1"></span>
 <button onclick="newMachine()">+ Ajouter un ordinateur</button>
 <label class="mut"><input type="checkbox" id="auto" checked> actualisation 5 s</label><button onclick="logout()">déconnexion</button></header>
 <main>
 <section class="wide"><h2>Machines</h2><div class="scroll"><table id="workers"></table></div></section>
+<section><h2>Jetons d'enrôlement</h2><div class="scroll"><table id="enr"></table></div><p class="mut">Révoquer un jeton empêche de nouveaux enrôlements ; l'option « + machines » révoque aussi les ordinateurs qui s'en sont servi (leurs tâches sont reprises ailleurs). Tout se réautorise.</p></section>
+<section><h2>Machines révoquées</h2><div class="scroll"><table id="rev"></table></div></section>
 <section><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button onclick="ackAll()">tout acquitter</button></p></section>
 <section><h2>Dépendances bloquantes et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
 <section class="wide"><h2>Tâches</h2><p><select id="fst"><option value="">toutes</option><option>running,leased,suspending</option><option>ready</option><option>waiting</option><option>blocked</option><option>suspended</option><option>held</option><option>succeeded</option><option>failed</option></select>
@@ -53,21 +55,30 @@ const wctl=(id,a,v)=>api(`/api/v1/workers/${id}/control`,{action:a,value:v}).the
 const vctl=(id,a)=>api(`/api/v1/versions/${id}/control`,{action:a}).then(refresh);
 function prio(id){const v=prompt('Nouvelle priorité (plus grand = plus urgent)');if(v!==null)tctl(id,'priority',Number(v))}
 function lim(id){const v=prompt('Limites JSON, ex. {"max_cores":4,"use_gpu":false}');if(v)wctl(id,'limits',JSON.parse(v))}
-async function newMachine(){const label=prompt('Nom de cet ordinateur (ex. PC salon)','');if(label===null)return;
- const r=await api('/api/v1/enroll-tokens',{label:label||'machine',uses:1,ttl_h:24});if(!r.enroll_token)return;
- $('dUrl').value=location.origin;$('dTok').value=r.enroll_token;$('dlg').showModal();$('dTok').select()}
+async function newMachine(){const label=prompt('Nom de ce jeton (ex. PC salon, ou « tous mes PC »)','');if(label===null)return;
+ const r=await api('/api/v1/enroll-tokens',{label:label||'machine'});if(!r.enroll_token)return;showTok(r.enroll_token);refresh()}
+function showTok(t){$('dUrl').value=location.origin;$('dTok').value=t;$('dlg').showModal();$('dTok').select()}
+function copyTok(){const v=$('dTok').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).catch(()=>{$('dTok').select();document.execCommand('copy')})}
+async function enrCtl(id,action,machines){await api(`/api/v1/enroll-tokens/${id}/control`,{action,machines:!!machines});refresh()}
+function enrRevoke(id,n){if(!confirm('Révoquer ce jeton ? Plus aucune nouvelle machine ne pourra s\'enrôler avec.'))return;enrCtl(id,'revoke',n>0&&confirm(`Révoquer aussi les ${n} machine(s) enrôlée(s) avec ce jeton ?`))}
+function enrAllow(id,n){enrCtl(id,'allow',n>0&&confirm('Réautoriser aussi les machines enrôlées avec ce jeton ?'))}
 async function ackAll(){await api('/api/v1/events/ack',{all:true});refresh()}
 const st=s=>`<span class="chip ${s==='succeeded'?'ok':s==='failed'||s==='blocked'?'err':s==='waiting'||s==='suspended'?'warn':''}">${esc(s)}</span>`;
 async function refresh(){
  const S=await api('/api/v1/status');const on=S.workers.filter(w=>w.online).length;const T=S.tasks;
  $('kp').innerHTML=[['machines en ligne',on+'/'+S.workers.length],['en cours',(T.running||0)+(T.leased||0)],['prêtes',T.ready||0],['en attente',T.waiting||0],['bloquées',T.blocked||0],['interventions',S.attention],['inactives',S.idle_workers.length]].map(([k,v])=>`<span class="kpi"><b>${v}</b><span class="mut">${k}</span></span>`).join('');
  $('workers').innerHTML='<tr><th>machine</th><th>matériel</th><th>charge</th><th>tâche / inactivité</th><th>perf. mesurée</th><th></th></tr>'+S.workers.map(w=>{const g=(w.hw.gpus||[])[0];const t=w.task;
-  return `<tr><td><b class="${w.online?'ok':'mut'}">●</b> ${esc(w.name)}<br><span class="mut">${w.id} · vu il y a ${ago(w.last_seen)}${w.paused?' · <b class=warn>pause</b>':''}${w.canary?' · canari':''}</span></td>
+  return `<tr><td><b class="${w.online?'ok':'mut'}">●</b> ${esc(w.name)}<br><span class="mut">${w.id}${w.enroll_label?' · jeton '+esc(w.enroll_label):''} · vu il y a ${ago(w.last_seen)}${w.paused?' · <b class=warn>pause</b>':''}${w.canary?' · canari':''}</span></td>
   <td>${esc(w.hw.cpu_model||'?')}<br>${w.hw.cores||'?'} cœurs · ${w.hw.ram_gb||'?'} Go · ${g?esc(g.name)+' '+g.vram_gb+' Go':'sans GPU'} · disque ${w.hw.disk_free_gb??'?'} Go<br><span class="mut">moteur ${w.hw.engine?'ok':'absent'} · torch ${esc(w.hw.torch_version||'absent')}${w.hw.cuda?' (CUDA)':''}</span></td>
   <td>RAM libre ${w.live.ram_avail_gb??'?'} Go<br>${(w.live.gpu_util||[]).length?'GPU '+w.live.gpu_util.join('/')+' %':''}</td>
   <td>${t?`${st(t.status)} ${esc(t.kind)} <a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(JSON.stringify(t.progress).slice(0,140))}</span>`:`<span class="warn">${esc(w.idle_reason||'—')}</span>`}</td>
   <td class="mut">${esc(Object.entries(w.perf).map(([k,v])=>k+': '+v.toPrecision(3)+'/s').join(', '))}</td>
   <td>${w.paused?`<button onclick="wctl('${w.id}','resume')">reprendre</button>`:`<button onclick="wctl('${w.id}','pause')">pause</button>`} <button onclick="lim('${w.id}')">limites</button> <button onclick="confirm('Révoquer ${w.id} ?')&&wctl('${w.id}','revoke')">révoquer</button></td></tr>`}).join('');
+ const ET=await api('/api/v1/enroll-tokens');
+ $('enr').innerHTML=ET.length?'<tr><th>jeton</th><th>état</th><th>machines</th><th></th></tr>'+ET.map(t=>`<tr><td><b>${esc(t.label||t.id)}</b><br><span class="mut">créé ${ago(t.created)} · ${t.uses_total} enrôlement(s)${t.last_used?' · dernier il y a '+ago(t.last_used):''}${t.expires?' · expire':' · n\'expire pas'}</span></td>
+  <td class="${t.state==='actif'?'ok':'warn'}">${esc(t.state)}</td><td>${t.machines_active}/${t.machines}</td>
+  <td>${t.token?`<button onclick="showTok('${esc(t.token)}')">afficher</button> `:''}${t.revoked?`<button onclick="enrAllow('${t.id}',${t.machines})">réautoriser</button>`:`<button onclick="enrRevoke('${t.id}',${t.machines})">révoquer</button>`} <button onclick="confirm('Supprimer ce jeton de la liste ?')&&enrCtl('${t.id}','delete')">supprimer</button></td></tr>`).join(''):'<tr><td class="mut">aucun jeton : « + Ajouter un ordinateur »</td></tr>';
+ $('rev').innerHTML=S.revoked_workers.length?S.revoked_workers.map(w=>`<tr><td><b>${esc(w.name)}</b><br><span class="mut">${esc(w.id)}${w.enroll_label?' · jeton '+esc(w.enroll_label):''} · vu il y a ${ago(w.last_seen)}</span></td><td class="mut">${esc(w.hw.cpu_model||'')} ${w.hw.cores||''} cœurs</td><td><button onclick="wctl('${w.id}','allow')">réautoriser</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
  const A=await api('/api/v1/events?attention=1&limit=200');
  $('att').innerHTML=A.length?A.slice().reverse().map(e=>`<tr><td class="${e.severity==='error'?'err':'warn'}">${esc(e.type)}</td><td>${e.task_id?`<a href="#" onclick="sel('${e.task_id}');return false">${esc(e.task_id)}</a>`:''}</td><td class="mut">${esc(JSON.stringify(e.data).slice(0,240))}</td><td><button onclick="api('/api/v1/events/ack',{seqs:[${e.seq}]}).then(refresh)">ok</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
  $('blk').innerHTML=[...S.blocked.map(b=>`<tr><td>${st('blocked')}</td><td>${esc(b.id)}</td><td>${esc(b.reason)}</td><td><button onclick="tctl('${b.id}','resume')">relancer</button></td></tr>`),...S.waiting.map(b=>`<tr><td>${st('waiting')}</td><td>${esc(b.id)}</td><td class="mut">${esc(b.reason)}</td><td></td></tr>`)].join('')||'<tr><td class="ok">aucune</td></tr>';

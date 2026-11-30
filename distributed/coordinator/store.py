@@ -32,7 +32,9 @@ CREATE INDEX IF NOT EXISTS metrics_task ON metrics(task_id, id);
 CREATE TABLE IF NOT EXISTS champions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REAL, sha TEXT, experiment TEXT, compare_key TEXT, evidence TEXT, why TEXT);
 CREATE TABLE IF NOT EXISTS publish(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, content TEXT, created REAL, status TEXT DEFAULT 'pending', commit_sha TEXT, error TEXT);
 """
-MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'")]
+MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
+              ("enroll", "token", "TEXT"), ("enroll", "revoked", "INTEGER DEFAULT 0"), ("enroll", "uses_total", "INTEGER DEFAULT 0"), ("enroll", "last_used", "REAL"),
+              ("workers", "enroll_hash", "TEXT")]
 J = json.dumps
 def L(s, default=None):
     if s is None: return default
@@ -74,22 +76,55 @@ class Store:
                    (time.time(), type_, severity, task, worker, experiment, J(data, ensure_ascii=False), 1 if attention else 0))
 
     # ---------- workers / jetons ----------
-    def create_enroll(self, label="", ttl_h=72, uses=10, canary=False):
+    def create_enroll(self, label="", ttl_h=0, uses=0, canary=False):
+        """Jeton d'enrolement. ttl_h <= 0 : n'expire JAMAIS ; uses <= 0 : nombre d'enrolements illimite. Le jeton est conserve en clair (lisible par
+        l'administrateur seulement) pour pouvoir le reafficher et le copier ; il se REVOQUE depuis l'interface (et se reautorise)."""
         tok = "enr_" + secrets.token_urlsafe(24)
         with self.tx() as db:
-            db.execute("INSERT INTO enroll VALUES(?,?,?,?,?,?)", (hash_token(tok), label, time.time(), time.time() + ttl_h * 3600, uses, 1 if canary else 0))
-            self.event(db, "enroll_token_created", label=label, uses=uses, ttl_h=ttl_h)
+            db.execute("INSERT INTO enroll(token_hash,label,created,expires,uses_left,canary,token,revoked,uses_total) VALUES(?,?,?,?,?,?,?,0,0)",
+                       (hash_token(tok), label[:80], time.time(), time.time() + ttl_h * 3600 if ttl_h and ttl_h > 0 else 0, uses if uses and uses > 0 else -1, 1 if canary else 0, tok))
+            self.event(db, "enroll_token_created", label=label, uses=uses if uses and uses > 0 else "illimite", ttl_h=ttl_h if ttl_h and ttl_h > 0 else "jamais")
         return tok
+
+    def enroll_tokens(self, with_secret=False):
+        rows = self.q("""SELECT e.rowid, e.token_hash, e.label, e.created, e.expires, e.uses_left, e.uses_total, e.last_used, e.revoked, e.canary, e.token,
+                         (SELECT COUNT(*) FROM workers w WHERE w.enroll_hash=e.token_hash) machines,
+                         (SELECT COUNT(*) FROM workers w WHERE w.enroll_hash=e.token_hash AND w.revoked=0) machines_active FROM enroll e ORDER BY e.created DESC""")
+        out = []
+        for r in rows:
+            expired = bool(r["expires"]) and r["expires"] < time.time(); exhausted = r["uses_left"] == 0
+            out.append({"id": r["token_hash"][:12], "label": r["label"], "created": r["created"], "expires": r["expires"] or None, "uses_left": None if r["uses_left"] < 0 else r["uses_left"],
+                        "uses_total": r["uses_total"] or 0, "last_used": r["last_used"], "revoked": bool(r["revoked"]), "canary": bool(r["canary"]), "machines": r["machines"],
+                        "machines_active": r["machines_active"], "state": "revoque" if r["revoked"] else "expire" if expired else "epuise" if exhausted else "actif",
+                        **({"token": r["token"]} if with_secret else {})})
+        return out
+
+    def enroll_control(self, tid, action, machines=False):
+        with self.tx() as db:
+            e = db.execute("SELECT token_hash, label FROM enroll WHERE substr(token_hash,1,12)=?", (tid,)).fetchone()
+            if not e: raise ValueError("jeton inconnu")
+            h = e["token_hash"]; ws = [r["id"] for r in db.execute("SELECT id FROM workers WHERE enroll_hash=?", (h,)).fetchall()]
+            if action == "revoke":
+                db.execute("UPDATE enroll SET revoked=1 WHERE token_hash=?", (h,))
+                if machines: db.execute("UPDATE workers SET revoked=1, online=0 WHERE enroll_hash=?", (h,))
+            elif action == "allow":
+                db.execute("UPDATE enroll SET revoked=0 WHERE token_hash=?", (h,))
+                if machines: db.execute("UPDATE workers SET revoked=0 WHERE enroll_hash=?", (h,))
+            elif action == "delete": db.execute("DELETE FROM enroll WHERE token_hash=?", (h,))
+            else: raise ValueError("action inconnue")
+            self.event(db, "enroll_token_control", "warning" if action == "revoke" else "info", label=e["label"], action=action, machines=bool(machines), affected=len(ws) if machines else 0)
+        return ws if (machines and action == "revoke") else []
 
     def enroll(self, enroll_token, name, hw):
         with self.tx() as db:
             e = db.execute("SELECT * FROM enroll WHERE token_hash=?", (hash_token(enroll_token),)).fetchone()
-            if not e or e["expires"] < time.time() or e["uses_left"] <= 0: return None
-            db.execute("UPDATE enroll SET uses_left=uses_left-1 WHERE token_hash=?", (e["token_hash"],))
+            if not e or e["revoked"] or (e["expires"] and e["expires"] < time.time()) or e["uses_left"] == 0: return None
+            if e["uses_left"] > 0: db.execute("UPDATE enroll SET uses_left=uses_left-1 WHERE token_hash=?", (e["token_hash"],))
+            db.execute("UPDATE enroll SET uses_total=COALESCE(uses_total,0)+1, last_used=? WHERE token_hash=?", (time.time(), e["token_hash"]))
             wid = "w_" + secrets.token_hex(4); tok = "wkr_" + secrets.token_urlsafe(32)
-            db.execute("INSERT INTO workers(id,name,token_hash,created,last_seen,online,hw,canary) VALUES(?,?,?,?,?,1,?,?)",
-                       (wid, (name or wid)[:64], hash_token(tok), time.time(), time.time(), J(hw), e["canary"]))
-            self.event(db, "worker_enrolled", worker=wid, name=name, hw=_hw_summary(hw))
+            db.execute("INSERT INTO workers(id,name,token_hash,created,last_seen,online,hw,canary,enroll_hash) VALUES(?,?,?,?,?,1,?,?,?)",
+                       (wid, (name or wid)[:64], hash_token(tok), time.time(), time.time(), J(hw), e["canary"], e["token_hash"]))
+            self.event(db, "worker_enrolled", worker=wid, name=name, hw=_hw_summary(hw), token_label=e["label"])
         return wid, tok
 
     def worker_by_token(self, tok):

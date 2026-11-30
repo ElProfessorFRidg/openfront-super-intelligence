@@ -53,7 +53,7 @@ du coordinateur (même machine) ; aucun ordinateur externe n'était encore conne
 
 ## 4. Brancher des machines
 
-Jeton d'enrôlement : interface → ou `python3 distributed/cli/ofsi_dist.py enroll-token --label "PC salon" --uses 1` (avec `OFSI_COORD_URL=https://ofsi.57.128.183.60.sslip.io`).
+Jeton d'enrôlement permanent (n'expire pas, illimité, révocable) : bouton « + Ajouter un ordinateur » de l'interface → ou `python3 distributed/cli/ofsi_dist.py enroll-token --label "PC salon" --uses 1` (avec `OFSI_COORD_URL=https://ofsi.57.128.183.60.sslip.io`).
 
 - **Windows CPU / Windows CUDA** : distribution portable OpenFront SI (ZIP CPU ou CUDA), puis paquet worker extrait dans le même dossier
   (`python -m distributed.worker.make_package --coordinator https://ofsi.57.128.183.60.sslip.io --public-key <OFSI_SIGNING_PUBKEY>`), puis `START_WORKER.bat`.
