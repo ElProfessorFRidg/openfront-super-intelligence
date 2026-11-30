@@ -99,6 +99,8 @@ if __name__ == "__main__":
         for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) for s in todo], chunksize=1):
             R.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "depart", r.get("joueurs_depart"), "fin", r.get("joueurs_vivants_fin"), "rang", r.get("rang"), "part", round(r.get("part_territoire", 0), 4), flush=True)
     rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
-    pathlib.Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    pathlib.Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8"); n_err = sum(1 for r in R if "error" in r)
+    if n_err: print(f"ATTENTION : {n_err}/{len(R)} parties en ERREUR (premiere : {next(r['error'] for r in R if 'error' in r)[:160]!r})", flush=True)
     print(f"{'carte':13s}{'bots':>5s}{'diff':>8s}{'n':>4s}{'depart':>8s}{'fin':>6s}{'survie':>8s}{'victoires':>10s}{'part terr.':>11s}{'rang med.':>10s}")
     for r in rows: print(f"{r['carte']:13s}{r['bots_demandes']:5d}{r['difficulte']:>8s}{r['parties']:4d}{r['joueurs_depart_moy']:8.1f}{r['vivants_fin_moy']:6.1f}{r['survie']:8.2f}{r['victoires']:10d}{r['part_territoire_moy']:11.4f}{str(r['rang_median']):>10s}")
+    if R and sum(1 for r in R if "error" in r) > 0.2 * len(R): sys.exit(3)      # une evaluation dont >20 % des parties echouent ne doit JAMAIS etre « reussie » (un coordinateur la marquerait succeeded)
