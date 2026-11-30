@@ -29,6 +29,10 @@ def play(job):
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v4 import TeacherV4
             ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
+        elif agent == "teacher_none":                               # ancien professeur des demonstrations (ally_mode none) : alias SANS accolades (le coordinateur refuse les arguments avec { })
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v2 import TeacherV2
+            ag = TeacherAgent(TeacherV2, spec["_id"])
         elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
         elif agent == "random": ag = make_agent("random", seed=spec["_id"])
         else: ag = make_agent(agent)
@@ -63,7 +67,7 @@ def play(job):
         return {"spec": spec, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
                 "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
     except Exception as e:
-        return {"spec": spec, "error": str(e)[:300]}
+        import traceback; return {"spec": spec, "error": (str(e) + "\n" + traceback.format_exc())[:4000]}      # traceback COMPLETE (la troncature a 300 caracteres cachait la cause de l'erreur Windows)
     finally:
         sess.close()
 
