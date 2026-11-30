@@ -633,3 +633,18 @@ Lecons : (1) **v3b et v3c ne sont pas distinguables** sur la metrique commune (I
 **Professeur v4** (`ofsi/rl2/teacher_v4.py`, 13 modules interrupteurs sur les types jamais utilises par v2 ; masques exacts du moteur) : sur 8 parties (Europe/NorthAmerica, 20 bots, horizon 1000) **21 types d'action sur 32 emis**, **0 action invalide sur 1 619**. Premier essai : boucle CANCEL_BOAT (495 annulations) corrigee (une par bateau). Jamais emis meme avec tous les modules : SAM, bombes H/MIRV, dons, trahison, suppression d'unite, embargo OFF/ALL (conditions rarement reunies : les parties se terminent avant d'atteindre les seuils d'or).
 **Force de jeu (apparie, memes 8 parties)** : v2 survie 2/8, 0 victoire, territoire 0,083 ; v4 (tous modules) survie 1/8, 1 victoire, 0,101. **Indistinguable (n = 8)** : la couverture augmente, la force n'est pas demontree. Aucun module n'est active par defaut tant qu'un criblage par module n'a pas montre un gain.
 **Constat important** : a horizon **1000** decisions (overtime), le professeur v2 ne survit que **2/8** (a horizon 600 les evaluations anterieures etaient plus favorables) : les parties plus longues exposent des faiblesses defensives que les evaluations courtes masquaient. Cause precise : analyse des traces d'elimination en cours (`perf/run_deaths.sh`, `eval_big` enregistre desormais les 14 derniers pas avant la mort : troupes, tuiles, or, attaques entrantes et leur origine, actions emises).
+
+## 2026-11-30 — Coordinateur distribué déployé sur le VPS (Coolify), promotion protégée, profils par tâche
+- Déploiement réel dans un projet Coolify isolé (réseau Docker dédié, 512 Mo / 1 CPU / sans swap, quota d'artefacts 10 Go, marge disque 15 Go) :
+  https://ofsi.57.128.183.60.sslip.io. Aucun autre service touché. Détails sans secret : `distributed/deploy/COOLIFY.md`.
+- Vérifié en production : `kill -9` d'un worker → reprise depuis le checkpoint ; redémarrage du coordinateur → état persistant et tâche interrompue
+  terminée. Les vérifications ont utilisé des tâches synthétiques et des workers dans le conteneur ; aucun PC externe n'est encore branché.
+- Promotion d'un champion désormais impossible sans évaluation appariée fiable (n ≥ 192, p < 0,05, CPU, une version, graines de confirmation inédites).
+- Demandes de `docs/DISTRIBUTED_REQUIREMENTS.md` traitées : `eval_big`/`val_common`/`coverage` autorisés, `ppo2 --real`, profils `OFSI_OBS`/`OFSI_REWARD`
+  par tâche (hérités, blocage si différents), empreintes `reward`/`training` étendues à `vecenv2.py`/`realistic.py`/`pretrain.py`. Les checkpoints et données
+  de la file (`runs/bc_real_v3b`, `data/demos_real_v3ab`, `data/val_common_v3`) **ne sont pas dans git** : à envoyer au coordinateur
+  (`ofsi_dist.py upload ... --kind checkpoint|dataset`) depuis la session qui les possède, puis à référencer en `inputs`.
+- **Comparaison du professeur aux comportements humains réels : BLOQUÉE, faute de données.** Le seul enregistrement disponible hors ligne
+  (`vendor/openfront-engine/records/demoGame1.json`) contient 1 joueur et 1 action (son apparition). Les parties humaines réelles sont sur les serveurs officiels :
+  les solliciter contredit la règle d'isolement du projet (GOAL), et leur hôte n'est pas joignable depuis cette session. Il faut une décision :
+  fournir des fichiers de parties enregistrées, ou autoriser explicitement un téléchargement en lecture seule de parties publiques.

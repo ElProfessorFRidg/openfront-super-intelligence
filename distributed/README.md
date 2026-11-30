@@ -4,6 +4,9 @@ Ce dossier ajoute au projet un système de calcul distribué **sans rien remplac
 expériences en cours de la PR #1 continuent de fonctionner à l'identique. Le système **réutilise** les scripts existants (`ofsi/rl2/ppo2.py`,
 `ofsi/rl2/eval2.py`, les scripts de collecte, etc.) : il les fait tourner sur d'autres machines, il ne les réécrit pas.
 
+> **Déployé en production le 2026-11-30** sur le VPS Coolify : https://ofsi.57.128.183.60.sslip.io (projet isolé, limites strictes, quota 10 Go).
+> Opérations, vérifications réelles et procédures : [`deploy/COOLIFY.md`](deploy/COOLIFY.md).
+>
 > **État honnête (2026-11-29).** Tout ce qui est décrit ici est implémenté et **testé sur une seule machine** : plusieurs workers sous forme de processus
 > séparés, un coordinateur HTTP réel, des parties réelles sur le moteur officiel, Docker et le TLS. **Aucune validation sur plusieurs ordinateurs réels n'a été faite**,
 > faute de VPS et d'ordinateurs connectés depuis cette session. La section 11 détaille ce qui a été mesuré, ce qui a été simulé et ce qui reste à valider.
@@ -186,10 +189,21 @@ Format : `examples/*.json`. Les champs clés d'une tâche sont :
 | `watch` | `{"metric", "patience", "min_delta", "on_stagnation": attention / suspend / cancel, "regression_drop"}` |
 | `obsolete_if` | tâches dont l'exécution rend celle-ci probablement obsolète (pénalité ×0,2 tant qu'elles tournent) |
 | `held` | créée en attente ; activée par une règle (`enable`) ou par Claude |
+| `env` | profils du projet **en liste blanche** : `OFSI_OBS` (v2/v3), `OFSI_REWARD` (linear/log), `OFSI_N_PLAYERS`, `OFSI_AGG`. Hérités du modèle source (`init_from`) ; un profil différent de celui du checkpoint **bloque** la tâche. Font partie de l'empreinte de la tâche. |
 | `replica` | répétition volontaire d'une tâche identique (sinon elle est **dédupliquée** : calcul redondant évité) |
 
 Les règles d'expérience (`rules`) se déclenchent sur `task_succeeded` ou `task_failed`, avec des conditions sur le résultat
 (`{"path": "result.p", "op": "<", "value": 0.05}`). Actions possibles : `set_priority`, `set_value`, `enable`, `cancel`, `suspend`, `attention`.
+
+**Promotion d'un champion** : un worker ne peut **pas** déclarer de champion (champ ignoré, événement `champion_claim_ignored`). Seul `POST /api/v1/promote`
+promeut, et seulement si le groupe d'évaluations appariées remplit toutes ces conditions :
+- n ≥ 192 parties appariées, sur au moins 2 fragments tous terminés ;
+- le candidat gagne plus de paires discordantes, avec McNemar exact p < 0,05 ;
+- une seule version de code, tous les fragments en CPU fp32 ;
+- des fragments `role: "confirmation"` sur des graines **jamais** utilisées en sélection ;
+- la référence est le champion courant.
+
+Le checkpoint promu est épinglé et la promotion est publiée. `GET /api/v1/promotion-check/<expérience>/<clé>` explique un refus. Code : `coordinator/promotion.py`.
 
 Chaque attribution est **journalisée avec sa justification** (événement `decision` : score, raisons, alternatives écartées, tâches inéligibles et pourquoi),
 visible dans l'interface et via `ofsi_dist.py events --type decision`.

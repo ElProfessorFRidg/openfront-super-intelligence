@@ -40,3 +40,12 @@ Detail `test_engine` (mesure) :
 6. Reprise sur LA MEME machine apres une suspension : le fichier STOP restait dans le dossier du run -> la tache (synthetique comme `ppo2.py`) s'arretait aussitot avec le code 0 et etait comptee REUSSIE avec un travail tronque (14/20 pas). Trouve par la CI (intermittent : depend de la machine qui reprend). Correctif : marqueurs STOP/PAUSE supprimes avant chaque demarrage + progression finale reelle transmise ; test `test_06b` (echoue sans le correctif, passe avec).
 7. Windows : lecture des checkpoints avec FILE_SHARE_DELETE (sinon `os.replace` de la tache peut echouer pendant que le worker lit le fichier) ; pas de double ecoute sur le port.
 5. Taches de test identiques fusionnees par la deduplication (comportement voulu) ; ajout de `replica` pour les repetitions volontaires.
+
+## Production (VPS Coolify, 2026-11-30) — voir `deploy/COOLIFY.md`
+- Auto-vérification isolée DANS le conteneur de production : 6/6.
+- Contre la production : version signée hors du VPS, bundle reconstruit dans le conteneur et identique octet pour octet ; 2 workers ; `kill -9` d'un worker
+  → reprise depuis le checkpoint ; redémarrage du coordinateur par Coolify puis redéploiement avec migration du schéma → état persistant, tâche
+  interrompue reprise depuis son checkpoint et terminée. HTTPS public avec certificat valide ; isolation réseau vérifiée.
+- Workers de test dans le conteneur du coordinateur, tâches synthétiques : **aucun ordinateur externe réel n'est encore connecté**.
+- Tests ajoutés : promotion uniquement sur preuve (`Promotion`, 2 tests : refus pour n, p, GPU, sélection, graines réutilisées, référence périmée ; acceptation),
+  profils par tâche (`test_11b`), migration de schéma (`test_schema_migration_adds_columns`). Total : 6 unitaires, 18 intégration.
