@@ -77,3 +77,14 @@ Detail `test_engine` (mesure) :
 - Correctif : `hidden_kwargs()` partout (CREATE_NO_WINDOW + SW_HIDE), `nvidia-smi` mis en cache 45 s, arrêt des tâches par `taskkill /T` (le CTRL_BREAK précédent échouait sans console).
   Test de contrôle du code source (aucun `subprocess` sans `hidden_kwargs`) ; test Windows `GetConsoleWindow() == 0` pour un enfant masqué. **À confirmer sur le PC : plus aucune fenêtre au démarrage.**
 - Journal fichier `worker.log` dans les deux modes : mode de lancement, commande exacte de chaque tâche, progression, erreur fatale.
+
+## Deuxième ordinateur réel et défauts révélés (2026-11-30)
+- Une deuxième machine Windows (distribution CUDA, RTX 5060) a rejoint le cluster : premier cluster à deux ordinateurs réels.
+- Défaut 1 — **limite de 260 caractères de Windows** : le plus long fichier du moteur fait 155 caractères ; avec `worker-data\engines\<16 hex>.tmp\` le chemin atteignait ~261 caractères
+  (`FileNotFoundError WinError 3` dans `link_engine`, tâches en échec « env » sur cette machine). Correctif : instance du moteur dans `worker-data\e\<10 hex>` (≈ 15 caractères de moins),
+  création/liens/copies en chemins étendus (`\\?\`), message d'erreur explicite (déplacer près de la racine ou activer les chemins longs). L'ancien dossier `engines` est nettoyé automatiquement.
+- Défaut 2 — **liste blanche trop stricte** : un paramètre JSON légitime (`agent_params={"ally_mode":"threats"}`) était refusé par `_safe`. Correctif : objet JSON plat contrôlé (clés alphanumériques,
+  valeurs scalaires sûres, aucun chemin ni option déguisée), passé comme UN argument (jamais par un shell). Autres paramètres : inchangés (stricts).
+- Défaut 3 — **agents de versions différentes** : l'agent (`worker.py`, `runners.py`) vient du paquet ZIP et n'est pas mis à jour par les versions de code. La version de l'agent (`AGENT_VERSION` = 1.4) est maintenant
+  affichée dans l'interface ; une tâche qui exige un agent récent (`agent_params`) n'est pas donnée à un ancien agent (raison explicite) au lieu d'échouer.
+- Tests : 13 unitaires (chemins étendus, JSON, lint des lancements), 27 d'intégration (`AgentVersion`), tests sur le vrai moteur avec le nouveau dossier court.

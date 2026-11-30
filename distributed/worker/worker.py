@@ -16,7 +16,7 @@ from distributed.common import bundle as B
 from distributed.worker import hw as HW
 from distributed.worker.runners import KINDS
 
-AGENT_VERSION = "1.0"
+AGENT_VERSION = "1.4"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -50,7 +50,7 @@ class Worker:
     def __init__(self, cfg):
         self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
         self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
-        for d in ("cache", "versions", "outbox", "logs", "engines"): (self.base / d).mkdir(parents=True, exist_ok=True)
+        for d in ("cache", "versions", "outbox", "logs", "e"): (self.base / d).mkdir(parents=True, exist_ok=True)
         set_log_file(self.base / "worker.log")
         self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
         self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
@@ -179,8 +179,10 @@ class Worker:
         for p in vs[self.cfg["keep_versions"]:]:
             if p.name != keep_vid: shutil.rmtree(p, ignore_errors=True)       # le lien vers l'instance du moteur est supprime, pas sa cible
         used = {os.path.realpath(v / "vendor" / "openfront-engine") for v in (self.base / "versions").iterdir()}
-        for inst in (self.base / "engines").iterdir():
-            if os.path.realpath(inst) not in used: shutil.rmtree(inst, ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
+        for root in ("e", "engines"):                                   # "engines" = ancien emplacement (chemins trop longs sous Windows)
+            if not (self.base / root).is_dir(): continue
+            for inst in (self.base / root).iterdir():
+                if os.path.realpath(inst) not in used: shutil.rmtree(_lp(inst), ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
         files =sorted((p for p in (self.base / "cache").iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True); tot = 0
         for p in files:
             tot += p.stat().st_size
@@ -348,32 +350,51 @@ def acquire_lock(path):
         f.close(); return None
 
 
+def extended_path(p, nt=None):
+    """Chemin etendu Windows (\\\\?\\) : leve la limite de 260 caracteres pour creer/lier/copier. Hors Windows : inchange. `nt` : forcer le mode (tests)."""
+    import ntpath
+    p = str(p); nt = (os.name == "nt") if nt is None else nt
+    if not nt or p.startswith("\\\\?\\"): return p
+    p = ntpath.abspath(p)
+    return "\\\\?\\UNC\\" + p[2:] if p.startswith("\\\\") else "\\\\?\\" + p
+
+
+def _lp(p): return extended_path(p)
+
+
 def link_engine(runtime, vdir):
-    """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (engines/<empreinte>/).
+    """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (e/<empreinte>/).
     Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
     de la version. Un arbre REEL (et non des liens symboliques par dossier) est indispensable : le chargeur tsx resout les alias `src/*` sans suivre les liens,
-    ce qui chargeait deux fois les memes modules (erreur moteur `unitInfo` mesuree le 2026-11-29). Plusieurs versions partagent la meme instance."""
+    ce qui chargeait deux fois les memes modules (erreur moteur `unitInfo` mesuree le 2026-11-29). Plusieurs versions partagent la meme instance.
+    Dossier COURT (`e\\<10 hex>`) et chemins etendus : le fichier le plus profond du moteur fait ~155 caracteres ; avec `worker-data\\engines\\<16 hex>.tmp\\` le
+    chemin depassait 260 caracteres sur un PC (WinError 3, mesure le 2026-11-30)."""
     import hashlib
     src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(str(src.resolve()).encode())
     for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
         if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
-    inst = vdir.parents[1] / "engines" / h.hexdigest()[:16]
+    inst = vdir.parents[1] / "e" / h.hexdigest()[:10]
     if not (inst / ".ready").exists():
-        tmp = inst.with_name(inst.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True)
-        for d, dirs, files in os.walk(src):
-            rel = pathlib.Path(d).relative_to(src)
-            if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
-            (tmp / rel).mkdir(parents=True, exist_ok=True)
-            for name in list(dirs):
-                p = pathlib.Path(d) / name
-                if p.is_symlink(): dirs.remove(name); _copy_link(p, tmp / rel / name)
-            for name in files:
-                p = pathlib.Path(d) / name; t = tmp / rel / name
-                if p.is_symlink(): _copy_link(p, t); continue
-                try: os.link(p, t)
-                except OSError: shutil.copy2(p, t)
-        shutil.copytree(vdir / "adapter", tmp / "osi")
-        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(inst, ignore_errors=True); os.replace(tmp, inst)
+        tmp = inst.with_name(inst.name + "~"); shutil.rmtree(_lp(tmp), ignore_errors=True); inst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            for d, dirs, files in os.walk(src):
+                rel = pathlib.Path(d).relative_to(src)
+                if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
+                os.makedirs(_lp(tmp / rel), exist_ok=True)
+                for name in list(dirs):
+                    p = pathlib.Path(d) / name
+                    if p.is_symlink(): dirs.remove(name); _copy_link(p, tmp / rel / name)
+                for name in files:
+                    p = pathlib.Path(d) / name; t = tmp / rel / name
+                    if p.is_symlink(): _copy_link(p, t); continue
+                    try: os.link(_lp(p), _lp(t))
+                    except OSError: shutil.copy2(_lp(p), _lp(t))
+            shutil.copytree(vdir / "adapter", tmp / "osi")
+        except OSError as e:
+            shutil.rmtree(_lp(tmp), ignore_errors=True)
+            raise RuntimeError(f"preparation du moteur impossible ({type(e).__name__}: {e}). Si c'est « chemin introuvable » : le dossier est trop profond pour Windows (260 caracteres) : "
+                               f"deplacez la distribution pres de la racine (ex. C:\\OFSI) ou activez les chemins longs (LongPathsEnabled). Dossier de travail : {vdir.parents[1]}") from e
+        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
     dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform.startswith("win"):
         import _winapi; _winapi.CreateJunction(str(inst), str(dst))

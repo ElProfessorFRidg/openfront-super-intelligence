@@ -319,6 +319,25 @@ class Enrollment(unittest.TestCase):
         self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_R/data/logs/rev_T.log")))
 
 
+class AgentVersion(unittest.TestCase):
+    """Une tache qui exige un agent recent (agent_params) n'est PAS donnee a un ancien agent (elle echouerait) : raison explicite, et donnee a un agent a jour."""
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v = cls.c.release(cls.repo)
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def machine(self, agent):
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"label": "t"})["enroll_token"]; f = Client(self.c.url).post("/api/v1/enroll", {"enroll_token": tok, "name": f"a{agent}", "hw": {}})
+        cl = Client(self.c.url, f["token"]); cl.post("/api/v1/worker/hello", {"agent": agent, "hw": {"cores": 8, "ram_gb": 16, "engine": True, "torch": True}}); return cl
+
+    def test_old_agent_skipped_new_agent_served(self):
+        self.c.submit({"experiment": {"id": "e_agent"}, "tasks": [{"id": "needs_json", "kind": "eval", "params": {"agent": "teacher", "agent_params": "{\"ally_mode\":\"threats\"}"}, "req": {"cores": 1}}]})
+        old = self.machine("1.0").post("/api/v1/worker/claim", {}); self.assertIsNone(old["task"]); self.assertIn("agent worker 1.4 requis", old["reason"])
+        new = self.machine("1.4").post("/api/v1/worker/claim", {}); self.assertEqual(new["task"]["id"], "needs_json")
+
+
 class Retarget(unittest.TestCase):
     """Apres un correctif, des taches fixees sur une ancienne version sont re-pointees vers la nouvelle (jamais pendant l'execution)."""
     @classmethod

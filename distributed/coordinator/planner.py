@@ -154,6 +154,9 @@ class Planner:
         if req.get("vram_gb", 0) > cap["vram"] and req.get("gpu") is True: return False, f"{req['vram_gb']} Go VRAM requis"
         if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"]: return False, "moteur OpenFront absent sur la machine"
         if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
+        need = (1, 4) if "agent_params" in L(t["params"], {}) else (1, 0)          # agent 1.4 : parametres JSON (agent_params), moteur en chemin court
+        have = tuple(int(x) if x.isdigit() else 0 for x in ((w["agent"] or "1.0").split(".") + ["0", "0"])[:2])
+        if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
         return True, ""
 

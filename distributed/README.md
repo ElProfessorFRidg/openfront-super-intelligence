@@ -182,6 +182,11 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    | le mettre en pause sans l'arrêter | `PAUSE_WORKER.bat` / `RESUME_WORKER.bat` ou bouton « pause » |
    | l'empêcher de redémarrer avec Windows | `UNINSTALL_AUTOSTART.bat` (un simple arrêt le laisse repartir au prochain démarrage) |
 
+   **Dossier d'installation** : Windows limite les chemins à 260 caractères et le moteur contient des fichiers très profonds. Extraire la distribution **près de la racine** (ex. `C:\\OFSI`) et non dans `Téléchargements\\...` évite
+   tout risque ; le worker raccourcit déjà son propre dossier (`worker-data\\e\\<10 hex>`) et utilise les chemins étendus, et dit explicitement quoi faire si ça échoue quand même.
+   **Mise à jour de l'agent** : le code des tâches suit automatiquement les versions signées, mais l'agent lui-même (`worker.py`, `runners.py`) vient du paquet ZIP : après une évolution de l'agent
+   (numéro affiché par machine dans l'interface), retélécharger `ofsi-worker-vps.zip` et l'extraire en remplaçant les fichiers, puis `STOP_WORKER.bat` et relancer.
+
    **Aucune fenêtre qui clignote** : un processus sans console (`pythonw.exe`) qui lance un programme console ouvre une fenêtre pour chacun. Tout lancement du worker
    (`nvidia-smi`, sonde Python, proxy, processus des tâches, arrêt forcé) passe donc par `hidden_kwargs()` (`CREATE_NO_WINDOW` + `SW_HIDE`) ; un test contrôle le code source
    pour qu'aucun lancement ne puisse l'oublier. **Journal** : `worker-data\worker.log` dans les deux modes (console + fichier, rotation à 5 Mo) avec le mode de lancement,

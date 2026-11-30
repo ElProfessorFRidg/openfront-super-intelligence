@@ -117,6 +117,21 @@ class Units(unittest.TestCase):
         self.assertTrue((d / "worker.log.1").exists()); self.assertEqual(len((d / "worker.log").read_text(encoding="utf-8").splitlines()), 1)
         W.set_log_file(None); rmtree_force(d)
 
+    def test_extended_windows_paths(self):
+        from distributed.worker.worker import extended_path as xp
+        self.assertEqual(xp("C:\\Users\\a\\b", nt=True), "\\\\?\\C:\\Users\\a\\b")
+        self.assertEqual(xp("\\\\serveur\\partage\\x", nt=True), "\\\\?\\UNC\\serveur\\partage\\x")
+        self.assertEqual(xp("\\\\?\\C:\\deja", nt=True), "\\\\?\\C:\\deja"); self.assertEqual(xp("/tmp/x", nt=False), "/tmp/x")
+
+    def test_json_params_are_flat_and_safe(self):
+        from distributed.worker.runners import _args, EVAL_ALLOWED
+        ok = _args({"agent_params": "{\"ally_mode\":\"threats\"}", "per": 2}, EVAL_ALLOWED)
+        self.assertEqual(ok, ["--per", "2", "--agent-params", "{\"ally_mode\":\"threats\"}"] if ok[0] == "--per" else ok)
+        self.assertIn("--agent-params", ok); self.assertEqual(_args({"agent_params": {"a": 1, "b": True, "c": None}}, EVAL_ALLOWED)[1], "{\"a\":1,\"b\":true,\"c\":null}")
+        for bad in ('{"x": {"imbrique": 1}}', '{"x": "../../etc"}', '{"x": "/abs"}', '{"x": "--option"}', '{"x": "C:\\\\win"}', '["liste"]', '{"cle invalide": 1}', "pas du json"):
+            with self.assertRaises((ValueError, TypeError)): _args({"agent_params": bad}, EVAL_ALLOWED)
+        with self.assertRaises(ValueError): _args({"per": "../x"}, EVAL_ALLOWED)                     # les autres parametres restent stricts
+
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
         for bad in ("../x", "/etc/passwd", "C:\\Windows", "a;rm -rf /", "$(id)"):

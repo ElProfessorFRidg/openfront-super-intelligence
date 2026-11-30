@@ -14,10 +14,23 @@ def _safe(v):
     return s
 
 
+JSON_PARAMS = {"agent_params"}          # parametres dont la valeur est un OBJET JSON plat (ex. {"ally_mode":"threats"}) passe tel quel comme UN argument (jamais par un shell)
+
+
+def _json_arg(v):
+    """Objet JSON plat {cle: nombre|texte|booleen|null}, cles alphanumeriques : refuse tout le reste (pas de chemin, pas d'imbrication, pas d'option deguisee)."""
+    o = json.loads(v) if isinstance(v, str) else v
+    if not isinstance(o, dict) or len(o) > 30: raise ValueError(f"parametre JSON refuse : {str(v)[:80]!r}")
+    for k, x in o.items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,40}", str(k)) or not (x is None or isinstance(x, (bool, int, float)) or (isinstance(x, str) and len(x) <= 80 and SAFE.match(x) and ".." not in x and not x.startswith(("/", "\\", "-")) and not re.match(r"^[A-Za-z]:", x))):
+            raise ValueError(f"parametre JSON refuse : {k}={x!r}")
+    return json.dumps(o, separators=(",", ":"), sort_keys=True)
+
+
 def _args(params, allowed, bools=()):
     out = []
     for k, flag in allowed.items():
-        if k in params and params[k] is not None and params[k] != "": out += [flag, _safe(params[k])]
+        if k in params and params[k] is not None and params[k] != "": out += [flag, _json_arg(params[k]) if k in JSON_PARAMS else _safe(params[k])]
     for k, flag in bools:
         if params.get(k): out.append(flag)
     return out
