@@ -127,7 +127,7 @@ def backup_config(home, tag="pre-setup"):
     shutil.copy2(home.config, dst); return dst
 
 
-def configure(home, url, name="", proxy="", public_key="", enroll_token="", runtime_root="", use_gpu=True, max_cores=None, force=False):
+def configure(home, url, name="", proxy="", public_key="", enroll_token="", runtime_root="", use_gpu=True, max_cores=None, force=False, machine_scope=False):
     """Ecrit/complete worker.json. Si une configuration existe : sauvegarde, puis fusion NON destructive (cles existantes conservees sauf celles explicitement donnees).
     Le jeton d'enrolement n'est ecrit que s'il est fourni ; identite et jeton du worker (worker-data/state.json) ne sont jamais touches : pas de double enrolement."""
     home.ensure()
@@ -138,11 +138,14 @@ def configure(home, url, name="", proxy="", public_key="", enroll_token="", runt
     def setv(k, v):
         if v not in (None, ""): cfg[k] = v
     setv("coordinator", url.rstrip("/")); setv("name", name); setv("proxy", proxy); setv("public_key", public_key); setv("runtime_root", runtime_root)
-    if enroll_token and not (legacy and not force): cfg["enroll_token"] = enroll_token      # worker deja enrole : jeton d'enrolement inutile (et pas de reenrolement)
+    if enroll_token and not (legacy and not force):
+        from distributed.exe import secrets as sec
+        cfg["enroll_token"] = sec.protect(enroll_token, machine=bool(machine_scope))       # DPAPI (Windows) ; jamais en clair dans worker.json      # worker deja enrole : jeton d'enrolement inutile (et pas de reenrolement)
     cfg.setdefault("work_dir", "worker-data"); cfg.setdefault("limits", {})
     cfg["limits"]["use_gpu"] = bool(use_gpu)
     if max_cores: cfg["limits"]["max_cores"] = int(max_cores)
     core.write_json_atomic(home.config, cfg)
+    from distributed.exe import secrets as sec; sec.restrict_file(home.config)
     mig = {"time": core.now_iso(), "backup": str(bak) if bak else None, "kept_identity": legacy, "tool_version": core.EXE_VERSION}
     core.write_json_atomic(home.supervisor_dir / "migration.json", mig)
     return {"config": str(home.config), "backup": mig["backup"], "migrated_in_place": legacy}
@@ -236,7 +239,7 @@ def run(args, home):
         if not tok and not args.noninteractive and sys.stdin and sys.stdin.isatty(): tok = getpass.getpass("Jeton d'enrolement (saisie masquee, facultatif) : ")
         if args.dry_run:
             core.emit({"ok": True, "dry_run": True, "would_write": str(home.config)}, as_json, f"[dry-run] ecrirait {home.config}"); return core.EXIT_OK
-        r = configure(home, args.url, args.name or "", args.proxy or "", args.public_key or "", tok, args.runtime_root or "", not args.cpu_only, args.max_cores, args.force)
+        r = configure(home, args.url, args.name or "", args.proxy or "", args.public_key or "", tok, args.runtime_root or "", not args.cpu_only, args.max_cores, args.force, args.machine_scope)
         core.emit({"ok": True, **r}, as_json, f"Configuration ecrite : {r['config']}" + (f" (sauvegarde {r['backup']})" if r["backup"] else "")); return core.EXIT_OK
     rep = check(home, deep=args.deep)
     core.emit(rep, as_json, human(rep)); return core.EXIT_OK if rep["ready"] else core.EXIT_PREREQ

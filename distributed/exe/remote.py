@@ -47,6 +47,7 @@ def fetch_index(home, base, channel, public_key, cfg=None, now=None, current=Non
     v = idx["version"]
     if idx.get("halt"): return {"action": "none", "reason": "deploiement suspendu par l'operateur (halt)", "index": idx}
     if v in (idx.get("revoked") or []): return {"action": "none", "reason": f"version {v} revoquee", "index": idx}
+    if v in updater.failed_versions(home): return {"action": "none", "reason": f"version {v} deja echouee sur cette machine (disjoncteur local) ; attendre une version corrigee", "index": idx}
     if cfg.get("update_pin") and cfg["update_pin"] != v: return {"action": "none", "reason": f"version epinglee localement ({cfg['update_pin']})", "index": idx}
     if cfg.get("update_defer_until") and now < float(cfg["update_defer_until"]) and not idx.get("urgent"): return {"action": "none", "reason": "mise a jour reportee localement", "index": idx}
     if updater.vkey(v) <= updater.vkey(current): return {"action": "none", "reason": f"deja a jour ({current})", "index": idx}
@@ -65,6 +66,9 @@ def apply(home, base, channel, public_key, cfg=None, drain=True, dry_run=False, 
     if manifest.get("version") != idx["version"]: raise updater.UpdateError("UPD_MANIFEST", "le manifeste ne correspond pas a l'index")
     if dry_run: return {"ok": True, "dry_run": True, "action": "update", "version": idx["version"], "package": idx["package"]}
     pk = transfer.download(_join(base, idx["package"]), tmp / f"pkg-{idx['version']}.zip", sha256=manifest.get("package_sha256"), size=idx.get("size"), **kw)["path"]
-    r = updater.update(home, mp, pk, public_key, drain=drain)
+    try: r = updater.update(home, mp, pk, public_key, drain=drain)
+    except updater.UpdateError as e:
+        if e.code in ("UPD_SELFTEST", "UPD_HEALTH"): updater._record_failure(home, idx["version"], str(e))        # disjoncteur : pas de nouvelle tentative automatique de cette version
+        raise
     for f in (mp, pk): pathlib.Path(f).unlink(missing_ok=True)
     return {**r, "channel": channel, "urgent": d["urgent"]}

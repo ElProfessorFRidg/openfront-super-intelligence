@@ -131,10 +131,20 @@ def update(home, manifest_path, package_path, public_key=None, drain=True, allow
         ok, why = selftest(vdir, manifest, runner=runner)                 # healthcheck apres activation
         if not ok: raise UpdateError("UPD_HEALTH", why)
     except Exception as e:
+        _record_failure(home, manifest["version"], str(e))
         if old: core.write_json_atomic(pointer_path(home), old)
         else: pointer_path(home).unlink(missing_ok=True)
         raise UpdateError(getattr(e, "code", "UPD_HEALTH"), f"echec apres activation, retour arriere automatique : {e}")
     return {"ok": True, **plan, "restart_needed": was_running, "pruned": prune(home)}
+
+
+def _record_failure(home, version, why):
+    """Disjoncteur local : une version dont l'activation a echoue (puis retour arriere) n'est PAS reessayee automatiquement ; visible dans le Manager."""
+    f = home.supervisor_dir / "update-state.json"; st = core.read_json(f, {}) or {}
+    st.setdefault("failed", {})[version] = {"time": core.now_iso(), "why": why[:200]}; core.write_json_atomic(f, st)
+
+
+def failed_versions(home): return set(((core.read_json(home.supervisor_dir / "update-state.json", {}) or {}).get("failed") or {}))
 
 
 def rollback(home):

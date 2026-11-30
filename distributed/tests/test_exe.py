@@ -135,7 +135,7 @@ class SetupTests(TmpHome):
     def test_check_not_ready_without_config_then_configure_and_backup(self):
         rep = setupx.check(self.home); self.assertFalse(rep["ready"]); self.assertIn("config", rep["blocking"]); json.dumps(rep)
         r = setupx.configure(self.home, "https://x.example/", name="pc1", enroll_token="ENROLL-SECRET"); self.assertIsNone(r["backup"])
-        cfg = json.loads(self.home.config.read_text()); self.assertEqual(cfg["coordinator"], "https://x.example"); self.assertEqual(cfg["enroll_token"], "ENROLL-SECRET")
+        cfg = json.loads(self.home.config.read_text()); self.assertEqual(cfg["coordinator"], "https://x.example"); self.assertNotEqual(cfg["enroll_token"], "ENROLL-SECRET"); from distributed.exe import secrets as _s; self.assertEqual(_s.reveal(cfg["enroll_token"]), "ENROLL-SECRET")      # jamais en clair
         r = setupx.configure(self.home, "https://y.example"); self.assertTrue(pathlib.Path(r["backup"]).exists()); self.assertEqual(json.loads(pathlib.Path(r["backup"]).read_text())["coordinator"], "https://x.example")
         ok, _ = setupx.rollback_migration(self.home); self.assertTrue(ok); self.assertEqual(json.loads(self.home.config.read_text())["coordinator"], "https://x.example")
         self.assertNotIn("ENROLL-SECRET", json.dumps(core.redact(setupx.check(self.home))))
@@ -159,7 +159,7 @@ class SetupTests(TmpHome):
         self.assertEqual(cli.main(["--home", str(self.home.root), "setup", "--url", "https://x", "--noninteractive", "--json"]), core.EXIT_USAGE); self.assertFalse(self.home.config.exists())
         tf = self.tmp / "tok"; tf.write_text("T0K\n")
         self.assertEqual(cli.main(["--home", str(self.home.root), "setup", "--url", "https://x", "--noninteractive", "--yes", "--token-file", str(tf), "--json"]), core.EXIT_OK)
-        self.assertEqual(json.loads(self.home.config.read_text())["enroll_token"], "T0K")
+        from distributed.exe import secrets as _s; self.assertEqual(_s.reveal(json.loads(self.home.config.read_text())["enroll_token"]), "T0K")
         self.assertEqual(cli.main(["--home", str(self.home.root), "setup", "--check", "--json"]), core.EXIT_PREREQ)                  # engine absent : pas de faux succes
 
     def test_windows_store_alias_discarded(self):

@@ -443,6 +443,10 @@ def main():
         if not sys.stdin or not sys.stdin.isatty(): sys.exit(f"configuration absente : {cfgp} (copiez worker.example.json)")
         init_config(cfgp)
     cfg = json.loads(cfgp.read_text(encoding="utf-8-sig"))
+    if isinstance(cfg.get("enroll_token"), str) and cfg["enroll_token"].split(":", 1)[0] in ("plain", "dpapi-user", "dpapi-machine"):      # jeton protege par OFSI-Setup (DPAPI / 0600)
+        from distributed.exe import secrets as _sec
+        try: cfg["enroll_token"] = _sec.reveal(cfg["enroll_token"])
+        except OSError as e: sys.exit(f"jeton d'enrolement illisible avec ce compte : {e} (refaire `setup --url ... --yes` sous le compte du service)")
     if not cfg.get("work_dir"): cfg["work_dir"] = str(cfgp.resolve().parent / "worker-data")
     elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
     if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])

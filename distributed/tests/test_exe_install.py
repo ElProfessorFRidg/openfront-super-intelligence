@@ -4,7 +4,7 @@ Lancer : python -m unittest distributed.tests.test_exe_install -v"""
 import hashlib, http.server, io, json, os, pathlib, stat, subprocess, sys, tarfile, tempfile, threading, time, unittest, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
-from distributed.exe import core, transfer, runtime, remote, updater, winservice, supervisor, cli
+from distributed.exe import secrets as sec, core, transfer, runtime, remote, updater, winservice, supervisor, cli
 from distributed.tests.test_exe import TmpHome, make_release, free_port
 from distributed.tests.harness import rmtree_force
 
@@ -276,6 +276,37 @@ class RemoteUpdateTests(TmpHome):
         self.publish("2.1.0"); self.assertEqual(cli.main(["--home", str(self.home.root), "update", "--url", self.base, "--check", "--json"]), 0)
         self.assertIsNone(updater.read_pointer(self.home).get("current")); self.assertEqual(cli.main(["--home", str(self.home.root), "update", "--url", self.base, "--json"]), 0)
         self.assertEqual(updater.read_pointer(self.home)["current"], "2.1.0")
+
+
+class SecretsAndBreakerTests(TmpHome):
+    def test_protect_roundtrip_and_setup_never_writes_plain_token(self):
+        v = sec.protect("TOP-SECRET"); self.assertTrue(sec.is_protected(v)); self.assertNotIn("TOP-SECRET", v); self.assertEqual(sec.reveal(v), "TOP-SECRET"); self.assertEqual(sec.reveal("brut"), "brut")
+        from distributed.exe import setupx
+        setupx.configure(self.home, "https://x", enroll_token="TOP-SECRET"); raw = self.home.config.read_text(); self.assertNotIn("TOP-SECRET", raw)
+        self.assertEqual(sec.reveal(json.loads(raw)["enroll_token"]), "TOP-SECRET")
+        if not core.IS_WINDOWS: self.assertEqual(stat.S_IMODE(self.home.config.stat().st_mode), 0o600)
+
+    def test_worker_main_decodes_protected_token(self):
+        from distributed.worker import worker as W
+        cfg = {"coordinator": "http://127.0.0.1:9", "enroll_token": sec.protect("TOK"), "work_dir": str(self.home.data)}; self.home.config.write_text(json.dumps(cfg)); seen = {}
+        class Stop(Exception): pass
+        def fake_init(c): seen["tok"] = c["enroll_token"]; raise Stop()
+        old = W.Worker.__init__; W.Worker.__init__ = lambda self, c: fake_init(c)
+        try:
+            sys.argv = ["w", "--config", str(self.home.config)]
+            with self.assertRaises(Stop): W.main()
+        finally: W.Worker.__init__ = old
+        self.assertEqual(seen["tok"], "TOK")
+
+    def test_circuit_breaker_blocks_retry_of_failed_version(self):
+        sk = os.urandom(32); pk = ed25519.public_key(sk).hex(); self.home.config.write_text(json.dumps({"public_key": pk})); site = self.tmp / "site"; site.mkdir()
+        mp, pkg = make_release(self.tmp, "2.5.0", sk, entry_ok=False); (site / mp.name).write_bytes(mp.read_bytes()); (site / pkg.name).write_bytes(pkg.read_bytes())
+        idx = {"product": updater.PRODUCT, "channel": "stable", "sequence": 1, "expires": time.time() + 600, "version": "2.5.0", "manifest": mp.name, "package": pkg.name}
+        (site / "stable.json").write_text(json.dumps(B.sign_manifest(idx, sk.hex())))
+        with self.assertRaises(updater.UpdateError): remote.apply(self.home, site.as_uri(), "stable", pk, {"public_key": pk})                  # auto-test echoue (protocole incompatible)
+        self.assertIn("2.5.0", updater.failed_versions(self.home))
+        idx["sequence"] = 2; (site / "stable.json").write_text(json.dumps(B.sign_manifest(idx, sk.hex())))
+        r = remote.apply(self.home, site.as_uri(), "stable", pk, {"public_key": pk}); self.assertEqual(r["action"], "none"); self.assertIn("disjoncteur", r["reason"])
 
 
 class ServiceAndProfileTests(TmpHome):

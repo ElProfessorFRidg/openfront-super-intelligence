@@ -61,8 +61,8 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - Matrice CUDA (`runtime.CUDA_MATRIX`) = point de départ **non validé sur GPU réels** ici : le choix est confirmé par un vrai calcul GPU après installation, sinon repli CPU explicite (`runtime install --variant cpu`). Pas d'AMD/DirectML/ROCm.
 - Les bundles CUDA sont volumineux (plusieurs Go) : produits à la demande (`--full-setup cu128`), pas en CI par défaut.
 - Pas de GUI native (WPF/WinUI) : Manager = page web locale ; pas d'icône de notification.
-- Secrets : le jeton du worker reste dans `worker-data/state.json` (ACL du dossier) ; DPAPI/Credential Manager non implémenté.
-- Rollout : le pourcentage et le `halt` sont décidés côté serveur ; l'arrêt automatique sur taux d'échec nécessite un retour télémétrique (catégorie 03/09), non implémenté.
+- Secrets : le jeton d'enrôlement est stocké **protégé** (DPAPI sous Windows, `--machine-scope` pour un service ; base64 + fichier 0600 sous Linux, donc sans chiffrement) ; le jeton du worker, lui, reste dans `worker-data/state.json` (ACL du dossier).
+- Rollout : pourcentage et `halt` décidés côté serveur ; **disjoncteur local** (une version qui échoue n'est pas réessayée). L'arrêt automatique du déploiement sur taux d'échec *global* exige un retour télémétrique vers le coordinateur (catégorie 03), non implémenté.
 - Intégrité de Node : SHA-256 de `SHASUMS256.txt` récupéré en TLS (pas la signature GPG de Node).
 - Les EXE embarquent Python mais le **runtime d'entraînement** reste un runtime isolé installé par Setup (jamais global), comme prévu par le plan.
 - Pas d'attestation de provenance sur les PR (seulement sur push) ; SBOM = composants embarqués et bundle, pas une analyse de licences.
