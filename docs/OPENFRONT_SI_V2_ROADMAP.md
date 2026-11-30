@@ -57,6 +57,8 @@ Spécifications : [Worker Manager](WORKER_MANAGER_V2_PLAN.md) ; [audit contradic
 
 Spécifications : [Worker Manager, sections 5–6](WORKER_MANAGER_V2_PLAN.md), [Compute Lab](RESEARCH_CENTER_FEATURE_BACKLOG.md). Dépendances : socle 03, détection fiable 01, observabilité 02. Mesures avant/après à workload identique.
 
+**Audit moteur PERF-REV-001 :** [Engine Performance V2](ENGINE_PERFORMANCE_V2_REVIEW.md) — revue du code réel de la PR #1 et du moteur officiel épinglé : mode headless exact, suppression des previews ferroviaires, index de frontières, géométrie/naval, snapshots, IPC et parallélisme. Lots P1–P9 proposés, gains à mesurer ; aucune implémentation dans cette PR.
+
 ## 05 — Research Studio, entraînements, modèles et datasets
 
 **Produit :** laboratoire scientifique et registre de provenance. Responsable proposé : équipe ML/expériences.
