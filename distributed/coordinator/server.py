@@ -42,10 +42,15 @@ class App:
             if w: return "worker", w
         return None, None
 
-    def sweeper(self, every=10):
+    def sweeper(self, every=10, maintenance_every=600):
+        last = 0
         while not self.stop.wait(every):
             try: self.planner.sweep()
             except Exception: traceback.print_exc()
+            if time.time() - last > maintenance_every:
+                last = time.time()
+                try: self.store.maintenance()
+                except Exception: traceback.print_exc()
 
     # ------------------------------------------------------------------ vues
     def status(self):
@@ -69,7 +74,7 @@ class App:
         return {"t": time.time(), "workers": ws, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
                 "experiments": exps, "storage": {"used_bytes": s.used_bytes(), "quota_bytes": s.quota},
                 "versions": q("SELECT id,commit_sha,status,created,notes FROM versions ORDER BY created DESC LIMIT 20"), "publish": pub,
-                "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
+                "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "champion": (q("SELECT sha,experiment,compare_key,t FROM champions ORDER BY id DESC LIMIT 1") or [None])[0], "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
 
     def tasks(self, qs):
         where, args = [], []
@@ -147,7 +152,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
             role, w = app.role(self.headers)
-            if role is None: return self._send(401, {"error": "non authentifie"})
+            if role is None:
+                time.sleep(0.5)                       # ralentit les essais de jetons (force brute)
+                return self._send(401, {"error": "non authentifie"})
             m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
             if m and method == "PUT":
                 if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
@@ -223,6 +230,14 @@ class Handler(BaseHTTPRequestHandler):
                 for r in rows: r["manifest"] = L(r["manifest"]); r["equiv"] = L(r["equiv"])
                 return self._send(200, rows)
             if p == "/api/v1/artifacts": return self._send(200, s.q("SELECT sha,size,kind,name,created,worker,task_id,pinned FROM artifacts ORDER BY created DESC LIMIT 500"))
+            if p == "/api/v1/champions":
+                rows = s.q("SELECT id,t,sha,experiment,compare_key,why,evidence FROM champions ORDER BY id DESC")
+                for r in rows: r["evidence"] = L(r["evidence"])
+                return self._send(200, rows)
+            m = re.fullmatch(r"/api/v1/promotion-check/([\w.-]+)/([\w.:-]+)", p)
+            if m:
+                from .promotion import evaluate_promotion
+                ok, d = evaluate_promotion(app, m.group(1), m.group(2), float(qs.get("alpha", ["0.05"])[0])); return self._send(200, {"eligible": ok, **d})
             if p == "/api/v1/publish": return self._send(200, s.q("SELECT id,path,status,commit_sha,error,created FROM publish ORDER BY id DESC LIMIT 200"))
             m = re.fullmatch(r"/api/v1/aggregate/([\w.-]+)", p)
             if m: return self._send(200, app.aggregate(m.group(1)))
@@ -302,6 +317,9 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             with s.tx() as db: db.execute("UPDATE artifacts SET pinned=? WHERE sha=?", (1 if b.get("pinned", True) else 0, m.group(1)))
             return self._send(200, {"ok": True})
+        if p == "/api/v1/promote" and method == "POST":
+            from .promotion import promote
+            return self._send(200, promote(app, b["experiment"], b["compare_key"], float(b.get("alpha", 0.05)), b.get("why", "")))
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
         if p == "/api/v1/publish/flush" and method == "POST":
             return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})

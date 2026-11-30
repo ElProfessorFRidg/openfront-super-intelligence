@@ -29,6 +29,7 @@ CREATE INDEX IF NOT EXISTS events_att ON events(attention, acked);
 CREATE TABLE IF NOT EXISTS results(result_id TEXT PRIMARY KEY, task_id TEXT, lease_id TEXT, worker_id TEXT, t REAL, outcome TEXT, accepted TEXT, response TEXT);
 CREATE TABLE IF NOT EXISTS metrics(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, step INTEGER, t REAL, row TEXT);
 CREATE INDEX IF NOT EXISTS metrics_task ON metrics(task_id, id);
+CREATE TABLE IF NOT EXISTS champions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REAL, sha TEXT, experiment TEXT, compare_key TEXT, evidence TEXT, why TEXT);
 CREATE TABLE IF NOT EXISTS publish(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, content TEXT, created REAL, status TEXT DEFAULT 'pending', commit_sha TEXT, error TEXT);
 """
 J = json.dumps
@@ -40,10 +41,11 @@ def hash_token(t): return hashlib.sha256(("ofsi-dist:" + t).encode()).hexdigest(
 
 
 class Store:
-    def __init__(self, data_dir, artifact_quota_gb=5.0, max_artifact_mb=512):
+    def __init__(self, data_dir, artifact_quota_gb=5.0, max_artifact_mb=512, min_free_disk_gb=None):
         self.dir = pathlib.Path(data_dir); self.dir.mkdir(parents=True, exist_ok=True); (self.dir / "artifacts").mkdir(exist_ok=True); (self.dir / "bundles").mkdir(exist_ok=True)
         self.db = sqlite3.connect(self.dir / "coordinator.sqlite3", check_same_thread=False, isolation_level=None); self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock(); self.quota = int(artifact_quota_gb * 2**30); self.max_artifact = int(max_artifact_mb * 2**20)
+        self.min_free = float(os.environ.get("OFSI_MIN_FREE_DISK_GB", "8") if min_free_disk_gb is None else min_free_disk_gb) * 2**30
         with self.lock: self.db.executescript(SCHEMA); self.db.execute("PRAGMA synchronous=NORMAL")
 
     # ---------- transactions ----------
@@ -110,6 +112,12 @@ class Store:
         """Ecrit puis VERIFIE le SHA-256 avant de publier (fichier temporaire + rename). Idempotent : meme contenu = meme artefact."""
         if length > self.max_artifact: return 413, f"artefact trop gros ({length} > {self.max_artifact} octets)"
         if self.q1("SELECT 1 FROM artifacts WHERE sha=?", (sha,)) and self.artifact_path(sha).exists(): return 200, "deja present"
+        free = shutil.disk_usage(self.dir).free
+        if free - length < self.min_free:      # disque PARTAGE du VPS : on ne le remplit jamais au-dela de la marge, quel que soit le quota
+            self.gc(need=length)
+            if shutil.disk_usage(self.dir).free - length < self.min_free:
+                with self.tx() as db: self.event(db, "disk_low", "error", task=task_id, worker=worker, attention=True, free_gb=round(free / 2**30, 2), need=length)
+                return 507, "espace disque du VPS sous la marge de securite (le worker garde le fichier et reessaiera)"
         if self.used_bytes() + length > self.quota:
             self.gc(need=length)
             if self.used_bytes() + length > self.quota:
@@ -144,6 +152,18 @@ class Store:
                 r = L(t["resolved"], {})
                 if r.get("init_sha"): refs.add(r["init_sha"])
         return refs
+
+    def maintenance(self, keep_metrics=5000, keep_snapshots=7):
+        """Taches periodiques : ramasse-miettes, plafond des metriques par tache, instantane quotidien de la base (VACUUM INTO, coherent)."""
+        freed = self.gc()
+        with self.tx() as db:
+            for r in db.execute("SELECT task_id, COUNT(*) n FROM metrics GROUP BY task_id HAVING n > ?", (keep_metrics,)).fetchall():
+                db.execute("DELETE FROM metrics WHERE task_id=? AND id NOT IN (SELECT id FROM metrics WHERE task_id=? ORDER BY id DESC LIMIT ?)", (r["task_id"], r["task_id"], keep_metrics))
+        snap = self.dir / "snapshots"; snap.mkdir(exist_ok=True); today = snap / time.strftime("coordinator_%Y%m%d.sqlite3")
+        if not today.exists():
+            with self.lock: self.db.execute(f"VACUUM INTO '{today}'")
+            for old in sorted(snap.glob("coordinator_*.sqlite3"))[:-keep_snapshots]: old.unlink(missing_ok=True)
+        return freed
 
     def gc(self, need=0):
         """Libere de la place : supprime d'abord les artefacts NON epingles et NON references, du plus ancien acces au plus recent.

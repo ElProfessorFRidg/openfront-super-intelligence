@@ -320,6 +320,7 @@ class Planner:
     def _finish_success(self, db, t, worker_id, body):
         tid = t["id"]; res = dict(body.get("result") or {})
         if body.get("artifacts"): res["artifacts"] = body["artifacts"]
+        claimed = bool(res.pop("champion", None))
         db.execute("UPDATE tasks SET status='succeeded', result=?, finished=?, updated=?, control='', lease_id=NULL, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), progress=COALESCE(?,progress) WHERE id=?",
                    (J(res), time.time(), time.time(), body.get("checkpoint_sha", ""), J(body["progress"]) if body.get("progress") else None, tid))
         self._account(db, t, body)
@@ -331,9 +332,9 @@ class Planner:
             w = db.execute("SELECT perf FROM workers WHERE id=?", (worker_id,)).fetchone(); perf = L(w["perf"], {}); key = f"{t['kind']}:{t['unit']}"; r = units / el
             perf[key] = round(r if key not in perf else 0.7 * perf[key] + 0.3 * r, 6); db.execute("UPDATE workers SET perf=? WHERE id=?", (J(perf), worker_id))
         self.s.event(db, "task_succeeded", task=tid, worker=worker_id, experiment=t["experiment_id"], summary=res.get("summary", ""), elapsed_s=body.get("elapsed_s"))
-        if res.get("champion"): self.s.event(db, "new_champion", "success", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=True, sha=body.get("checkpoint_sha", ""), detail=res.get("summary", ""))
+        if claimed: self.s.event(db, "champion_claim_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"],
+                                                   why="un worker ne peut pas declarer de champion : promotion uniquement par /api/v1/promote (evaluation appariee)")
         if res.get("discovery"): self.s.event(db, "discovery", "success", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=True, detail=res["discovery"])
-        if body.get("checkpoint_sha") and res.get("champion"): db.execute("UPDATE artifacts SET pinned=1 WHERE sha=?", (body["checkpoint_sha"],))
         self._publish_task(db, t, worker_id, body, "succeeded")
         self._rules(db, t["experiment_id"], tid, "task_succeeded", res)
 

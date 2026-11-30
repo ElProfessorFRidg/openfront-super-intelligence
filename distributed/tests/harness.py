@@ -9,6 +9,7 @@ from distributed.coordinator import planner as P
 from distributed.coordinator.server import App, make_server
 
 ADMIN = "test-admin-token-0123456789abcdef"
+os.environ.setdefault("OFSI_MIN_FREE_DISK_GB", "0.5")      # marge disque reduite pour les machines de CI
 CODE_EXCLUDE = {".git", "runs", "data", "benchmarks", "reports", "vendor", "tools", ".venv", ".venv-gpu", "node_modules", "__pycache__", "perf", "portable-windows"}
 
 

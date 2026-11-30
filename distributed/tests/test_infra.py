@@ -247,5 +247,57 @@ class Infra(unittest.TestCase):
         self.assertEqual((g["n"], g["b_only"], g["a_only"]), (60, 9, 2)); self.assertAlmostEqual(g["p_mcnemar_exact"], mcnemar_exact(9, 2))
 
 
+class Promotion(unittest.TestCase):
+    """Un worker ne peut pas promouvoir ; la promotion exige une evaluation appariee fiable (n, p, CPU, une version, confirmation inedite)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v = cls.c.release(cls.repo); cls.c.add_worker("P")
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def _shards(self, eid, n_shards, per_shard, b_only, a_only, role="confirmation", device="cpu", seed=5000000, versions=None):
+        cand = hashlib.sha256(b"candidat").hexdigest(); champ = hashlib.sha256(b"champion").hexdigest()
+        self.c.admin._req("PUT", f"/api/v1/artifacts/{cand}?kind=checkpoint", raw=b"candidat")
+        with self.c.app.store.tx() as db:
+            db.execute("INSERT INTO experiments(id,title,created) VALUES(?,?,0) ON CONFLICT DO NOTHING", (eid, eid))
+            for i in range(n_shards):
+                params = {"agent_a": {"sha": champ}, "agent_b": {"sha": cand}, "compare_key": "ck", "seed0": seed + 1000 * i, "maps": "train+heldout", "difficulties": "Easy,Medium", "per": 2, "role": role}
+                if device: params["device"] = device
+                db.execute("INSERT INTO tasks(id,experiment_id,name,kind,params,status,result,fingerprint,created,resolved,lease_worker) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                           (f"{eid}_{i}", eid, "x", "paired_eval", json.dumps(params), "succeeded",
+                            json.dumps({"n": per_shard, "a_wins": 10, "b_wins": 10 + b_only - a_only, "b_only": b_only, "a_only": a_only}), f"fp_{eid}_{i}", 0,
+                            json.dumps({"version": (versions or [self.v["version"]])[i % len(versions or [1])]}), "w_x"))
+        return cand, champ
+
+    def test_worker_cannot_declare_champion(self):
+        self.c.submit({"experiment": {"id": "e_claim"}, "tasks": [syn("claim_T", steps=3, params={"champion_if_score": 0.1})]}); self.c.wait_status("claim_T")
+        self.assertTrue([e for e in self.c.events(type="champion_claim_ignored") if e["task_id"] == "claim_T"])
+        self.assertFalse([e for e in self.c.events(type="new_champion") if e["task_id"] == "claim_T"])
+        self.assertFalse([c for c in self.c.admin.get("/api/v1/champions") if c["experiment"] == "e_claim"])
+        self.assertNotIn("champion", self.c.task("claim_T")["result"])
+
+    def test_gate_refusals_then_acceptance(self):
+        prom = lambda eid: self.c.admin.post("/api/v1/promote", {"experiment": eid, "compare_key": "ck"})
+        self._shards("g_small", 2, 48, 10, 2)                                   # n = 96 < 192
+        r = prom("g_small"); self.assertFalse(r["promoted"]); self.assertTrue(any("parties appariees" in x for x in r["reasons"]))
+        self._shards("g_ns", 4, 60, 6, 6, seed=6000000)                          # pas significatif
+        r = prom("g_ns"); self.assertFalse(r["promoted"]); self.assertTrue(any("McNemar" in x or "discordantes" in x for x in r["reasons"]))
+        self._shards("g_gpu", 4, 60, 8, 1, device="cuda", seed=7000000)          # hors CPU
+        r = prom("g_gpu"); self.assertFalse(r["promoted"]); self.assertTrue(any("CPU" in x for x in r["reasons"]))
+        self._shards("g_sel", 4, 60, 8, 1, role="selection", seed=8000000)       # pas des parties de confirmation
+        r = prom("g_sel"); self.assertFalse(r["promoted"]); self.assertTrue(any("confirmation" in x for x in r["reasons"]))
+        self._shards("g_reuse", 4, 60, 8, 1, seed=8000000)                       # memes graines que la selection ci-dessus
+        r = prom("g_reuse"); self.assertFalse(r["promoted"]); self.assertTrue(any("deja utilisees" in x for x in r["reasons"]))
+        self._shards("g_ok", 4, 60, 8, 1, seed=9000000)
+        chk = self.c.admin.get("/api/v1/promotion-check/g_ok/ck"); self.assertTrue(chk["eligible"], chk["reasons"])
+        r = prom("g_ok"); self.assertTrue(r["promoted"], r["reasons"]); self.assertEqual(r["aggregate"]["n"], 240)
+        ch = self.c.admin.get("/api/v1/champions"); self.assertEqual(ch[0]["sha"], r["candidate_sha"])
+        self.assertEqual(self.c.app.store.q1("SELECT pinned FROM artifacts WHERE sha=?", (r["candidate_sha"],))["pinned"], 1)
+        self._shards("g_stale", 4, 60, 8, 1, seed=9500000)                       # reference = ancien champion, plus le courant
+        r = prom("g_stale"); self.assertFalse(r["promoted"]); self.assertTrue(any("champion courant" in x for x in r["reasons"]))
+        self.assertTrue([e for e in self.c.events(type="promotion_refused")])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
