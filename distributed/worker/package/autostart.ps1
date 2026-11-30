@@ -7,11 +7,12 @@ $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
 $bat = Join-Path $dir 'START_WORKER_SERVICE.bat'
 $startup = [Environment]::GetFolderPath('Startup')
-$launcher = Join-Path $startup 'OpenFrontSI-Worker.bat'
+$launcher = Join-Path $startup 'OpenFrontSI-Worker.vbs'
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if ($Remove) {
     Remove-Item $launcher -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $startup 'OpenFrontSI-Worker.bat') -ErrorAction SilentlyContinue   # ancien lanceur (versions anterieures)
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
         if (-not $isAdmin) { Write-Host 'Droits administrateur requis pour supprimer la tache planifiee : relancez en administrateur.'; exit 1 }
         Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
@@ -36,7 +37,10 @@ if ($isAdmin -and -not $UserOnly) {
     Write-Host "OK : tache planifiee '$TaskName' installee (demarrage de Windows, tous les utilisateurs, compte SYSTEM)."
     Write-Host 'Pause : PAUSE_WORKER.bat. Arret : STOP_WORKER.bat. Suppression : UNINSTALL_AUTOSTART.bat. Journal : worker-data\service.log'
 } else {
-    Set-Content -Path $launcher -Value ("@echo off`r`nstart `"OpenFront SI worker`" /min `"" + $bat + "`"") -Encoding ASCII
-    Write-Host "OK : lanceur installe pour CE compte seulement : $launcher"
-    Write-Host 'Pour tous les utilisateurs, relancez INSTALL_AUTOSTART.bat en administrateur.'
+    # VBS + WScript.Shell.Run(..., 0, False) : demarre $bat SANS AUCUNE fenetre visible (pythonw.exe deja sans console ; le 0 masque aussi la
+    # fenetre cmd.exe qui execute le .bat). Technique standard de lancement silencieux ; honnetement nomme "OpenFrontSI-Worker", pas deguise.
+    $vbs = '"' + $bat.Replace('"', '""') + '"'
+    Set-Content -Path $launcher -Value ("CreateObject(`"WScript.Shell`").Run $vbs, 0, False") -Encoding ASCII
+    Write-Host "OK : lanceur installe pour CE compte seulement (ouverture de session) : $launcher"
+    Write-Host 'Pour demarrer avant toute ouverture de session (tous les utilisateurs), relancez INSTALL_AUTOSTART.bat en administrateur.'
 }

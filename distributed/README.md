@@ -169,7 +169,7 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
 2. Extraire **dans le même dossier** le paquet worker (`python -m distributed.worker.make_package --coordinator https://VOTRE-DOMAINE --public-key <clé publique>`,
    qui produit `ofsi-worker.zip`, 29 Kio).
 3. Double-cliquer `START_WORKER.bat` ; au premier lancement, coller l'adresse et le jeton `enr_...`. Le worker redémarre tout seul après une erreur.
-   `PAUSE_WORKER.bat`, `RESUME_WORKER.bat`, `STOP_WORKER.bat`. **`INSTALL_AUTOSTART.bat`** : démarrage automatique **au démarrage de Windows pour tous les utilisateurs** (tâche planifiée sous le compte SYSTEM, sans limite de durée ; droits administrateur demandés, sinon installation pour votre compte seulement) ; `UNINSTALL_AUTOSTART.bat` l'annule. Un seul worker tourne par dossier.
+   `PAUSE_WORKER.bat`, `RESUME_WORKER.bat`, `STOP_WORKER.bat`. **`INSTALL_AUTOSTART.bat`** : démarrage automatique **au démarrage de Windows pour tous les utilisateurs** (tâche planifiée nommée `OpenFrontSI-Worker` sous le compte SYSTEM, sans limite de durée ; droits administrateur demandés, sinon lanceur dans le dossier Démarrage pour votre compte seulement). Dans les deux cas, lancé via `pythonw.exe` (sans console) : aucune fenêtre ne s'affiche, mais la tâche/le lanceur reste honnêtement nommé et visible dans le Planificateur de tâches ou le dossier Démarrage, pour quiconque regarde. `UNINSTALL_AUTOSTART.bat` l'annule. Un seul worker tourne par dossier.
 
 **Linux** : `git clone` puis `./ofsi.sh setup` (runtime), extraire le paquet à la racine, puis `./start_worker.sh`.
 
