@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--maps", default="Onion"); ap.add_argument("--difficulties", default="Easy"); ap.add_argument("--bots", default="8"); ap.add_argument("--envs", type=int, default=12)
     ap.add_argument("--decisions", type=int, default=20000); ap.add_argument("--out", default="data/demos_v2"); ap.add_argument("--max-steps", type=int, default=1500)
     ap.add_argument("--overtime", action="store_true", help="overtime officiel des FFA publics (le seuil de victoire baisse apres 30 min)"); ap.add_argument("--shard", type=int, default=2000); ap.add_argument("--teacher-params", default="{}"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--eps", type=float, default=0.0, help="bruit d'exploration (action aleatoire legale) ; etiquette = professeur")
+    ap.add_argument("--student", default="", help="DAgger : checkpoint de l'ELEVE qui joue (l'etiquette reste celle du professeur sur les etats visites par l'eleve)"); ap.add_argument("--beta", type=float, default=0.5, help="DAgger : probabilite par decision d'executer l'action du PROFESSEUR (1 = pur professeur)")
     a = ap.parse_args(); out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     maps, diffs, bots = a.maps.split(","), a.difficulties.split(","), [int(x) for x in a.bots.split(",")]; rng = random.Random(a.seed); lock = [0]
 
@@ -35,6 +36,10 @@ def main():
         if a.overtime: c["overtime"] = True
         return c
     env = VecEnv2(a.envs, cfg, max_steps=a.max_steps); tp = json.loads(a.teacher_params); teachers = [TeacherV2(seed=a.seed * 1000 + i, **tp) for i in range(a.envs)]
+    students = [None] * a.envs
+    if a.student:
+        from ofsi.rl2.league import NeuralAgent
+        students = [NeuralAgent(a.student, device="cpu", sample=True, seed=a.seed * 77 + i) for i in range(a.envs)]
     buf = {}; eps = [[] for _ in range(a.envs)]; ep_counter = 0; n = 0; shard_i = 0; t0 = time.time(); stats = {"episodes": 0, "wins": 0, "decisions": 0}; meta = []
 
     def flush(final=False):
@@ -50,6 +55,7 @@ def main():
             lab = (A + [(0, 0, 0)] * S.M_SUB)[:S.M_SUB]
             if a.eps > 0 and rng.random() < a.eps:                  # divergence d'etat : on EXECUTE une action legale aleatoire, l'etiquette reste celle du professeur
                 tl = np.flatnonzero(o["type_mask"]); t = int(rng.choice(list(tl))); pl = np.flatnonzero(o["ptr_mask"][t]); A = [(t, int(rng.choice(list(pl))) if len(pl) else 0, rng.randrange(len(S.FRACS)))]
+            if students[i] is not None and rng.random() >= a.beta: A = students[i].act(o, st, costs, cands)          # DAgger : l'ELEVE conduit la partie ; etiquette = professeur
             acts.append(A); rec.append((pack(o), np.array([x[0] for x in lab]), np.array([x[1] for x in lab]), np.array([x[2] for x in lab])))
         rew, done, info = env.step(acts)
         for i in range(a.envs):
