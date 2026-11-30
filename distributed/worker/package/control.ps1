@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Continue'
 $dir = $PSScriptRoot
 $wd = Join-Path $dir 'worker-data'
 $lock = Join-Path $wd 'worker.lock'
-$log = Join-Path $wd 'service.log'
+$log = Join-Path $wd 'worker.log'      # journal du worker (lancement manuel ET demarrage automatique) ; service.log ne contient que les erreurs brutes du lanceur
 $TaskName = 'OpenFrontSI-Worker'
 
 function Test-Running {
@@ -27,10 +27,10 @@ switch ($Action) {
     else { Write-Host 'Demarrage automatique : non installe (INSTALL_AUTOSTART.bat)' }
     foreach ($f in 'PAUSE','STOP') { if (Test-Path (Join-Path $wd $f)) { Write-Host "Fichier $f present." -ForegroundColor Yellow } }
     if (Test-Path $log) { Write-Host '--- 15 dernieres lignes du journal ---'; Get-Content $log -Tail 15 }
-    else { Write-Host 'Pas encore de journal (worker.log du demarrage automatique : worker-data\service.log).' }
+    else { Write-Host 'Pas encore de journal (worker-data\worker.log).' }
 }
 'logs' {
-    if (-not (Test-Path $log)) { Write-Host "Journal absent : $log (il n'existe que pour le demarrage automatique ; un lancement manuel affiche son journal dans sa propre fenetre)."; exit 1 }
+    if (-not (Test-Path $log)) { Write-Host "Journal absent : $log (le worker n'a jamais demarre dans ce dossier)."; exit 1 }
     $Host.UI.RawUI.WindowTitle = 'Journal du worker OpenFront SI (Ctrl+C pour fermer, le worker continue)'
     Get-Content $log -Tail 40 -Wait
 }

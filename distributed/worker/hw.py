@@ -1,6 +1,7 @@
 """Detection materielle (bibliotheque standard, Linux et Windows) : CPU, coeurs, RAM, disque, GPU NVIDIA (nvidia-smi), PyTorch/CUDA, moteur OpenFront.
 Aucune donnee personnelle (pas de nom d'utilisateur, pas d'adresse) : seulement des caracteristiques materielles."""
-import json, os, platform, shutil, subprocess, sys, ctypes, pathlib
+import json, os, platform, shutil, subprocess, sys, ctypes, pathlib, time
+from distributed.common.protocol import hidden_kwargs
 
 
 def ram_gb():
@@ -17,7 +18,7 @@ def ram_gb():
         return round(info["MemTotal"] / 2**20, 1), round(info.get("MemAvailable", info["MemFree"]) / 2**20, 1)
     except Exception:
         try:
-            tot = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2**30; return round(tot, 1), round(tot / 2, 1)
+            tot = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, **hidden_kwargs()).stdout) / 2**30; return round(tot, 1), round(tot / 2, 1)
         except Exception: return 0.0, 0.0
 
 
@@ -45,11 +46,20 @@ def physical_cores():
     return None
 
 
-def gpus():
+_GPU_CACHE = [0.0, []]
+
+
+def gpus(max_age=0.0):
+    """GPU NVIDIA via nvidia-smi (lance SANS fenetre). `max_age` : reutilise le dernier resultat s'il a moins de `max_age` secondes (live() est appele a chaque battement)."""
+    if max_age and time.time() - _GPU_CACHE[0] < max_age: return _GPU_CACHE[1]
+    res = _gpus(); _GPU_CACHE[0] = time.time(); _GPU_CACHE[1] = res; return res
+
+
+def _gpus():
     exe = shutil.which("nvidia-smi") or (r"C:\Windows\System32\nvidia-smi.exe" if os.path.exists(r"C:\Windows\System32\nvidia-smi.exe") else None)
     if not exe: return []
     try:
-        out = subprocess.run([exe, "--query-gpu=name,memory.total,memory.free,utilization.gpu,driver_version", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15).stdout
+        out = subprocess.run([exe, "--query-gpu=name,memory.total,memory.free,utilization.gpu,driver_version", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15, **hidden_kwargs()).stdout
         res = []
         for l in out.strip().splitlines():
             n, tot, free, util, drv = [x.strip() for x in l.split(",")]
@@ -63,7 +73,7 @@ def probe_python(python, cwd=None):
     code = ("import json,sys\ntry:\n import torch\n d={'torch':True,'torch_version':torch.__version__,'cuda':bool(torch.cuda.is_available()),'cuda_devices':[torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())] if torch.cuda.is_available() else []}\n"
             "except Exception as e:\n d={'torch':False,'torch_error':str(e)[:200]}\ntry:\n import numpy; d['numpy']=True\nexcept Exception: d['numpy']=False\nd['python']=sys.version.split()[0]\nprint(json.dumps(d))")
     try:
-        r = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=180, cwd=cwd)
+        r = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=180, cwd=cwd, **hidden_kwargs())
         return json.loads(r.stdout.strip().splitlines()[-1])
     except Exception as e: return {"torch": False, "torch_error": f"python d'execution inutilisable : {e}"[:200]}
 
@@ -104,7 +114,7 @@ def detect(work_dir, runtime_root="", python="", probe=True):
 
 
 def live(work_dir):
-    tot, avail = ram_gb(); g = gpus()
+    tot, avail = ram_gb(); g = gpus(max_age=45)
     try: load = os.getloadavg()[0]
     except (AttributeError, OSError): load = None
     return {"ram_avail_gb": avail, "disk_free_gb": round(shutil.disk_usage(work_dir).free / 2**30, 1), "load1": load,

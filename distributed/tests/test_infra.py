@@ -345,6 +345,8 @@ class StopControl(unittest.TestCase):
         self.assertEqual(self.wait_exit("T"), 0); self.assertTrue((self.data("T") / "STOPPED").exists())
         self.c.wait(lambda: self.c.task("stop_T")["status"] == "ready", 30, what="tache remise en file avec son checkpoint")
         self.assertTrue(self.c.task("stop_T")["checkpoint_sha"])
+        wlog = (self.data("T") / "worker.log").read_text(encoding="utf-8")                          # journal fichier, meme sans console
+        self.assertIn("mode :", wlog); self.assertRegex(wlog, r"commande : .*synthetic_task\.py --run runs/dist_stop_T"); self.assertIn("arret demande depuis l'interface", wlog)
         self.c.add_worker("T2"); self.c.wait_status("stop_T", timeout=120)                          # un autre PC la termine depuis le checkpoint
         self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_T2/data/logs/stop_T.log")))
 

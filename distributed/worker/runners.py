@@ -52,8 +52,10 @@ class Run:
     def _next(self):
         cmd = self.steps[self.si]; self.log = open(self.log_path, "a", encoding="utf-8")
         self.log.write(f"\n=== {time.strftime('%H:%M:%S')} {' '.join(map(str, cmd))}\n"); self.log.flush()
-        kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform.startswith("win") else {"start_new_session": True}
-        self.proc = subprocess.Popen([str(c) for c in cmd], cwd=self.vdir, stdout=self.log, stderr=subprocess.STDOUT, env=self.env, **kw)
+        from ..common.protocol import hidden_kwargs
+        # Windows : AUCUNE fenetre (le worker n'a pas de console) + groupe de processus propre ; ailleurs : nouvelle session
+        self.proc = subprocess.Popen([str(c) for c in cmd], cwd=self.vdir, stdout=self.log, stderr=subprocess.STDOUT, env=self.env,
+                                     **(hidden_kwargs(subprocess.CREATE_NEW_PROCESS_GROUP) if sys.platform.startswith("win") else {"start_new_session": True}))
 
     def poll(self):
         if self.proc is None: return self.rc
@@ -70,7 +72,9 @@ class Run:
     def kill(self):
         if self.proc and self.proc.poll() is None:
             try:
-                if sys.platform.startswith("win"): self.proc.send_signal(signal.CTRL_BREAK_EVENT); time.sleep(2); self.proc.kill()
+                if sys.platform.startswith("win"):      # taskkill /T : tue aussi les moteurs node.exe enfants (CTRL_BREAK echoue sans console : le worker n'en a pas)
+                    from ..common.protocol import hidden_kwargs
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True, **hidden_kwargs())
                 else: os.killpg(self.proc.pid, signal.SIGTERM); time.sleep(2); os.killpg(self.proc.pid, signal.SIGKILL)
             except (ProcessLookupError, OSError): pass
 

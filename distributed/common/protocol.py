@@ -8,7 +8,7 @@ Cles de compatibilite (calculees depuis le CONTENU des fichiers d'un commit, voi
   deps     requirements-lock.txt
 Une cle differente = incompatible PAR DEFAUT (prudent : un commentaire modifie suffit). Une migration validee se declare explicitement
 (`ofsi_dist.py version-equiv`), jamais implicitement : on ne melange jamais silencieusement des donnees ou des modeles incompatibles."""
-import json, hashlib, os, ssl, time, urllib.request, urllib.error
+import json, hashlib, os, ssl, subprocess, time, urllib.request, urllib.error
 
 PROTOCOL = 1
 COMPAT_KEYS = ["engine", "adapter", "actions", "obs", "model", "reward", "training", "eval", "deps"]
@@ -85,6 +85,19 @@ class HTTPError(Exception):
         super().__init__(f"HTTP {code}: {body[:300]}"); self.code = code; self.body = body
 
 
+NO_WINDOW = 0x08000000    # CREATE_NO_WINDOW
+
+
+def hidden_kwargs(extra_flags=0):
+    """Arguments `subprocess` qui ne creent AUCUNE fenetre (Windows). Indispensable : quand un processus SANS console (pythonw.exe, tache planifiee,
+    lanceur VBS) demarre un programme console (nvidia-smi, powershell, python.exe, taskkill...), Windows ouvre une nouvelle fenetre pour chacun : c'etait
+    les « fenetres qui clignotent une demi-seconde ». Les descendants heritent de cette console invisible (node.exe lance par une tache : aucune fenetre).
+    Hors Windows : aucun argument supplementaire."""
+    if os.name != "nt": return {}
+    si = subprocess.STARTUPINFO(); si.dwFlags |= subprocess.STARTF_USESHOWWINDOW; si.wShowWindow = 0      # SW_HIDE (ceinture et bretelles)
+    return {"creationflags": NO_WINDOW | extra_flags, "startupinfo": si}
+
+
 def system_proxy(url):
     """Proxy que le SYSTEME utilise pour `url` (Windows : GetSystemWebProxy -> reglages Internet Options, PAC, WPAD, ce que fait le navigateur ; urllib ne
     sait lire que le proxy fixe du registre). Retourne '' si l'acces est direct ou hors Windows. Mesure sur un reseau d'organisation : connexion directe
@@ -93,7 +106,7 @@ def system_proxy(url):
     if os.name != "nt" or not re.fullmatch(r"https?://[A-Za-z0-9._:/-]+", url or ""): return ""
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"([System.Net.WebRequest]::GetSystemWebProxy()).GetProxy([uri]'{url}').AbsoluteUri"],
-                           capture_output=True, text=True, timeout=30, creationflags=0x08000000)
+                           capture_output=True, text=True, timeout=30, **hidden_kwargs())
         out = r.stdout.strip().rstrip("/")
         return "" if (not out or out == url.rstrip("/") or out.startswith(url.rstrip("/"))) else out
     except Exception: return ""

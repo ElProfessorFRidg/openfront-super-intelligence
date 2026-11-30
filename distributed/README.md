@@ -182,6 +182,11 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    | le mettre en pause sans l'arrêter | `PAUSE_WORKER.bat` / `RESUME_WORKER.bat` ou bouton « pause » |
    | l'empêcher de redémarrer avec Windows | `UNINSTALL_AUTOSTART.bat` (un simple arrêt le laisse repartir au prochain démarrage) |
 
+   **Aucune fenêtre qui clignote** : un processus sans console (`pythonw.exe`) qui lance un programme console ouvre une fenêtre pour chacun. Tout lancement du worker
+   (`nvidia-smi`, sonde Python, proxy, processus des tâches, arrêt forcé) passe donc par `hidden_kwargs()` (`CREATE_NO_WINDOW` + `SW_HIDE`) ; un test contrôle le code source
+   pour qu'aucun lancement ne puisse l'oublier. **Journal** : `worker-data\worker.log` dans les deux modes (console + fichier, rotation à 5 Mo) avec le mode de lancement,
+   **chaque commande lancée** (programme, arguments, profil), la progression toutes les 30 s et les erreurs fatales ; une ligne par tâche dans `worker-data\logs\<tâche>.log`.
+
    Un arrêt demandé (fichier, bouton ou Ctrl+C) crée `worker-data\STOPPED` : le lanceur ne relance donc pas le worker. Les marqueurs `STOP`/`STOPPED` d'un arrêt précédent sont ignorés au démarrage.
 
 **Linux** : `git clone` puis `./ofsi.sh setup` (runtime), extraire le paquet à la racine, puis `./start_worker.sh`.

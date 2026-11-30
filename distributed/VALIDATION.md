@@ -71,3 +71,9 @@ Detail `test_engine` (mesure) :
   (2) un arrêt par commande ou Ctrl+C laissait le lanceur `.bat` relancer le worker 30 s plus tard ; (3) un fichier `STOP` oublié arrêtait le démarrage suivant.
 - Tests `StopControl` (3) : commande d'arrêt reçue par un worker inactif ; arrêt en pleine tâche → tâche remise en file avec son checkpoint puis terminée par un autre worker ;
   fichier `STOP` et marqueurs périmés. Test CI Windows de `control.ps1` : détection « en cours / arrêté » par le verrou, `stop` sans worker, `stop` avec attente. **Non exécuté sur un PC réel.**
+
+## Fenêtres qui clignotent au démarrage automatique (2026-11-30, constaté sur le PC réel)
+- Cause : le worker tourne sous `pythonw.exe` (sans console) ; chaque programme console qu'il lançait (`nvidia-smi` à CHAQUE battement de cœur, la sonde Python, le processus de chaque tâche) ouvrait sa propre fenêtre.
+- Correctif : `hidden_kwargs()` partout (CREATE_NO_WINDOW + SW_HIDE), `nvidia-smi` mis en cache 45 s, arrêt des tâches par `taskkill /T` (le CTRL_BREAK précédent échouait sans console).
+  Test de contrôle du code source (aucun `subprocess` sans `hidden_kwargs`) ; test Windows `GetConsoleWindow() == 0` pour un enfant masqué. **À confirmer sur le PC : plus aucune fenêtre au démarrage.**
+- Journal fichier `worker.log` dans les deux modes : mode de lancement, commande exacte de chaque tâche, progression, erreur fatale.

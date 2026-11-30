@@ -23,7 +23,24 @@ DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] 
                                            "active_hours": "", "min_free_ram_gb": 1.0}}
 
 
-def log(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
+_LOG = {"path": None}
+
+
+def set_log_file(path):
+    _LOG["path"] = pathlib.Path(path) if path else None
+
+
+def log(*a):
+    """Journal : console (si elle existe : lancement manuel) ET fichier worker-data/worker.log (toujours : demarrage automatique sans console). Rotation a 5 Mo."""
+    msg = " ".join(str(x) for x in a)
+    try: print(time.strftime("%H:%M:%S"), msg, flush=True)
+    except Exception: pass                                          # pythonw.exe : pas de console
+    p = _LOG["path"]
+    if p is None: return
+    try:
+        if p.exists() and p.stat().st_size > 5 * 2**20: os.replace(p, p.with_suffix(".log.1"))
+        with open(p, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + msg + "\n")
+    except OSError: pass
 
 
 class Fatal(Exception): pass
@@ -34,6 +51,7 @@ class Worker:
         self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
         self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
         for d in ("cache", "versions", "outbox", "logs", "engines"): (self.base / d).mkdir(parents=True, exist_ok=True)
+        set_log_file(self.base / "worker.log")
         self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
         self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
@@ -209,7 +227,8 @@ class Worker:
                 if isinstance(task["params"].get(k), dict): agent_paths[k] = run.place_ckpt(self.fetch(task["params"][k]["sha"]), f"{k}.pt", task["params"][k]["sha"])
             if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
             else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
-            run.start(); last_row = {}; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
+            log("commande :", " ".join(map(str, run.steps[0])), f"(+{len(run.steps) - 1} etape(s) ensuite)" if len(run.steps) > 1 else "", "| profil :", json.dumps(task.get("env") or {}))
+            run.start(); last_row = {}; last_plog = 0; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
             while True:
                 rc = run.poll(); done = rc is not None
                 rows = run.new_metrics(); pending_rows += rows
@@ -223,6 +242,8 @@ class Worker:
                     if done: break
                     prog = {k: v for k, v in (pending_rows[-1] if pending_rows else {}).items() if not isinstance(v, (list, dict))}
                     if prog: prog["step"] = prog.get("update", prog.get("step", 0))
+                    if prog and time.time() - last_plog > 30:
+                        last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
                     body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
                             "checkpoint_sha": ck_sha, "live": HW.live(self.base)}
                     try:
@@ -232,7 +253,7 @@ class Worker:
                             log(f"commande du coordinateur pour {tid} : {cmd} {r.get('reason', '')}"); run.request_stop(cmd)
                             if cmd == "abort": run.kill()
                         if r.get("command") == "pause": self.server_paused = True
-                        if r.get("command") == "stop": self.stop_evt.set()
+                        if r.get("command") == "stop": log("arret demande depuis l'interface"); self.stop_evt.set()
                     except (OSError, HTTPError) as e:
                         last_hb = time.time()
                         if isinstance(e, HTTPError) and e.code == 401 and not run.stopping:
@@ -277,6 +298,8 @@ class Worker:
     # ------------------------------------------------------------------ boucle principale
     def run(self, once=False, max_tasks=None):
         self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
+        background = sys.stdout is None or os.path.basename(sys.executable).lower() == "pythonw.exe" or bool(os.environ.get("OFSI_NONINTERACTIVE"))
+        log(f"mode : {'arriere-plan, sans fenetre' if background else 'console (lancement manuel)'} | journal : {self.base / 'worker.log'} | journaux des taches : {self.base / 'logs'} | demarrage a {time.strftime('%F %T')}")
         log(f"materiel : {self.hw.get('cpu_model')} | {self.hw['cores']} coeurs | {self.hw['ram_gb']} Go | GPU {[g['name'] for g in self.hw['gpus']] or 'aucun'} | "
             f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
@@ -396,6 +419,8 @@ def main():
     (w.base / "worker.pid").write_text(str(os.getpid()))
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
+    except Exception:                       # pythonw.exe n'a pas de stderr : l'erreur doit finir dans le journal
+        log("ERREUR FATALE :\n" + traceback.format_exc()); sys.exit(1)
     except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
 
 

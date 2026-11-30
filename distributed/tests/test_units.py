@@ -1,5 +1,5 @@
 """Tests unitaires : Ed25519 (vecteurs officiels RFC 8032), signature de manifeste, bundle deterministe, extraction securisee, cles de compatibilite."""
-import io, json, pathlib, shutil, sys, tarfile, tempfile, unittest, gzip
+import io, json, os, subprocess, pathlib, shutil, sys, tarfile, tempfile, unittest, gzip
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
 from distributed.tests.harness import git, rmtree_force
@@ -88,6 +88,34 @@ class Units(unittest.TestCase):
         w2 = Worker({"coordinator": "http://127.0.0.1:1", "work_dir": str(d / "data"), "proxy": "none"}); self.assertEqual(w2.routes, ["none"])
         l1 = acquire_lock(d / "data" / "worker.lock"); self.assertIsNotNone(l1); self.assertIsNone(acquire_lock(d / "data" / "worker.lock"), "second verrou accorde")
         l1.close(); l3 = acquire_lock(d / "data" / "worker.lock"); self.assertIsNotNone(l3); l3.close(); rmtree_force(d)
+
+    def test_every_spawn_in_the_worker_is_windowless(self):
+        """Lint : tout subprocess.run/Popen/... du worker (et du client reseau) doit passer **hidden_kwargs() : sinon une fenetre clignote sous Windows
+        quand le worker tourne sans console (pythonw.exe). Verifie par analyse du code source (Linux comme Windows)."""
+        import ast
+        root = pathlib.Path(__file__).resolve().parents[1]; bad = []
+        for f in list((root / "worker").glob("*.py")) + [root / "common" / "protocol.py"]:
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("run", "Popen", "call", "check_call", "check_output") \
+                        and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess":
+                    if not any(k.arg is None and "hidden_kwargs" in ast.dump(k.value) for k in n.keywords): bad.append(f"{f.name}:{n.lineno}")
+        self.assertEqual(bad, [], f"lancements sans hidden_kwargs : {bad}")
+
+    @unittest.skipUnless(os.name == "nt", "Windows seulement")
+    def test_hidden_child_has_no_console_window(self):
+        from distributed.common.protocol import hidden_kwargs
+        r = subprocess.run([sys.executable, "-c", "import ctypes;print(ctypes.windll.kernel32.GetConsoleWindow())"], capture_output=True, text=True, **hidden_kwargs())
+        self.assertEqual(r.stdout.strip(), "0", "le processus enfant a une fenetre console")
+
+    def test_log_goes_to_file_with_rotation_even_without_console(self):
+        import io, contextlib
+        from distributed.worker import worker as W
+        d = pathlib.Path(tempfile.mkdtemp()); W.set_log_file(d / "worker.log")
+        with contextlib.redirect_stdout(None): W.log("sans", "console")                              # pythonw.exe : sys.stdout vaut None
+        self.assertIn("sans console", (d / "worker.log").read_text(encoding="utf-8"))
+        (d / "worker.log").write_bytes(b"x" * (5 * 2**20 + 10)); W.log("apres rotation")
+        self.assertTrue((d / "worker.log.1").exists()); self.assertEqual(len((d / "worker.log").read_text(encoding="utf-8").splitlines()), 1)
+        W.set_log_file(None); rmtree_force(d)
 
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
