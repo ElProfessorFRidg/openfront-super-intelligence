@@ -75,6 +75,8 @@ Jeton d'enrôlement permanent (n'expire pas, illimité, révocable) : bouton « 
 | rollback du code des tâches | `ofsi_dist.py version-ctl <id> revoke` (les tâches repartent sur la version précédente) |
 | rollback du coordinateur | Coolify → *Rollback* vers l'image précédente (`list_rollback_images`) ; les données du volume sont conservées |
 | sauvegarde | instantané quotidien de la base dans `/data/snapshots` (7 conservés) ; les artefacts sont adressés par contenu |
+| voir ce qui bloque (tâches non terminées + raisons + interventions) | tâche planifiée avec `python /app/distributed/deploy/remote_ops.py report` ; détail d'une tâche et de son erreur : `... show <id>` |
+| après un correctif : re-pointer des tâches fixées sur une ancienne version | `... retarget <ancienne> <nouvelle|latest> [préfixe]` (jamais pendant l'exécution) puis `... task <id> resume` sur la tâche en échec ; une tâche « porte » (ex. `engine_gate`) suffit à valider avant de débloquer le reste |
 | auto-vérification | exécuter la tâche `ofsi-selfcheck-isolated` (n'utilise pas les données de production) |
 
 ## 6. Versions publiées (au 2026-11-30)

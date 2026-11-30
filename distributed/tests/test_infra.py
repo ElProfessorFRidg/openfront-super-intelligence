@@ -319,6 +319,35 @@ class Enrollment(unittest.TestCase):
         self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_R/data/logs/rev_T.log")))
 
 
+class Retarget(unittest.TestCase):
+    """Apres un correctif, des taches fixees sur une ancienne version sont re-pointees vers la nouvelle (jamais pendant l'execution)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v1 = cls.c.release(cls.repo)
+        (cls.repo / "ofsi/rl2/space.py").write_text((cls.repo / "ofsi/rl2/space.py").read_text() + "\n# correctif\n"); git(cls.repo, "commit", "-qam", "v2"); cls.v2 = cls.c.release(cls.repo)
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def test_retarget_failed_pinned_task(self):
+        self.c.add_worker("V")
+        self.c.submit({"experiment": {"id": "e_ret"}, "tasks": [syn("ret_T", steps=3, version=self.v1["version"], params={"fail_at": 2}, max_attempts=1), syn("ret_dep", steps=2, deps=["ret_T"], version=self.v1["version"])]})
+        self.c.wait_status("ret_T", statuses=("failed",), timeout=60); self.c.wait_status("ret_dep", statuses=("blocked",), timeout=30)
+        with self.assertRaises(HTTPError) as e: self.c.admin.post("/api/v1/tasks/ret_T/control", {"action": "version", "value": "inconnue123"})
+        self.assertEqual(e.exception.code, 400)
+        for t in ("ret_T", "ret_dep"): self.c.admin.post(f"/api/v1/tasks/{t}/control", {"action": "version", "value": self.v2["version"]})
+        self.assertEqual(self.c.task("ret_T")["version"], self.v2["version"])
+        self.c.admin.post("/api/v1/tasks/ret_T/control", {"action": "resume"})
+        # le plantage simule est dans les parametres : la tache rechoue, mais SUR LA NOUVELLE VERSION
+        self.c.wait(lambda: self.c.task("ret_T")["status"] == "failed" and self.c.task("ret_T")["resolved"].get("version") == self.v2["version"], 60, what="re-execution sur la nouvelle version")
+
+    def test_retarget_refused_while_running(self):
+        self.c.submit({"experiment": {"id": "e_ret2"}, "tasks": [syn("ret_run", steps=40, step_s=0.25, version=self.v1["version"])]})
+        self.c.wait(lambda: self.c.task("ret_run")["status"] == "running", 60)
+        with self.assertRaises(HTTPError) as e: self.c.admin.post("/api/v1/tasks/ret_run/control", {"action": "version", "value": self.v2["version"]})
+        self.assertEqual(e.exception.code, 400)
+
+
 class StopControl(unittest.TestCase):
     """Arret d'un worker : depuis l'interface (commande), par fichier STOP ; marqueur STOPPED pour que le lanceur ne le relance pas ; fichiers perimes ignores."""
     @classmethod
