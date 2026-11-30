@@ -4,7 +4,7 @@ Usage : python -m distributed.exe.build [--out dist-exe] [--only Connect Setup .
 import argparse, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PRODUCTS = ["Connect", "Setup", "Manager", "Worker", "Updater"]
-HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom",
+HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
           "distributed.worker.worker", "distributed.worker.runners", "distributed.worker.hw", "distributed.worker.synthetic_task", "distributed.worker.selftest_task",
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
 
@@ -15,7 +15,7 @@ def is_onedir(name): return os.name == "nt" and name == "Worker"       # un serv
 def build_one(name, out, work):
     exe_name = f"OFSI-{name}"
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if is_onedir(name) else "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
-           "--paths", str(ROOT), "--console", "--exclude-module", "tkinter", "--exclude-module", "unittest"]
+           "--paths", str(ROOT), "--console", "--exclude-module", "unittest"]
     for h in HIDDEN: cmd += ["--hidden-import", h]
     cmd += ["--add-data", f"{ROOT / 'distributed' / 'allowed_scripts.json'}{os.pathsep}distributed", "--add-data", f"{ROOT / 'requirements-lock.txt'}{os.pathsep}."]
     cmd.append(str(ROOT / "distributed" / "exe" / "entries" / f"ofsi_{name.lower()}.py"))

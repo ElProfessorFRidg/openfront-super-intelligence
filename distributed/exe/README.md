@@ -60,7 +60,7 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - **EXE non signés** sauf si le secret `WINDOWS_CERT_PFX_B64` est fourni à la CI (Authenticode). Sinon SmartScreen/antivirus peuvent avertir ; vérifier `SHA256SUMS.txt`/attestation. Aucune désactivation de SmartScreen.
 - Matrice CUDA (`runtime.CUDA_MATRIX`) = point de départ **non validé sur GPU réels** ici : le choix est confirmé par un vrai calcul GPU après installation, sinon repli CPU explicite (`runtime install --variant cpu`). Pas d'AMD/DirectML/ROCm.
 - Les bundles CUDA sont volumineux (plusieurs Go) : produits à la demande (`--full-setup cu128`), pas en CI par défaut.
-- Pas de GUI native (WPF/WinUI) : Manager = page web locale ; pas d'icône de notification.
+- GUI : fenêtre native légère `gui --native` (tkinter : état, profil, démarrer/pause/reprendre/arrêt propre, journal) + page web locale `gui`. Pas de WPF/WinUI ni d'icône de notification (tray) ; la fenêtre native n'est exercée automatiquement que sous Windows (Linux CI sans affichage).
 - Secrets : le jeton d'enrôlement est stocké **protégé** (DPAPI sous Windows, `--machine-scope` pour un service ; base64 + fichier 0600 sous Linux, donc sans chiffrement) ; le jeton du worker, lui, reste dans `worker-data/state.json` (ACL du dossier).
 - Rollout : pourcentage et `halt` décidés côté serveur ; **disjoncteur local** (une version qui échoue n'est pas réessayée). L'arrêt automatique du déploiement sur taux d'échec *global* exige un retour télémétrique vers le coordinateur (catégorie 03), non implémenté.
 - Intégrité de Node : SHA-256 de `SHASUMS256.txt` récupéré en TLS (pas la signature GPG de Node).

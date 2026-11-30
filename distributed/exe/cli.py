@@ -32,7 +32,7 @@ def build_parser():
     P("diagnose", help="diagnostic complet local : setup --check + reseau + etat")
     p = P("export-support", help="ZIP de support expurge"); p.add_argument("--out", default="ofsi-support.zip")
     p = P("autostart", help="mode de demarrage : manual|login|boot|off"); p.add_argument("mode", nargs="?"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--yes", action="store_true")
-    p = P("gui", help="interface locale (127.0.0.1)"); p.add_argument("--port", type=int, default=0); p.add_argument("--no-browser", action="store_true")
+    p = P("gui", help="interface locale (127.0.0.1)"); p.add_argument("--port", type=int, default=0); p.add_argument("--no-browser", action="store_true"); p.add_argument("--native", action="store_true", help="fenetre native (tkinter) au lieu de la page web")
     p = P("update", help="mise a jour signee, A/B, rollback automatique"); p.add_argument("--manifest"); p.add_argument("--package"); p.add_argument("--public-key")
     p.add_argument("--drain", action="store_true", help="arreter proprement un worker en cours"); p.add_argument("--allow-downgrade", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--url", help="source distante des mises a jour (dossier HTTPS ou file://)"); p.add_argument("--channel", choices=["stable", "beta", "canary"], help="canal (defaut : update_channel de worker.json, sinon stable)")
@@ -130,7 +130,9 @@ def dispatch(a, home, as_json):
         autostart = _mod("autostart")
         if not a.mode: m = autostart.current(home); core.emit({"mode": m}, as_json, f"Mode : {m}"); return core.EXIT_OK
         r = autostart.apply(home, a.mode, a.dry_run, a.yes); core.emit(r, as_json, "OK" if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
-    if c == "gui": _mod("manager").serve(home, a.port, not a.no_browser); return core.EXIT_OK
+    if c == "gui":
+        if a.native: return _mod("nativegui").run(home)
+        _mod("manager").serve(home, a.port, not a.no_browser); return core.EXIT_OK
     if c == "update":
         updater = _mod("updater"); cfg = _runtime_cfg(home)
         if a.url:

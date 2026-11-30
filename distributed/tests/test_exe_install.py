@@ -309,6 +309,31 @@ class SecretsAndBreakerTests(TmpHome):
         r = remote.apply(self.home, site.as_uri(), "stable", pk, {"public_key": pk}); self.assertEqual(r["action"], "none"); self.assertIn("disjoncteur", r["reason"])
 
 
+class NativeGuiTests(TmpHome):
+    def test_view_model_and_window(self):
+        from distributed.exe import nativegui
+        self.home.config.write_text(json.dumps({"coordinator": "https://x", "profile": "eco"})); m = nativegui.view_model(self.home)
+        self.assertEqual((m["state"], m["profile"], m["running"]), ("Arrete", "eco", False)); self.assertIn("non installe", m["runtime"])
+        try:
+            import tkinter; root = tkinter.Tk()
+        except Exception: self.skipTest("pas d'affichage / tkinter (ex. Linux headless) : fenetre testee sous Windows en CI")
+        root.destroy()
+        rc = {}; old = tkinter.Tk.mainloop; tkinter.Tk.mainloop = lambda self, n=0: self.update() or self.destroy()          # une iteration puis fermeture
+        try: rc["v"] = nativegui.run(self.home)
+        finally: tkinter.Tk.mainloop = old
+        self.assertEqual(rc["v"], core.EXIT_OK)
+
+    def test_graceful_without_display(self):
+        from distributed.exe import nativegui
+        import builtins; real = builtins.__import__
+        def fake(name, *a, **k):
+            if name == "tkinter": raise ImportError("absent")
+            return real(name, *a, **k)
+        builtins.__import__ = fake
+        try: self.assertEqual(nativegui.run(self.home), core.EXIT_USAGE)
+        finally: builtins.__import__ = real
+
+
 class ServiceAndProfileTests(TmpHome):
     def test_service_plan(self):
         plan = winservice.install_plan(self.home, exe="C:\\OFSI\\OFSI-Worker.exe"); flat = [" ".join(c) for c in plan]
