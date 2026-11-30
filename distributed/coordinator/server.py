@@ -307,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute("UPDATE versions SET equiv=? WHERE id=?", (J(eq), vid))
                 else: raise ValueError("action inconnue")
                 s.event(db, "version_control", "warning" if act == "revoke" else "info", version=vid, action=act, value=b.get("value"), why=b.get("why", ""))
+                if act == "revoke":        # l'auto-test canari d'une version revoquee ne pourra jamais s'executer : annule
+                    app.planner._cancel(db, f"selftest_{vid}", "version revoquee")
             app.planner.refresh(); return self._send(200, {"ok": True})
         if p == "/api/v1/events/ack" and method == "POST":
             with s.tx() as db:
