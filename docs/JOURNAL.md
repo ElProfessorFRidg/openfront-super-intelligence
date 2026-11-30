@@ -595,3 +595,10 @@ Réserves : (a) le facteur d'oubli (0,98 / 0,95 / 0,90) a été choisi parmi 3 v
 
 ## 2026-11-30 — `ofsi/pipeline_real.py` execute pour de vrai (mini-budget)
 Test de fumee (collecte 400 decisions, BC, PPO 128 decisions, evaluation 1 carte x 2 populations, professeur) : les 6 etapes s'enchainent sans erreur ; relancer saute les etapes terminees (le PPO reprend via `--resume`). Le mini-budget ne dit RIEN de la force des modeles (resultats non interpretables, artefacts supprimes). Reste non teste : GPU/CUDA, Windows, gros budgets.
+
+## 2026-11-30 — Passage a l'echelle des donnees BC : 207 676 decisions (x3,6) -> PAS de meilleur jeu
+- Collecte `data/demos_real_v3c` : 150 218 decisions, 498 parties, 23 victoires du professeur (~19 decisions/s). Total BC : 207 676 decisions, 697 parties (593 train / 104 validation).
+- BC `runs/bc_real_v3c` (patience 3) : meilleure validation epoque 2 : 0,6235 (v3b : 0,6445), puis remontee (0,637, 0,668) ; ~40 min/epoque sur 4 coeurs CPU.
+- Evaluation sur les 16 memes parties inedites (Asia/SouthAmerica) : **v3c : survie 5/16, 1 victoire, part de territoire moyenne 0,065 ; v3b : 7/16, 3 victoires, 0,179.** Apparie : survie v3c seul 2 / v3b seul 4 (p = 0,69) ; victoire v3c seul 0 / v3b seul 2 (p = 0,5). Aucune difference significative (n = 16), mais **aucun gain** malgre 3,6x de donnees et une meilleure perte de validation.
+- Lecons (mesurees) : (1) la perte de validation BC (0,6235 contre 0,6445) NE PREDIT PAS la force en partie ; (2) le gain observe entre BC 12 k (0/16) et v3b (7/16) n'est pas attribuable au seul volume : au-dela de ~57 k decisions, plus de donnees du MEME professeur n'ameliorent pas la politique (plafond d'imitation, voire bruit des parties perdantes ponderees a 0,3) ; (3) le modele reste nettement sous le professeur (16/16 survie). Pour depasser un professeur il faut un signal different de l'imitation (RL avec budget suffisant, recherche, adversaires neuronaux).
+- Non teste : poids des perdants a 0 ; selection des seules trajectoires gagnantes/longues ; decodage glouton ; taille de modele plus grande.
