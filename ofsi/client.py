@@ -16,7 +16,7 @@ _N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS
 
 class OFEnvProc:
     def __init__(self):
-        env = dict(os.environ)
+        env = dict(os.environ); env.setdefault("TSX_TSCONFIG_PATH", str(ENGINE / "tsconfig.json"))       # applique TOUJOURS la tsconfig du moteur (useDefineForClassFields=false) : sans elle le moteur plante sur Windows (NationNukeBehavior.<instance_members_initializer>)
         self.p = subprocess.Popen([str(NODE), "--import", "tsx", "osi/daemon.mts"], cwd=ENGINE, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
         self._id = 0
@@ -38,7 +38,7 @@ class OFEnvProc:
         """Lit la prochaine reponse JSON ; toute ligne parasite (bruit du moteur sur stdout) est ignoree et comptee, jamais fatale."""
         while True:
             line = self.p.stdout.readline()
-            if not line: raise RuntimeError("démon terminé")
+            if not line: raise RuntimeError("démon terminé (relancer avec OFSI_STDERR=1 ; cause connue : tsconfig du moteur non appliquee, voir adapter/fieldcheck.mts)")
             s = line.lstrip()
             if s.startswith("{"):
                 try: return json.loads(s)

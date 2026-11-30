@@ -5,6 +5,7 @@ for (const m of ["log", "info", "debug", "table", "dir", "trace", "group", "grou
 (process.stdout as any).write = (chunk: any, ...rest: any[]) => (process.stderr as any).write(chunk, ...rest);
 // Démon JSON-lines (stdin/stdout) : un environnement OpenFront headless par processus.
 // Requête : {"id":n,"cmd":"reset|step|observe|legal|legal_at|snapshot|restore|result|close", ...}
+import "./fieldcheck.mts";            // echec FRANC si la tsconfig du moteur n'est pas appliquee (voir fieldcheck.mts)
 import readline from "readline";
 import { OFEnv, agentId } from "./env.mts";
 import { boatCandidates } from "./cands.mts";
