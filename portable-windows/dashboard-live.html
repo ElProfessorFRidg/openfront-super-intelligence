@@ -1,42 +1,78 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenFront SI</title>
+<meta name="theme-color" content="#10151d">
+<script>
+try { document.documentElement.dataset.theme = localStorage.getItem('ofsi-theme') || 'dark'; } catch {}
+</script>
 <style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#171f2b;--inset:#101722;--line:#303e50;--edge:#596b80;--ink:#edf3fa;--muted:#aebcd0;--accent:#75e1bf;--on-accent:#102820;--warn:#ffd188;--danger:#ffabb0;--link:#a2ceff;--selected:#23443e}
+:root[data-theme=light]{color-scheme:light;--bg:#edf2f7;--panel:#fff;--inset:#f4f7fa;--line:#d8e1eb;--edge:#78889c;--ink:#152438;--muted:#4a5e76;--accent:#126954;--on-accent:#fff;--warn:#865211;--danger:#a52232;--link:#185d91;--selected:#e2f3ed}
+@media(prefers-color-scheme:light){:root[data-theme=system]{color-scheme:light;--bg:#edf2f7;--panel:#fff;--inset:#f4f7fa;--line:#d8e1eb;--edge:#78889c;--ink:#152438;--muted:#4a5e76;--accent:#126954;--on-accent:#fff;--warn:#865211;--danger:#a52232;--link:#185d91;--selected:#e2f3ed}}
 *{box-sizing:border-box}
-body{margin:0;background:#0e151b;color:#e6eef2;font:15px system-ui,sans-serif}
-main{max-width:1720px;margin:auto;padding:18px;display:grid;gap:14px}
-h1,h2{margin:0;color:#f2f6f8} h1{font-size:25px} h2{font-size:17px}
-.card{padding:16px;background:#17232b;border:1px solid #2a3a43;border-radius:12px}
-form,.toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-top:12px}
-label{display:grid;gap:5px;color:#bacbd2} .flag{display:flex;gap:6px;align-items:center;padding-bottom:5px}
-input,select,button{background:#0e181f;color:inherit;border:1px solid #3d5662;border-radius:6px;padding:7px 10px;font:inherit}
-input[type=number]{width:78px} input[type=text]{width:128px} input[type=range]{min-width:130px;flex:1;padding:0}
-input[type=checkbox]{accent-color:#53c7a8}
-button{cursor:pointer} button:disabled{opacity:.55;cursor:default}
-#start{background:#53c7a8;color:#102621;border-color:#53c7a8;font-weight:700}
-#statusLine,#rpInfo{margin:10px 0 0;color:#bfd4dd;overflow-wrap:anywhere}
-progress{width:min(100%,460px);height:10px;display:block;margin-top:8px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",sans-serif}
+header,.layout{max-width:1720px;margin:auto;padding-inline:clamp(12px,2.5vw,36px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-block:20px}
+header label{display:flex;align-items:center;gap:8px}
+header nav{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto}
+h1,h2{margin:0;line-height:1.2} h1{font-size:clamp(23px,3vw,30px);letter-spacing:-.04em} h2{font-size:17px}
+.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:16px;padding-bottom:24px;align-items:start}
+.card{min-width:0;padding:clamp(12px,1.6vw,22px);background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.wide{grid-column:1/-1}
+form,.toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin-top:12px}
+label{display:grid;gap:4px;color:var(--muted);min-width:0} .flag{display:flex;gap:6px;align-items:center;min-height:36px}
+input,select,button{min-height:36px;background:var(--inset);color:var(--ink);border:1px solid var(--edge);border-radius:7px;padding:6px 9px;font:inherit}
+input[type=number]{width:78px} input[type=text]{width:128px}
+input[type=range]{min-width:110px;flex:1;padding:0}
+input[type=checkbox]{min-height:auto;accent-color:var(--accent)}
+button{cursor:pointer} button:hover:enabled{border-color:var(--accent)} button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+a{color:var(--link)}
+#rp,#gameMap{max-width:100%}
+#start{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+#stop{color:var(--danger)}
+#statusLine,#rpInfo{margin:8px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.status{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-top:16px;font-variant-numeric:tabular-nums}
+.badge{color:var(--accent);background:var(--selected);border-radius:5px;padding:3px 8px;font-size:.85em;font-weight:650}
+.badge[data-state=error]{color:var(--danger);background:var(--inset)}
+.badge[data-state=lost],.badge[data-state=stopped]{color:var(--warn);background:var(--inset)}
+progress{accent-color:var(--accent);width:min(100%,440px);height:10px;display:block;margin-top:8px}
 [hidden]{display:none!important}
-#mapViewport{max-height:74vh;overflow:auto;background:#101920;margin-top:10px;cursor:grab}
+#mapViewport{max-height:74vh;overflow:auto;background:#101920;margin-top:10px;cursor:grab;border-radius:8px}
 #mapViewport.dragging{cursor:grabbing}
 #rpCanvas{display:block;width:100%;height:auto;background:#101920;touch-action:none}
-#liveBadge{background:#215346;color:#bdf2da;border-radius:5px;padding:3px 8px;font-size:.85em}
-.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;margin-top:12px}
-.meta table{width:100%;border-collapse:collapse} .meta th,.meta td{padding:5px;text-align:right}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:12px}
+.meta table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums} .meta th,.meta td{padding:5px;text-align:right}
 .meta th:first-child,.meta td:first-child{text-align:left}
 .scroll{max-height:240px;overflow:auto}
-#mapTip{position:fixed;z-index:3;pointer-events:none;padding:8px 10px;max-width:min(300px,90vw);border-radius:7px;background:#080f15;color:#f4fbff;border:1px solid #43616d;white-space:pre-line}
+#mapTip{position:fixed;z-index:3;pointer-events:none;padding:8px 10px;max-width:min(300px,90vw);border-radius:7px;background:#080f15;color:#f4fbff;border:1px solid #597785;white-space:pre-line}
 .player-name{border:0;background:transparent;color:inherit;padding:0;text-align:left;cursor:pointer}
-#playerFocus{font-weight:600;margin-top:12px;color:#d3eee5}
-tr.picked{background:#254439} ul{margin:6px 0;padding-left:1.2rem}
-#rpZoom{min-width:75px;max-width:130px} #rpSpeed{padding:5px}
+.player-dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.45em;border:1px solid var(--edge)}
+#playerFocus{font-weight:600;margin-top:12px;color:var(--accent)}
+tr.picked{background:var(--selected)} ul{margin:6px 0;padding-left:1.2rem}
+#rpZoom{min-width:75px;max-width:130px}
 #rpOwners{display:flex;flex-wrap:wrap;gap:5px;max-height:8rem;overflow:auto;padding-top:6px}
-#rpOwners span{padding:2px 5px;background:#101920;border-radius:4px}
-details{margin-top:8px;line-height:1.5} summary{cursor:pointer;color:#c9dae0}
+#rpOwners span:not(.player-dot){padding:2px 5px;background:var(--inset);border-radius:4px}
+details{margin-top:8px} summary{cursor:pointer;color:var(--muted)}
 .card:fullscreen{overflow:auto} .card:fullscreen #mapViewport{max-height:calc(100vh - 185px)}
+.journal-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.journal .toolbar{align-items:center}
+.journal .toolbar label{display:flex;align-items:center;gap:7px}
+.journal-view{height:clamp(230px,42vh,540px);overflow:auto;overscroll-behavior:contain;background:var(--inset);border:1px solid var(--line);border-radius:8px;margin-top:12px;padding:8px 10px}
+.log-row{display:grid;grid-template-columns:auto 1fr;gap:9px;padding:4px 0;font:12px/1.5 ui-monospace,Consolas,monospace;border-bottom:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 25px}
+.log-row time,#logState,#logNote,#logEmpty,#gameDetails{color:var(--muted)}
+.log-row span{white-space:pre-wrap;overflow-wrap:anywhere}
+.log-row[data-level=error] span{color:var(--danger)}
+.log-row[data-level=warning] span{color:var(--warn)}
+#logNote,#logEmpty{margin:8px 0 0;font-size:13px}
+@media(max-width:1050px){.layout{grid-template-columns:minmax(0,1fr)}}
 </style>
-<main>
-<h1>OpenFront SI</h1>
-<section class="card"><h2>Nouvelle partie</h2>
+<a href="#main" style="position:absolute;transform:translateY(-200%)" id="skip">Aller au contenu</a>
+<style>#skip:focus{transform:none;background:var(--panel);padding:8px;z-index:4}</style>
+<header><h1>OpenFront SI</h1>
+<nav aria-label="Sections"><a href="#mapTitle">Carte</a><a href="#journalTitle">Journal</a></nav>
+<label>Thème <select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="system">Système</option></select></label></header>
+<main id="main" class="layout">
+<section class="card wide"><h2>Nouvelle partie</h2>
 <form id="gameForm">
 <label>Carte <select name="map" id="gameMap" required></select></label>
 <label>Difficulté <select name="difficulty"><option value="Easy">Facile</option><option value="Medium">Moyen</option><option value="Hard">Difficile</option><option value="Impossible">Impossible</option></select></label>
@@ -48,10 +84,11 @@ details{margin-top:8px;line-height:1.5} summary{cursor:pointer;color:#c9dae0}
 <button id="start" type="submit" disabled>Lancer la partie</button>
 <button id="stop" type="button" hidden>Arrêter</button>
 </form>
-<p id="statusLine" aria-live="polite">Chargement des cartes…</p>
-<progress id="jobProgress" hidden></progress>
+<div class="status"><span id="gameState" class="badge">Chargement</span><span id="gameDetails"></span></div>
+<progress id="jobProgress" aria-label="Progression de la partie" hidden></progress>
+<p id="statusLine" role="status">Chargement des cartes…</p>
 </section>
-<section class="card"><h2>Carte de la partie <span id="liveBadge" hidden>EN DIRECT</span></h2>
+<section class="card"><h2 id="mapTitle">Carte de la partie <span id="liveBadge" class="badge" hidden>En direct</span></h2>
 <div class="toolbar"><select aria-label="Rejeu" id="rp"></select><button id="rpLive" type="button" hidden>Voir le direct</button><button id="rpPlay" type="button">Lecture</button><button id="rpFull" type="button">Plein écran</button>
 <label>Vitesse <select id="rpSpeed"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select></label>
 <button id="rpSelf" type="button">Mon IA</button><button id="rpFit" type="button">Carte entière</button>
@@ -61,7 +98,7 @@ details{margin-top:8px;line-height:1.5} summary{cursor:pointer;color:#c9dae0}
 <label class="flag"><input id="rpShips" type="checkbox" checked>Bateaux et trains</label>
 <label class="flag"><input id="rpWeapons" type="checkbox" checked>Bombes et missiles</label></div>
 <p id="rpInfo">Sélectionne un rejeu ou lance une partie.</p>
-<div id="mapViewport"><canvas id="rpCanvas" width="960" height="480"></canvas></div>
+<div id="mapViewport" tabindex="0" aria-label="Carte de la partie" hidden><canvas id="rpCanvas" width="960" height="480"></canvas></div>
 <div id="mapTip" hidden></div><p id="playerFocus"></p>
 <div class="meta">
 <details open><summary>Joueurs</summary><div class="scroll"><table><thead><tr><th>Nom</th><th>Territoire</th><th>Troupes</th><th>Or</th></tr></thead><tbody id="playerRows"></tbody></table></div></details>
@@ -72,6 +109,17 @@ details{margin-top:8px;line-height:1.5} summary{cursor:pointer;color:#c9dae0}
 Carrés : G navire de guerre · T transport · C commerce · R train<br>
 Losanges : A bombe atomique · H bombe H · M MIRV · S missile SAM · O obus</div><div id="rpOwners"></div></details>
 </section>
-<section class="card"><details><summary>Matériel et rapports JSON</summary>
+<section class="card journal" aria-labelledby="journalTitle">
+<div class="journal-head"><h2 id="journalTitle">Journal de la partie</h2><span id="logState">Connexion…</span></div>
+<div class="toolbar">
+<label>Niveau <select id="logFilter"><option value="all">Tous</option><option value="error">Erreurs</option><option value="warning">Alertes</option></select></label>
+<button type="button" id="logPause">Mettre en pause</button>
+<button type="button" id="logCopy" disabled>Copier la vue</button>
+<button type="button" id="logCopyErrors" disabled>Copier les erreurs</button>
+</div>
+<div class="journal-view" id="logView" tabindex="0" aria-label="Lignes du journal"><p id="logEmpty">Aucun log pour le moment.</p><div id="logRows"></div></div>
+<p id="logNote" role="status">Les 500 dernières lignes sont conservées pendant la session.</p>
+</section>
+<section class="card wide"><details><summary>Matériel et rapports JSON</summary>
 <p id="runtimeInfo"></p><ul id="reportsList"></ul></details></section>
 </main>

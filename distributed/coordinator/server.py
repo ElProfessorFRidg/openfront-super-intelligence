@@ -11,9 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
 from .planner import Planner
+from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B
 
 UI = pathlib.Path(__file__).with_name("ui.html")
+CONSOLE_JS = pathlib.Path(__file__).with_name("console.js")
 MAX_JSON = 4 * 2**20
 
 
@@ -55,7 +57,7 @@ class App:
     # ------------------------------------------------------------------ vues
     def status(self):
         s = self.store; q = s.q
-        workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,"
+        workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,w.command,"
                     "(SELECT label FROM enroll e WHERE e.token_hash=w.enroll_hash) enroll_label FROM workers w ORDER BY w.online DESC, w.last_seen DESC")
         revoked = [{"id": w["id"], "name": w["name"], "last_seen": w["last_seen"], "hw": L(w["hw"], {}), "enroll_label": w["enroll_label"]} for w in workers if w["revoked"]]
         running = {t["lease_worker"]: t for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending')")}
@@ -65,6 +67,7 @@ class App:
             r = running.get(w["id"])
             ws.append({"id": w["id"], "name": w["name"], "online": bool(w["online"]), "paused": bool(w["paused"]), "canary": bool(w["canary"]), "last_seen": w["last_seen"],
                        "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"], "enroll_label": w["enroll_label"],
+                       "stopping": w["command"] == "stop" or (w["online"] and w["idle_reason"] == "arret demande"),
                        "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
                        "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
@@ -80,11 +83,12 @@ class App:
 
     def tasks(self, qs):
         where, args = [], []
+        if qs.get("id"): where.append("id=?"); args.append(qs["id"][0])
         if qs.get("status"): where.append("status IN (%s)" % ",".join("?" * len(qs["status"][0].split(",")))); args += qs["status"][0].split(",")
         if qs.get("experiment"): where.append("experiment_id=?"); args.append(qs["experiment"][0])
         rows = self.store.q("SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY created DESC LIMIT ?", (*args, int(qs.get("limit", ["500"])[0])))
         for r in rows:
-            for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "progress", "best", "resolved", "result", "excluded"): r[k] = L(r[k])
+            for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "progress", "best", "resolved", "result", "excluded", "placement", "env"): r[k] = L(r[k])
             r.pop("fingerprint", None)
         return rows
 
@@ -150,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if p == "/healthz": return self._send(200, {"ok": True, "t": time.time()})
             if p == "/" and method == "GET": return self._send(200, raw=UI.read_bytes(), ctype="text/html; charset=utf-8")
+            if p == "/console.js" and method == "GET":
+                return self._send(200, raw=CONSOLE_JS.read_bytes(), ctype="text/javascript; charset=utf-8")
             if p == "/api/v1/enroll" and method == "POST":
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
@@ -186,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/worker/hello" and method == "POST":
             b = self._json()
             with app.store.tx() as db:
-                db.execute("UPDATE workers SET hw=?, agent=?, last_seen=? WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
+                db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
@@ -214,6 +220,17 @@ class Handler(BaseHTTPRequestHandler):
     def _admin(self, method, p, qs, role="admin"):
         app = self.app; s = app.store
         if method == "GET":
+            if p == "/api/v1/console":
+                checkpoints = s.q("SELECT sha,name,task_id FROM artifacts WHERE kind='checkpoint' ORDER BY created DESC LIMIT 50")
+                models = s.q("""SELECT id,name,status FROM tasks WHERE kind='ppo_train' AND
+                                (status NOT IN ('succeeded','failed','cancelled') OR (status='succeeded' AND checkpoint_sha<>''))
+                                ORDER BY updated DESC LIMIT 60""")
+                experiments = s.q("SELECT id,title,status FROM experiments ORDER BY created DESC LIMIT 100")
+                return self._send(200, {"write": role == "admin", "presets": PRESETS, "requirements": REQUIREMENTS,
+                                        "checkpoints": checkpoints, "models": models, "experiments": experiments})
+            m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/placement", p)
+            if m:
+                return self._send(200, app.planner.placement_options(m.group(1), retry=qs.get("retry") == ["1"], copy=qs.get("copy") == ["1"]))
             if p == "/api/v1/status": return self._send(200, app.status())
             if p == "/api/v1/workers": return self._send(200, app.status()["workers"])
             if p == "/api/v1/tasks": return self._send(200, app.tasks(qs))
@@ -223,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, [L(r["row"]) for r in reversed(rows)])
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)", p)
             if m:
-                t = app.tasks({"limit": ["100000"]}); t = [x for x in t if x["id"] == m.group(1)]
+                t = app.tasks({"id": [m.group(1)], "limit": ["1"]})
                 return self._send(200, {**t[0], "events": app.events({"task": [m.group(1)], "limit": ["300"], "latest": ["1"]})}) if t else self._send(404, {"error": "inconnue"})
             if p == "/api/v1/events": return self._send(200, app.events(qs))
             if p == "/api/v1/experiments": return self._send(200, app.status()["experiments"])
@@ -246,6 +263,16 @@ class Handler(BaseHTTPRequestHandler):
             if m: return self._send(200, app.aggregate(m.group(1)))
             return self._send(404, {"error": "introuvable"})
         b = self._json() if method == "POST" else {}
+        if method == "POST" and p in ("/api/v1/console/preview", "/api/v1/console/tasks"):
+            spec = task_from_form(b, s)
+            if p.endswith("/preview"):
+                task = spec["tasks"][0]
+                return self._send(200, {**app.planner.placement_options(draft=task),
+                                        "task": {k: task[k] for k in ("params", "env", "req", "unit", "est_cost")}})
+            return self._send(201, app.planner.submit(spec, check_placement=True))
+        m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/copy", p)
+        if m and method == "POST":
+            return self._send(201, app.planner.copy_task(m.group(1), b.get("placement")))
         if p == "/api/v1/experiments" and method == "POST": return self._send(200, app.planner.submit(b))
         m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/control", p)
         if m: app.planner.control_task(m.group(1), b["action"], b.get("value"), b.get("why", "")); return self._send(200, {"ok": True})
@@ -266,7 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             wid, act = m.group(1), b["action"]
             with s.tx() as db:
                 if act == "pause": db.execute("UPDATE workers SET paused=1 WHERE id=?", (wid,))
-                elif act == "resume": db.execute("UPDATE workers SET paused=0 WHERE id=?", (wid,))
+                elif act == "resume":
+                    db.execute("UPDATE workers SET paused=0,command=CASE WHEN command='stop' THEN '' ELSE command END WHERE id=?", (wid,))
                 elif act == "revoke": db.execute("UPDATE workers SET revoked=1, online=0 WHERE id=?", (wid,))
                 elif act == "allow": db.execute("UPDATE workers SET revoked=0 WHERE id=?", (wid,))          # reautorisation : le worker reprend tout seul
                 elif act == "limits": db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["value"]), wid))

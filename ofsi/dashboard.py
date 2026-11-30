@@ -11,15 +11,22 @@ START = time.time()
 
 PAGE = r"""<!doctype html><html lang="fr"><meta charset="utf-8"><title>OpenFront SI - tableau de bord</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10151d">
 <style>
-body{font:14px system-ui,sans-serif;margin:0;background:#0f1419;color:#e6e6e6}
-header{padding:12px 20px;background:#1a222c;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-h1{font-size:18px;margin:0} main{padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
-.card{background:#1a222c;border-radius:8px;padding:12px 14px} .card h2{font-size:14px;margin:0 0 8px;color:#9fb3c8}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px} .kv b{color:#9fb3c8;font-weight:500}
-button,select{background:#2b3a4a;color:#e6e6e6;border:1px solid #3d5167;border-radius:5px;padding:5px 10px;cursor:pointer}
-button:hover{background:#38506a} canvas{width:100%;height:150px;background:#10161c;border-radius:4px}
-.warn{color:#f0b429}.na{color:#7b8794} table{border-collapse:collapse;width:100%} td,th{padding:3px 6px;border-bottom:1px solid #2b3a4a;text-align:right} th:first-child,td:first-child{text-align:left}
+:root{color-scheme:dark;--bg:#10151d;--panel:#171f2b;--control:#101722;--ink:#edf3fa;--muted:#aebcd0;--line:#303e50;--edge:#596b80;--accent:#75e1bf;--warn:#ffd188}
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+header{padding:16px 20px;background:var(--panel);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0} main{padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px} .card h2{font-size:15px;margin:0 0 8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px} .kv b{color:var(--muted);font-weight:500}
+button,select{font:inherit;min-height:34px;background:var(--control);color:var(--ink);border:1px solid var(--edge);border-radius:7px;padding:5px 9px;cursor:pointer}
+button:hover:enabled{border-color:var(--accent)} button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px} a{color:#a2ceff}
+canvas{width:100%;height:150px;background:var(--control);border-radius:4px} #rpCanvas{max-width:100%;object-fit:contain}
+.warn{color:var(--warn)}.na{color:var(--muted)} table{border-collapse:collapse;width:100%} td,th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right} th:first-child,td:first-child{text-align:left}
+.journal{grid-column:1/-1}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#trainLog{box-sizing:border-box;width:100%;min-height:180px;margin-top:10px;padding:10px;background:var(--control);color:var(--ink);border:1px solid var(--edge);border-radius:7px;font:13px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+progress{accent-color:var(--accent);width:100%;margin-top:8px}
 </style>
 <header><h1>OpenFront Super Intelligence - local</h1>
 <label>Run <select id="run"></select></label>
@@ -27,7 +34,13 @@ button:hover{background:#38506a} canvas{width:100%;height:150px;background:#1016
 <button onclick="if(confirm('Arreter proprement (checkpoint sauvegarde) ?'))ctl('stop')">Arreter proprement</button>
 <span id="status" class="na"></span><span id="banner" style="margin-left:auto;font-weight:600"></span></header>
 <main>
-<div class="card"><h2>Etat</h2><div class="kv" id="state"></div></div>
+<div class="card"><h2>État de l’entraînement</h2><div class="kv" id="state"></div><progress id="trainProgress" aria-label="Mises à jour effectuées" hidden></progress></div>
+<section class="card journal"><h2>Journal de l’entraînement</h2>
+<div class="toolbar"><label>Sortie <select id="trainLogFilter"><option value="out">Sortie standard</option><option value="err">Erreurs</option></select></label>
+<button id="trainLogPause" type="button">Mettre en pause</button><button id="trainLogCopy" type="button" disabled>Copier la vue</button>
+<button id="trainLogErrors" type="button" disabled>Copier les erreurs</button><span id="trainLogState" class="na"></span></div>
+<textarea id="trainLog" readonly wrap="soft" aria-label="Journal de l’entraînement"></textarea>
+<p id="trainLogNote" class="na" role="status"></p></section>
 <div class="card"><h2>Taux de victoire (200 derniers episodes) - entrainement</h2><canvas id="c_wr"></canvas></div>
 <div class="card"><h2>Retour moyen (200 derniers)</h2><canvas id="c_ret"></canvas></div>
 <div class="card"><h2>Progression vers le seuil de victoire (200 derniers, 1.0 = victoire)</h2><canvas id="c_prog"></canvas></div>
@@ -57,6 +70,9 @@ async function ctl(a){if(!run)return;const r=await fetch('/api/control',{method:
 async function refresh(){
  const runs=await (await fetch('/api/runs')).json(); const sel=$('run'); if(!sel.options.length||sel.options.length!==runs.length){sel.innerHTML=runs.map(r=>`<option>${r}</option>`).join('')} if(!run&&runs.length){run=sel.value=runs[0]} run=sel.value||run;
  if(run){const m=await (await fetch('/api/metrics?run='+run+'&n=400')).json(); const last=m.rows[m.rows.length-1];
+  const progress=$('trainProgress');
+  progress.hidden=!last || !m.target_updates || last.update>m.target_updates;
+  if(!progress.hidden){progress.max=m.target_updates;progress.value=last.update;}
   if(last){const xs=m.rows.map(r=>r.env_steps);
    $('state').innerHTML=`<b>Etat</b><span>${m.state}</span><b>Update</b><span>${last.update}</span><b>Decisions cumulees</b><span>${last.env_steps}</span><b>Temps d'entrainement</b><span>${(last.t_total_s/3600).toFixed(2)} h</span><b>Debit</b><span>${last.decisions_per_s} decisions/s</span><b>Etape curriculum</b><span>${last.stage}</span><b>Win rate (200 derniers)</b><span>${last.recent200_winrate===null?'n/a':(last.recent200_winrate*100).toFixed(1)+' %'}</span><b>Actions inexecutables (candidat perime)</b><span>${(((last.invalid_exec_frac??last.invalid_build_exec_frac)||0)*100).toFixed(1)} %</span><b>Dernier checkpoint</b><span>${m.ckpt||'aucun'}</span>`;
    draw('c_wr',xs,m.rows.map(r=>r.recent200_winrate),'#4ade80');draw('c_ret',xs,m.rows.map(r=>r.recent200_mean_return),'#60a5fa');draw('c_prog',xs,m.rows.map(r=>r.recent200_progress??null),'#34d399');draw('c_ent',xs,m.rows.map(r=>r.entropy),'#f472b6');draw('c_fps',xs,m.rows.map(r=>r.decisions_per_s),'#fbbf24');draw('c_stage',xs,m.rows.map(r=>r.stage),'#c084fc');
@@ -74,7 +90,60 @@ async function rpLoad(n){if(!n)return;RP=await (await fetch('/api/replay?name='+
 async function rpList(){const l=await (await fetch('/api/replays')).json();const sel=$('rp');if(sel.options.length!==l.length){sel.innerHTML=l.map(r=>`<option>${r.name}</option>`).join('');if(l.length)rpLoad(sel.value)}}
 $('rp').onchange=e=>rpLoad(e.target.value);$('rpSlider').oninput=e=>rpDraw(+e.target.value);
 $('rpPlay').onclick=()=>{if(rpTimer){clearInterval(rpTimer);rpTimer=null;$('rpPlay').textContent='Lecture';return}$('rpPlay').textContent='Pause';rpTimer=setInterval(()=>{const sl=$('rpSlider');if(!RP||+sl.value>=+sl.max){clearInterval(rpTimer);rpTimer=null;$('rpPlay').textContent='Lecture';return}sl.value=+sl.value+1;rpDraw(+sl.value)},80)};
-rpList();refresh();setInterval(refresh,3000);$('run').onchange=e=>{run=e.target.value;refresh()};
+let trainLogPaused=false, trainLogReading=false, trainLogContent={out:'',err:''};
+function renderTrainingLog() {
+ const output=$('trainLog'), key=$('trainLogFilter').value, content=trainLogContent[key]||'';
+ if(output.value!==content){
+  const top=output.scrollTop, following=output.scrollHeight-top-output.clientHeight<32;
+  output.value=content;
+  output.scrollTop=following?output.scrollHeight:top;
+ }
+ output.placeholder=run?'Aucune ligne disponible pour cette sortie.':'Aucun entraînement sélectionné.';
+ $('trainLogCopy').disabled=!content;
+ $('trainLogErrors').disabled=!trainLogContent.err;
+}
+async function pollTrainingLog() {
+ if(!run||trainLogPaused||trainLogReading)return;
+ const expected=run;
+ trainLogReading=true;
+ try{
+  const response=await fetch('/api/training/logs?run='+encodeURIComponent(expected),{cache:'no-store'});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(run!==expected||trainLogPaused)return;
+  trainLogContent=data;
+  renderTrainingLog();
+  $('trainLogState').textContent='En direct';
+ }catch{if(run===expected&&!trainLogPaused)$('trainLogState').textContent='Journal indisponible';}
+ finally{trainLogReading=false;}
+}
+$('trainLogPause').onclick=()=>{
+ trainLogPaused=!trainLogPaused;
+ $('trainLogPause').textContent=trainLogPaused?'Reprendre le direct':'Mettre en pause';
+ $('trainLogState').textContent=trainLogPaused?'En pause':'Connexion…';
+ if(!trainLogPaused)pollTrainingLog();
+};
+$('trainLogFilter').onchange=renderTrainingLog;
+async function copyTrainingLog(key){
+ const content=trainLogContent[key];
+ if(!content)return;
+ try{
+  if(!navigator.clipboard)throw Error();
+  await navigator.clipboard.writeText(content);
+  $('trainLogNote').textContent='Journal copié.';
+ }catch{
+  $('trainLogFilter').value=key;
+  renderTrainingLog();$('trainLog').select();
+  $('trainLogNote').textContent='Sélection prête à copier avec Ctrl+C.';
+ }
+}
+$('trainLogCopy').onclick=()=>copyTrainingLog($('trainLogFilter').value);
+$('trainLogErrors').onclick=()=>copyTrainingLog('err');
+rpList();refresh().then(pollTrainingLog);setInterval(refresh,3000);setInterval(pollTrainingLog,1250);
+$('run').onchange=e=>{
+ run=e.target.value;trainLogContent={out:'',err:''};renderTrainingLog();
+ $('trainLogNote').textContent='';refresh();pollTrainingLog();
+};
 </script></html>"""
 try:                                                    # panneau du calcul distribue (distributed/dashboard_panel.py), sans effet si le dossier est absent
     from distributed import dashboard_panel as _dp
@@ -101,6 +170,22 @@ def run_state(run):
     return "inactif"
 
 
+def training_log(run, suffix):
+    path = ROOT / f"runs_{run}.{suffix}"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return ""
+        with path.open("rb") as stream:
+            end = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, end - 65536))
+            data = stream.read(65536)
+        if end > 65536 and b"\n" in data:
+            data = data.split(b"\n", 1)[1]
+        return data.decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, body, ctype="application/json"):
@@ -111,16 +196,28 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/": return self._send(200, PAGE, "text/html")
         if u.path == "/api/runs": return self._send(200, json.dumps([p.name for p in sorted((p for p in RUNS.iterdir() if p.is_dir() and not p.name.startswith("_") and ((p / "metrics.jsonl").exists() or (p / "ckpt_latest.pt").exists())), key=lambda p: -max((f.stat().st_mtime for f in (p / "metrics.jsonl", p / "ckpt_latest.pt") if f.exists()), default=0))] if RUNS.exists() else []))
+        if u.path == "/api/training/logs":
+            if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                return self._send(403, '{"error":"adresse locale attendue"}')
+            run = q.get("run", [""])[0]
+            if not NAME_RE.fullmatch(run):
+                return self._send(400, '{"error":"nom invalide"}')
+            return self._send(200, json.dumps({"out": training_log(run, "log"), "err": training_log(run, "err")}))
         if u.path == "/api/metrics":
             run = q.get("run", [""])[0]
             if not NAME_RE.match(run): return self._send(400, '{"error":"nom invalide"}')
             ck = RUNS / run / "ckpt_latest.pt"
+            try:
+                target = json.loads((RUNS / run / "config.json").read_text(encoding="utf-8")).get("args", {}).get("updates")
+            except (OSError, ValueError, AttributeError):
+                target = None
             cur = []
             if ck.exists():
                 try:
                     import torch; cur = torch.load(ck, weights_only=False, map_location="cpu").get("cur_log", [])
                 except Exception: cur = []
             return self._send(200, json.dumps({"rows": read_metrics(run, int(q.get("n", ["400"])[0])), "state": run_state(run), "curriculum_log": cur,
+                                               "target_updates": target if type(target) is int and target > 0 else None,
                                                "ckpt": (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ck.stat().st_mtime)) if ck.exists() else None)}))
         if u.path == "/api/benchmarks":
             out = []

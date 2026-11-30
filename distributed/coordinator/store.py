@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS champions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REA
 CREATE TABLE IF NOT EXISTS publish(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, content TEXT, created REAL, status TEXT DEFAULT 'pending', commit_sha TEXT, error TEXT);
 """
 MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
+              ("tasks", "placement", "TEXT NOT NULL DEFAULT '{}'"),
+              ("tasks", "description", "TEXT NOT NULL DEFAULT ''"),
+              ("tasks", "fenced", "INTEGER NOT NULL DEFAULT 0"),
               ("enroll", "token", "TEXT"), ("enroll", "revoked", "INTEGER DEFAULT 0"), ("enroll", "uses_total", "INTEGER DEFAULT 0"), ("enroll", "last_used", "REAL"),
               ("workers", "enroll_hash", "TEXT")]
 J = json.dumps

@@ -13,10 +13,12 @@ Le dashboard pilote une partie locale depuis le navigateur. Il affiche la carte 
 | Environnement | Commande depuis le dossier du projet |
 | --- | --- |
 | ZIP Windows extrait | Double-clique sur `DASHBOARD.bat`. |
-| Checkout Windows PowerShell | Lance `.\OpenFront-SI.ps1 setup` une fois, puis `.\.venv-gpu\Scripts\python.exe portable-windows/portable.py dashboard`. |
+| Checkout Windows PowerShell | Lance `.\scripts\fetch_dependencies.ps1` à la première installation, puis `.\OpenFront-SI.ps1 dashboard-live`. |
 | Checkout Linux | Lance `bash ./ofsi.sh setup` une fois, puis `./.venv/bin/python portable-windows/portable.py dashboard`. |
 
 Adresse locale par défaut `http://127.0.0.1:8765`. Choisis la carte, la difficulté, le nombre de bots et les nations. **Relancer après une défaite** génère une nouvelle graine jusqu'à une victoire confirmée ou un arrêt manuel. Le dashboard enregistre les rejeux dans `runs/_replays/` et les rapports dans `reports/`.
+
+Le journal affiche la sortie de la partie en direct. **Mettre en pause** fige la vue pendant que la partie continue. **Copier la vue** reprend le filtre sélectionné et **Copier les erreurs** récupère les erreurs du journal de la session. Le choix **Sombre**, **Clair** ou **Système** est mémorisé par le navigateur pour cette adresse.
 
 Si le port est déjà pris, ajoute `--port 8766` à la commande. Dans le ZIP, ouvre un terminal dans le dossier et tape `.\DASHBOARD.bat --port 8766`. Si le navigateur ne s'ouvre pas, ouvre l'adresse affichée dans la console. Si les cartes sont introuvables, vérifie que le ZIP est entièrement extrait. Depuis un checkout, relance la préparation du moteur et de Node. Si CUDA est indisponible, le mode **Automatique** utilise le CPU. Le mode CUDA nécessite un runtime PyTorch CUDA et un pilote NVIDIA compatible.
 
@@ -32,6 +34,7 @@ Si le port est déjà pris, ajoute `--port 8766` à la commande. Dans le ZIP, ou
 
 Valide de bout en bout : `doctor`, `repair`, `dashboard`. **Non valides de bout en bout** : `setup`, `train`, `stop`, `benchmark`, `evaluate`, `skills` (voir `docs/JOURNAL.md`).
 Fermer le navigateur ou le terminal n'interrompt pas un entrainement lance ; il s'arrete par `stop` (fichier `runs/<nom>/STOP`) ou se met en pause (`PAUSE`).
+Le tableau de bord de cette commande suit les entraînements locaux. Son journal lit les fichiers `runs_<nom>.log` et `runs_<nom>.err` produits par le lanceur. La barre indique les mises à jour réalisées quand la cible est disponible dans la configuration.
 
 ## Demarrage Linux / macOS
 

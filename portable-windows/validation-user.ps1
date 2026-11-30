@@ -101,6 +101,10 @@ sys.exit(1)"
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $deadline)
     if (-not $game.replay) { throw "Partie lancee depuis le dashboard : $($game.message)" }
+    $journal = Invoke-RestMethod -Uri "$base/api/game/logs"
+    if (-not ($journal.logs | Where-Object { $_.message -like "Rejeu*" })) { throw "Journal de partie indisponible" }
+    $tail = Invoke-RestMethod -Uri "$base/api/game/logs?after=$($journal.cursor)"
+    if ($tail.logs.Count -ne 0) { throw "Le curseur du journal renvoie des doublons" }
     $view = Invoke-RestMethod -Uri "$base/api/replay?name=$($game.replay)"
     if ($view.cfg.map -ne "Onion" -or $view.frames.Count -lt 2 -or -not $view.frames[0].owners -or $view.players.Count -lt 2) {
         throw "Rejeu detaille du dashboard invalide"

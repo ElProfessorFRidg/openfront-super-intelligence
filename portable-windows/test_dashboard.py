@@ -48,17 +48,28 @@ def verify():
             decode(base + "/api/game", json.dumps(config).encode(),
                    {"Content-Type": "application/json", "X-OpenFront-Session": token})
             saw_live = False
+            saw_logs = False
+            cursor = 0
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 status = decode(base + "/api/game")
                 if status["status"] != "running":
                     break
+                journal = decode(base + "/api/game/logs?after=" + str(cursor))
+                assert all(row["id"] > cursor for row in journal["logs"])
+                saw_logs |= any("Exécution" in row["message"] or "Decision" in row["message"]
+                                for row in journal["logs"])
+                cursor = journal["cursor"]
                 snapshot = decode(base + "/api/live").get("snapshot")
                 if snapshot:
                     assert snapshot["frames"][0]["owners"]
                     saw_live = True
                 time.sleep(0.08)
-            assert saw_live, "Aucune image reçue pendant la partie."
+            journal = decode(base + "/api/game/logs")
+            assert saw_live, (status, journal["logs"][-10:])
+            assert saw_logs, "Aucune sortie du moteur reçue pendant la partie."
+            assert any(row["message"].startswith("Rejeu") for row in journal["logs"]), journal
+            assert decode(base + "/api/game/logs?after=" + str(journal["cursor"]))["logs"] == []
             assert status["replay"], status
             replay = decode(base + "/api/replay?name=" + status["replay"])
             assert replay["cfg"]["map"] == "Onion"

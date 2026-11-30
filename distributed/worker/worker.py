@@ -362,6 +362,11 @@ def extended_path(p, nt=None):
 def _lp(p): return extended_path(p)
 
 
+def _engine_fs_path(path):
+    """Alias conserve (test d'integration du proprietaire du PC) : chemin etendu Windows sous forme de pathlib.Path ; inchange hors Windows."""
+    return pathlib.Path(extended_path(path))
+
+
 def link_engine(runtime, vdir):
     """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (e/<empreinte>/).
     Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
@@ -377,8 +382,9 @@ def link_engine(runtime, vdir):
     if not (inst / ".ready").exists():
         tmp = inst.with_name(inst.name + "~"); shutil.rmtree(_lp(tmp), ignore_errors=True); inst.parent.mkdir(parents=True, exist_ok=True)
         try:
-            for d, dirs, files in os.walk(src):
-                rel = pathlib.Path(d).relative_to(src)
+            srcx = _engine_fs_path(src)                                    # le moteur source peut lui-meme etre dans un dossier profond
+            for d, dirs, files in os.walk(srcx):
+                rel = pathlib.Path(d).relative_to(srcx)
                 if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
                 os.makedirs(_lp(tmp / rel), exist_ok=True)
                 for name in list(dirs):

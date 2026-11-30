@@ -2,6 +2,7 @@
 rem Worker OpenFront SI (Windows). Premier lancement : demande l adresse du VPS et le jeton. Redemarre tout seul apres une erreur.
 setlocal
 cd /d "%~dp0"
+set "TSX_TSCONFIG_PATH=tsconfig.json"
 if exist "%~dp0python\python.exe" (set PYCMD="%~dp0python\python.exe") else (set PYCMD=py -3)
 if exist worker.json goto run
 if defined OFSI_NONINTERACTIVE (echo worker.json absent : lancez d abord START_WORKER.bat a la main. & exit /b 1)

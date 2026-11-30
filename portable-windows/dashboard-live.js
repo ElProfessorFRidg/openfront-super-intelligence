@@ -1,4 +1,26 @@
 const $=id=>document.getElementById(id);
+const themeQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('theme').value = theme;
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+applyTheme(['light','system'].includes(document.documentElement.dataset.theme) ?
+  document.documentElement.dataset.theme : 'dark');
+$('theme').onchange = () => {
+  applyTheme($('theme').value);
+  try { localStorage.setItem('ofsi-theme', $('theme').value); } catch {}
+};
+themeQuery.addEventListener('change', () => applyTheme($('theme').value));
+
+function playerLabel(element, name, code) {
+  const dot = document.createElement('span');
+  dot.className = 'player-dot';
+  dot.style.backgroundColor = color(code);
+  dot.setAttribute('aria-hidden', 'true');
+  element.append(dot, name);
+}
 let RP = null, rpTimer = null, followingLive = true, liveActive = false, currentLive = null;
 let chosen = null, frameIndex = 0, owners = null, focusPending = true, hoverPosition = null;
 const COL = ['#0b1d2e', '#4b5563', '#4ade80', '#60a5fa', '#f87171'];
@@ -90,8 +112,7 @@ function rpDraw(i) {
     const row=document.createElement('tr'), nameCell=document.createElement('td');
     const button=document.createElement('button');
     button.className='player-name';
-    button.textContent=name+(code===RP.self?' (mon IA)':ally?' (allié)':'');
-    button.style.color=color(code);
+    playerLabel(button, name+(code===RP.self?' (mon IA)':ally?' (allié)':''), code);
     button.onclick=()=>selectPlayer(code,true);
     nameCell.append(button); row.append(nameCell);
     row.classList.toggle('picked',code===chosen);
@@ -131,6 +152,7 @@ function showReplay(data, live) {
   } else if (focusPending && chosen===null && RP.self!=null) chosen=RP.self;
   liveActive = live;
   const canvas = $('rpCanvas');
+  $('mapViewport').hidden = false;
   const width = RP.gw*8, height = RP.gh*8;
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width; canvas.height = height;
@@ -143,8 +165,7 @@ function showReplay(data, live) {
     list.replaceChildren();
     for (const [code,name] of RP.players || []) {
       const item = document.createElement('span');
-      item.style.color = color(code);
-      item.textContent = (code === RP.self ? 'Moi : ' : '')+name;
+      playerLabel(item, (code === RP.self ? 'Moi : ' : '')+name, code);
       list.append(item);
     }
     $('rpLegend').hidden = !RP.players;
@@ -288,7 +309,29 @@ async function pollLive() {
   } finally { readingLive=false; }
 }
 const statusLine = $('statusLine'), progress = $('jobProgress');
+const gameStates = {ready:'Prêt', running:'En cours', won:'Victoire', lost:'Défaite', stopped:'Arrêtée', error:'Erreur'};
+const numbers = new Intl.NumberFormat('fr-FR');
+function showGame(game) {
+  const state = $('gameState');
+  state.textContent = game.stopping ? 'Arrêt en cours' : gameStates[game.status] || 'Indisponible';
+  state.dataset.state = game.status;
+  const details = [];
+  if (game.attempt) details.push('Tentative '+numbers.format(game.attempt));
+  if (game.seed) details.push('Graine '+game.seed);
+  if (game.attempt) {
+    const step = numbers.format(game.step || 0);
+    details.push(game.limit ? step+' / '+numbers.format(game.limit)+' décisions' : step+' décisions');
+  }
+  $('gameDetails').textContent = details.join(' · ');
+  if (statusLine.textContent !== game.message) statusLine.textContent = game.message;
+  progress.hidden = game.status !== 'running';
+  if (game.limit) { progress.max = game.limit; progress.value = game.step; }
+  else progress.removeAttribute('value');
+}
+let readingGame = false;
 async function pollGame() {
+  if (readingGame) return;
+  readingGame = true;
   try {
     const response = await fetch('/api/game', {cache:'no-store'});
     if (!response.ok) throw Error('Dashboard indisponible');
@@ -298,21 +341,20 @@ async function pollGame() {
     currentLive=game.live_name || null;
     $('rpLive').hidden=!currentLive;
     $('stop').hidden = game.status !== 'running' || game.stopping;
-    statusLine.textContent = (game.attempt ? 'Partie '+game.attempt+' · ' : '')+game.message;
-    progress.hidden = game.status !== 'running';
-    if (game.limit) { progress.max = game.limit; progress.value = game.step; }
-    else progress.removeAttribute('value');
+    showGame(game);
     if (!currentLive && followingLive && game.replay && opened !== game.replay) {
-      opened = game.replay;
       await rpList();
       $('rp').value = game.replay;
       await rpLoad(game.replay);
+      opened = game.replay;
       refreshReports().catch(()=>{});
     }
   } catch (error) {
     statusLine.textContent = error.message;
     $('start').disabled = true;
-  }
+    $('gameState').textContent = 'Connexion perdue';
+    progress.hidden = true;
+  } finally { readingGame = false; }
 }
 $('gameForm').onsubmit = async event => {
   event.preventDefault();
@@ -330,6 +372,7 @@ $('gameForm').onsubmit = async event => {
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'Impossible de lancer la partie');
     followingLive=true; liveCursor='';
+    showGame(data);
     await pollGame();
     await pollLive();
   } catch (error) {
@@ -360,7 +403,6 @@ async function refreshReports() {
     link.href='/reports/'+encodeURIComponent(file);
     link.textContent=file;
     link.download=file;
-    link.style.color='#9bd9ff';
     row.append(link);return row;
   }));
 }
@@ -380,3 +422,102 @@ setupGame();
 refreshReports().catch(()=>{});
 setInterval(()=>{if (enabled && !sending) pollGame()},900);
 setInterval(()=>pollLive().catch(()=>{}),400);
+
+const logClock = new Intl.DateTimeFormat('fr-FR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+const logLabels = {info:'Info', warning:'Alerte', error:'Erreur'};
+let logRows = [], visibleLogRows = [], logCursor = 0, logJob = null, logSession = null, logPaused = false;
+let logConnected = false, logReading = false, logDropped = false;
+function renderJournal() {
+  const level = $('logFilter').value;
+  const rows = visibleLogRows.filter(row => level === 'all' || row.level === level);
+  const view = $('logView');
+  const previousTop = view.scrollTop;
+  const following = !logPaused && view.scrollHeight - previousTop - view.clientHeight < 32;
+  $('logRows').replaceChildren(...rows.map(row => {
+    const entry = document.createElement('div');
+    entry.className = 'log-row';
+    entry.dataset.level = row.level;
+    const time = document.createElement('time');
+    time.dateTime = row.time;
+    time.textContent = logClock.format(new Date(row.time));
+    const message = document.createElement('span');
+    message.textContent = (row.level === 'info' ? '' : logLabels[row.level]+' · ')+row.message;
+    entry.append(time, message);
+    return entry;
+  }));
+  $('logEmpty').hidden = rows.length > 0;
+  $('logEmpty').textContent = level === 'all' ? 'Aucun log pour le moment.' : 'Aucune ligne pour ce niveau.';
+  $('logCopy').disabled = rows.length === 0;
+  $('logCopyErrors').disabled = !visibleLogRows.some(row => row.level === 'error');
+  view.scrollTop = following ? view.scrollHeight : previousTop;
+}
+function setLogState() {
+  $('logState').textContent = !logConnected ? 'Reconnexion…' : logPaused ? 'En pause' : 'En direct';
+}
+async function pollJournal() {
+  if (logReading) return;
+  logReading = true;
+  try {
+    let response = await fetch('/api/game/logs?after='+logCursor, {cache:'no-store'});
+    if (!response.ok) throw Error();
+    let data = await response.json();
+    if (logSession !== null && data.session !== logSession) {
+      response = await fetch('/api/game/logs', {cache:'no-store'});
+      if (!response.ok) throw Error();
+      data = await response.json();
+      logJob = null;
+    }
+    const newJob = data.job !== logJob;
+    if (newJob) logDropped = false;
+    if (data.dropped && !newJob && !logDropped) {
+      logDropped = true;
+      $('logNote').textContent = 'Des lignes anciennes ont quitté le journal.';
+    }
+    logRows = [...(newJob ? [] : logRows), ...data.logs].slice(-500);
+    logSession = data.session;
+    logJob = data.job;
+    logCursor = data.cursor;
+    logConnected = true;
+    if (!logPaused && (newJob || data.logs.length)) {
+      visibleLogRows = logRows;
+      renderJournal();
+    }
+  } catch { logConnected = false; }
+  finally { logReading = false; setLogState(); }
+}
+$('logPause').onclick = () => {
+  logPaused = !logPaused;
+  $('logPause').textContent = logPaused ? 'Reprendre le direct' : 'Mettre en pause';
+  if (!logPaused) {
+    visibleLogRows = logRows;
+    renderJournal();
+    $('logView').scrollTop = $('logView').scrollHeight;
+    pollJournal();
+  }
+  setLogState();
+};
+$('logFilter').onchange = renderJournal;
+async function copyJournal(level) {
+  const rows = visibleLogRows.filter(row => level === 'all' || row.level === level);
+  const value = rows.map(row => `${row.time} [${logLabels[row.level]}] ${row.message}`).join('\n');
+  if (!value) return;
+  try {
+    if (!navigator.clipboard) throw Error();
+    await navigator.clipboard.writeText(value);
+    $('logNote').textContent = rows.length+' ligne(s) copiée(s).';
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = value;
+    area.setAttribute('aria-label', 'Journal à copier');
+    area.readOnly = true;
+    $('logNote').textContent = 'Sélection prête à copier avec Ctrl+C.';
+    $('logNote').after(area);
+    area.focus();
+    area.select();
+    area.addEventListener('blur', () => area.remove(), {once:true});
+  }
+}
+$('logCopy').onclick = () => copyJournal($('logFilter').value);
+$('logCopyErrors').onclick = () => copyJournal('error');
+pollJournal();
+setInterval(pollJournal, 850);

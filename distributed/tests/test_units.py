@@ -17,6 +17,31 @@ class Units(unittest.TestCase):
             self.assertTrue(ed25519.verify(pk, msg, sig)); self.assertFalse(ed25519.verify(pk, msg + b"x", sig))
             self.assertFalse(ed25519.verify(pk, msg, sig[:-1] + bytes([sig[-1] ^ 1])))
 
+    def test_worker_materializes_deep_engine_dependencies(self):
+        from distributed.worker.worker import _engine_fs_path, link_engine
+
+        root = pathlib.Path(tempfile.mkdtemp()).resolve()
+        try:
+            runtime = root / "OpenFront-SI-PR1-Windows-x64-cuda"
+            dependency = pathlib.Path("node_modules", *("dependency-" + "x" * 62,) * 4, "entry.js")
+            engine = runtime / "vendor" / "openfront-engine"
+            src = _engine_fs_path(engine / dependency)
+            self.assertGreater(len(str(engine / dependency)), 260)
+            src.parent.mkdir(parents=True)
+            src.write_bytes(b"engine dependency")
+            versions = root / "worker-data" / "versions"
+            for version in ("one", "two"):
+                target = versions / version
+                (target / "adapter").mkdir(parents=True)
+                (target / "adapter" / "daemon.mts").write_bytes(b"adapter")
+                link_engine(runtime, target)
+                installed = target / "vendor" / "openfront-engine"
+                self.assertEqual(_engine_fs_path(installed / dependency).read_bytes(), b"engine dependency")
+                self.assertEqual((installed / "osi" / "daemon.mts").read_bytes(), b"adapter")
+            self.assertEqual(len(list((versions.parent / "e").iterdir())), 1)      # instance du moteur partagee par les deux versions (dossier court)
+        finally:
+            shutil.rmtree(_engine_fs_path(root))
+
     def test_manifest_signature(self):
         sk, pk = ed25519.generate(); m = B.sign_manifest({"version": "abc", "bundle_sha256": "00", "compat": {"model": "x"}}, sk)
         self.assertTrue(B.verify_manifest(m, pk))

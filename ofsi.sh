@@ -53,7 +53,7 @@ cmd_dashboard() { sync_adapter; pgrep -f "ofsi/dashboard.py" >/dev/null && say "
 cmd_train() {   # train [nom] [checkpoint_init] ; recette ANCREE (voir docs/JOURNAL.md)
   use_env; sync_adapter; local name="${1:-run_$(date +%Y%m%d_%H%M)}" init="${2:-}"; local extra=()
   [ -n "$init" ] && extra=(--init "$init" --value-warmup 8 --lr 3e-5 --ent 0.005 --kl-ref 1.0 --bc-coef 0.5)
-  nohup "$PY" ofsi/rl2/ppo2.py --name "$name" --envs "$(( $(nproc) > 8 ? 8 : $(nproc) ))" --T 64 "${extra[@]}" ${OFSI_ARCH:-} > "runs_$name.log" 2>&1 &
+  nohup "$PY" -u ofsi/rl2/ppo2.py --name "$name" --envs "$(( $(nproc) > 8 ? 8 : $(nproc) ))" --T 64 "${extra[@]}" ${OFSI_ARCH:-} > "runs_$name.log" 2> "runs_$name.err" &
   say "entrainement '$name' lance (PID $!) ; arret propre : ./ofsi.sh stop"
 }
 cmd_stop() { for d in runs/*/; do [ -f "$d/metrics.jsonl" ] && touch "$d/STOP" && say "STOP demande pour $(basename "$d") (checkpoint sauvegarde a la fin de la mise a jour)"; done; }

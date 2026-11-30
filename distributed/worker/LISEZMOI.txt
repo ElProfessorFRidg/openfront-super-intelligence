@@ -7,6 +7,12 @@ Windows :
 Linux :
  1. git clone du projet puis ./ofsi.sh setup (moteur + Python).  2. Extraire ce paquet a la racine du checkout.  3. ./start_worker.sh
 
+Mise a jour d'un worker deja installe :
+ 1. Lancer STOP_WORKER.bat et attendre l'arret.
+ 2. Extraire le nouveau ZIP dans le dossier existant et accepter le remplacement des fichiers.
+ 3. Lancer START_WORKER.bat. Conserver worker.json et le dossier worker-data : le paquet ne les contient pas.
+ Le petit ZIP met a jour le worker et ses lanceurs. La distribution Windows (Python CPU ou CUDA et moteur) se met a jour via son ZIP separe.
+
 Controle :
  PAUSE_WORKER.bat / RESUME_WORKER.bat : pause immediate (la tache sauvegarde son checkpoint et continue sur une autre machine).
  STOP_WORKER.bat : arret propre (aussi pour le worker lance en arriere-plan ; propose un arret force si besoin).
