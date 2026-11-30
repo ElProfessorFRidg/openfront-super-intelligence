@@ -16,7 +16,7 @@ from distributed.common import bundle as B
 from distributed.worker import hw as HW
 from distributed.worker.runners import KINDS
 
-AGENT_VERSION = "1.0"
+AGENT_VERSION = "1.1"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -180,7 +180,7 @@ class Worker:
             if p.name != keep_vid: shutil.rmtree(p, ignore_errors=True)       # le lien vers l'instance du moteur est supprime, pas sa cible
         used = {os.path.realpath(v / "vendor" / "openfront-engine") for v in (self.base / "versions").iterdir()}
         for inst in (self.base / "engines").iterdir():
-            if os.path.realpath(inst) not in used: shutil.rmtree(inst, ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
+            if os.path.realpath(inst) not in used: shutil.rmtree(_engine_fs_path(inst), ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
         files =sorted((p for p in (self.base / "cache").iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True); tot = 0
         for p in files:
             tot += p.stat().st_size
@@ -348,6 +348,18 @@ def acquire_lock(path):
         f.close(); return None
 
 
+def _engine_fs_path(path):
+    """Autorise la copie des dependances npm profondes sans modifier la configuration Windows."""
+    if sys.platform != "win32":
+        return path
+    absolute = os.path.abspath(path)
+    if absolute.startswith("\\\\?\\"):
+        return pathlib.Path(absolute)
+    if absolute.startswith("\\\\"):
+        return pathlib.Path("\\\\?\\UNC\\" + absolute[2:])
+    return pathlib.Path("\\\\?\\" + absolute)
+
+
 def link_engine(runtime, vdir):
     """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (engines/<empreinte>/).
     Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
@@ -358,8 +370,10 @@ def link_engine(runtime, vdir):
     for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
         if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
     inst = vdir.parents[1] / "engines" / h.hexdigest()[:16]
-    if not (inst / ".ready").exists():
-        tmp = inst.with_name(inst.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True)
+    src = _engine_fs_path(src)
+    inst_fs = _engine_fs_path(inst)
+    if not (inst_fs / ".ready").exists():
+        tmp = inst_fs.with_name(inst.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True)
         for d, dirs, files in os.walk(src):
             rel = pathlib.Path(d).relative_to(src)
             if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
@@ -373,7 +387,7 @@ def link_engine(runtime, vdir):
                 try: os.link(p, t)
                 except OSError: shutil.copy2(p, t)
         shutil.copytree(vdir / "adapter", tmp / "osi")
-        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(inst, ignore_errors=True); os.replace(tmp, inst)
+        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(inst_fs, ignore_errors=True); os.replace(tmp, inst_fs)
     dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform.startswith("win"):
         import _winapi; _winapi.CreateJunction(str(inst), str(dst))
