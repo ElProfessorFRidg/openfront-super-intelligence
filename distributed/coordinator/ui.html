@@ -20,8 +20,13 @@ input,select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-ra
 </style></head><body>
 <div id="login" hidden><h1>Coordinateur OpenFront SI</h1><p class="mut">Jeton d'administration (ou de lecture). Il reste dans cet onglet uniquement (sessionStorage).</p>
 <input id="tok" type="password" style="width:100%" autocomplete="off"><p><button onclick="setTok()">Se connecter</button></p></div>
+<dialog id="dlg" style="max-width:min(560px,92vw);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px"><h2 style="text-transform:none">Ajouter un ordinateur</h2>
+<p>Collez ces deux valeurs quand <code>START_WORKER.bat</code> les demande (premier lancement). Le jeton ne s'affiche <b>qu'une fois</b>, vaut pour <b>une seule</b> machine et expire dans 24 h.</p>
+<p class="mut">Adresse du coordinateur</p><input id="dUrl" readonly style="width:100%"><p class="mut">Jeton d'enrôlement</p><input id="dTok" readonly style="width:100%" onfocus="this.select()">
+<p><button onclick="document.getElementById('dlg').close()">Fermer</button></p></dialog>
 <div id="app" hidden>
 <header><h1>OpenFront SI · supervision distribuée</h1><span id="kp" class="kpis"></span><span style="flex:1"></span>
+<button onclick="newMachine()">+ Ajouter un ordinateur</button>
 <label class="mut"><input type="checkbox" id="auto" checked> actualisation 5 s</label><button onclick="logout()">déconnexion</button></header>
 <main>
 <section class="wide"><h2>Machines</h2><div class="scroll"><table id="workers"></table></div></section>
@@ -48,6 +53,9 @@ const wctl=(id,a,v)=>api(`/api/v1/workers/${id}/control`,{action:a,value:v}).the
 const vctl=(id,a)=>api(`/api/v1/versions/${id}/control`,{action:a}).then(refresh);
 function prio(id){const v=prompt('Nouvelle priorité (plus grand = plus urgent)');if(v!==null)tctl(id,'priority',Number(v))}
 function lim(id){const v=prompt('Limites JSON, ex. {"max_cores":4,"use_gpu":false}');if(v)wctl(id,'limits',JSON.parse(v))}
+async function newMachine(){const label=prompt('Nom de cet ordinateur (ex. PC salon)','');if(label===null)return;
+ const r=await api('/api/v1/enroll-tokens',{label:label||'machine',uses:1,ttl_h:24});if(!r.enroll_token)return;
+ $('dUrl').value=location.origin;$('dTok').value=r.enroll_token;$('dlg').showModal();$('dTok').select()}
 async function ackAll(){await api('/api/v1/events/ack',{all:true});refresh()}
 const st=s=>`<span class="chip ${s==='succeeded'?'ok':s==='failed'||s==='blocked'?'err':s==='waiting'||s==='suspended'?'warn':''}">${esc(s)}</span>`;
 async function refresh(){
