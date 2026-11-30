@@ -58,6 +58,7 @@ def make_agent(spec, seed=0, *, device=None):
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
     if spec == "teacher_threats": return TeacherAgent(TeacherV2, seed, ally_mode="threats")
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
+    if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False)           # decodage GLOUTON explicite (par defaut : echantillonne)
     return NeuralAgent(spec, device=device)
 
 

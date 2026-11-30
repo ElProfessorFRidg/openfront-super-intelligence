@@ -82,6 +82,7 @@ def run(a):
             idx = np.sort(perm[i:i + a.bs]); L = losses(idx, True); loss = sum(v for v in L.values()); opt.zero_grad(set_to_none=True); loss.backward(); nn.utils.clip_grad_norm_(params, 1.0); opt.step(); steps_done += 1
             for k, v in L.items(): acc.setdefault(k, []).append(v.item())
             if a.steps and steps_done >= a.steps: break
+        if a.patience and ep - best["epoch"] >= a.patience: print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
         model.eval(); vacc = {}
         with torch.no_grad():
             for i in range(0, len(data.va), a.bs):
@@ -101,5 +102,5 @@ def run(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--method", choices=["bc", "ssl", "both"], required=True); ap.add_argument("--data", default="data/demos_v2/shard_*.npz"); ap.add_argument("--out", required=True)
-    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
+    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
     run(ap.parse_args())

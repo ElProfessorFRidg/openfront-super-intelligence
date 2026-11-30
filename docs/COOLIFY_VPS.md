@@ -1,0 +1,8 @@
+# VPS Coolify — état vérifié en lecture seule (2026-11-30)
+Accès : endpoint MCP de l'instance Coolify, authentifié par le **network secret** du proxy cloud (aucun jeton dans le dépôt, ni dans les commandes, ni dans les journaux). Seules des opérations de **lecture** ont été exécutées : aucune modification, aucun déploiement, aucun redémarrage.
+- Coolify **4.7.10**, équipe unique (« Root Team »), serveur MCP activé, 83 outils exposés dont 40 en lecture seule et 43 de modification (non appelés ; le droit d'écriture du jeton n'a **pas** été testé).
+- 1 serveur (`localhost`, joignable, utilisable) ; 4 projets ; 6 applications ; 8 services ; 0 base de données ; 0 déploiement en cours ; 1 application arrêtée en mauvais état (non touchée).
+- **Capacité mesurée (Sentinel, dernière heure)** : RAM 12,25 Go (4,26 Go utilisés), disque 105,5 Go (72,7 Go utilisés, soit 69 % : ~32 Go libres), CPU ≈ 14–27 %, charge ≈ 0,8.
+- **Conséquence pour le coordinateur distribué (PR #2)** : le coordinateur (22 Mio de RAM) tient largement ; le quota d'artefacts par défaut de 5 Go est raisonnable (≤ ~10 Go conseillé pour ne pas dépasser ~85 % du disque). Le VPS héberge déjà d'autres services : aucun calcul d'entraînement n'y est prévu.
+- Les noms des projets/applications/domaines ne sont volontairement **pas** consignés ici (dépôt GitHub) ; l'inventaire détaillé est reproductible via `get_infrastructure_overview`.
+- Non fait / à décider avec vous : déployer le coordinateur (Docker Compose sur Coolify), créer une application dédiée, enregistrer un domaine/ports, clé de signature, jetons enrôlement. Rien de cela sans votre autorisation explicite.
