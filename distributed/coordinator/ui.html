@@ -54,6 +54,7 @@ const tctl=(id,a,v)=>api(`/api/v1/tasks/${id}/control`,{action:a,value:v}).then(
 const wctl=(id,a,v)=>api(`/api/v1/workers/${id}/control`,{action:a,value:v}).then(refresh);
 const vctl=(id,a)=>api(`/api/v1/versions/${id}/control`,{action:a}).then(refresh);
 function prio(id){const v=prompt('Nouvelle priorité (plus grand = plus urgent)');if(v!==null)tctl(id,'priority',Number(v))}
+function stopWorker(id){if(confirm('Arrêter ce worker ? Sa tâche en cours est sauvegardée puis reprise ailleurs. Il ne repartira qu\'au prochain démarrage de Windows ou à un lancement manuel (pour le retirer durablement : révoquer).'))wctl(id,'stop')}
 function lim(id){const v=prompt('Limites JSON, ex. {"max_cores":4,"use_gpu":false}');if(v)wctl(id,'limits',JSON.parse(v))}
 async function newMachine(){const label=prompt('Nom de ce jeton (ex. PC salon, ou « tous mes PC »)','');if(label===null)return;
  const r=await api('/api/v1/enroll-tokens',{label:label||'machine'});if(!r.enroll_token)return;showTok(r.enroll_token);refresh()}
@@ -73,7 +74,7 @@ async function refresh(){
   <td>RAM libre ${w.live.ram_avail_gb??'?'} Go<br>${(w.live.gpu_util||[]).length?'GPU '+w.live.gpu_util.join('/')+' %':''}</td>
   <td>${t?`${st(t.status)} ${esc(t.kind)} <a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(JSON.stringify(t.progress).slice(0,140))}</span>`:`<span class="warn">${esc(w.idle_reason||'—')}</span>`}</td>
   <td class="mut">${esc(Object.entries(w.perf).map(([k,v])=>k+': '+v.toPrecision(3)+'/s').join(', '))}</td>
-  <td>${w.paused?`<button onclick="wctl('${w.id}','resume')">reprendre</button>`:`<button onclick="wctl('${w.id}','pause')">pause</button>`} <button onclick="lim('${w.id}')">limites</button> <button onclick="confirm('Révoquer ${w.id} ?')&&wctl('${w.id}','revoke')">révoquer</button></td></tr>`}).join('');
+  <td>${w.paused?`<button onclick="wctl('${w.id}','resume')">reprendre</button>`:`<button onclick="wctl('${w.id}','pause')">pause</button>`} <button onclick="lim('${w.id}')">limites</button> <button onclick="stopWorker('${w.id}')">arrêter</button> <button onclick="confirm('Révoquer ${w.id} ?')&&wctl('${w.id}','revoke')">révoquer</button></td></tr>`}).join('');
  const ET=await api('/api/v1/enroll-tokens');
  $('enr').innerHTML=ET.length?'<tr><th>jeton</th><th>état</th><th>machines</th><th></th></tr>'+ET.map(t=>`<tr><td><b>${esc(t.label||t.id)}</b><br><span class="mut">créé ${ago(t.created)} · ${t.uses_total} enrôlement(s)${t.last_used?' · dernier il y a '+ago(t.last_used):''}${t.expires?' · expire':' · n\'expire pas'}</span></td>
   <td class="${t.state==='actif'?'ok':'warn'}">${esc(t.state)}</td><td>${t.machines_active}/${t.machines}</td>

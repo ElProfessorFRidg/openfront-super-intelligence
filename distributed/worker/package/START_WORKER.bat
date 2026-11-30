@@ -17,7 +17,7 @@ echo Le worker s est arrete. Redemarrage dans 30 s ^(fermer la fenetre pour arre
 ping -n 31 127.0.0.1 >nul
 goto run
 :already
-if not defined OFSI_NONINTERACTIVE (echo Un worker tourne deja avec ce dossier ^(demarrage automatique ?^). & pause)
+if not defined OFSI_NONINTERACTIVE (echo Un worker tourne deja avec ce dossier ^(demarrage automatique^). LOGS_WORKER.bat : journal en direct. STATUS_WORKER.bat : etat. STOP_WORKER.bat : arret. & pause)
 exit /b 0
 :fatal
 echo Arret definitif : voir le message ci-dessus.

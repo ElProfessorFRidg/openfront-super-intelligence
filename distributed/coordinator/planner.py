@@ -182,6 +182,8 @@ class Planner:
         with self.s.tx() as db:
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone())
             self._touch(db, w, live)
+            if w["command"] == "stop":      # arret demande depuis l'interface : aucune tache n'est attribuee, la commande est livree une seule fois
+                db.execute("UPDATE workers SET command='', idle_reason='arret demande' WHERE id=?", (worker_id,)); return {"task": None, "reason": "arret demande", "command": "stop"}
             if w["paused"]: db.execute("UPDATE workers SET idle_reason=? WHERE id=?", ("en pause", worker_id)); return {"task": None, "reason": "machine en pause"}
             busy = db.execute("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchone()
             if busy: return {"task": None, "reason": f"tache {busy['id']} deja en cours sur cette machine"}

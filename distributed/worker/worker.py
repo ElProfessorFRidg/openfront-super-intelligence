@@ -279,38 +279,43 @@ class Worker:
         self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
         log(f"materiel : {self.hw.get('cpu_model')} | {self.hw['cores']} coeurs | {self.hw['ram_gb']} Go | GPU {[g['name'] for g in self.hw['gpus']] or 'aucun'} | "
             f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
+        for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
+        self.stopped_on_request = False
         self.enroll(); restarted = "current" in self.state; self.hello(restarted)
         if restarted: log("redemarrage apres interruption : le coordinateur reattribue la tache depuis son dernier checkpoint"); self.state.pop("current", None); self.save_state()
         self.send_outbox(); done = 0; idle_logged = ""
         while not self.stop_evt.is_set():
-            if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); (self.base / "STOPPED").touch(); log("fichier STOP : arret demande"); break
+            if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); self.stopped_on_request = True; log("fichier STOP : arret demande"); break
             why = self.locally_paused()
             if why or self.server_paused:
                 if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
                 try:
                     r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base)}, retries=1)
                     self.server_paused = r.get("command") == "pause"
-                    if r.get("command") == "stop": break
+                    if r.get("command") == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); break
                 except (OSError, HTTPError): pass
                 self.stop_evt.wait(self.cfg["poll_s"]); continue
             self.send_outbox()
             r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base)})
             if not r.get("task"):
                 if r.get("reason") == "machine en pause": self.server_paused = True
+                if r.get("command") == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); break
                 if idle_logged != r.get("reason"): log(f"aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
                 if once: break
                 self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
             idle_logged = ""; log(f"decision du coordinateur : {r.get('decision')}")
             self.execute(r["task"], r["version"]); done += 1; self.gc()
             if max_tasks and done >= max_tasks: break
+        if self.stop_evt.is_set() or self.stopped_on_request: (self.base / "STOPPED").touch()      # dit au lanceur (.bat) de NE PAS redemarrer le worker
         log("worker arrete")
 
 
 def acquire_lock(path):
-    """Une seule instance par dossier (demarrage automatique + double-clic, plusieurs sessions Windows). Retourne le fichier verrouille (a garder ouvert) ou None."""
+    """Une seule instance par dossier (demarrage automatique + double-clic, plusieurs sessions Windows). Retourne le fichier verrouille (a garder ouvert) ou None.
+    Les scripts STOP/STATUS detectent « worker en cours » en essayant d'ouvrir ce fichier en exclusivite (impossible tant qu'il est tenu)."""
     f = open(path, "a+")
     try:
-        f.seek(0); f.write(str(os.getpid()) + "\n"); f.flush(); f.seek(0)
+        f.seek(0)
         if os.name == "nt":
             import msvcrt; msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         else:
@@ -388,9 +393,10 @@ def main():
     w = Worker(cfg)
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
+    (w.base / "worker.pid").write_text(str(os.getpid()))
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
-    except KeyboardInterrupt: log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
+    except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
 
 
 if __name__ == "__main__":

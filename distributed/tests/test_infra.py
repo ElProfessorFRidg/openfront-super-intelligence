@@ -319,6 +319,43 @@ class Enrollment(unittest.TestCase):
         self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_R/data/logs/rev_T.log")))
 
 
+class StopControl(unittest.TestCase):
+    """Arret d'un worker : depuis l'interface (commande), par fichier STOP ; marqueur STOPPED pour que le lanceur ne le relance pas ; fichiers perimes ignores."""
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.v = cls.c.release(cls.repo)
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def data(self, name): return self.c.workers[name]["dir"] / "data"
+
+    def wait_exit(self, name, timeout=60):
+        return self.c.wait(lambda: self.c.workers[name]["proc"].poll() is not None and True, timeout, what=f"le worker {name} devait s'arreter") and self.c.workers[name]["proc"].returncode
+
+    def test_stop_command_reaches_an_idle_worker(self):
+        self.c.add_worker("I"); self.c.wait(lambda: any(w["online"] and w["name"] == "I" for w in self.c.admin.get("/api/v1/workers")), 60)
+        self.c.admin.post(f"/api/v1/workers/{self.c.wid('I')}/control", {"action": "stop"})
+        self.assertEqual(self.wait_exit("I"), 0); self.assertTrue((self.data("I") / "STOPPED").exists(), "sans STOPPED le lanceur relancerait le worker")
+
+    def test_stop_command_during_task_requeues_it(self):
+        self.c.add_worker("T"); self.c.submit({"experiment": {"id": "e_stop"}, "tasks": [syn("stop_T", steps=80, step_s=0.25, ckpt_every=4)]})
+        self.c.wait(lambda: self.c.task("stop_T")["status"] == "running" and self.c.task("stop_T")["checkpoint_sha"], 60)
+        self.c.admin.post(f"/api/v1/workers/{self.c.wid('T')}/control", {"action": "stop"})
+        self.assertEqual(self.wait_exit("T"), 0); self.assertTrue((self.data("T") / "STOPPED").exists())
+        self.c.wait(lambda: self.c.task("stop_T")["status"] == "ready", 30, what="tache remise en file avec son checkpoint")
+        self.assertTrue(self.c.task("stop_T")["checkpoint_sha"])
+        self.c.add_worker("T2"); self.c.wait_status("stop_T", timeout=120)                          # un autre PC la termine depuis le checkpoint
+        self.assertIn("reprise au pas", "".join(p.read_text(errors="replace") for p in self.c.tmp.glob("w_T2/data/logs/stop_T.log")))
+
+    def test_stop_file_and_stale_markers(self):
+        wd = self.c.add_worker("F"); data = wd / "data"; self.c.kill("F"); data.mkdir(exist_ok=True)
+        (data / "STOP").touch(); (data / "STOPPED").touch()                                        # reliquats d'un arret precedent
+        self.c.spawn("F"); self.c.wait(lambda: any(w["online"] and w["name"] == "F" for w in self.c.admin.get("/api/v1/workers")), 60, what="le worker doit demarrer malgre un STOP perime")
+        self.assertFalse((data / "STOP").exists() or (data / "STOPPED").exists(), "marqueurs perimes non nettoyes")
+        (data / "STOP").touch(); self.assertEqual(self.wait_exit("F"), 0); self.assertTrue((data / "STOPPED").exists())
+
+
 class Promotion(unittest.TestCase):
     """Un worker ne peut pas promouvoir ; la promotion exige une evaluation appariee fiable (n, p, CPU, une version, confirmation inedite)."""
     @classmethod

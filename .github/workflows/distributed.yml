@@ -57,5 +57,27 @@ jobs:
           if ($t.Settings.DisallowStartIfOnBatteries) { throw 'la tache ne doit pas refuser de demarrer sur batterie' }
           & (Join-Path $d 'autostart.ps1') -Remove -TaskName OfsiCiTest
           if (Get-ScheduledTask -TaskName OfsiCiTest -ErrorAction SilentlyContinue) { throw 'tache non supprimee' }
+      - name: Windows control script (status / stop detect a running worker through its lock)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'control'; New-Item -ItemType Directory $d | Out-Null; New-Item -ItemType Directory (Join-Path $d 'worker-data') | Out-Null
+          Copy-Item distributed/worker/package/* $d
+          $out = & (Join-Path $d 'control.ps1') -Action status | Out-String
+          if ($out -notmatch 'arrete') { throw "etat attendu 'arrete' : $out" }
+          $out = & (Join-Path $d 'control.ps1') -Action stop | Out-String
+          if ($out -notmatch 'Aucun worker en cours') { throw "stop sans worker : $out" }
+          # un "worker" tient le verrou comme le fait Python (ouverture partagee en lecture/ecriture)
+          $lock = Join-Path $d 'worker-data\worker.lock'
+          $held = [System.IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
+          try {
+            $out = & (Join-Path $d 'control.ps1') -Action status | Out-String
+            if ($out -notmatch 'EN COURS') { throw "worker tenu non detecte : $out" }
+            $out = & (Join-Path $d 'control.ps1') -Action stop -NoPrompt -WaitSeconds 4 | Out-String
+            if (-not (Test-Path (Join-Path $d 'worker-data\STOP'))) { throw 'fichier STOP non cree' }
+            if ($out -notmatch 'tourne encore') { throw "le stop aurait du attendre : $out" }
+          } finally { $held.Close() }
+          $out = & (Join-Path $d 'control.ps1') -Action status | Out-String
+          if ($out -notmatch 'arrete') { throw "etat apres liberation : $out" }
       - name: Worker package
         run: python -m distributed.worker.make_package --coordinator https://example.invalid --out ofsi-worker.zip

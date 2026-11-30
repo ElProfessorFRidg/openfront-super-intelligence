@@ -65,3 +65,9 @@ Detail `test_engine` (mesure) :
   deuxième instance refusée (verrou). Test unitaire : mémoire du dernier proxy et rotation des routes.
 - `autostart.ps1` (tâche planifiée au démarrage de Windows, compte SYSTEM, sans limite de durée) : vérifié dans la CI Windows (création, paramètres, suppression) ; **non encore exécuté sur un PC réel**.
   Sous SYSTEM, le proxy du système n'est pas lisible : le worker réutilise le dernier proxy qui a fonctionné (mémorisé dans `worker-data\state.json` lors d'un lancement par l'utilisateur).
+
+## Arrêt, état et journal du worker caché (2026-11-30)
+- Défauts trouvés et corrigés : (1) un worker INACTIF ne recevait jamais la commande « arrêter » de l'interface (seul le battement de cœur pendant une tâche la portait) ;
+  (2) un arrêt par commande ou Ctrl+C laissait le lanceur `.bat` relancer le worker 30 s plus tard ; (3) un fichier `STOP` oublié arrêtait le démarrage suivant.
+- Tests `StopControl` (3) : commande d'arrêt reçue par un worker inactif ; arrêt en pleine tâche → tâche remise en file avec son checkpoint puis terminée par un autre worker ;
+  fichier `STOP` et marqueurs périmés. Test CI Windows de `control.ps1` : détection « en cours / arrêté » par le verrou, `stop` sans worker, `stop` avec attente. **Non exécuté sur un PC réel.**

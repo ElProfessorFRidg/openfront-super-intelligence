@@ -9,7 +9,10 @@ Linux :
 
 Controle :
  PAUSE_WORKER.bat / RESUME_WORKER.bat : pause immediate (la tache sauvegarde son checkpoint et continue sur une autre machine).
- STOP_WORKER.bat : arret propre.  INSTALL_AUTOSTART.bat : lancement automatique au DEMARRAGE de Windows pour TOUS les utilisateurs (droits administrateur ; sinon, pour votre compte seulement a l'ouverture de session).
+ STOP_WORKER.bat : arret propre (aussi pour le worker lance en arriere-plan ; propose un arret force si besoin).
+ STATUS_WORKER.bat : etat du worker + fin du journal.  LOGS_WORKER.bat : journal en direct du worker cache (fermer la fenetre ne l'arrete pas).
+ Lancement manuel = fenetre avec le journal. Demarrage avec Windows = aucune fenetre ; l'interface web a aussi un bouton "arreter" par machine.
+ INSTALL_AUTOSTART.bat : lancement automatique au DEMARRAGE de Windows pour TOUS les utilisateurs (droits administrateur ; sinon, pour votre compte seulement a l'ouverture de session).
  Lance sans aucune fenetre (pythonw.exe), mais sous un nom honnete ("OpenFrontSI-Worker") visible dans le Planificateur de taches ou le dossier Demarrage.
  UNINSTALL_AUTOSTART.bat : supprime le demarrage automatique. Journal du demarrage automatique : worker-data\service.log. Un seul worker tourne par dossier.
  worker-data\limits.json (facultatif) : {"max_cores": 4, "use_gpu": false, "active_hours": "22-8", "min_free_ram_gb": 3} - pris en compte sans redemarrer.

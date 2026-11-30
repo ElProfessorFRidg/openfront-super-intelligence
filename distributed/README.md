@@ -171,6 +171,19 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
 3. Double-cliquer `START_WORKER.bat` ; au premier lancement, coller l'adresse et le jeton `enr_...`. Le worker redémarre tout seul après une erreur.
    `PAUSE_WORKER.bat`, `RESUME_WORKER.bat`, `STOP_WORKER.bat`. **`INSTALL_AUTOSTART.bat`** : démarrage automatique **au démarrage de Windows pour tous les utilisateurs** (tâche planifiée nommée `OpenFrontSI-Worker` sous le compte SYSTEM, sans limite de durée ; droits administrateur demandés, sinon lanceur dans le dossier Démarrage pour votre compte seulement). Dans les deux cas, lancé via `pythonw.exe` (sans console) : aucune fenêtre ne s'affiche, mais la tâche/le lanceur reste honnêtement nommé et visible dans le Planificateur de tâches ou le dossier Démarrage, pour quiconque regarde. `UNINSTALL_AUTOSTART.bat` l'annule. Un seul worker tourne par dossier.
 
+   **Deux modes, deux comportements.** *Lancement manuel* (`START_WORKER.bat`) : une fenêtre avec le journal en direct. *Démarrage avec Windows* : rien de visible, tout se
+   pilote à la demande :
+
+   | besoin | comment |
+   |---|---|
+   | voir le journal du worker caché, en direct | `LOGS_WORKER.bat` (fermer la fenêtre : le worker continue) |
+   | savoir s'il tourne, depuis quand, démarrage automatique installé ? | `STATUS_WORKER.bat` |
+   | l'arrêter proprement (tâche sauvegardée puis reprise sur un autre PC) | `STOP_WORKER.bat`, ou bouton **« arrêter »** de la machine dans l'interface ; arrêt forcé proposé si la tâche met trop de temps |
+   | le mettre en pause sans l'arrêter | `PAUSE_WORKER.bat` / `RESUME_WORKER.bat` ou bouton « pause » |
+   | l'empêcher de redémarrer avec Windows | `UNINSTALL_AUTOSTART.bat` (un simple arrêt le laisse repartir au prochain démarrage) |
+
+   Un arrêt demandé (fichier, bouton ou Ctrl+C) crée `worker-data\STOPPED` : le lanceur ne relance donc pas le worker. Les marqueurs `STOP`/`STOPPED` d'un arrêt précédent sont ignorés au démarrage.
+
 **Linux** : `git clone` puis `./ofsi.sh setup` (runtime), extraire le paquet à la racine, puis `./start_worker.sh`.
 
 **Limiter son ordinateur** : `worker-data/limits.json` (pris en compte sans redémarrer), par exemple
