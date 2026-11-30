@@ -1,0 +1,222 @@
+"""OFSI-Setup : inventaire borne des runtimes, verification (--check), reparation (--repair), configuration/enrolement local, migration v1.4 avec sauvegarde et retour arriere.
+Ne telecharge et n'installe rien sans --install-runtime explicite ; ne touche jamais aux checkpoints, au jeton ni a l'identite du worker ; aucun secret dans la sortie."""
+import getpass, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, time
+from distributed.common.protocol import hidden_kwargs
+from distributed.exe import core
+from distributed.worker import hw as HW
+
+MIN_PY = (3, 10)
+MIN_DISK_GB = 5.0
+
+
+def _run(cmd, timeout=20, cwd=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd, **hidden_kwargs())
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except Exception as e: return -1, str(e)
+
+
+def python_candidates(runtime_root="", configured=""):
+    """Inventaire borne (aucun scan de disque) : configure, runtime du projet, PATH, py launcher. Ecarte les alias du Microsoft Store."""
+    out = []; seen = set()
+    def add(path, src):
+        if not path: return
+        p = str(pathlib.Path(path))
+        low = p.lower()
+        if "windowsapps" in low and low.endswith("python.exe"):                 # alias Store : ouvre le Store au lieu de lancer Python
+            return
+        key = os.path.normcase(os.path.realpath(p)) if os.path.exists(p) else os.path.normcase(p)
+        if key in seen: return
+        seen.add(key); out.append({"path": p, "source": src})
+    if configured: add(HW.find_python("", configured), "config")
+    if runtime_root:
+        r = pathlib.Path(runtime_root)
+        for c in (".venv/bin/python", ".venv/Scripts/python.exe", ".venv-gpu/Scripts/python.exe", ".venv-gpu/bin/python", "python/python.exe"):
+            if (r / c).exists(): add(r / c, "runtime")
+    for n in (("python.exe", "python") if core.IS_WINDOWS else ("python3", "python")): add(shutil.which(n), "PATH")
+    if not core.FROZEN: add(sys.executable, "self")
+    return out
+
+
+def probe_python(path):
+    rc, out = _run([path, "-c", "import sys,platform,struct;print(sys.version.split()[0],struct.calcsize('P')*8,platform.machine())"], 15)
+    if rc != 0: return {"ok": False, "error": out.strip()[:120]}
+    try: v, bits, arch = out.split()[:3]
+    except ValueError: return {"ok": False, "error": "sortie inattendue"}
+    ver = tuple(int(x) for x in v.split(".")[:2])
+    return {"ok": ver >= MIN_PY and bits == "64", "version": v, "bits": int(bits), "arch": arch, **({} if ver >= MIN_PY and bits == "64" else {"error": f"Python >= {MIN_PY[0]}.{MIN_PY[1]} 64 bits requis"})}
+
+
+def inventory(home, cfg=None, deep=False):
+    cfg = cfg or {}
+    runtime = cfg.get("runtime_root") or ""
+    if runtime and not os.path.isabs(runtime): runtime = str(home.root / runtime)
+    pys = []
+    for c in python_candidates(runtime, cfg.get("python", "")):
+        pr = probe_python(c["path"]); pys.append({**c, **pr})
+        if pr["ok"] and len([p for p in pys if p["ok"]]) >= 1 and not deep: break
+    good = next((p for p in pys if p["ok"]), None)
+    node = HW.find_node(runtime) or ""
+    node_v = ""
+    if node:
+        rc, o = _run([node, "-v"], 10); node_v = o.strip() if rc == 0 else ""
+    eng_ok, eng_why = HW.engine_ok(runtime)
+    inv = {"python": {"found": bool(good), "selected": good, "candidates": pys},
+           "node": {"found": bool(node_v), "path": node, "version": node_v},
+           "engine": {"found": eng_ok, "detail": eng_why},
+           "gpus": HW.gpus() if shutil.which("nvidia-smi") else [],
+           "runtime_root": runtime}
+    if good:
+        t = HW.probe_python(good["path"], cwd=runtime or None) if deep else {}
+        inv["torch"] = t
+    tot, avail = HW.ram_gb(); du = shutil.disk_usage(home.root if home.root.exists() else home.root.parent if home.root.parent.exists() else pathlib.Path.cwd())
+    inv["system"] = {"os": f"{platform.system()} {platform.release()}", "arch": platform.machine(), "cpu": HW.cpu_model(), "cores": os.cpu_count(), "ram_gb": tot, "ram_avail_gb": avail, "disk_free_gb": round(du.free / 2**30, 1)}
+    return inv
+
+
+def check(home, cfg=None, deep=False):
+    """Rapport de prerequis. `ready` n'est vrai que si TOUT ce qui est necessaire au calcul reel est la : pas de faux succes."""
+    cfg = cfg if cfg is not None else core.read_json(home.config, {})
+    inv = inventory(home, cfg, deep)
+    items = []
+    def add(name, ok, level, detail, fix=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "fix": fix})
+    add("config", bool(cfg.get("coordinator")), "error", "worker.json " + ("present" if home.config.exists() else "absent") + (f", coordinateur {core.redact_url(cfg['coordinator'])}" if cfg.get("coordinator") else ", coordinateur non renseigne"),
+        "ofsi setup --url https://... --yes (le jeton est saisi localement)")
+    add("python", inv["python"]["found"], "error", (inv["python"]["selected"] or {}).get("version", "aucun Python >= 3.10 64 bits utilisable"), "Installer Python 3.10+ ou fournir un runtime (runtime_root)")
+    add("node", inv["node"]["found"], "warn", inv["node"]["version"] or "Node absent (requis pour le moteur OpenFront)", "Lancer le setup du runtime (--install-runtime) ou fournir OFSI_NODE")
+    add("engine", inv["engine"]["found"], "warn", inv["engine"]["detail"] or "moteur OpenFront present", "Lancer le setup du runtime (--install-runtime)")
+    add("disk", inv["system"]["disk_free_gb"] >= MIN_DISK_GB, "warn", f"{inv['system']['disk_free_gb']} Go libres", f"Liberer au moins {MIN_DISK_GB} Go")
+    add("ram", inv["system"]["ram_gb"] >= 4, "warn", f"{inv['system']['ram_gb']} Go", "Au moins 4 Go recommandes")
+    if inv["gpus"]: add("gpu", True, "info", ", ".join(g.get("name", "?") for g in inv["gpus"]))
+    else: add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU")
+    add("cpu_variant", True, "info", "CUDA" if (inv.get("torch") or {}).get("cuda") else "CPU")
+    blocking = [i for i in items if not i["ok"] and i["level"] == "error"]
+    degraded = [i for i in items if not i["ok"] and i["level"] == "warn"]
+    return {"tool": "OFSI-Setup", "version": core.EXE_VERSION, "time": core.now_iso(), "home": str(home.root), "ready": not blocking and not degraded,
+            "blocking": [i["name"] for i in blocking], "degraded": [i["name"] for i in degraded], "items": items, "inventory": inv,
+            "legacy_v14": detect_v14(home)}
+
+
+def detect_v14(home):
+    """Installation worker 1.4 reutilisable sur place : worker.json + worker-data/state.json (identite, jeton, proxy, checkpoints)."""
+    st = core.read_json(home.data / "state.json", {})
+    return {"present": home.config.exists() and bool(st), "worker_id": st.get("worker_id") or st.get("id") or "", "has_token": bool(st.get("token")),
+            "checkpoints": len(list((home.data).glob("**/ckpt*.pt"))) if home.data.exists() else 0}
+
+
+def verify_checkpoints(home):
+    """Compare chaque ckpt*.pt a son .sha256 (contrat de OpenFront-SI.ps1 doctor). Lecture seule."""
+    res = []
+    for c in sorted(home.root.glob("runs/**/ckpt_latest.pt")) + sorted(home.data.glob("**/ckpt_latest.pt")):
+        side = pathlib.Path(str(c) + ".sha256")
+        h = hashlib.sha256()
+        with open(c, "rb") as f:
+            for ch in iter(lambda: f.read(1 << 20), b""): h.update(ch)
+        exp = side.read_text().strip().split()[0].lower() if side.exists() and side.read_text().strip() else ""
+        res.append({"path": str(c), "ok": exp == h.hexdigest(), "sha256": h.hexdigest()[:16], "has_sidecar": bool(exp)})
+    return res
+
+
+def backup_config(home, tag="pre-setup"):
+    if not home.config.exists(): return None
+    home.backups.mkdir(parents=True, exist_ok=True)
+    dst = home.backups / f"worker.json.{tag}.{time.strftime('%Y%m%d-%H%M%S')}"
+    shutil.copy2(home.config, dst); return dst
+
+
+def configure(home, url, name="", proxy="", public_key="", enroll_token="", runtime_root="", use_gpu=True, max_cores=None, force=False):
+    """Ecrit/complete worker.json. Si une configuration existe : sauvegarde, puis fusion NON destructive (cles existantes conservees sauf celles explicitement donnees).
+    Le jeton d'enrolement n'est ecrit que s'il est fourni ; identite et jeton du worker (worker-data/state.json) ne sont jamais touches : pas de double enrolement."""
+    home.ensure()
+    cur = core.read_json(home.config, None); bak = None
+    if cur is not None: bak = backup_config(home)
+    cfg = dict(cur or {})
+    legacy = bool(cur) and detect_v14(home)["present"]
+    def setv(k, v):
+        if v not in (None, ""): cfg[k] = v
+    setv("coordinator", url.rstrip("/")); setv("name", name); setv("proxy", proxy); setv("public_key", public_key); setv("runtime_root", runtime_root)
+    if enroll_token and not (legacy and not force): cfg["enroll_token"] = enroll_token      # worker deja enrole : jeton d'enrolement inutile (et pas de reenrolement)
+    cfg.setdefault("work_dir", "worker-data"); cfg.setdefault("limits", {})
+    cfg["limits"]["use_gpu"] = bool(use_gpu)
+    if max_cores: cfg["limits"]["max_cores"] = int(max_cores)
+    core.write_json_atomic(home.config, cfg)
+    mig = {"time": core.now_iso(), "backup": str(bak) if bak else None, "kept_identity": legacy, "tool_version": core.EXE_VERSION}
+    core.write_json_atomic(home.supervisor_dir / "migration.json", mig)
+    return {"config": str(home.config), "backup": mig["backup"], "migrated_in_place": legacy}
+
+
+def rollback_migration(home):
+    mig = core.read_json(home.supervisor_dir / "migration.json", None)
+    if not mig or not mig.get("backup") or not pathlib.Path(mig["backup"]).exists(): return False, "aucune sauvegarde de migration"
+    shutil.copy2(mig["backup"], home.config)
+    return True, f"worker.json restaure depuis {mig['backup']}"
+
+
+def repair(home, cfg=None, dry_run=False):
+    """Repare sans toucher aux checkpoints : dossiers manquants, cles de config absentes (valeurs par defaut), verrou perime. Ne telecharge rien."""
+    actions = []
+    for d in (home.root, home.data, home.supervisor_dir):
+        if not d.exists():
+            actions.append(f"creer {d}")
+            if not dry_run: d.mkdir(parents=True, exist_ok=True)
+    cfg = core.read_json(home.config, None)
+    if cfg is not None:
+        from distributed.worker.worker import DEFAULTS
+        miss = [k for k in DEFAULTS if k not in cfg]
+        if miss:
+            actions.append("ajouter les cles absentes de worker.json : " + ", ".join(miss))
+            if not dry_run: backup_config(home, "pre-repair"); core.write_json_atomic(home.config, {**{k: DEFAULTS[k] for k in miss}, **cfg})
+    for stale in ("STOP", "STOPPED"):
+        if (home.data / stale).exists() and not _running(home):
+            actions.append(f"supprimer le reliquat {stale}")
+            if not dry_run: (home.data / stale).unlink()
+    return {"actions": actions, "dry_run": dry_run, "checkpoints": verify_checkpoints(home)}
+
+
+def _running(home):
+    from distributed.exe import supervisor
+    return supervisor.status(home)["running"]
+
+
+def install_runtime(home, runtime_root, dry_run=False):
+    """Lance le setup officiel du projet (ofsi.sh setup / OpenFront-SI.ps1 setup) : seul chemin qui telecharge (Node, moteur epingle, torch). Explicite (--install-runtime)."""
+    root = pathlib.Path(runtime_root or home.root)
+    cmd = ["bash", str(root / "ofsi.sh"), "setup"] if not core.IS_WINDOWS else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "OpenFront-SI.ps1"), "setup"]
+    script = root / ("ofsi.sh" if not core.IS_WINDOWS else "OpenFront-SI.ps1")
+    if not script.exists(): return {"ok": False, "error": f"{script} introuvable : placer l'EXE dans le dossier de la distribution OpenFront SI ou indiquer --runtime-root"}
+    if dry_run: return {"ok": True, "dry_run": True, "command": cmd}
+    rc = subprocess.call(cmd, cwd=str(root))
+    return {"ok": rc == 0, "returncode": rc, "command": cmd}
+
+
+def human(rep):
+    L = [f"OFSI-Setup {rep['version']} - dossier {rep['home']}"]
+    for i in rep["items"]: L.append(f"  [{ 'OK' if i['ok'] else i['level'].upper() :5}] {i['name']:12} {i['detail']}" + (f"  -> {i['fix']}" if not i["ok"] and i["fix"] else ""))
+    L.append("PRET pour le calcul reel." if rep["ready"] else "NON PRET : " + ", ".join(rep["blocking"] + rep["degraded"]))
+    if rep["legacy_v14"]["present"]: L.append(f"Installation 1.4 detectee (identite conservee, {rep['legacy_v14']['checkpoints']} checkpoint(s)).")
+    return "\n".join(L)
+
+
+def run(args, home):
+    as_json = args.json
+    if args.rollback_migration:
+        ok, msg = rollback_migration(home); core.emit({"ok": ok, "message": msg}, as_json, msg); return core.EXIT_OK if ok else core.EXIT_CONFIG
+    if args.install_runtime:
+        r = install_runtime(home, args.runtime_root, args.dry_run); core.emit(r, as_json, json.dumps(r)); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
+    if args.repair:
+        r = repair(home, dry_run=args.dry_run); core.emit(r, as_json, "\n".join(r["actions"]) or "Rien a reparer."); return core.EXIT_OK
+    if args.url:
+        if not args.yes and (args.noninteractive or not sys.stdin or not sys.stdin.isatty()):
+            core.emit({"ok": False, "error": "consentement requis : ajouter --yes pour ecrire la configuration en mode non interactif"}, as_json, "Consentement requis : ajouter --yes."); return core.EXIT_USAGE
+        tok = ""
+        if args.token_file:
+            try: tok = open(args.token_file, encoding="utf-8").read().strip()
+            except OSError as e: core.emit({"ok": False, "error": f"jeton illisible : {e}"}, as_json, f"Jeton illisible : {e}"); return core.EXIT_CONFIG
+        tok = tok or os.environ.get("OFSI_ENROLL_TOKEN", "")
+        if not tok and not args.noninteractive and sys.stdin and sys.stdin.isatty(): tok = getpass.getpass("Jeton d'enrolement (saisie masquee, facultatif) : ")
+        if args.dry_run:
+            core.emit({"ok": True, "dry_run": True, "would_write": str(home.config)}, as_json, f"[dry-run] ecrirait {home.config}"); return core.EXIT_OK
+        r = configure(home, args.url, args.name or "", args.proxy or "", args.public_key or "", tok, args.runtime_root or "", not args.cpu_only, args.max_cores, args.force)
+        core.emit({"ok": True, **r}, as_json, f"Configuration ecrite : {r['config']}" + (f" (sauvegarde {r['backup']})" if r["backup"] else "")); return core.EXIT_OK
+    rep = check(home, deep=args.deep)
+    core.emit(rep, as_json, human(rep)); return core.EXIT_OK if rep["ready"] else core.EXIT_PREREQ

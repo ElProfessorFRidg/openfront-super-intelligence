@@ -8,12 +8,14 @@ Base de référence : PR #2, 3ac4aa05b380e21f388e6d6b6d91d14d8b7a305b ; aspects 
 
 **Produit :** logiciel installable et autonome sur chaque PC autorisé. Responsable proposé : équipe Windows/packaging.
 
-- [ ] Connect.exe : diagnostic proxy, DNS, TLS, authentification, VPS, erreurs explicatives ; sans Python/Node préinstallés.
-- [ ] Setup.exe : détection et réutilisation sécurisée des installations Python, Node, npm, TSX, moteur, PyTorch ; installation isolée si absent/incompatible ; migration v1.4.
+> **Implémentation (lot EXE, Windows + Linux)** : `distributed/exe/` (voir son README), tests `distributed/tests/test_exe.py`, CI `.github/workflows/exe.yml`. `[x]` = livré et testé automatiquement ; `[~]` = livré partiellement (limites listées dans `distributed/exe/README.md` : pas de service SCM natif ni GUI native, pas de bundles Full Setup hors ligne, pas de canari/téléchargement d'updates, EXE non signés). **Non validé sur un PC Windows vierge réel** : seule la CI `windows-latest` l'exercera.
+
+- [x] Connect.exe : diagnostic proxy, DNS, TLS, authentification, VPS, erreurs explicatives ; sans Python/Node préinstallés.
+- [~] Setup.exe : détection et réutilisation sécurisée des installations Python, Node, npm, TSX, moteur, PyTorch ; installation isolée si absent/incompatible ; migration v1.4.
 - [ ] Full Setup CPU/CUDA : bundles hors ligne, téléchargement reprenable, compatibilité GPU/driver et test réel moteur.
-- [ ] Manager.exe : interface locale, logs, commandes, ressources, profils et réparation.
-- [ ] Worker.exe/superviseur : démarrage classique visible, arrière-plan, login utilisateur, service Windows avant login sur autorisation, arrêt/reprise/désinstallation.
-- [ ] Updater.exe : versions signées, canari, activation atomique, rollback, protection identité/checkpoints, auto-réparation.
+- [~] Manager.exe : interface locale, logs, commandes, ressources, profils et réparation.
+- [~] Worker.exe/superviseur : démarrage classique visible, arrière-plan, login utilisateur, service Windows avant login sur autorisation, arrêt/reprise/désinstallation.
+- [~] Updater.exe : versions signées, canari, activation atomique, rollback, protection identité/checkpoints, auto-réparation.
 - [ ] Builds Windows CI, signatures et licences, tests Windows vierge et proxy sous compte de service.
 
 Spécifications : [Worker Manager, sections 1–4 et 7](WORKER_MANAGER_V2_PLAN.md). Dépendances critiques : sécurité service/ACL, arrêt local et checkpoint fiable (voir catégorie 03 et revue). Livrable initial : diagnostic autonome + setup fonctionnel CPU/CUDA avec tests ; ne pas attendre la refonte du dashboard.

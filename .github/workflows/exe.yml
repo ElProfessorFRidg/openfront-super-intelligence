@@ -1,0 +1,55 @@
+name: OpenFront SI EXE (Windows and Linux)
+
+on:
+  push:
+    branches: [plan/worker-manager-v2]
+    paths: ['distributed/exe/**', 'distributed/tests/test_exe.py', 'distributed/worker/**', 'distributed/common/**', '.github/workflows/exe.yml']
+  pull_request:
+    paths: ['distributed/exe/**', 'distributed/tests/test_exe.py', 'distributed/worker/**', 'distributed/common/**', '.github/workflows/exe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    name: Tests and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.13'
+      - name: Unit and process tests (Connect, Setup, supervisor, Updater, Manager)
+        run: python -W ignore -m unittest distributed.tests.test_exe -v
+      - name: Worker regression (Ed25519, bundles)
+        run: python -m unittest distributed.tests.test_units -v
+      - name: Install PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+      - name: Build the five executables and smoke test each one
+        run: python -m distributed.exe.build --out dist-exe
+      - name: Frozen Connect against a local coordinator, without Python on PATH of the test
+        shell: python
+        run: |
+          import json, subprocess, sys, threading, http.server, time, os, glob
+          class H(http.server.BaseHTTPRequestHandler):
+              def log_message(self, *a): pass
+              def do_GET(self):
+                  b = json.dumps({"ok": True, "t": time.time()}).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+          s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+          exe = glob.glob("dist-exe/OFSI-Connect*")[0]
+          r = subprocess.run([exe, "--json", "--url", f"http://127.0.0.1:{s.server_address[1]}", "--no-system-proxy"], capture_output=True, text=True)
+          print(r.stdout, r.stderr); assert r.returncode == 0 and json.loads(r.stdout)["ok"] is True
+          r = subprocess.run([exe, "--json", "--url", "http://127.0.0.1:9", "--no-system-proxy"], capture_output=True, text=True)
+          assert r.returncode == 10 and json.loads(r.stdout)["diagnostic"]["code"] in ("NET_TCP_REFUSED", "NET_TCP_TIMEOUT", "NET_TCP_FAIL"), r.stdout
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-exe-${{ matrix.os }}
+          path: dist-exe/

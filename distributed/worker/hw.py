@@ -100,6 +100,8 @@ def find_python(runtime_root, configured=""):
         r = pathlib.Path(runtime_root).resolve()
         for c in (r / ".venv/bin/python", r / ".venv/Scripts/python.exe", r / ".venv-gpu/Scripts/python.exe", r / ".venv-gpu/bin/python", r / "python/python.exe"):
             if c.exists(): return str(c)
+    if getattr(sys, "frozen", False):                       # EXE gele : sys.executable est l'EXE lui-meme, pas un interpreteur
+        return shutil.which("python3") or shutil.which("python") or (shutil.which("py") and "py") or "python"
     return sys.executable
 
 

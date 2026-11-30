@@ -1,0 +1,157 @@
+"""OFSI-Updater : mise a jour transactionnelle des EXE (A/B). Manifeste signe Ed25519 + empreintes SHA-256 + taille, compatibilite plateforme/protocole,
+pas de downgrade silencieux, extraction sure, auto-test de la version en attente, activation atomique par pointeur (current.json), healthcheck et rollback automatique.
+Ne touche JAMAIS a worker.json, worker-data (identite, jeton, checkpoints, resultats). Un worker en cours est arrete proprement (checkpoint) avant activation."""
+import hashlib, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, time, zipfile
+from distributed.common import bundle as B
+from distributed.common.protocol import hidden_kwargs
+from distributed.exe import core, supervisor
+
+KEEP_VERSIONS = 3
+PRODUCT = "ofsi-exe"
+
+
+class UpdateError(Exception):
+    def __init__(self, code, msg): super().__init__(msg); self.code = code
+
+
+def platform_tag():
+    m = platform.machine().lower(); m = {"amd64": "x86_64", "x64": "x86_64", "arm64": "aarch64"}.get(m, m)
+    return f"{'windows' if core.IS_WINDOWS else sys.platform.rstrip('0123456789')}-{m}"
+
+
+def vkey(v):
+    try: return tuple(int(x) for x in str(v).split("."))
+    except ValueError: raise UpdateError("UPD_MANIFEST", f"version invalide : {v!r}")
+
+
+def pointer_path(home): return home.versions / "current.json"
+
+
+def read_pointer(home): return core.read_json(pointer_path(home), {}) or {}
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""): h.update(c)
+    return h.hexdigest()
+
+
+def verify_manifest(manifest, public_key, current_version=core.EXE_VERSION, allow_downgrade=False):
+    if not public_key: raise UpdateError("UPD_NO_KEY", "aucune cle publique de confiance (public_key dans worker.json) : mises a jour refusees")
+    if not B.verify_manifest(manifest, public_key): raise UpdateError("UPD_SIGNATURE", "signature du manifeste invalide")
+    if manifest.get("product") != PRODUCT: raise UpdateError("UPD_MANIFEST", "manifeste d'un autre produit")
+    if manifest.get("platform") != platform_tag(): raise UpdateError("UPD_PLATFORM", f"plateforme {manifest.get('platform')} != {platform_tag()}")
+    lo, hi = manifest.get("protocol_min", 1), manifest.get("protocol_max", 1)
+    if not (lo <= core.PROTOCOL <= hi): raise UpdateError("UPD_PROTOCOL", f"protocole {core.PROTOCOL} hors de [{lo},{hi}]")
+    if not allow_downgrade and vkey(manifest["version"]) <= vkey(current_version): raise UpdateError("UPD_DOWNGRADE", f"{manifest['version']} n'est pas plus recent que {current_version} (rollback explicite : `rollback`)")
+    for f in manifest.get("files", []):
+        n = f.get("name", "")
+        if not n or os.path.isabs(n) or ".." in pathlib.PurePosixPath(n).parts or "\\" in n or ":" in n: raise UpdateError("UPD_MANIFEST", f"nom de fichier interdit : {n!r}")
+    return manifest
+
+
+def stage(home, manifest, package):
+    """Extrait le paquet dans app-versions/<version>.staging puis verifie chaque fichier (taille + SHA-256) AVANT toute activation."""
+    home.versions.mkdir(parents=True, exist_ok=True)
+    final = home.versions / manifest["version"]; tmp = home.versions / (manifest["version"] + ".staging")
+    if tmp.exists(): shutil.rmtree(tmp)
+    tmp.mkdir()
+    want = {f["name"]: f for f in manifest["files"]}
+    try:
+        with zipfile.ZipFile(package) as z:
+            for info in z.infolist():
+                if info.is_dir(): continue
+                n = info.filename
+                if n not in want: raise UpdateError("UPD_UNEXPECTED_FILE", f"fichier hors manifeste : {n}")
+                dest = (tmp / n).resolve()
+                if tmp.resolve() not in dest.parents: raise UpdateError("UPD_UNSAFE_PATH", f"chemin non sur : {n}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(dest, "wb") as out: shutil.copyfileobj(src, out)
+        for n, f in want.items():
+            p = tmp / n
+            if not p.is_file(): raise UpdateError("UPD_MISSING_FILE", f"fichier manquant : {n}")
+            if p.stat().st_size != f["size"] or sha256_of(p) != f["sha256"]: raise UpdateError("UPD_HASH", f"empreinte ou taille invalide : {n}")
+            if not core.IS_WINDOWS and f.get("exec"): p.chmod(0o755)
+    except zipfile.BadZipFile: shutil.rmtree(tmp, ignore_errors=True); raise UpdateError("UPD_HASH", "paquet corrompu")
+    except UpdateError: shutil.rmtree(tmp, ignore_errors=True); raise
+    if final.exists(): shutil.rmtree(final)
+    os.replace(tmp, final)
+    return final
+
+
+def selftest(version_dir, manifest, timeout=30, runner=None):
+    """Execute la version en attente (`<entree> version --json`) avec le compte courant : doit annoncer la version attendue et le meme protocole."""
+    entry = manifest.get("entry")
+    if not entry: return True, "pas d'entree executable declaree (paquet de donnees)"
+    cmd = [str(version_dir / entry), "version", "--json"] if not entry.endswith(".py") else [sys.executable, str(version_dir / entry), "version", "--json"]
+    try:
+        r = (runner or subprocess.run)(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, "OFSI_NO_REEXEC": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"}, **hidden_kwargs())
+        info = json.loads(r.stdout.strip().splitlines()[-1])
+        if r.returncode == 0 and info.get("version") == manifest["version"] and info.get("protocol") == core.PROTOCOL: return True, "ok"
+        return False, f"auto-test : version/protocole inattendus ({info})"
+    except Exception as e: return False, f"auto-test impossible : {e}"[:200]
+
+
+def activate(home, version, previous=None):
+    """Activation atomique : un seul os.replace sur current.json. Avant : rien n'a change ; apres : la nouvelle version est la courante."""
+    ptr = read_pointer(home)
+    core.write_json_atomic(pointer_path(home), {"current": version, "previous": previous if previous is not None else ptr.get("current"), "activated": core.now_iso()})
+
+
+def prune(home, keep=KEEP_VERSIONS):
+    ptr = read_pointer(home); protect = {ptr.get("current"), ptr.get("previous")}
+    vs = sorted([d for d in home.versions.iterdir() if d.is_dir() and not d.name.endswith(".staging") and d.name not in protect], key=lambda d: vkey(d.name), reverse=True) if home.versions.exists() else []
+    removed = []
+    for d in vs[max(0, keep - len([p for p in protect if p])):]: shutil.rmtree(d, ignore_errors=True); removed.append(d.name)
+    return removed
+
+
+def update(home, manifest_path, package_path, public_key=None, drain=True, allow_downgrade=False, dry_run=False, wait=180, current_version=None, runner=None):
+    manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+    cfg = core.read_json(home.config, {}) or {}
+    ptr = read_pointer(home); cur = current_version or ptr.get("current") or core.EXE_VERSION
+    verify_manifest(manifest, public_key if public_key is not None else cfg.get("public_key", ""), cur, allow_downgrade)
+    pkg = pathlib.Path(package_path)
+    if not pkg.is_file(): raise UpdateError("UPD_MISSING_FILE", f"paquet introuvable : {pkg}")
+    if manifest.get("package_sha256") and sha256_of(pkg) != manifest["package_sha256"]: raise UpdateError("UPD_HASH", "empreinte du paquet invalide")
+    plan = {"from": cur, "to": manifest["version"], "channel": manifest.get("channel", "stable"), "platform": manifest["platform"], "files": len(manifest["files"])}
+    if dry_run: return {"ok": True, "dry_run": True, **plan}
+    vdir = stage(home, manifest, pkg)
+    ok, why = selftest(vdir, manifest, runner=runner)
+    if not ok: shutil.rmtree(vdir, ignore_errors=True); raise UpdateError("UPD_SELFTEST", why)
+    was_running = supervisor.status(home)["running"]
+    if was_running:
+        if not drain: raise UpdateError("UPD_BUSY", "un worker est en cours : relancer avec --drain (arret propre avec checkpoint) ou l'arreter d'abord")
+        r = supervisor.request_stop(home, wait)
+        if not r["ok"]: raise UpdateError("UPD_BUSY", "le worker n'a pas pu s'arreter proprement : mise a jour annulee, rien n'a ete modifie")
+    old = dict(ptr)
+    try:
+        activate(home, manifest["version"], ptr.get("current") or cur)
+        ok, why = selftest(vdir, manifest, runner=runner)                 # healthcheck apres activation
+        if not ok: raise UpdateError("UPD_HEALTH", why)
+    except Exception as e:
+        if old: core.write_json_atomic(pointer_path(home), old)
+        else: pointer_path(home).unlink(missing_ok=True)
+        raise UpdateError(getattr(e, "code", "UPD_HEALTH"), f"echec apres activation, retour arriere automatique : {e}")
+    return {"ok": True, **plan, "restart_needed": was_running, "pruned": prune(home)}
+
+
+def rollback(home):
+    ptr = read_pointer(home)
+    prev = ptr.get("previous")
+    if not prev or not (home.versions / prev).is_dir(): raise UpdateError("UPD_NO_PREVIOUS", "aucune version precedente saine disponible")
+    r = supervisor.status(home)
+    if r["running"]: raise UpdateError("UPD_BUSY", "arreter le worker (`stop`) avant le rollback")
+    core.write_json_atomic(pointer_path(home), {"current": prev, "previous": ptr.get("current"), "activated": core.now_iso(), "rolled_back": True})
+    return {"ok": True, "current": prev, "was": ptr.get("current")}
+
+
+def maybe_reexec(home, argv):
+    """Si une version activee existe (pointeur) et differe de l'executable en cours, la lancer a sa place. Evite les boucles (OFSI_REEXECED)."""
+    if not core.FROZEN or os.environ.get("OFSI_NO_REEXEC") or os.environ.get("OFSI_REEXECED"): return None
+    ptr = read_pointer(home); cur = ptr.get("current")
+    if not cur: return None
+    me = pathlib.Path(sys.executable).resolve(); target = (home.versions / cur / me.name)
+    if not target.is_file() or target.resolve() == me: return None
+    return subprocess.call([str(target)] + argv, env={**os.environ, "OFSI_REEXECED": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})

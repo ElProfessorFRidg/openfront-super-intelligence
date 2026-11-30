@@ -1,0 +1,102 @@
+"""Socle commun des EXE OpenFront SI (Connect, Setup, Manager, Worker/superviseur, Updater) : bibliotheque standard uniquement, Windows ET Linux.
+Codes de sortie documentes (stables), sortie JSON, expurgation des secrets, resolution du dossier d'installation."""
+import json, os, pathlib, re, sys, time
+
+EXE_VERSION = "2.0.0"
+PROTOCOL = 1
+
+# Codes de sortie (stables : documentes dans distributed/exe/README.md)
+EXIT_OK = 0
+EXIT_ERROR = 1          # erreur interne / inattendue
+EXIT_USAGE = 2          # arguments invalides
+EXIT_NETWORK = 10       # diagnostic reseau : au moins une etape bloquante
+EXIT_PREREQ = 11        # prerequis manquant (setup --check)
+EXIT_CONFIG = 12        # configuration absente ou invalide
+EXIT_RUNNING = 13       # deja en cours / pas en cours selon la commande
+EXIT_VERIFY = 14        # signature / empreinte invalide (updater)
+EXIT_FATAL_WORKER = 2   # le worker lui-meme : erreur fatale, ne pas relancer (contrat de worker.py)
+
+FROZEN = bool(getattr(sys, "frozen", False))
+IS_WINDOWS = os.name == "nt"
+
+
+def default_home(env=None):
+    """Dossier d'installation. Priorite : OFSI_HOME ; dossier courant s'il contient deja worker.json (installation v1.4 reutilisee sur place) ;
+    sinon emplacement utilisateur par defaut (Windows : %LOCALAPPDATA%\\OFSI ; Linux : $XDG_DATA_HOME/ofsi ou ~/.local/share/ofsi)."""
+    env = os.environ if env is None else env
+    if env.get("OFSI_HOME"): return pathlib.Path(env["OFSI_HOME"]).expanduser().resolve()
+    cwd = pathlib.Path.cwd()
+    if (cwd / "worker.json").exists(): return cwd.resolve()
+    if IS_WINDOWS:
+        base = env.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
+        return pathlib.Path(base) / "OFSI"
+    return pathlib.Path(env.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local" / "share") / "ofsi"
+
+
+class Home:
+    """Disposition d'une installation : config, donnees du worker, versions A/B, sauvegardes. Les checkpoints/jetons ne sont jamais ecrases."""
+    def __init__(self, root):
+        self.root = pathlib.Path(root).resolve()
+        self.config = self.root / "worker.json"
+        self.data = self.root / "worker-data"
+        self.supervisor_dir = self.root / "supervisor"
+        self.versions = self.root / "app-versions"
+        self.backups = self.root / "backups"
+    def ensure(self):
+        for d in (self.root, self.data, self.supervisor_dir): d.mkdir(parents=True, exist_ok=True)
+        return self
+
+
+SECRET_KEYS = re.compile(r"(token|secret|password|passwd|authorization|api[_-]?key|private)", re.I)
+
+
+def redact_url(u):
+    """Retire user:motdepasse@ d'une URL (proxy)."""
+    return re.sub(r"(://)[^/@\s]*@", r"\1***@", u) if isinstance(u, str) else u
+
+
+def redact(obj):
+    """Copie profonde sans secrets : cles sensibles -> '***', URL sans identifiants. Utilisee par les journaux, diagnostics et export-support."""
+    if isinstance(obj, dict): return {k: ("***" if SECRET_KEYS.search(str(k)) and v not in (None, "", False) else redact(v)) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)): return [redact(x) for x in obj]
+    return redact_url(obj)
+
+
+def emit(obj, as_json, human=None, out=None):
+    out = out or sys.stdout
+    if as_json: out.write(json.dumps(redact(obj), indent=1, ensure_ascii=False) + "\n")
+    elif human: out.write(human + "\n")
+    else: out.write(json.dumps(redact(obj), indent=1, ensure_ascii=False) + "\n")
+    out.flush()
+
+
+def read_json(path, default=None):
+    try: return json.loads(pathlib.Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError): return default
+
+
+def write_json_atomic(path, obj):
+    """Ecriture atomique (fichier temporaire + os.replace) : une coupure ne laisse jamais un JSON tronque."""
+    p = pathlib.Path(path); p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def now_iso(): return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def pid_alive(pid):
+    try: pid = int(pid)
+    except (TypeError, ValueError): return False
+    if pid <= 0: return False
+    if IS_WINDOWS:
+        import ctypes
+        k = ctypes.windll.kernel32; h = k.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h: return False
+        code = ctypes.c_ulong(); ok = k.GetExitCodeProcess(h, ctypes.byref(code)); k.CloseHandle(h)
+        return bool(ok) and code.value == 259                                  # STILL_ACTIVE
+    try: os.kill(pid, 0)
+    except ProcessLookupError: return False
+    except PermissionError: return True
+    return True

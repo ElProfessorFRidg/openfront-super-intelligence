@@ -8,7 +8,7 @@ Garanties :
 - Fichier PAUSE dans le dossier du worker (ou PAUSE_WORKER.bat) : la tache courante sauvegarde son checkpoint et repart sur une autre machine.
 - Garde memoire : si la RAM libre passe sous `min_free_ram_gb`, la tache est suspendue proprement (votre PC reste utilisable).
 Usage : python -m distributed.worker.worker --config worker.json"""
-import argparse, json, os, pathlib, platform, random, shutil, sys, threading, time, traceback, uuid
+import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threading, time, traceback, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
@@ -297,6 +297,11 @@ class Worker:
         if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur
         log(f"tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
 
+    def _watch_stop_file(self):
+        while not self.stop_evt.is_set():
+            if (self.base / "STOP").exists(): self.stopped_on_request = True; log("fichier STOP : arret demande"); self.stop_evt.set(); return
+            time.sleep(1)
+
     # ------------------------------------------------------------------ boucle principale
     def run(self, once=False, max_tasks=None):
         self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
@@ -306,6 +311,7 @@ class Worker:
             f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
         self.stopped_on_request = False
+        threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
         self.enroll(); restarted = "current" in self.state; self.hello(restarted)
         if restarted: log("redemarrage apres interruption : le coordinateur reattribue la tache depuis son dernier checkpoint"); self.state.pop("current", None); self.save_state()
         self.send_outbox(); done = 0; idle_logged = ""
@@ -441,6 +447,11 @@ def main():
     elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
     if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])
     w = Worker(cfg)
+    def _graceful(*_): w.stopped_on_request = True; w.stop_evt.set()                       # SIGTERM / Ctrl+Break : meme arret propre que le fichier STOP (checkpoint, tache requeue)
+    for _sig in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, _sig):
+            try: signal.signal(getattr(signal, _sig), _graceful)
+            except (ValueError, OSError): pass
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     (w.base / "worker.pid").write_text(str(os.getpid()))

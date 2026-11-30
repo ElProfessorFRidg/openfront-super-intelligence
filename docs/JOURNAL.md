@@ -704,3 +704,10 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Le propriétaire des PC a poussé en parallèle une console de placement/création de tâches (`console.js`, `manual.py`) et un correctif équivalent pour les chemins longs : fusionnés (ma version du moteur en chemin court est un sur-ensemble de la sienne ; son test est conservé).
   Migration d'une base de l'ancienne version vérifiée (colonnes `placement`, `description`, `env`), 14 tests unitaires, 27 d'intégration, 2 sur le vrai moteur.
 - À faire côté PC : retélécharger `ofsi-worker-vps.zip` (agent 1.4) puis relancer les tâches en échec (`unexclude` + `resume`) ; 6 tâches en échec attendent (`link_engine`, `agent_params`, ancien bug du moteur). 19 événements d'intervention à acquitter.
+
+## 2026-11-30 — Lot EXE (catégorie 01), Windows + Linux
+- Ajout de `distributed/exe/` : OFSI-Connect / Setup / Manager / Worker (superviseur) / Updater, CLI commune `--json`, codes de sortie stables, build PyInstaller (`python -m distributed.exe.build`), CI `exe.yml`.
+- Mesures réelles (Linux, ici) : `test_exe` 33 tests OK ; régression `test_units` + `test_infra` OK (74 tests, 1 ignoré) ; 5 binaires ELF construits (~30 Mo chacun), Connect/Setup/Manager/Worker/Updater lancés sans PYTHONPATH ; worker embarqué démarré, arrêté proprement en ~1 s.
+- Bug trouvé uniquement avec les binaires gelés : un EXE PyInstaller qui en lance un autre héritait du dossier d'extraction du parent (corrigé : `PYINSTALLER_RESET_ENVIRONMENT=1`).
+- Modification du worker : arrêt gracieux sur SIGTERM/Ctrl+Break et fichier STOP honoré aussi pendant une attente réseau (avant : STOP ignoré tant que le coordinateur est injoignable).
+- NON fait / non vérifié : build et exécution Windows réels (CI uniquement), signature Authenticode, service SCM, GUI native, bundles hors ligne, canari.
