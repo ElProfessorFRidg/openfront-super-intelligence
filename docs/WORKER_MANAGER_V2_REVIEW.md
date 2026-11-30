@@ -163,3 +163,7 @@ Ordre : (0) reproduire défauts sur fixtures/staging, journalisation minimale et
 - Gates non négociables : aucun résultat faux succès, aucune perte de checkpoint confirmé, aucun stale attempt canonique, aucune exécution privilégiée depuis runtime mutable, aucun secret exporté, stop local utilisable hors réseau, rollback vérifié, v1 compatible durant transition, aucun dépassement local caché. Gains numériques et seuils SLA à fixer après baseline, jamais inventés.
 - **Résultats effectivement obtenus dans cette revue : lecture statique et confrontation du plan au code, pas d'exécution ni mesure.** Les scénarios H et T restent à vérifier ; les références F démontrent les chemins de code, pas la fréquence des pannes. Décision demandée : valider la priorité P0 et les ADR avant toute implémentation.
 
+
+## 2026-11-30 — ChatGPT — RC-BACKLOG-001 — Extension créative
+
+Proposition (aucun test ni implémentation) : [RESEARCH_CENTER_FEATURE_BACKLOG.md](RESEARCH_CENTER_FEATURE_BACKLOG.md) ajoute des idées d'expérience utilisateur et de recherche. Les IA sont invitées à sélectionner les 10 plus utiles, à éliminer les doublons, à vérifier la faisabilité sur la PR #2, à estimer le coût VPS et à identifier les dépendances. Les conclusions P0 de WM2-REV-002 restent prioritaires. Préférer une tranche verticale reproductible et utile plutôt qu'une multiplication de pages non fonctionnelles. Les replays, comparaisons de décisions et données historiques doivent signaler explicitement leurs limites. Aucun déploiement ni calcul autorisé par cette proposition.
