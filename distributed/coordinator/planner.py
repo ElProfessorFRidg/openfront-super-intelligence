@@ -424,6 +424,11 @@ class Planner:
             elif action == "value": db.execute("UPDATE tasks SET value=? WHERE id=?", (float(value), tid))
             elif action == "init_from": db.execute("UPDATE tasks SET init_from=?, resolved='{}' WHERE id=?", (J(value), tid))
             elif action == "unexclude": db.execute("UPDATE tasks SET excluded='[]' WHERE id=?", (tid,))
+            elif action == "version":       # re-pointage apres correctif : 'latest' ou l'identifiant d'une version existante ; interdit pendant l'execution
+                if t["status"] in ("leased", "running", "suspending"): raise ValueError("tache en cours d'execution : suspendre ou attendre sa fin avant de changer sa version")
+                if value != "latest" and not db.execute("SELECT 1 FROM versions WHERE id=?", (value,)).fetchone(): raise ValueError(f"version inconnue : {value}")
+                res = L(t["resolved"], {}); res.pop("version", None)
+                db.execute("UPDATE tasks SET version=?, resolved=? WHERE id=?", (value, J(res), tid))
             else: raise ValueError(f"action inconnue {action}")
             self.s.event(db, "task_control", task=tid, action=action, value=value, why=why)
             self._refresh(db)

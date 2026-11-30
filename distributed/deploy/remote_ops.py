@@ -6,6 +6,7 @@ par l'API Coolify sans acces reseau direct au coordinateur. Commandes courtes (C
   submit <commit> <chemin_spec.json>       soumet une experience dont la specification est un fichier VERSIONNE du depot public (relisible, sans secret).
   version <id> <approve|revoke|canary>     change le statut d'une version (revoke = rollback : les taches repartent sur la version precedente)
   task <id> <cancel|suspend|resume|priority> [valeur]   pilote une tache
+  retarget <ancienne_version> <nouvelle_version|latest> [prefixe_id]   re-pointe les taches NON terminees (pas en cours) vers une version corrigee
   show <id>                                detail d'une tache : version, essais, params, fin de l'erreur
   report                                   taches non terminees avec raison + evenements « intervention requise » (compact)
   brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache."""
@@ -54,6 +55,14 @@ def task(tid, action, value=None):
     print("RESULT", tid, action, client().post(f"/api/v1/tasks/{tid}/control", {"action": action, "value": value, "why": "remote_ops"})); return 0
 
 
+def retarget(old, new, prefix=""):
+    c = client(); n = 0
+    for t in c.get("/api/v1/tasks?limit=500"):
+        if t["version"] == old and t["status"] not in ("succeeded", "cancelled", "running", "leased", "suspending") and t["id"].startswith(prefix):
+            c.post(f"/api/v1/tasks/{t['id']}/control", {"action": "version", "value": new, "why": "remote_ops retarget"}); n += 1; print("RESULT", t["id"], t["status"], "->", new)
+    print("RESULT re-pointees :", n); return 0
+
+
 def show(tid):
     t = client().get(f"/api/v1/tasks/{tid}")
     print("RESULT", tid, t["kind"], t["status"], "essais", t["attempts"], "/", t["max_attempts"], "| version demandee", t["version"], "| version utilisee", (t["resolved"] or {}).get("version"), "| env", json.dumps(t["env"]))
@@ -82,4 +91,4 @@ def brief():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "show": lambda: show(a[1]), "report": report, "brief": brief}[a[0]]())
+    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "show": lambda: show(a[1]), "retarget": lambda: retarget(*a[1:4]), "report": report, "brief": brief}[a[0]]())
