@@ -125,19 +125,28 @@ jobs:
         shell: pwsh
         run: |
           $d = Join-Path $env:RUNNER_TEMP 'sysconn'; New-Item -ItemType Directory $d | Out-Null
-          $srv = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList '-c', "import http.server,json,time,sys`nclass H(http.server.BaseHTTPRequestHandler):`n    def log_message(s,*a): pass`n    def do_GET(s):`n        b=json.dumps({'ok':True,'t':time.time()}).encode(); s.send_response(200); s.send_header('Content-Type','application/json'); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)`nhttp.server.HTTPServer(('127.0.0.1',18765),H).serve_forever()"
+          $py = Join-Path $d 'srv.py'
+          $lines = @('import http.server, json, time',
+            'class H(http.server.BaseHTTPRequestHandler):',
+            '    def log_message(self, *a): pass',
+            '    def do_GET(self):',
+            '        b = json.dumps({"ok": True, "t": time.time()}).encode()',
+            '        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)',
+            'http.server.HTTPServer(("127.0.0.1", 18765), H).serve_forever()')
+          Set-Content -Encoding utf8 -Path $py -Value $lines
+          $srv = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList $py
           Start-Sleep 3
           $exe = (Resolve-Path 'dist-exe\OFSI-Connect.exe').Path
           function RunAsSystem($url, $out) {
             $cmd = "cmd /c `"`"$exe`" --json --url $url --no-system-proxy > `"$out`" 2>&1`""
-            schtasks.exe /Create /TN OfsiSysConn /TR $cmd /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F | Out-Null
+            schtasks.exe /Create /TN OfsiSysConn /TR $cmd /SC ONCE /ST 23:59 /RU SYSTEM /RL HIGHEST /F | Out-Null
             schtasks.exe /Run /TN OfsiSysConn | Out-Null
             for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if ((Test-Path $out) -and ((Get-Item $out).Length -gt 0) -and ((schtasks.exe /Query /TN OfsiSysConn /FO LIST | Out-String) -notmatch 'Running')) { break } }
             schtasks.exe /Delete /TN OfsiSysConn /F | Out-Null
           }
           RunAsSystem 'http://127.0.0.1:18765' (Join-Path $d 'ok.json')
           RunAsSystem 'http://127.0.0.1:9' (Join-Path $d 'ko.json')
-          Stop-Process -Id $srv.Id -Force
+          Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
           $ok = Get-Content (Join-Path $d 'ok.json') -Raw | ConvertFrom-Json; $ko = Get-Content (Join-Path $d 'ko.json') -Raw | ConvertFrom-Json
           if (-not $ok.ok) { throw "Connect sous SYSTEM : serveur local non joint : $($ok.diagnostic.code)" }
           if ($ko.ok -or $ko.diagnostic.code -notmatch 'NET_TCP') { throw "Connect sous SYSTEM : echec attendu non diagnostique : $($ko.diagnostic.code)" }
