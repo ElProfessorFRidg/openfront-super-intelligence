@@ -6,6 +6,7 @@ par l'API Coolify sans acces reseau direct au coordinateur. Commandes courtes (C
   submit <commit> <chemin_spec.json>       soumet une experience dont la specification est un fichier VERSIONNE du depot public (relisible, sans secret).
   version <id> <approve|revoke|canary>     change le statut d'une version (revoke = rollback : les taches repartent sur la version precedente)
   task <id> <cancel|suspend|resume|priority> [valeur]   pilote une tache
+  report                                   taches non terminees avec raison + evenements « intervention requise » (compact)
   brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
@@ -52,6 +53,16 @@ def task(tid, action, value=None):
     print("RESULT", tid, action, client().post(f"/api/v1/tasks/{tid}/control", {"action": action, "value": value, "why": "remote_ops"})); return 0
 
 
+def report():
+    c = client(); T = c.get("/api/v1/tasks?limit=300")
+    for t in T:
+        if t["status"] in ("failed", "blocked", "held", "waiting", "cancelled", "ready", "running", "leased"):
+            print("RESULT", t["status"], t["id"], t["kind"], "|", (t["reason"] or "")[:170].replace("\n", " "), "|", (t.get("result") or {}).get("summary", "")[:60])
+    for e in c.get("/api/v1/events?attention=1&limit=40"):
+        print("RESULT ATT", e["seq"], e["type"], e["task_id"] or "-", json.dumps(e["data"], ensure_ascii=False)[:230])
+    return 0
+
+
 def brief():
     s = client().get("/api/v1/status")
     print("RESULT machines", [(w["name"], w["online"], (w["task"] or {}).get("id"), w["idle_reason"]) for w in s["workers"]])
@@ -61,4 +72,4 @@ def brief():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "brief": brief}[a[0]]())
+    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "report": report, "brief": brief}[a[0]]())
