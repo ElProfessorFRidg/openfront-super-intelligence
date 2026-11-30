@@ -14,14 +14,29 @@ def play(job):
     from ofsi.rl2 import space as S
     spec, agent, horizon = job; t0 = time.time(); sess = Session(20, horizon + 50)
     try:
+        planner = None
         if agent.startswith("teacher:"):
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v2 import TeacherV2
             ag = TeacherAgent(TeacherV2, 0, **json.loads(agent.split(":", 1)[1]))
+        elif agent.startswith(("planner", "hier")):                  # RECHERCHE sur snapshots exacts (ofsi/rl2/planner.py) au-dessus du professeur v2 : "planner:<json>" | "hier:<json>" ; json = {"params": {...v2}, "pl": {H, every, margin, budget...}}
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v2 import TeacherV2
+            from ofsi.rl2.planner import Planner, HierPlanner
+            cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
+            ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
+        elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v5 import TeacherV5
+            ag = TeacherAgent(TeacherV5, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
         elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
             from ofsi.rl2.league import TeacherAgent
             from ofsi.rl2.teacher_v4 import TeacherV4
             ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
+        elif agent == "teacher_none":                               # ancien professeur des demonstrations (ally_mode none) : alias SANS accolades (le coordinateur refuse les arguments avec { })
+            from ofsi.rl2.league import TeacherAgent
+            from ofsi.rl2.teacher_v2 import TeacherV2
+            ag = TeacherAgent(TeacherV2, spec["_id"])
         elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
         elif agent == "random": ag = make_agent("random", seed=spec["_id"])
         else: ag = make_agent(agent)
@@ -30,6 +45,7 @@ def play(job):
         while steps < horizon:
             if obs is None: end = "dead"; break
             st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); acts = ag.act(obs, st, costs, cands)
+            if planner is not None: acts = planner.choose(sess, obs, acts, steps)
             if "self" in st and not was:
                 me_ = st["self"]; byid = {q["id"]: q for q in st["players"]}; inc = [a for a in st["incomingAttacks"] if not a["retreating"]]
                 trace.append({"step": steps, "tiles": me_["tiles"], "troops": me_["troops"], "maxTroops": me_["maxTroops"], "gold": me_["gold"], "units": dict(me_["units"]),
@@ -53,9 +69,9 @@ def play(job):
         types = {}
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
-                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
+                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
     except Exception as e:
-        return {"spec": spec, "error": str(e)[:300]}
+        import traceback; return {"spec": spec, "error": (str(e) + "\n" + traceback.format_exc())[:4000]}      # traceback COMPLETE (la troncature a 300 caracteres cachait la cause de l'erreur Windows)
     finally:
         sess.close()
 
@@ -91,6 +107,8 @@ if __name__ == "__main__":
         for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) for s in todo], chunksize=1):
             R.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "depart", r.get("joueurs_depart"), "fin", r.get("joueurs_vivants_fin"), "rang", r.get("rang"), "part", round(r.get("part_territoire", 0), 4), flush=True)
     rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
-    pathlib.Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    pathlib.Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8"); n_err = sum(1 for r in R if "error" in r)
+    if n_err: print(f"ATTENTION : {n_err}/{len(R)} parties en ERREUR (premiere : {next(r['error'] for r in R if 'error' in r)[:160]!r})", flush=True)
     print(f"{'carte':13s}{'bots':>5s}{'diff':>8s}{'n':>4s}{'depart':>8s}{'fin':>6s}{'survie':>8s}{'victoires':>10s}{'part terr.':>11s}{'rang med.':>10s}")
     for r in rows: print(f"{r['carte']:13s}{r['bots_demandes']:5d}{r['difficulte']:>8s}{r['parties']:4d}{r['joueurs_depart_moy']:8.1f}{r['vivants_fin_moy']:6.1f}{r['survie']:8.2f}{r['victoires']:10d}{r['part_territoire_moy']:11.4f}{str(r['rang_median']):>10s}")
+    if R and sum(1 for r in R if "error" in r) > 0.2 * len(R): sys.exit(3)      # une evaluation dont >20 % des parties echouent ne doit JAMAIS etre « reussie » (un coordinateur la marquerait succeeded)

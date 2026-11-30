@@ -142,7 +142,7 @@ def build_obs(st, costs, cands, ctx):
 
 def decode(t, ptr_idx, param, st, cands, me_units):
     """(type, indice dans la banque, parametre) -> intent moteur (sans clientID) ou None."""
-    name = TYPES[t]; s = st["self"]; fr = float(FRACS[param]) if param is not None else 0.0
+    name = TYPES[t]; s = st["self"]; fr = float(param) if isinstance(param, float) else (float(FRACS[param]) if param is not None else 0.0)       # param FLOTTANT = fraction continue (professeurs a ratio dynamique uniquement) ; entier = indice dans FRACS (reseau neuronal)
     def at(dom): return ptr_idx - OFF[dom][0]
     if name == "STOP": return None
     if name == "SPAWN": c = cands["spawn"][at("spawn")]; return {"type": "spawn", "tile": c[3]}
