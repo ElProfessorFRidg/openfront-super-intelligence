@@ -81,4 +81,5 @@ Jeton d'enrôlement : interface → ou `python3 distributed/cli/ofsi_dist.py enr
 | version | statut | contenu |
 |---|---|---|
 | `0afdf43ceddf` | approuvée | version des auto-vérifications (tâches synthétiques) |
-| `84a445472996` | **canari** | code courant (PR #1 fusionnée + profils `OFSI_OBS`/`OFSI_REWARD`, `eval_big`/`val_common`/`coverage`) : approuvée automatiquement après l'auto-test sur le vrai moteur par le premier worker équipé |
+| `84a445472996` | révoquée | ancien `ofsi/rl2/ckpt.py` (remplacement du checkpoint non protégé sous Windows) ; auto-test annulé |
+| `08b14d70de50` | **canari** | code courant (PR #1 + profils, scripts `eval_big`/`val_common`/`coverage`, correctif Windows des checkpoints) : approuvée automatiquement après l'auto-test sur le vrai moteur par le premier worker équipé |
