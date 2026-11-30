@@ -33,6 +33,59 @@ svg{display:block;width:100%;height:180px}
 progress{accent-color:var(--ok);max-width:100%;margin-right:8px;vertical-align:middle}
 #skip{position:absolute;transform:translateY(-200%)}#skip:focus{transform:none;background:var(--card);padding:8px;z-index:4}
 @media(max-width:780px){main{grid-template-columns:minmax(0,1fr)}header h1{width:100%}}
+[hidden]{display:none!important}
+body:not([data-write=true]) .admin-only{display:none!important}
+.app-header{max-width:none;border-bottom:1px solid var(--line);background:var(--card);justify-content:space-between;padding-block:15px}
+.brand,.header-actions,.section-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:21px;line-height:1.2}
+.brand-mark{background:var(--ok);color:var(--chip);font-weight:800;border-radius:9px;padding:9px;line-height:1;display:grid;place-items:center;min-width:34px;min-height:34px}
+.connection{color:var(--mut);font-size:13px}
+.wide{grid-column:1/-1}
+.console-navigation{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:13px}
+.console-navigation nav{display:flex;gap:6px;flex-wrap:wrap}
+.console-navigation a{color:var(--fg);text-decoration:none;min-height:34px;padding:6px 10px;border-radius:6px}
+.console-navigation a:hover{background:var(--card);color:var(--acc)}
+.section-heading{align-items:start;justify-content:space-between;margin-bottom:12px}
+.section-heading h2{font-size:20px;margin:0}
+.section-heading p{margin:4px 0 0}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.kpi{border:1px solid var(--line);padding:12px}
+.kpi b{font-size:25px}
+.primary{font-weight:700;border-color:var(--ok);background:var(--ok);color:var(--chip);min-height:38px;padding-inline:14px}
+.primary:hover:enabled{border-color:currentColor}
+.danger{color:var(--err)}
+.queue-filters{margin-bottom:10px}
+.table-wrap table{min-width:690px}
+.table-wrap button{min-height:34px}
+.task-name{font-weight:700;text-align:left;color:var(--acc);background:transparent;border:1px solid transparent;padding:0}
+.task-goal{display:block;max-width:50ch;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-actions{display:flex;gap:6px;flex-wrap:wrap}
+.fleet-grid,.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px}
+.pc-card{border:1px solid var(--line);border-radius:10px;padding:13px;background:var(--chip);min-width:0;overflow-wrap:anywhere}
+.pc-card header{padding:0;justify-content:space-between;gap:6px}
+.pc-card h3,.operator-dialog h3{margin:0;font-size:15px}
+.pc-card p{margin:7px 0}
+.pc-card .row-actions{margin-top:10px}
+dialog.operator-dialog{width:min(760px,calc(100% - 22px));max-height:calc(100% - 28px);border:1px solid var(--edge);border-radius:14px;background:var(--card);color:var(--fg);padding:0}
+dialog::backdrop{background:#080c13bc}
+.operator-dialog>header{position:sticky;top:0;z-index:1;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);justify-content:space-between}
+.operator-dialog>header h2{font-size:18px;margin:0}
+#operatorBody{padding:16px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px}
+.form-grid label,.operator-dialog .full{display:grid;gap:4px;min-width:0}
+.operator-dialog textarea{width:100%;min-height:70px;background:var(--chip);color:var(--fg);border:1px solid var(--edge);border-radius:7px;padding:8px;font:inherit}
+.operator-dialog fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;margin:14px 0;padding:10px}
+.operator-dialog legend{padding-inline:6px;font-weight:700}
+.operator-dialog label:has(input[type=checkbox]){display:flex;align-items:baseline;gap:8px}
+.worker-options{display:grid;gap:7px;margin:8px 0}
+.worker-option{padding:8px;border-radius:7px;border:1px solid var(--line);background:var(--chip);overflow-wrap:anywhere}
+.worker-option span{display:block}
+.operator-dialog footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+#formStatus,#placementStatus{min-height:1.3em}
+.operator-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;padding:10px;background:var(--chip);border-radius:8px}
+.operator-dialog details{margin:9px 0}
+.operation-summary{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+@media(max-width:780px){.header-actions{justify-content:flex-start}.header-actions label{white-space:nowrap}.brand h1{width:auto}.kpis{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
 </style></head><body>
 <div id="login" hidden><h1>Coordinateur OpenFront SI</h1><p class="mut">Jeton d'administration (ou de lecture). Il reste dans cet onglet uniquement (sessionStorage).</p>
 <form id="loginForm"><label for="tok">Jeton d’accès</label><input id="tok" type="password" style="width:100%" autocomplete="off" required><p><button type="submit">Se connecter</button></p></form><p id="loginError" class="err" role="status"></p></div>
@@ -42,25 +95,36 @@ progress{accent-color:var(--ok);max-width:100%;margin-right:8px;vertical-align:m
 <p><button onclick="copyTok()">Copier le jeton</button> <button onclick="document.getElementById('dlg').close()">Fermer</button></p></dialog>
 <div id="app" hidden>
 <a id="skip" href="#main">Aller au contenu</a>
-<header><h1>OpenFront SI · Supervision distribuée</h1><span style="flex:1"></span>
-<nav aria-label="Sections"><a href="#tasksTitle">Tâches</a><a href="#journalTitle">Journal</a></nav>
-<button onclick="newMachine()">Ajouter un ordinateur</button>
-<label>Thème <select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="system">Système</option></select></label>
-<button onclick="logout()">Déconnexion</button></header>
+<header class="app-header">
+<div class="brand"><span class="brand-mark" aria-hidden="true">OF</span><div><h1>OpenFront SI</h1><span class="mut">Coordinateur distribué</span></div></div>
+<div class="header-actions"><span class="connection" id="sync">Connexion…</span><label>Thème <select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="system">Système</option></select></label><button onclick="logout()">Déconnexion</button></div>
+</header>
 <main id="main">
-<section class="wide"><h2>Vue d’ensemble</h2><div id="kp" class="kpis"></div>
-<p class="toolbar"><label><input type="checkbox" id="auto" checked> Actualisation automatique</label><span id="sync" class="mut">Connexion…</span></p></section>
-<section class="wide"><h2>Machines</h2><div class="scroll"><table id="workers"></table></div></section>
-<section><h2>Jetons d'enrôlement</h2><div class="scroll"><table id="enr"></table></div><p class="mut">Révoquer un jeton empêche de nouveaux enrôlements ; l'option « + machines » révoque aussi les ordinateurs qui s'en sont servi (leurs tâches sont reprises ailleurs). Tout se réautorise.</p></section>
-<section><h2>Machines révoquées</h2><div class="scroll"><table id="rev"></table></div></section>
-<section><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button onclick="ackAll()">tout acquitter</button></p></section>
-<section><h2>Dépendances bloquantes et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
-<section class="wide"><h2 id="tasksTitle">Tâches</h2><p class="toolbar"><select id="fst" aria-label="État des tâches"><option value="">toutes</option><option>running,leased,suspending</option><option>ready</option><option>waiting</option><option>blocked</option><option>suspended</option><option>held</option><option>succeeded</option><option>failed</option></select>
-<input id="fexp" aria-label="Filtrer par identifiant d’expérience" placeholder="ID d’expérience…"></p><div class="scroll"><table id="tasks"></table></div></section>
-<section><h2>Métriques intermédiaires <span id="mt" class="mut"></span></h2><p id="taskProgress" class="mut">Sélectionnez une tâche.</p><select id="mkey" aria-label="Métrique"></select><svg id="chart" role="img" aria-label="courbe de la métrique choisie"></svg></section>
-<section><h2>Décisions de l'orchestrateur</h2><div class="scroll"><table id="dec"></table></div></section>
-<section><h2>Expériences (progression scientifique)</h2><div class="scroll"><table id="exps"></table></div></section>
-<section><h2>Versions, stockage, GitHub</h2><div id="vers"></div></section>
+<div class="console-navigation wide">
+<nav aria-label="Sections du coordinateur"><a href="#queue">Tâches</a><a href="#fleet">Machines</a><a href="#metrics">Métriques</a><a href="#journalTitle">Journal</a><a href="#settings">Administration</a></nav>
+<label class="mut"><input type="checkbox" id="auto" checked> Actualisation automatique</label>
+</div>
+<section class="wide overview">
+<div class="section-heading"><div><h2>Vue d’ensemble</h2><p class="mut">Supervisez la file de calcul et les PC qui exécutent vos expériences.</p></div><span class="chip" id="roleLabel"></span></div>
+<div id="kp" class="kpis"></div>
+<p id="consoleNotice" role="status" class="mut" hidden></p>
+</section>
+<section class="wide" id="queue">
+<div class="section-heading"><div><h2>File de tâches</h2><p class="mut">Sélectionnez une tâche pour voir son objectif, son état et ses paramètres.</p></div><button class="primary admin-only" id="newTask">Créer une tâche</button></div>
+<div class="toolbar queue-filters">
+<label>État <select id="fst"><option value="running,leased,suspending,ready,waiting,blocked,suspended,held">À suivre</option><option value="">Tous les états</option><option value="running,leased,suspending">En cours</option><option value="ready,waiting">En file</option><option value="blocked">Bloquées</option><option value="suspended,held">Suspendues</option><option value="failed">Échouées</option><option value="succeeded">Réussies</option><option value="cancelled">Annulées</option></select></label>
+<label>Expérience <input id="fexp" placeholder="ID d’expérience…" autocomplete="off"></label>
+</div>
+<div class="scroll table-wrap"><table id="tasks"></table></div>
+</section>
+<section class="wide" id="fleet">
+<div class="section-heading"><div><h2>Machines</h2><p class="mut">État, disponibilité et tâche en cours par PC.</p></div><button class="admin-only" onclick="newMachine()">Ajouter un ordinateur</button></div>
+<div id="workers" class="fleet-grid"></div>
+</section>
+<section id="metrics"><h2>Métriques de la tâche <span id="mt" class="mut"></span></h2><p id="taskProgress" class="mut">Sélectionnez une tâche.</p><select id="mkey" aria-label="Métrique"></select><svg id="chart" role="img" aria-label="Courbe de la métrique choisie"></svg></section>
+<section><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button class="admin-only" onclick="ackAll()">Tout acquitter</button></p></section>
+<section><h2>Expériences</h2><div class="scroll"><table id="exps"></table></div></section>
+<section><h2>Dépendances et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
 <section class="wide"><h2 id="journalTitle">Journal du coordinateur</h2>
 <div class="toolbar">
 <label>Niveau <select id="logFilter"><option value="all">Tous</option><option value="error">Erreurs et échecs</option><option value="warning">Alertes</option><option value="info">Informations</option><option value="success">Réussites</option></select></label>
@@ -72,24 +136,39 @@ progress{accent-color:var(--ok);max-width:100%;margin-right:8px;vertical-align:m
 <div id="journalView" class="scroll" tabindex="0" aria-label="Événements du coordinateur"><table><thead><tr><th>Heure</th><th>Événement</th><th>Tâche</th><th>Machine</th><th>Détails</th></tr></thead><tbody id="ev"></tbody></table></div>
 <p id="journalNote" class="mut" role="status">Les 500 derniers événements sont conservés dans cette vue.</p>
 </section>
+<section class="wide" id="settings"><h2>Administration</h2>
+<div class="admin-grid">
+<div><h3>Jetons d’enrôlement</h3><div class="scroll"><table id="enr"></table></div></div>
+<div><h3>Machines révoquées</h3><div class="scroll"><table id="rev"></table></div></div>
+<div><h3>Versions, stockage, GitHub</h3><div id="vers"></div></div>
+<div><h3>Décisions d’attribution</h3><div class="scroll"><table id="dec"></table></div></div>
+</div></section>
 </main></div>
+<dialog class="operator-dialog" id="operatorDialog" aria-labelledby="operatorTitle">
+<header><h2 id="operatorTitle"></h2><button type="button" id="operatorClose">Fermer</button></header>
+<div id="operatorBody"></div>
+</dialog>
+<script src="/console.js"></script>
 <script>
 const $=id=>document.getElementById(id);let TOK=sessionStorage.getItem('ofsi_tok')||'';let SEL=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ago=t=>{if(!t)return'—';const s=Date.now()/1000-t;return s<120?Math.round(s)+' s':s<7200?Math.round(s/60)+' min':Math.round(s/3600)+' h'};
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+TOK,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(8000)});
  if(r.status===401){logout();$('loginError').textContent='Le jeton est invalide ou a expiré.';throw new Error('Session expirée')}
- const j=await r.json();if(!r.ok){if(body)alert(j.error||r.status);throw new Error(j.error||String(r.status))}return j}
+ const j=await r.json();if(!r.ok){throw new Error(j.error||String(r.status))}return j}
 function setTok(){TOK=$('tok').value.trim();sessionStorage.setItem('ofsi_tok',TOK);boot()}
-function logout(){sessionStorage.removeItem('ofsi_tok');TOK='';SEL=null;resetJournal();$('tok').value='';$('loginError').textContent='';$('app').hidden=true;$('login').hidden=false}
-const tctl=(id,a,v)=>api(`/api/v1/tasks/${id}/control`,{action:a,value:v}).then(refresh);
+function logout(){sessionStorage.removeItem('ofsi_tok');TOK='';SEL=null;resetJournal();resetConsole();$('tok').value='';$('loginError').textContent='';$('app').hidden=true;$('login').hidden=false}
 const wctl=(id,a,v)=>api(`/api/v1/workers/${id}/control`,{action:a,value:v}).then(refresh);
 const vctl=(id,a)=>api(`/api/v1/versions/${id}/control`,{action:a}).then(refresh);
-function prio(id){const v=prompt('Nouvelle priorité (plus grand = plus urgent)');if(v!==null)tctl(id,'priority',Number(v))}
-function stopWorker(id){if(confirm('Arrêter ce worker ? Sa tâche en cours est sauvegardée puis reprise ailleurs. Il ne repartira qu\'au prochain démarrage de Windows ou à un lancement manuel (pour le retirer durablement : révoquer).'))wctl(id,'stop')}
-function lim(id){const v=prompt('Limites JSON, ex. {"max_cores":4,"use_gpu":false}');if(v)wctl(id,'limits',JSON.parse(v))}
-async function newMachine(){const label=prompt('Nom de ce jeton (ex. PC salon, ou « tous mes PC »)','');if(label===null)return;
- const r=await api('/api/v1/enroll-tokens',{label:label||'machine'});if(!r.enroll_token)return;showTok(r.enroll_token);refresh()}
+function newMachine(){
+ controlDialog('Ajouter un ordinateur','Donnez un nom au jeton pour retrouver cet ordinateur dans la liste.',
+  '<label>Nom du jeton <input name="label" maxlength="80" placeholder="PC du salon…" required></label>',
+  async form=>{
+   const result=await api('/api/v1/enroll-tokens',{label:form.get('label')});
+   showTok(result.enroll_token);
+   return 'Jeton d’enrôlement créé.';
+  },'Créer le jeton');
+}
 function showTok(t){$('dUrl').value=location.origin;$('dTok').value=t;$('dlg').showModal();$('dTok').select()}
 function copyTok(){const v=$('dTok').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).catch(()=>{$('dTok').select();document.execCommand('copy')})}
 async function enrCtl(id,action,machines){await api(`/api/v1/enroll-tokens/${id}/control`,{action,machines:!!machines});refresh()}
@@ -108,31 +187,23 @@ async function refresh(){
  try{
  const S=await api('/api/v1/status');if(session!==TOK)return;const on=S.workers.filter(w=>w.online).length;const T=S.tasks;
  $('kp').innerHTML=[['machines en ligne',on+'/'+S.workers.length],['en cours',(T.running||0)+(T.leased||0)],['prêtes',T.ready||0],['réussies',T.succeeded||0],['échouées',T.failed||0],['en attente',T.waiting||0],['bloquées',T.blocked||0],['interventions',S.attention],['inactives',S.idle_workers.length]].map(([k,v])=>`<span class="kpi"><b>${v}</b><span class="mut">${k}</span></span>`).join('');
- $('workers').innerHTML='<tr><th>machine</th><th>matériel</th><th>charge</th><th>tâche / inactivité</th><th>perf. mesurée</th><th></th></tr>'+S.workers.map(w=>{const g=(w.hw.gpus||[])[0];const t=w.task;
-  return `<tr><td><b class="${w.online?'ok':'mut'}">●</b> ${esc(w.name)}<br><span class="mut">${w.id}${w.enroll_label?' · jeton '+esc(w.enroll_label):''} · vu il y a ${ago(w.last_seen)}${w.paused?' · <b class=warn>pause</b>':''}${w.canary?' · canari':''}</span></td>
-  <td>${esc(w.hw.cpu_model||'?')}<br>${w.hw.cores||'?'} cœurs · ${w.hw.ram_gb||'?'} Go · ${g?esc(g.name)+' '+g.vram_gb+' Go':'sans GPU'} · disque ${w.hw.disk_free_gb??'?'} Go<br><span class="mut">moteur ${w.hw.engine?'ok':'absent'} · torch ${esc(w.hw.torch_version||'absent')}${w.hw.cuda?' (CUDA)':''}</span></td>
-  <td>RAM libre ${w.live.ram_avail_gb??'?'} Go<br>${(w.live.gpu_util||[]).length?'GPU '+w.live.gpu_util.join('/')+' %':''}</td>
-  <td>${t?`${st(t.status)} ${esc(t.kind)} <a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(JSON.stringify(t.progress).slice(0,140))}</span>`:`<span class="warn">${esc(w.idle_reason||'—')}</span>`}</td>
-  <td class="mut">${esc(Object.entries(w.perf).map(([k,v])=>k+': '+v.toPrecision(3)+'/s').join(', '))}</td>
-  <td>${w.paused?`<button onclick="wctl('${w.id}','resume')">reprendre</button>`:`<button onclick="wctl('${w.id}','pause')">pause</button>`} <button onclick="lim('${w.id}')">limites</button> <button onclick="stopWorker('${w.id}')">arrêter</button> <button onclick="confirm('Révoquer ${w.id} ?')&&wctl('${w.id}','revoke')">révoquer</button></td></tr>`}).join('');
+ renderWorkers(S.workers);
  const ET=await api('/api/v1/enroll-tokens');if(session!==TOK)return;
  $('enr').innerHTML=ET.length?'<tr><th>jeton</th><th>état</th><th>machines</th><th></th></tr>'+ET.map(t=>`<tr><td><b>${esc(t.label||t.id)}</b><br><span class="mut">créé ${ago(t.created)} · ${t.uses_total} enrôlement(s)${t.last_used?' · dernier il y a '+ago(t.last_used):''}${t.expires?' · expire':' · n\'expire pas'}</span></td>
   <td class="${t.state==='actif'?'ok':'warn'}">${esc(t.state)}</td><td>${t.machines_active}/${t.machines}</td>
-  <td>${t.token?`<button onclick="showTok('${esc(t.token)}')">afficher</button> `:''}${t.revoked?`<button onclick="enrAllow('${t.id}',${t.machines})">réautoriser</button>`:`<button onclick="enrRevoke('${t.id}',${t.machines})">révoquer</button>`} <button onclick="confirm('Supprimer ce jeton de la liste ?')&&enrCtl('${t.id}','delete')">supprimer</button></td></tr>`).join(''):'<tr><td class="mut">aucun jeton : « + Ajouter un ordinateur »</td></tr>';
- $('rev').innerHTML=S.revoked_workers.length?S.revoked_workers.map(w=>`<tr><td><b>${esc(w.name)}</b><br><span class="mut">${esc(w.id)}${w.enroll_label?' · jeton '+esc(w.enroll_label):''} · vu il y a ${ago(w.last_seen)}</span></td><td class="mut">${esc(w.hw.cpu_model||'')} ${w.hw.cores||''} cœurs</td><td><button onclick="wctl('${w.id}','allow')">réautoriser</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
+  <td>${t.token?`<button onclick="showTok('${esc(t.token)}')">afficher</button> `:''}${t.revoked?`<button class="admin-only" onclick="enrAllow('${t.id}',${t.machines})">réautoriser</button>`:`<button class="admin-only" onclick="enrRevoke('${t.id}',${t.machines})">révoquer</button>`} <button class="admin-only" onclick="confirm('Supprimer ce jeton de la liste ?')&&enrCtl('${t.id}','delete')">supprimer</button></td></tr>`).join(''):'<tr><td class="mut">aucun jeton : « + Ajouter un ordinateur »</td></tr>';
+ $('rev').innerHTML=S.revoked_workers.length?S.revoked_workers.map(w=>`<tr><td><b>${esc(w.name)}</b><br><span class="mut">${esc(w.id)}${w.enroll_label?' · jeton '+esc(w.enroll_label):''} · vu il y a ${ago(w.last_seen)}</span></td><td class="mut">${esc(w.hw.cpu_model||'')} ${w.hw.cores||''} cœurs</td><td><button class="admin-only" onclick="wctl('${w.id}','allow')">réautoriser</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
  const A=await api('/api/v1/events?attention=1&limit=200');if(session!==TOK)return;
- $('att').innerHTML=A.length?A.slice().reverse().map(e=>`<tr><td class="${e.severity==='error'?'err':'warn'}">${esc(e.type)}</td><td>${e.task_id?`<a href="#" onclick="sel('${e.task_id}');return false">${esc(e.task_id)}</a>`:''}</td><td class="mut">${esc(JSON.stringify(e.data).slice(0,240))}</td><td><button onclick="api('/api/v1/events/ack',{seqs:[${e.seq}]}).then(refresh)">ok</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
- $('blk').innerHTML=[...S.blocked.map(b=>`<tr><td>${st('blocked')}</td><td>${esc(b.id)}</td><td>${esc(b.reason)}</td><td><button onclick="tctl('${b.id}','resume')">relancer</button></td></tr>`),...S.waiting.map(b=>`<tr><td>${st('waiting')}</td><td>${esc(b.id)}</td><td class="mut">${esc(b.reason)}</td><td></td></tr>`)].join('')||'<tr><td class="ok">aucune</td></tr>';
+ $('att').innerHTML=A.length?A.slice().reverse().map(e=>`<tr><td class="${e.severity==='error'?'err':'warn'}">${esc(e.type)}</td><td>${e.task_id?`<a href="#metrics" onclick="sel('${e.task_id}');return false">${esc(e.task_id)}</a>`:''}</td><td class="mut">${esc(JSON.stringify(e.data).slice(0,240))}</td><td><button class="admin-only" onclick="api('/api/v1/events/ack',{seqs:[${e.seq}]}).then(refresh)">ok</button></td></tr>`).join(''):'<tr><td class="ok">aucune</td></tr>';
+ $('blk').innerHTML=[...S.blocked.map(b=>`<tr><td>${st('blocked')}</td><td>${esc(b.id)}</td><td>${esc(b.reason)}</td><td>${actionButton('placement','Attribuer…',b.id,'admin-only')}</td></tr>`),...S.waiting.map(b=>`<tr><td>${st('waiting')}</td><td>${esc(b.id)}</td><td class="mut">${esc(b.reason)}</td><td></td></tr>`)].join('')||'<tr><td class="ok">aucune</td></tr>';
  const q=new URLSearchParams();if($('fst').value)q.set('status',$('fst').value);if($('fexp').value)q.set('experiment',$('fexp').value);q.set('limit','300');
  const TS=await api('/api/v1/tasks?'+q);if(session!==TOK)return;
- $('tasks').innerHTML='<tr><th>tâche</th><th>type</th><th>état</th><th>prio</th><th>progression / résultat</th><th>machine</th><th></th></tr>'+TS.map(t=>`<tr><td><a href="#" onclick="sel('${t.id}');return false">${esc(t.id)}</a><br><span class="mut">${esc(t.experiment_id)}</span></td><td>${esc(t.kind)}</td><td>${st(t.status)}<br><span class="mut">${esc(t.reason).slice(0,120)}</span></td><td>${t.priority}</td>
-  <td class="mut">${esc(t.result?t.result.summary:JSON.stringify(t.progress)).slice(0,180)}</td><td class="mut">${esc(t.lease_worker||'')}</td>
-  <td><button onclick="prio('${t.id}')">prio</button> ${['running','leased'].includes(t.status)?`<button onclick="tctl('${t.id}','suspend')">suspendre</button> <button onclick="tctl('${t.id}','requeue')">déplacer</button>`:''}${['suspended','held','failed','blocked'].includes(t.status)?`<button onclick="tctl('${t.id}','resume')">reprendre</button>`:''} ${['succeeded','failed','cancelled'].includes(t.status)?'':`<button onclick="confirm('Annuler ${t.id} ?')&&tctl('${t.id}','cancel')">annuler</button>`}</td></tr>`).join('');
+ renderTasks(TS, S.workers);
  const D=await api('/api/v1/events?type=decision&latest=1&limit=40');if(session!==TOK)return;
  $('dec').innerHTML=D.map(e=>`<tr><td class="mut">${ago(e.t)}</td><td>${esc(e.task_id)} → ${esc(e.worker_id)}</td><td>${esc(e.data.why)}${e.data.alternatives&&e.data.alternatives.length?'<br><span class=mut>écartées : '+esc(e.data.alternatives.map(a=>a.task+' ('+a.score+')').join(', '))+'</span>':''}${Object.keys(e.data.not_eligible||{}).length?'<br><span class=mut>inéligibles : '+esc(Object.keys(e.data.not_eligible).join(' ; '))+'</span>':''}</td></tr>`).join('');
  $('exps').innerHTML='<tr><th>expérience</th><th>réussies / échouées / en cours / total</th><th>calcul</th><th></th></tr>'+S.experiments.map(e=>`<tr><td><b>${esc(e.title)}</b><br><span class="mut">${esc(e.id)} · ${esc(e.status)} · prio ${e.priority}<br>${esc(e.hypothesis).slice(0,160)}</span></td><td>${e.ok||0} / ${e.ko||0} / ${e.run||0} / ${e.n}</td><td class="mut">CPU ${((e.cpu_s||0)/3600).toFixed(2)} h<br>GPU ${((e.gpu_s||0)/3600).toFixed(2)} h</td>
-  <td><button onclick="api('/api/v1/experiments/${e.id}/control',{action:'${e.status==='paused'?'resume':'pause'}'}).then(refresh)">${e.status==='paused'?'reprendre':'pause'}</button></td></tr>`).join('');
- const s=S.storage;$('vers').innerHTML=`<p>Stockage : ${(s.used_bytes/2**30).toFixed(2)} / ${(s.quota_bytes/2**30).toFixed(1)} Go · publication GitHub : ${esc(JSON.stringify(S.publish))}</p><table>`+S.versions.map(v=>`<tr><td>${esc(v.id)}</td><td>${st(v.status)}</td><td class="mut">${ago(v.created)}</td><td>${v.status!=='approved'?`<button onclick="vctl('${v.id}','approve')">approuver</button>`:''} ${v.status!=='revoked'?`<button onclick="confirm('Révoquer ${v.id} (rollback) ?')&&vctl('${v.id}','revoke')">révoquer</button>`:''}</td></tr>`).join('')+'</table>';
+  <td><button class="admin-only" onclick="api('/api/v1/experiments/${e.id}/control',{action:'${e.status==='paused'?'resume':'pause'}'}).then(refresh)">${e.status==='paused'?'reprendre':'pause'}</button></td></tr>`).join('');
+ const s=S.storage;$('vers').innerHTML=`<p>Stockage : ${(s.used_bytes/2**30).toFixed(2)} / ${(s.quota_bytes/2**30).toFixed(1)} Go · publication GitHub : ${esc(JSON.stringify(S.publish))}</p><table>`+S.versions.map(v=>`<tr><td>${esc(v.id)}</td><td>${st(v.status)}</td><td class="mut">${ago(v.created)}</td><td>${v.status!=='approved'?`<button class="admin-only" onclick="vctl('${v.id}','approve')">approuver</button>`:''} ${v.status!=='revoked'?`<button class="admin-only" onclick="confirm('Révoquer ${v.id} (rollback) ?')&&vctl('${v.id}','revoke')">révoquer</button>`:''}</td></tr>`).join('')+'</table>';
  if(SEL)await drawMetrics().catch(()=>{});
  if(session===TOK)$('sync').textContent='Actualisé à '+dateTime.format(new Date());
  }catch{if(session===TOK)$('sync').textContent='Actualisation indisponible';}
@@ -159,7 +230,7 @@ async function drawMetrics(){
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=`<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>
  <text x="2" y="14" font-size="11" fill="var(--mut)">${y1.toPrecision(4)}</text><text x="2" y="${H-22}" font-size="11" fill="var(--mut)">${y0.toPrecision(4)}</text><text x="${W-60}" y="${H-4}" font-size="11" fill="var(--mut)">pas ${x1}</text>`}
 $('mkey').onchange=()=>drawMetrics().catch(()=>{});$('fst').onchange=refresh;$('fexp').onchange=refresh;
-function boot(){if(!TOK){$('login').hidden=false;return}$('login').hidden=true;$('app').hidden=false;refresh();pollEvents()}
+function boot(){if(!TOK){$('login').hidden=false;return}loadConsole()}
 const dateTime = new Intl.DateTimeFormat('fr-FR',{dateStyle:'short', timeStyle:'medium'});
 function applyTheme(value){
  const theme=['light','system'].includes(value)?value:'dark';
@@ -252,6 +323,7 @@ async function copyEvents(level){
 }
 $('logCopy').onclick=()=>copyEvents($('logFilter').value);
 $('logErrors').onclick=()=>copyEvents('error');
+setupConsole();
 setInterval(pollEvents,2000);
 setInterval(()=>{if(TOK&&$('auto').checked)refresh()},5000);boot();
 </script></body></html>

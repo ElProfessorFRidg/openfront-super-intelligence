@@ -12,6 +12,7 @@ Principes (voir distributed/README.md §4) :
 import json, time, secrets, math
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
 from .store import J, L
+from .manual import placement
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
 OFFLINE_S = 90           # sans nouvelles depuis 90 s -> machine hors ligne
@@ -24,7 +25,7 @@ class Planner:
         self.s = store
 
     # =====================================================================  soumission
-    def submit(self, spec):
+    def submit(self, spec, *, check_placement=False):
         """spec = {experiment:{id,title,hypothesis,priority,rules}, tasks:[{id?,name,kind,params,req,version,compat_need,priority,value,est_cost,unit,
         deps:[id],init_from:{task,fallback,max_wait_s},inputs:[{sha,path}],watch,obsolete_if:[id],max_attempts,held}]}
         Deduplication : une tache identique (meme type, parametres, version, entrees, init) deja connue n'est pas recreee (calcul redondant evite)."""
@@ -39,6 +40,7 @@ class Planner:
             for t in spec.get("tasks", []):
                 if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
                 t = {**t, "env": check_task_env(t.get("env"))}
+                policy = self._placement(db, t.get("placement"))
                 fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""})
                 dup = db.execute("SELECT id FROM tasks WHERE fingerprint=? OR id=?", (fp, t.get("id") or "")).fetchone()
                 if dup: out["duplicates"].append(dup["id"]); continue
@@ -47,12 +49,19 @@ class Planner:
                     src = (t.get("params") or {}).get(k)
                     if isinstance(src, dict) and src.get("from_task") and src["from_task"] not in deps: deps.append(src["from_task"])
                 t = {**t, "deps": deps}
+                if check_placement and policy["workers"]:
+                    candidates = self.placement_options(draft={**t, "placement": policy})
+                    machines = [w for w in candidates["workers"] if w["id"] in policy["workers"]]
+                    if machines and all(not w["eligible"] for w in machines):
+                        raise ValueError("Aucun PC sélectionné n’est compatible : " +
+                                         "; ".join(f"{w['name']} · {w['reason']}" for w in machines))
                 db.execute("""INSERT INTO tasks(id,experiment_id,name,kind,params,req,version,compat_need,priority,value,est_cost,unit,deps,init_from,inputs,watch,obsolete_if,
                               status,max_attempts,fingerprint,created,updated,waiting_since,env) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (tid, eid, t.get("name", tid), t["kind"], J(t.get("params", {})), J(t.get("req", {})), t.get("version", "latest"), t.get("compat_need", ""),
                             float(t.get("priority", 0)), float(t.get("value", 1)), float(t.get("est_cost", 60)), t.get("unit", "seconds"), J(t.get("deps", [])),
                             J(t.get("init_from")), J(t.get("inputs", [])), J(t.get("watch")), J(t.get("obsolete_if", [])), "held" if t.get("held") else "waiting",
                             int(t.get("max_attempts", 3)), fp, time.time(), time.time(), time.time(), J(t["env"])))
+                db.execute("UPDATE tasks SET placement=?, description=? WHERE id=?", (J(policy), t.get("description") or "", tid))
                 self.s.event(db, "task_created", task=tid, experiment=eid, kind=t["kind"], name=t.get("name", tid), held=bool(t.get("held")))
                 out["created"].append(tid)
             self._refresh(db)
@@ -109,13 +118,30 @@ class Planner:
         Une version `canary` n'est donnee qu'aux machines canari. Retourne (version_id, raison_refus)."""
         need_keys = COMPAT_FOR.get(t["compat_need"] or "", [])
         resolved = L(t["resolved"], {}); ref_sha = t["checkpoint_sha"] or resolved.get("init_sha")
-        ref_compat = None
-        if ref_sha and need_keys:
-            a = db.execute("SELECT compat FROM artifacts WHERE sha=?", (ref_sha,)).fetchone(); ref_compat = L(a["compat"], {}) if a else {}
-            if not ref_compat: ref_compat = None
+        refs = [ref_sha] if ref_sha else []
+        if need_keys and t["kind"] in ("eval", "paired_eval"):
+            for key in ("agent", "agent_a", "agent_b"):
+                model_ref = L(t["params"], {}).get(key)
+                if not isinstance(model_ref, dict):
+                    continue
+                sha = model_ref.get("sha")
+                if not sha and model_ref.get("from_task"):
+                    source = db.execute("SELECT status,checkpoint_sha FROM tasks WHERE id=?", (model_ref["from_task"],)).fetchone()
+                    if source and source["status"] == "succeeded" and not source["checkpoint_sha"]:
+                        return None, f"aucun checkpoint produit par {model_ref['from_task']}"
+                    sha = source["checkpoint_sha"] if source and source["status"] == "succeeded" else None
+                if sha:
+                    refs.append(sha)
+        ref_compats = []
+        for sha in refs if need_keys else []:
+            artifact = db.execute("SELECT compat FROM artifacts WHERE sha=?", (sha,)).fetchone()
+            if not artifact:
+                return None, f"checkpoint {sha[:12]} absent du coordinateur"
+            if ref_compat := L(artifact["compat"], {}):
+                ref_compats.append(ref_compat)
         if t["checkpoint_sha"] and resolved.get("version"):            # reprise : on reste sur la version deja utilisee si elle est toujours valide
             v = db.execute("SELECT id,status FROM versions WHERE id=?", (resolved["version"],)).fetchone()
-            if v and v["status"] in ("approved", "canary"): return v["id"], ""
+            if v and (v["status"] == "approved" or (v["status"] == "canary" and worker["canary"])): return v["id"], ""
         allowed = ("approved", "canary") if worker["canary"] else ("approved",)
         if t["version"] and t["version"] != "latest":
             v = db.execute("SELECT id,status FROM versions WHERE id=?", (t["version"],)).fetchone()
@@ -127,13 +153,83 @@ class Planner:
             cands = [r["id"] for r in db.execute(f"SELECT id FROM versions WHERE status IN ({','.join('?' * len(allowed))}) ORDER BY created DESC", allowed)]
             if not cands: return None, "aucune version approuvee"
         for vid in cands:
-            if ref_compat is None: return vid, ""
+            if not ref_compats: return vid, ""
             vc = self.s.version_compat(vid); eq = vc.get("_equiv", {})
-            bad = [k for k in need_keys if ref_compat.get(k) != vc.get(k) and ref_compat.get(k) not in eq.get(k, [])]
+            bad = [k for ref in ref_compats for k in need_keys if ref.get(k) != vc.get(k) and ref.get(k) not in eq.get(k, [])]
             if not bad: return vid, ""
         return None, f"aucune version approuvee compatible avec le checkpoint d'entree (cles {need_keys})"
 
     # =====================================================================  attribution
+    def _placement(self, db, value):
+        policy = placement(value)
+        for wid in policy["workers"]:
+            if not db.execute("SELECT 1 FROM workers WHERE id=? AND revoked=0", (wid,)).fetchone():
+                raise ValueError(f"PC indisponible ou révoqué : {wid}.")
+        return policy
+
+    def _candidate(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now, *, respect_placement=True):
+        targets = L(t["placement"], {}).get("workers", [])
+        if respect_placement and targets and w["id"] not in targets:
+            return None, None, "Tâche réservée à d’autres PC"
+        ok, reason = self._fit(t, cap, w)
+        if not ok:
+            return None, None, reason
+        vid, reason = self._resolve_version(db, t, w)
+        if not vid:
+            return None, None, reason
+        score, reason = self._score(db, t, w, cap, exp_prio, gpu_backlog, running_ids, now)
+        return score, vid, reason
+
+    @staticmethod
+    def _availability(w, busy, now):
+        if w["command"] == "stop":
+            return "stopping"
+        if not w["online"] or w["last_seen"] < now - OFFLINE_S:
+            return "offline"
+        if w["paused"]:
+            return "paused"
+        return "busy" if w["id"] in busy else "free"
+
+    def placement_options(self, tid=None, draft=None, retry=False, copy=False):
+        """Read-only preview. The scheduler still decides at claim time under the write lock."""
+        with self.s.lock:
+            db = self.s.db
+            if tid:
+                row = db.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+                if not row:
+                    raise ValueError("Tâche introuvable.")
+                t = dict(row)
+            else:
+                t = dict(draft, req=J(draft["req"]), params=J(draft["params"]), placement=J(draft["placement"]),
+                         resolved=J({"init_sha": (draft.get("init_from") or {}).get("sha")}),
+                         version="latest", checkpoint_sha="", excluded="[]", attempts=0, value=1,
+                         obsolete_if="[]", created=time.time(), status="draft", experiment_id=None)
+            if retry and t["status"] in ("failed", "succeeded", "cancelled"):
+                t["excluded"] = "[]"
+            if copy:
+                t.update(checkpoint_sha="", attempts=0)
+            policy = L(t["placement"], {})
+            running = {r["id"]: r["lease_worker"] for r in db.execute(
+                "SELECT id,lease_worker FROM tasks WHERE status IN ('leased','running','suspending')")}
+            busy = set(running.values())
+            priority = db.execute("SELECT priority FROM experiments WHERE id=?", (t["experiment_id"],)).fetchone()
+            now = time.time()
+            rows = []
+            for w in db.execute("SELECT * FROM workers WHERE revoked=0"):
+                cap = self._capacity(w)
+                score, vid, why = self._candidate(db, t, w, cap, priority[0] if priority else 0, False, running, now,
+                                                 respect_placement=False)
+                state = self._availability(w, busy, now)
+                rate, source = self._rate(w, t, cap)
+                rows.append({"id": w["id"], "name": w["name"], "state": state, "eligible": score is not None,
+                             "score": score, "reason": why, "version": vid, "cuda": cap["cuda"], "cores": cap["cores"],
+                             "ram_gb": cap["ram"], "vram_gb": cap["vram"], "rate_source": source,
+                             "estimated_seconds": round(t["est_cost"] / rate) if score is not None else None})
+            order = {"free": 0, "busy": 1, "paused": 2, "offline": 3, "stopping": 4}
+            rows.sort(key=lambda w: (not w["eligible"], order[w["state"]], -(w["score"] or 0),
+                                     w["estimated_seconds"] or 0, w["id"]))
+            return {"workers": rows, "placement": policy}
+
     def _capacity(self, w):
         hw, lim = L(w["hw"], {}), L(w["limits"], {})
         cores = min(hw.get("cores", 1), lim.get("max_cores") or 10**6); ram = min(hw.get("ram_gb", 1), lim.get("max_ram_gb") or 10**6)
@@ -151,7 +247,7 @@ class Planner:
         if req.get("disk_gb", 0) > cap["disk"]: return False, f"{req.get('disk_gb')} Go disque requis"
         needs_cuda = req.get("gpu") is True or (t["kind"] == "ppo_train" and L(t["params"], {}).get("device") == "cuda")
         if needs_cuda and not cap["cuda"]: return False, "PyTorch CUDA requis"
-        if req.get("vram_gb", 0) > cap["vram"] and req.get("gpu") is True: return False, f"{req['vram_gb']} Go VRAM requis"
+        if req.get("vram_gb", 0) > cap["vram"] and needs_cuda: return False, f"{req['vram_gb']} Go VRAM requis"
         if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"]: return False, "moteur OpenFront absent sur la machine"
         if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
@@ -160,9 +256,14 @@ class Planner:
     def _rate(self, w, t, cap):
         perf = L(w["perf"], {}).get(f"{t['kind']}:{t['unit']}")
         if perf: return perf, "mesure"
-        return DEFAULT_RATE.get(t["unit"], 1.0) * (max(1, L(t["req"], {}).get("cores", 1)) if t["unit"] != "seconds" else 1), "estime"
+        required = L(t["req"], {}).get("cores", 1)
+        parallel = L(t["params"], {}).get("envs", required)
+        if not isinstance(parallel, (int, float)):
+            parallel = int(parallel) if isinstance(parallel, str) and parallel.isdecimal() else required
+        cores = max(1, min(cap["cores"], max(required, parallel))) if t["unit"] != "seconds" else 1
+        return DEFAULT_RATE.get(t["unit"], 1.0) * cores, "estime"
 
-    def _score(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids):
+    def _score(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now):
         rate, src = self._rate(w, t, cap); hours = max(t["est_cost"] / max(rate, 1e-9) / 3600, 1 / 120)
         if cap["max_h"] and hours > cap["max_h"]: return None, f"duree estimee {hours:.1f} h > limite {cap['max_h']} h"
         prio = exp_prio + t["priority"]; s = (2 ** (prio / 10)) * t["value"] / hours; why = [f"prio {prio:g}", f"valeur {t['value']:g}", f"~{hours:.2f} h ({src})"]
@@ -172,7 +273,7 @@ class Planner:
         obs = [o for o in L(t["obsolete_if"], []) if o in running_ids]
         if obs: s *= 0.2; why.append(f"risque d'obsolescence ({','.join(obs)} en cours) x0,2")
         if t["attempts"]: s *= 0.7 ** t["attempts"]; why.append(f"{t['attempts']} echec(s) x0,7^n")
-        age_h = (time.time() - t["created"]) / 3600; s *= 1 + min(age_h, 48) / 24
+        age_h = (now - t["created"]) / 3600; s *= 1 + min(age_h, 48) / 24
         closed = [e - b for b, e in L(w["sessions"], [])[:-1]]
         if len(closed) >= 3:
             avg = sum(closed[-10:]) / len(closed[-10:]) / 3600
@@ -191,17 +292,33 @@ class Planner:
             self._refresh(db); cap = self._capacity(w)
             ready = [dict(r) for r in db.execute("SELECT * FROM tasks WHERE status='ready'")]
             exps = {r["id"]: dict(r) for r in db.execute("SELECT id,priority,status FROM experiments")}
-            running_ids = {r["id"] for r in db.execute("SELECT id FROM tasks WHERE status IN ('leased','running')")}
+            active = db.execute("SELECT id,lease_worker FROM tasks WHERE status IN ('leased','running','suspending')").fetchall()
+            running_ids = {r["id"] for r in active}
+            busy_workers = {r["lease_worker"] for r in active}
+            competitors = None
+            now = time.time()
             gpu_backlog = any(L(t["req"], {}).get("gpu") is True for t in ready)
             scored, rejected = [], {}
             for t in ready:
                 if exps.get(t["experiment_id"], {}).get("status") == "paused": rejected.setdefault("experience en pause", []).append(t["id"]); continue
-                ok, why = self._fit(t, cap, w)
-                if not ok: rejected.setdefault(why, []).append(t["id"]); continue
-                vid, vwhy = self._resolve_version(db, t, w)
-                if not vid: rejected.setdefault(vwhy, []).append(t["id"]); continue
-                s, swhy = self._score(db, t, w, cap, exps.get(t["experiment_id"], {}).get("priority", 0), gpu_backlog, running_ids)
+                priority = exps.get(t["experiment_id"], {}).get("priority", 0)
+                s, vid, swhy = self._candidate(db, t, w, cap, priority, gpu_backlog, running_ids, now)
                 if s is None: rejected.setdefault(swhy, []).append(t["id"]); continue
+                if L(t["placement"], {}).get("best"):
+                    if competitors is None:
+                        competitors = [(other, self._capacity(other)) for other in db.execute(
+                            "SELECT * FROM workers WHERE revoked=0 AND id<>?", (w["id"],))
+                            if self._availability(other, busy_workers, now) == "free"]
+                    rate = self._rate(w, t, cap)[0]
+                    for other, other_cap in competitors:
+                        other_score, _, _ = self._candidate(db, t, other, other_cap, priority, gpu_backlog, running_ids, now)
+                        other_rate = self._rate(other, t, other_cap)[0]
+                        if other_score is not None and (-other_score, -other_rate, other["id"]) < (-s, -rate, w["id"]):
+                            rejected.setdefault("PC libre mieux classé", []).append(t["id"])
+                            break
+                    else:
+                        scored.append((s, t, vid, swhy))
+                    continue
                 scored.append((s, t, vid, swhy))
             if not scored:
                 waiting = db.execute("SELECT COUNT(*) n FROM tasks WHERE status='waiting'").fetchone()["n"]
@@ -244,7 +361,8 @@ class Planner:
         with self.s.tx() as db:
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w, body.get("live"))
             resp = {"command": w["command"] or ("pause" if w["paused"] else ""), "limits": L(w["limits"], {})}
-            if w["command"]: db.execute("UPDATE workers SET command='' WHERE id=?", (worker_id,))
+            if w["command"]:
+                db.execute("UPDATE workers SET command='',idle_reason=CASE WHEN command='stop' THEN 'arret demande' ELSE idle_reason END WHERE id=?", (worker_id,))
             tid = body.get("task_id")
             if not tid: return resp
             t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
@@ -301,7 +419,7 @@ class Planner:
             tid, outcome = body["task_id"], body["outcome"]; t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
             if t is None: raise ValueError("tache inconnue")
             if not ok:
-                if t["status"] in TERMINAL or outcome != "succeeded":
+                if t["status"] in TERMINAL or t["fenced"] or outcome != "succeeded":
                     resp = {"accepted": False, "reason": f"resultat tardif ignore (tache {t['status']})"}
                     self.s.event(db, "late_result_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"])
                 else:   # premiere fin reussie, meme si le bail a ete perdu : on l'accepte et on annule l'execution en double
@@ -412,9 +530,29 @@ class Planner:
         with self.s.tx() as db:
             t = db.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
             if not t: raise ValueError("tache inconnue")
-            if action == "cancel": self._cancel(db, tid, why or "demande")
+            if action == "placement":
+                policy = self._placement(db, value)
+                state = t["status"]
+                if state in ("succeeded", "cancelled"):
+                    raise ValueError("Cette tâche est terminée. Relancez une copie.")
+                if policy["workers"]:
+                    available = self.placement_options(tid, retry=True)["workers"]
+                    allowed = [w for w in available if w["id"] in policy["workers"]]
+                    if not any(w["eligible"] for w in allowed):
+                        raise ValueError("Aucun PC sélectionné n’est compatible : " +
+                                         "; ".join(f"{w['name']} · {w['reason']}" for w in allowed))
+                if state in ("leased", "running", "suspending"):
+                    if t["control"] == "cancel":
+                        raise ValueError("Une annulation est déjà demandée.")
+                    db.execute("UPDATE tasks SET control='requeue',status='suspending' WHERE id=?", (tid,))
+                elif state in ("held", "failed", "suspended"):
+                    db.execute("""UPDATE tasks SET status='waiting',attention=0,finished=NULL, waiting_since=?,
+                                  attempts=CASE WHEN status='failed' THEN 0 ELSE attempts END,
+                                  excluded=CASE WHEN status='failed' THEN '[]' ELSE excluded END WHERE id=?""", (time.time(), tid))
+                db.execute("UPDATE tasks SET placement=?, fenced=1, updated=? WHERE id=?", (J(policy), time.time(), tid))
+            elif action == "cancel": self._cancel(db, tid, why or "demande")
             elif action == "suspend":
-                if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='suspend', status='suspending' WHERE id=?", (tid,))
+                if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='suspend', status='suspending',fenced=1 WHERE id=?", (tid,))
                 elif t["status"] in ("ready", "waiting"): db.execute("UPDATE tasks SET status='suspended' WHERE id=?", (tid,))
             elif action == "requeue":   # liberer la machine mais laisser la tache continuer ailleurs depuis son checkpoint
                 if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='requeue', status='suspending' WHERE id=?", (tid,))
@@ -433,16 +571,30 @@ class Planner:
             self.s.event(db, "task_control", task=tid, action=action, value=value, why=why)
             self._refresh(db)
 
+    def copy_task(self, tid, value):
+        t = self.s.q1("SELECT * FROM tasks WHERE id=?", (tid,))
+        if not t:
+            raise ValueError("Tâche introuvable.")
+        if t["status"] not in TERMINAL:
+            raise ValueError("Attendez la fin de la tâche avant de relancer une copie.")
+        copy = {k: t[k] for k in ("kind", "version", "compat_need", "description", "priority", "value",
+                                   "est_cost", "unit", "max_attempts")}
+        for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "env"):
+            copy[k] = L(t[k])
+        copy.update(name=t["name"] + " · relance", placement=placement(value), replica=secrets.token_hex(8))
+        return self.submit({"experiment": {"id": t["experiment_id"]}, "tasks": [copy]}, check_placement=True)
+
     # =====================================================================  balayage periodique (baux expires, machines hors ligne)
     def sweep(self):
         now = time.time(); out = {"expired": [], "offline": []}
         with self.s.tx() as db:
             for t in db.execute("SELECT * FROM tasks WHERE status IN ('leased','running','suspending') AND lease_expires < ?", (now,)).fetchall():
                 t = dict(t); attempts = t["attempts"] + 1; retry = attempts < t["max_attempts"] + 2      # une coupure reseau n'est pas un bug : marge de 2
+                state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
                 db.execute("UPDATE tasks SET status=?, attempts=?, lease_id=NULL, lease_worker=NULL, control='', reason=?, attention=? WHERE id=?",
-                           ("ready" if retry else "failed", attempts, "bail expire (machine eteinte ou coupure reseau)", 0 if retry else 1, t["id"]))
-                self.s.event(db, "lease_expired", "warning", task=t["id"], worker=t["lease_worker"], experiment=t["experiment_id"], attention=not retry,
-                             resume_from=t["checkpoint_sha"] or "debut", retry=retry)
+                           (state, attempts, "bail expire (machine eteinte ou coupure reseau)", int(state == "failed"), t["id"]))
+                self.s.event(db, "lease_expired", "warning", task=t["id"], worker=t["lease_worker"], experiment=t["experiment_id"], attention=state == "failed",
+                             resume_from=t["checkpoint_sha"] or "debut", retry=state == "ready")
                 out["expired"].append(t["id"])
             for w in db.execute("SELECT * FROM workers WHERE online=1 AND last_seen < ?", (now - OFFLINE_S,)).fetchall():
                 db.execute("UPDATE workers SET online=0 WHERE id=?", (w["id"],))
@@ -454,7 +606,8 @@ class Planner:
         """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration."""
         with self.s.tx() as db:
             for t in db.execute("SELECT * FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall():
-                db.execute("UPDATE tasks SET status='ready', lease_id=NULL, lease_worker=NULL, control='', attempts=attempts+1, reason='machine redemarree' WHERE id=?", (t["id"],))
+                state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready")
+                db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=attempts+1, reason='machine redemarree' WHERE id=?", (state, t["id"]))
                 self.s.event(db, "task_requeued", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut")
             self._refresh(db)
 

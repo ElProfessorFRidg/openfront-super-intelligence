@@ -13,6 +13,14 @@ expériences en cours de la PR #1 continuent de fonctionner à l'identique. Le s
 
 ---
 
+### Piloter les tâches depuis le coordinateur
+
+Ouvrez **File de tâches → Créer une tâche** avec le jeton d’administration. Choisissez un scénario, renseignez l’objectif, les paramètres et le mode de calcul, puis examinez les PC proposés. La vue indique le motif d’incompatibilité, l’état du worker et l’origine de la durée indicative. Le mode provisoire **Créer en pause** conserve la tâche pour une validation ultérieure.
+
+- **Meilleur PC libre compatible** applique le classement de l’ordonnanceur aux machines disponibles. Une sélection explicite de PC limite l’attribution à ce groupe. Une machine occupée, en pause ou hors ligne doit se libérer ou se reconnecter avant de pouvoir prendre la tâche.
+- **Déplacer** demande l’interruption propre de la tâche en cours. Le coordinateur libère son bail et la remet en file pour les PC sélectionnés. Si la tâche remet un checkpoint, la prochaine exécution le réutilise. **Relancer une copie** crée une nouvelle tâche à partir des paramètres de la tâche terminée.
+- **Arrêter le worker** touche le processus distribué du PC sélectionné. Relancez le worker sur ce PC pour qu’il reprenne des tâches. **Mettre le PC en pause** laisse le worker connecté pour pouvoir le reprendre depuis la console.
+
 ## 1. Conclusion : est-ce faisable, et à quoi faire attention ?
 
 **Oui, c'est faisable, avec un VPS modeste.** Le coordinateur est en bibliothèque standard Python avec SQLite. Mesuré dans Docker : **22 Mio de RAM** au repos,
