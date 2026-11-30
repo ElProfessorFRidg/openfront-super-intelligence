@@ -75,7 +75,15 @@ jobs:
           '{"coordinator":"http://127.0.0.1:9","enroll_token":"x"}' | Set-Content (Join-Path $home_ 'worker.json')
           & $exe --home $home_ setup --url http://127.0.0.1:9 --noninteractive --yes
           & $exe --home $home_ service install --yes ; if ($LASTEXITCODE) { throw "service install" }
-          & $exe --home $home_ service start ; if ($LASTEXITCODE) { throw "service start" }
+          # hors SCM : doit repondre par le message explicite (erreur 1063) prouvant que le code ctypes se charge dans l'EXE gele
+          $o = & $exe --home $home_ service run 2>&1 | Out-String; Write-Host $o; if ($o -notmatch '1063') { throw "service run hors SCM : reponse inattendue" }
+          & $exe --home $home_ service start
+          if ($LASTEXITCODE) {
+            Write-Host '--- diagnostic : service.log ---'; Get-Content (Join-Path $home_ 'supervisor\service.log') -ErrorAction SilentlyContinue
+            Write-Host '--- diagnostic : sc qc ---'; sc.exe qc OpenFrontSIWorker
+            Write-Host '--- diagnostic : journal des evenements ---'; Get-WinEvent -FilterHashtable @{LogName='System','Application'; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'OpenFront|OFSI' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
+            throw "service start"
+          }
           Start-Sleep 8
           $o = & $exe --home $home_ status --json | ConvertFrom-Json; if (-not $o.supervised) { throw "superviseur non detecte sous le service : $($o | ConvertTo-Json)" }
           & $exe --home $home_ service status

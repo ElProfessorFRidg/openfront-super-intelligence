@@ -137,7 +137,22 @@ def stop(wait=240):
 
 
 # ------------------------------------------------------------------ cote service (execute par le SCM)
+def _slog(home, msg):
+    """Journal du service (aucune console sous le SCM) : <home>/supervisor/service.log ; indispensable pour diagnostiquer un echec de demarrage."""
+    try:
+        home.supervisor_dir.mkdir(parents=True, exist_ok=True)
+        with open(home.supervisor_dir / "service.log", "a", encoding="utf-8") as f: f.write(core.now_iso() + " " + msg + "\n")
+    except OSError: pass
+
+
 def run_service(home):
+    _slog(home, f"demarrage pid={os.getpid()} exe={sys.executable} frozen={core.FROZEN}")
+    try: return _run_service(home)
+    except BaseException:
+        import traceback; _slog(home, "ERREUR FATALE :\n" + traceback.format_exc()); raise
+
+
+def _run_service(home):
     """Point d'entree `service run`. Hors SCM (lancement en console) : erreur 1063 -> on explique et on rend EXIT_USAGE."""
     if not core.IS_WINDOWS: print("`service run` n'existe que sous Windows", file=sys.stderr); return core.EXIT_USAGE
     import ctypes
@@ -179,10 +194,15 @@ def run_service(home):
     h_ref = HANDLER(handler)
 
     def service_main(argc, argv):
+        _slog(home, "service_main appele par le SCM")
         ctx["h"] = adv.RegisterServiceCtrlHandlerExW(SERVICE_NAME, h_ref, None)
-        if not ctx["h"]: return
+        if not ctx["h"]: _slog(home, f"RegisterServiceCtrlHandlerExW a echoue : {ctypes.get_last_error()}"); return
         report(ST_START_PENDING, 0, 5000)
-        t = threading.Thread(target=lambda: ctx.update(rc=supervisor.run_supervisor(home)), daemon=True); t.start(); ctx["thread"] = t
+        def _sup():
+            try: ctx.update(rc=supervisor.run_supervisor(home))
+            except BaseException:
+                import traceback; _slog(home, "ERREUR superviseur :\n" + traceback.format_exc()); ctx.update(rc=1)
+        t = threading.Thread(target=_sup, daemon=True); t.start(); ctx["thread"] = t
         report(ST_RUNNING, ACCEPT_STOP | ACCEPT_SHUTDOWN | ACCEPT_POWER)
         while t.is_alive():
             t.join(5)
@@ -192,7 +212,7 @@ def run_service(home):
     m_ref = MAIN(service_main)
     table = (ENTRY * 2)(ENTRY(SERVICE_NAME, m_ref), ENTRY(None, None))
     if not adv.StartServiceCtrlDispatcherW(table):
-        err = ctypes.get_last_error()
+        err = ctypes.get_last_error(); _slog(home, f"StartServiceCtrlDispatcherW a echoue : erreur {err}")
         print("Ce mode est lance par le Gestionnaire de services Windows (erreur %d). Utiliser `service install` puis `service start`." % err, file=sys.stderr)
         return core.EXIT_USAGE
     return core.EXIT_OK
