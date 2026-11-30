@@ -241,9 +241,14 @@ class Installer:
         if not cli: raise RuntimeError("npm absent de l'archive Node")
         env = self._env(); env["PATH"] = str(self.p.node_bin.parent) + os.pathsep + env.get("PATH", "")
         cmd = [str(self.p.node_bin), str(cli), "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
-        if self.bundle: cmd += ["--offline", "--cache", str(self.bundle / "npm-cache")]
+        if self.bundle:
+            work = self.p.root / "dl" / "npm-cache-offline"                                    # npm ecrit dans son cache (journaux) : jamais dans le bundle (integrite, support en lecture seule)
+            if work.exists(): shutil.rmtree(work)
+            shutil.copytree(self.bundle / "npm-cache", work); cmd += ["--offline", "--cache", str(work)]
         else: cmd += ["--cache", str(self.p.root / "dl" / "npm-cache")]
-        _run(cmd, cwd=str(self.p.engine), env=env, log=self.log); self._save("npm")
+        try: _run(cmd, cwd=str(self.p.engine), env=env, log=self.log)
+        finally: shutil.rmtree(self.p.root / "dl" / "npm-cache-offline", ignore_errors=True)
+        self._save("npm")
 
     # ------------------------------------------------------------------ orchestration
     def preflight(self):

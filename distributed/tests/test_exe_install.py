@@ -108,6 +108,7 @@ import sys, os, pathlib
 a = sys.argv[1:]
 if a[:1] == ['-v']: print('v{runtime.NODE_VERSION}')
 elif a and a[0].endswith('npm-cli.js'):
+    if '--cache' in a: c = pathlib.Path(a[a.index('--cache') + 1]); c.mkdir(parents=True, exist_ok=True); (c / '_logs.txt').write_text('log')      # comme le vrai npm : ecrit dans son cache
     d = pathlib.Path('node_modules/tsx/dist'); d.mkdir(parents=True, exist_ok=True); (d / 'cli.mjs').write_text('//')
 elif a and a[0].endswith('cli.mjs'): print('tsx fake 1.0')
 else: sys.exit(3)
@@ -153,7 +154,8 @@ class RuntimeTests(TmpHome):
         self.assertTrue(r["ok"], r); self.assertTrue(ins.p.py.exists()); self.assertEqual([s["step"] for s in r["steps"]], runtime.STEPS)
         from distributed.worker import hw as HW
         self.assertTrue(HW.engine_ok(str(ins.p.root))[0] or (ins.p.engine / "node_modules").is_dir()); self.assertEqual(HW.find_python(str(ins.p.root)), str(ins.p.root / ".venv/bin/python")); self.assertEqual(HW.find_node(str(ins.p.root)), str(ins.p.node_bin))
-        self.assertTrue(ins.verify()["ok"]); r2 = ins.install(); self.assertEqual(r2["steps"], [])                         # idempotent : rien a refaire
+        self.assertTrue(ins.verify()["ok"]); runtime.verify_bundle(b, "cpu", "", True)                                        # le bundle reste intact apres installation (npm n'y a pas ecrit)
+        r2 = ins.install(); self.assertEqual(r2["steps"], [])                         # idempotent : rien a refaire
         import shutil; shutil.rmtree(ins.p.npm_dir); self.assertEqual(ins.verify()["failed_steps"], ["node"]); shutil.rmtree(ins.p.node)                                                                         # on casse UNE piece
         v = ins.verify(); self.assertFalse(v["ok"]); self.assertEqual(v["failed_steps"], ["node"])
         rr = ins.repair(); self.assertTrue(rr["ok"]); self.assertEqual(rr["repaired"], ["node"]); self.assertTrue(ins.verify()["ok"])
