@@ -7,7 +7,7 @@ Cinq exécutables, **un seul code** (`distributed/exe`, bibliothèque standard P
 | `OFSI-Connect` | `connect` | Diagnostic réseau en lecture seule : routes autorisées (proxy explicite / `HTTPS_PROXY` / proxy système Windows / direct), DNS, TCP, TLS, `/healthz`, horloge, jeton. Codes stables (`NET_PROXY_407`, `NET_TLS_UNTRUSTED`…), `--json`. |
 | `OFSI-Setup` | `setup` | Inventaire borné (Python, Node, moteur, GPU, RAM, disque), `--check`, `--repair` (refait **seulement** l'étape du runtime défectueuse), configuration/enrôlement local, migration v1.4 sur place avec sauvegarde et `--rollback-migration`, `install` (A/B), `runtime install/verify/repair` (CPU ou CUDA, en ligne ou hors ligne). |
 | `OFSI-Manager` | `gui` | Interface locale `127.0.0.1` (jeton aléatoire) + `status`, `logs`, `diagnose`, `export-support` (ZIP expurgé), `autostart`, `uninstall`. Fermer l'interface n'arrête rien. |
-| `OFSI-Worker` | `supervise` | Superviseur + **service Windows SCM** (`service install/start/stop/uninstall`), profils `eco/balanced/high` : lance le worker existant (embarqué : `worker-run`), verrou « un seul superviseur », relance avec backoff, arrêt gracieux, pas de relance sur erreur fatale, détection de boucle de crash. |
+| `OFSI-Worker` | `supervise` | Superviseur + **service Windows SCM** (`service install/start/stop/uninstall/refresh`), profils `eco/balanced/high` : lance le worker existant (embarqué : `worker-run`), verrou « un seul superviseur », relance avec backoff, arrêt gracieux, pas de relance sur erreur fatale, détection de boucle de crash. |
 | `OFSI-Updater` | `update` | Mise à jour A/B : manifeste signé Ed25519, SHA-256, plateforme/protocole, pas de downgrade silencieux, auto-test, activation atomique, rollback automatique et `rollback`. **Source distante** (`--url`) avec canaux stable/beta/canary, index signé anti-rejeu, déploiement progressif, halt/révocation/épinglage/report, téléchargement reprenable à débit limité. |
 | **Full Setup** (`OFSI-Full-Setup-<cpu\|cuXXX>-<plateforme>.zip`) | — | `OFSI-Setup` + bundle signé (roues Python verrouillées, Node, npm, moteur, cache npm) : installation du runtime **sans aucun téléchargement**. Construit par `python -m distributed.exe.build --full-setup cpu`. |
 
@@ -44,6 +44,10 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - Démarrage avant ouverture de session : refusé sans `--yes` et sans droits administrateur.
 - Mise à jour : signature invalide, hash faux, plateforme/protocole incompatible, zip-slip, fichier hors manifeste, auto-test en échec ⇒ refus, rien d'activé.
 
+## Service Windows : contraintes constatées en CI réelle
+- Un service ne peut pas être un EXE *onefile* : le SCM s'attache au bootloader parent, pas au Python (erreur 1053). `OFSI-Worker` est donc construit en **onedir** sous Windows (`OFSI-Worker\OFSI-Worker.exe` + `_internal`), et `service install` en copie le dossier dans `<home>\service\` (chemin stable, ACL : écriture réservée à SYSTEM/Administrateurs). Après une mise à jour des EXE : `service stop` puis `service refresh`.
+- Journal du service (aucune console sous le SCM) : `<home>\supervisor\service.log`.
+
 ## Performances (mesurées ou par construction)
 - Démarrage d'un EXE : ~0,65 s (onefile, Linux) ; imports paresseux par commande (seule la commande demandée charge ses modules).
 - Transferts : reprise par `Range`, SHA-256 calculé en flux, débit limitable, téléchargements indépendants en parallèle, jamais de re-téléchargement d'un fichier déjà valide ; vérification d'un bundle en parallèle.
@@ -52,7 +56,7 @@ Dossier d'installation : `--home`, sinon `OFSI_HOME`, sinon le dossier courant s
 - Constat réel : le moteur exige npm ≥ 12.1 (Node 24.22.3 embarque npm 11) ; l'installateur épingle npm 12.2.3 (sha512 vérifié).
 
 ## Limites connues (honnêtes)
-- **Windows** : testé en CI (`.github/workflows/exe.yml`, `windows-latest` : tests, build, Full Setup hors ligne réel, cycle de vie du service SCM), jamais sur un PC Windows vierge réel : à valider sur la matrice du plan (§10). L'EXE Windows n'existe qu'après ce build.
+- **Windows** : testé en CI (`.github/workflows/exe.yml`, `windows-latest` : tests, build, Full Setup hors ligne **réel**, cycle de vie du service SCM : install, démarrage RUNNING, superviseur détecté, arrêt gracieux, désinstallation), jamais sur un PC Windows vierge réel ni avec proxy sous compte de service : à valider sur la matrice du plan (§10). L'EXE Windows n'existe qu'après ce build.
 - **EXE non signés** sauf si le secret `WINDOWS_CERT_PFX_B64` est fourni à la CI (Authenticode). Sinon SmartScreen/antivirus peuvent avertir ; vérifier `SHA256SUMS.txt`/attestation. Aucune désactivation de SmartScreen.
 - Matrice CUDA (`runtime.CUDA_MATRIX`) = point de départ **non validé sur GPU réels** ici : le choix est confirmé par un vrai calcul GPU après installation, sinon repli CPU explicite (`runtime install --variant cpu`). Pas d'AMD/DirectML/ROCm.
 - Les bundles CUDA sont volumineux (plusieurs Go) : produits à la demande (`--full-setup cu128`), pas en CI par défaut.

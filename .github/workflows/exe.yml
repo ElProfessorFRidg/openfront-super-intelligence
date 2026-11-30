@@ -92,6 +92,7 @@ jobs:
           $o = & $exe --home $home_ status --json | ConvertFrom-Json; if ($o.running) { throw "toujours en cours apres stop" }
           & $exe --home $home_ service uninstall ; if ($LASTEXITCODE) { throw "service uninstall" }
           if ((& sc.exe query OpenFrontSIWorker 2>&1 | Out-String) -notmatch '1060|1072') { throw "service encore present" }          # 1060 = inexistant ; 1072 = marque pour suppression (handles encore ouverts)
+          $global:LASTEXITCODE = 0      # sc.exe query rend 1060 (inexistant) : code attendu, ne doit pas devenir celui de l'etape
       - name: Frozen Connect against a local coordinator, without Python on PATH of the test
         shell: python
         run: |
