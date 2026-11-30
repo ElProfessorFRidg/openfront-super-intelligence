@@ -11,14 +11,14 @@ Usage : python -m distributed.worker.worker --config worker.json"""
 import argparse, json, os, pathlib, platform, random, shutil, sys, threading, time, traceback, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env
+from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
 from distributed.worker import hw as HW
 from distributed.worker.runners import KINDS
 
 AGENT_VERSION = "1.0"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
-            "public_key": "", "allow_unsigned": False, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "public_key": "", "allow_unsigned": False, "proxy": "", "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
                                            "active_hours": "", "min_free_ram_gb": 1.0}}
 
@@ -37,7 +37,11 @@ class Worker:
         self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
         self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
-        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"]); self.stop_evt = threading.Event()
+        proxy = self.cfg["proxy"]                       # "" = automatique (proxy du systeme sous Windows) ; "none" = direct ; "http://hote:port"
+        if not proxy:
+            proxy = system_proxy(self.cfg["coordinator"])
+            if proxy: log(f"proxy du systeme detecte et utilise : {proxy}")
+        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=proxy or None); self.stop_evt = threading.Event()
         self.server_paused = False; self.hw = {}
 
     def save_state(self):
@@ -49,6 +53,7 @@ class Worker:
         while True:
             try: return fn(*a, **kw)
             except HTTPError as e:
+                if e.code == 407: raise Fatal("le proxy exige une authentification (407) : indiquez un proxy sans authentification dans worker.json (\"proxy\") ou demandez a votre administrateur reseau d'autoriser ce domaine")
                 if e.code == 401: raise Fatal("jeton refuse (machine revoquee ?) : supprimez state.json et re-enrolez avec un nouveau jeton")
                 if e.code in (400, 403, 404, 409, 413): raise
                 err = e

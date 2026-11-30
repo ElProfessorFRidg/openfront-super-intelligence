@@ -61,6 +61,22 @@ class Units(unittest.TestCase):
         self.assertIn("env", cols); self.assertEqual(s.q1("SELECT status FROM tasks WHERE id='ancienne'")["status"], "succeeded")
         s.db.close(); rmtree_force(d)
 
+    def test_client_proxy_routing(self):
+        """Le client passe par le proxy configure (nom d'hote inexistant : seul le proxy sait y aller) ; 'none' = connexion directe."""
+        import http.server, threading, json as _j
+        seen = []
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path); body = _j.dumps({"ok": True, "via": "proxy"}).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        from distributed.common.protocol import Client
+        r = Client("http://coordinator.invalid:8787", proxy=f"http://127.0.0.1:{srv.server_address[1]}").get("/healthz")
+        self.assertEqual(r["via"], "proxy"); self.assertEqual(seen, ["http://coordinator.invalid:8787/healthz"])
+        with self.assertRaises(OSError): Client("http://coordinator.invalid:8787", proxy="none", timeout=5).get("/healthz")
+        srv.shutdown()
+
     def test_runner_param_whitelist(self):
         from distributed.worker.runners import _safe, _args
         for bad in ("../x", "/etc/passwd", "C:\\Windows", "a;rm -rf /", "$(id)"):

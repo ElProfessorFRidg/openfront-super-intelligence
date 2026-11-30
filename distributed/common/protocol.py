@@ -85,13 +85,31 @@ class HTTPError(Exception):
         super().__init__(f"HTTP {code}: {body[:300]}"); self.code = code; self.body = body
 
 
+def system_proxy(url):
+    """Proxy que le SYSTEME utilise pour `url` (Windows : GetSystemWebProxy -> reglages Internet Options, PAC, WPAD, ce que fait le navigateur ; urllib ne
+    sait lire que le proxy fixe du registre). Retourne '' si l'acces est direct ou hors Windows. Mesure sur un reseau d'organisation : connexion directe
+    refusee (port 443 inaccessible) alors que le navigateur passait par un proxy."""
+    import re, subprocess
+    if os.name != "nt" or not re.fullmatch(r"https?://[A-Za-z0-9._:/-]+", url or ""): return ""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"([System.Net.WebRequest]::GetSystemWebProxy()).GetProxy([uri]'{url}').AbsoluteUri"],
+                           capture_output=True, text=True, timeout=30, creationflags=0x08000000)
+        out = r.stdout.strip().rstrip("/")
+        return "" if (not out or out == url.rstrip("/") or out.startswith(url.rstrip("/"))) else out
+    except Exception: return ""
+
+
 class Client:
     """Client JSON minimal. `token` -> en-tete Authorization: Bearer. `cafile` : CA supplementaire (certificat auto-signe en test).
     Les erreurs reseau levent OSError/URLError : c'est a l'appelant de reessayer (le worker le fait avec un recul exponentiel)."""
 
-    def __init__(self, base, token="", cafile=None, timeout=60):
-        self.base = base.rstrip("/"); self.token = token; self.timeout = timeout
+    def __init__(self, base, token="", cafile=None, timeout=60, proxy=None):
+        """proxy : None = comportement par defaut d'urllib (variables HTTPS_PROXY, proxy fixe du registre) ; 'none' = connexion directe ; 'http://hote:port' = ce proxy."""
+        self.base = base.rstrip("/"); self.token = token; self.timeout = timeout; self.proxy = proxy
         self.ctx = ssl.create_default_context(cafile=cafile) if cafile else None
+        handlers = [urllib.request.HTTPSHandler(context=self.ctx)] if self.ctx else []
+        if proxy: handlers.append(urllib.request.ProxyHandler({} if proxy == "none" else {"http": proxy, "https": proxy}))
+        self.opener = urllib.request.build_opener(*handlers)
 
     def _req(self, method, path, body=None, raw=None, headers=None, stream_to=None):
         h = {"User-Agent": "ofsi-dist/1"}
@@ -102,7 +120,7 @@ class Client:
         h.update(headers or {})
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:
+            with self.opener.open(req, timeout=self.timeout) as r:
                 if stream_to is not None:
                     with open(stream_to, "wb") as f:
                         for chunk in iter(lambda: r.read(1 << 20), b""): f.write(chunk)
