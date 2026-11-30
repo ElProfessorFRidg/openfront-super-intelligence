@@ -78,7 +78,7 @@ switch ($Cmd.ToLower()) {
         Remove-Item "runs\$name\STOP" -ErrorAction SilentlyContinue
         # Recette PPO validee (docs/JOURNAL.md) : lr 1e-4, entropie 0,005 ; avec un checkpoint pre-entraine (2e argument) : 8 mises a jour d'echauffement de la valeur seule.
         $init = if ($Rest.Count -ge 2) { @("--init", $Rest[1], "--value-warmup", "8") } else { @() }
-        $args = @("ofsi\rl2\ppo2.py", "--name", $name, "--envs", "8", "--lr", "1e-4", "--ent", "0.005") + $init + $resume
+        $args = @("-u", "ofsi\rl2\ppo2.py", "--name", $name, "--envs", "8", "--lr", "1e-4", "--ent", "0.005") + $init + $resume
         Start-Process -WindowStyle Hidden -FilePath $py -ArgumentList $args -WorkingDirectory $Root -RedirectStandardOutput "$Root\runs_$name.log" -RedirectStandardError "$Root\runs_$name.err" | Out-Null
         Say "Entrainement '$name' lance en arriere-plan ($(if($resume){'reprise du checkpoint'}else{'nouveau'})). Suivi : .\OpenFront-SI.ps1 dashboard" "Green"
     }

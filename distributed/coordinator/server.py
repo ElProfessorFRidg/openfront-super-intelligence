@@ -80,6 +80,7 @@ class App:
 
     def tasks(self, qs):
         where, args = [], []
+        if qs.get("id"): where.append("id=?"); args.append(qs["id"][0])
         if qs.get("status"): where.append("status IN (%s)" % ",".join("?" * len(qs["status"][0].split(",")))); args += qs["status"][0].split(",")
         if qs.get("experiment"): where.append("experiment_id=?"); args.append(qs["experiment"][0])
         rows = self.store.q("SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY created DESC LIMIT ?", (*args, int(qs.get("limit", ["500"])[0])))
@@ -223,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, [L(r["row"]) for r in reversed(rows)])
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)", p)
             if m:
-                t = app.tasks({"limit": ["100000"]}); t = [x for x in t if x["id"] == m.group(1)]
+                t = app.tasks({"id": [m.group(1)], "limit": ["1"]})
                 return self._send(200, {**t[0], "events": app.events({"task": [m.group(1)], "limit": ["300"], "latest": ["1"]})}) if t else self._send(404, {"error": "inconnue"})
             if p == "/api/v1/events": return self._send(200, app.events(qs))
             if p == "/api/v1/experiments": return self._send(200, app.status()["experiments"])
