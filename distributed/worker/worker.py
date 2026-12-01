@@ -13,7 +13,7 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
-from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG
+from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP
 from distributed.worker.runners import KINDS
 
 AGENT_VERSION = "1.5"
@@ -126,7 +126,10 @@ class Worker:
         return lim
 
     def hello(self, restarted):
-        r = self.call(self.client.post, "/api/v1/worker/hello", {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits(), "autostart": self.check_autostart(True)})
+        body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits(), "autostart": self.check_autostart(True)}
+        try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
+        except Exception: pass
+        r = self.call(self.client.post, "/api/v1/worker/hello", body)
         self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
 
     # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface

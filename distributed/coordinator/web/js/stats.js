@@ -57,3 +57,32 @@ export function svgStandalone(svgText, { w, h, bg = '#ffffff', font = 'system-ui
   });
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + s;
 }
+
+/** Couleur de cellule d'une heatmap de taux (0..1) : melange lineaire gris clair -> turquoise ; null = gris neutre (non evalue). Pur, couleurs litterales (export autonome). */
+export function heatFill(p) {
+  if (p == null || Number.isNaN(p)) return '#e5e7eb';
+  const a = [241, 245, 249], b = [45, 212, 191], t = Math.max(0, Math.min(1, p)), m = a.map((x, i) => Math.round(x + (b[i] - x) * t));
+  return '#' + m.map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const xmlEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** Tableau / heatmap en SVG pur (couleurs litterales, aucune variable CSS) pour exporter heatmaps et classements de tournoi en SVG/PNG.
+ *  rows : [{ head, sub?, cells: [{ text, sub?, fill? } | null] }] ; cols : [string]. Une cellule null est ecrite « indisponible » (jamais zero). Retourne une chaine <svg>. */
+export function tableSvg({ title = '', cols = [], rows = [], note = '' } = {}) {
+  const hw = 190, cw = 112, rh = 46, th = title ? 34 : 8, hh = 30, fh = note ? 26 : 8, W = hw + cw * cols.length + 8, H = th + hh + rh * rows.length + fh;
+  let o = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${xmlEsc(title || 'tableau')}">`;
+  if (title) o += `<text x="8" y="22" font-size="15" font-weight="700" fill="#111827">${xmlEsc(title)}</text>`;
+  cols.forEach((c, j) => { o += `<text x="${hw + cw * j + cw / 2}" y="${th + 20}" font-size="12" font-weight="600" text-anchor="middle" fill="#374151">${xmlEsc(c)}</text>`; });
+  rows.forEach((r, i) => {
+    const y = th + hh + rh * i;
+    o += `<text x="8" y="${y + (r.sub ? 20 : 27)}" font-size="13" font-weight="600" fill="#111827">${xmlEsc(String(r.head).slice(0, 26))}</text>`;
+    if (r.sub) o += `<text x="8" y="${y + 36}" font-size="10.5" fill="#6b7280">${xmlEsc(String(r.sub).slice(0, 34))}</text>`;
+    r.cells.forEach((c, j) => {
+      const x = hw + cw * j;
+      o += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${rh - 2}" rx="4" fill="${c ? (c.fill || '#f9fafb') : '#e5e7eb'}" stroke="#d1d5db"/>`;
+      o += c ? `<text x="${x + cw / 2}" y="${y + (c.sub ? 21 : 28)}" font-size="14" font-weight="700" text-anchor="middle" fill="#111827">${xmlEsc(c.text)}</text>${c.sub ? `<text x="${x + cw / 2}" y="${y + 36}" font-size="10.5" text-anchor="middle" fill="#4b5563">${xmlEsc(c.sub)}</text>` : ''}`
+               : `<text x="${x + cw / 2}" y="${y + 27}" font-size="11" text-anchor="middle" fill="#6b7280">indisponible</text>`;
+    });
+  });
+  if (note) o += `<text x="8" y="${H - 9}" font-size="10.5" fill="#6b7280">${xmlEsc(note.slice(0, 160))}</text>`;
+  return o + '</svg>';
+}

@@ -93,10 +93,11 @@ def selftest(version_dir, manifest, timeout=30, runner=None):
     except Exception as e: return False, f"auto-test impossible : {e}"[:200]
 
 
-def activate(home, version, previous=None):
-    """Activation atomique : un seul os.replace sur current.json. Avant : rien n'a change ; apres : la nouvelle version est la courante."""
+def activate(home, version, previous=None, channel=None):
+    """Activation atomique : un seul os.replace sur current.json. Avant : rien n'a change ; apres : la nouvelle version est la courante.
+    `channel` (facultatif) memorise le canal de la version activee, pour la telemetrie de deploiement."""
     ptr = read_pointer(home)
-    core.write_json_atomic(pointer_path(home), {"current": version, "previous": previous if previous is not None else ptr.get("current"), "activated": core.now_iso()})
+    core.write_json_atomic(pointer_path(home), {"current": version, "previous": previous if previous is not None else ptr.get("current"), "activated": core.now_iso(), **({"channel": channel} if channel else {})})
 
 
 def prune(home, keep=KEEP_VERSIONS):
@@ -108,6 +109,16 @@ def prune(home, keep=KEEP_VERSIONS):
 
 
 def update(home, manifest_path, package_path, public_key=None, drain=True, allow_downgrade=False, dry_run=False, wait=180, current_version=None, runner=None):
+    """Mise a jour transactionnelle ; le dernier resultat (ok / rollback / erreur) est conserve dans supervisor/update-state.json (cle `last`) pour la telemetrie."""
+    try: r = _update(home, manifest_path, package_path, public_key, drain, allow_downgrade, dry_run, wait, current_version, runner)
+    except UpdateError as e:
+        if not dry_run and not getattr(e, "rolled_back", False): _record_last(home, "erreur", None, str(e), e.code)
+        raise
+    if not dry_run: _record_last(home, "ok", r["to"], "", None)
+    return r
+
+
+def _update(home, manifest_path, package_path, public_key, drain, allow_downgrade, dry_run, wait, current_version, runner):
     manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
     cfg = core.read_json(home.config, {}) or {}
     ptr = read_pointer(home); cur = current_version or ptr.get("current") or core.EXE_VERSION
@@ -127,14 +138,15 @@ def update(home, manifest_path, package_path, public_key=None, drain=True, allow
         if not r["ok"]: raise UpdateError("UPD_BUSY", "le worker n'a pas pu s'arreter proprement : mise a jour annulee, rien n'a ete modifie")
     old = dict(ptr)
     try:
-        activate(home, manifest["version"], ptr.get("current") or cur)
+        activate(home, manifest["version"], ptr.get("current") or cur, manifest.get("channel", "stable"))
         ok, why = selftest(vdir, manifest, runner=runner)                 # healthcheck apres activation
         if not ok: raise UpdateError("UPD_HEALTH", why)
     except Exception as e:
         _record_failure(home, manifest["version"], str(e))
         if old: core.write_json_atomic(pointer_path(home), old)
         else: pointer_path(home).unlink(missing_ok=True)
-        raise UpdateError(getattr(e, "code", "UPD_HEALTH"), f"echec apres activation, retour arriere automatique : {e}")
+        _record_last(home, "rollback", manifest["version"], str(e), getattr(e, "code", "UPD_HEALTH"))
+        err = UpdateError(getattr(e, "code", "UPD_HEALTH"), f"echec apres activation, retour arriere automatique : {e}"); err.rolled_back = True; raise err
     return {"ok": True, **plan, "restart_needed": was_running, "pruned": prune(home)}
 
 
@@ -142,6 +154,15 @@ def _record_failure(home, version, why):
     """Disjoncteur local : une version dont l'activation a echoue (puis retour arriere) n'est PAS reessayee automatiquement ; visible dans le Manager."""
     f = home.supervisor_dir / "update-state.json"; st = core.read_json(f, {}) or {}
     st.setdefault("failed", {})[version] = {"time": core.now_iso(), "why": why[:200]}; core.write_json_atomic(f, st)
+
+
+def _record_last(home, status, version, why, code):
+    """Dernier resultat d'une tentative de mise a jour (ok | rollback | erreur), lu par la telemetrie du worker. Ne leve jamais."""
+    try:
+        f = home.supervisor_dir / "update-state.json"; st = core.read_json(f, {}) or {}
+        st["last"] = {"status": status, "version": version, "time": core.now_iso(), "why": (why or "")[:200], "code": code}
+        home.supervisor_dir.mkdir(parents=True, exist_ok=True); core.write_json_atomic(f, st)
+    except Exception: pass
 
 
 def failed_versions(home): return set(((core.read_json(home.supervisor_dir / "update-state.json", {}) or {}).get("failed") or {}))
@@ -154,6 +175,7 @@ def rollback(home):
     r = supervisor.status(home)
     if r["running"]: raise UpdateError("UPD_BUSY", "arreter le worker (`stop`) avant le rollback")
     core.write_json_atomic(pointer_path(home), {"current": prev, "previous": ptr.get("current"), "activated": core.now_iso(), "rolled_back": True})
+    _record_last(home, "rollback", ptr.get("current"), "rollback explicite", "UPD_MANUAL")
     return {"ok": True, "current": prev, "was": ptr.get("current")}
 
 
