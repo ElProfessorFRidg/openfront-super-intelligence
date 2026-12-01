@@ -769,3 +769,8 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Catégorie 03C : campagnes scientifiques en DAG (CTRL-02/03/04, partiel)
+- `distributed/coordinator/ext_campaigns.py` (extension : routes `/api/v1/x/campaigns…`, page « Campagnes », tick) : modèle déclaratif validé avant lancement puis traduit en vraies tâches (selftest, pilote PPO, PPO depuis checkpoint exact, évaluations et évaluations appariées en shards à graines uniques, confirmation indépendante conditionnée aux critères préenregistrés). Agrégation faite par le coordinateur, pas par un runner. Table `campaigns` créée par le module.
+- Refus explicites : étape sans runner = « besoin d'implémentation » ; budget estimé (unités du planificateur, non mesuré) borné ; doublons et graines déjà utilisées refusés. Aucune promotion automatique.
+- Tests : `distributed/tests/test_campaigns.py` (13 tests en processus, planificateur réel, résultats de workers simulés). Rien n'a été lancé sur de vrais PC ; aucun gain revendiqué.
