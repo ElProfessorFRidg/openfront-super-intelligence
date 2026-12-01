@@ -4,7 +4,7 @@ import json, os, pathlib, sys, tempfile, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from ofsi.rl2 import studio as SD                                                    # noqa: E402
+from distributed.common import strategy_spec as SD                                                    # noqa: E402
 from distributed.coordinator import ext_strategy as X                               # noqa: E402
 
 V = lambda **kw: {"id": "essai", "version": "1.0.0", "statut": "hypothese", "titre": "Essai", "hypothese": "Une hypothese.", "regles": {"studio": "v2"},

@@ -12,7 +12,7 @@ const pct = (k, n) => n ? `${k}/${n} (${Math.round(100 * k / n)} %)` : '—';
 
 export function mount(root) {
   root.innerHTML = `<div class="grid g4 kpis" id="sk"></div>
-  <section class="card"><div class="card-h"><h2>Variantes du professeur</h2><span class="sub">fichier versionné ofsi/rl2/strategy_variants.json · règles heuristiques, aucun poids neuronal, récompense inchangée</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Variante</th><th>Statut</th><th>Règles</th><th>Hypothèse / limites</th><th>Empreinte</th></tr></thead><tbody id="sv"></tbody></table></div><div id="sn"></div></section>
+  <section class="card"><div class="card-h"><h2>Variantes du professeur</h2><span class="sub">fichier versionné distributed/common/strategy_variants.json · règles heuristiques, aucun poids neuronal, récompense inchangée</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Variante</th><th>Statut</th><th>Règles</th><th>Hypothèse / limites</th><th>Empreinte</th></tr></thead><tbody id="sv"></tbody></table></div><div id="sn"></div></section>
   <div class="grid g2"><section class="card"><div class="card-h"><h2>Scénario</h2><span class="sub">seulement ce que l'environnement accepte réellement</span></div><div id="ss"></div></section>
   <section class="card"><div class="card-h"><h2>Plan d'ablation</h2><span class="sub">paired_eval : mêmes cartes, graines, bots</span></div><div id="sp"></div></section></div>
   <section class="card"><div class="card-h"><h2>Aperçu</h2></div><div id="so">${empty('Validez un scénario ou prévisualisez un plan.', 'info')}</div></section>

@@ -8,7 +8,7 @@ l'echo `agent_params` (worker ancien qui aurait joue deux fois la base) est marq
 import itertools, json, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from ofsi.rl2 import studio as SD                                   # noqa: E402
+from distributed.common import strategy_spec as SD   # partie declarative SANS numpy : l'image du coordinateur ne contient pas ofsi/                                   # noqa: E402
 
 PAGE = {"key": "strategie", "label": "Stratégie", "icon": "flask", "module": "pages/strategy.js"}
 FIXTURE = pathlib.Path(__file__).resolve().parents[1] / "tests/fixtures/strategy_real_eval.json"
