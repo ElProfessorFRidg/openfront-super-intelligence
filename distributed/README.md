@@ -203,8 +203,17 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
 
    **Dossier d'installation** : Windows limite les chemins à 260 caractères et le moteur contient des fichiers très profonds. Extraire la distribution **près de la racine** (ex. `C:\\OFSI`) et non dans `Téléchargements\\...` évite
    tout risque ; le worker raccourcit déjà son propre dossier (`worker-data\\e\\<10 hex>`) et utilise les chemins étendus, et dit explicitement quoi faire si ça échoue quand même.
-   **Mise à jour de l'agent** : le code des tâches suit automatiquement les versions signées, mais l'agent lui-même (`worker.py`, `runners.py`) vient du paquet ZIP : après une évolution de l'agent
-   (numéro affiché par machine dans l'interface), retélécharger `ofsi-worker-vps.zip` et l'extraire en remplaçant les fichiers, puis `STOP_WORKER.bat` et relancer.
+   **Mise à jour de l'agent (automatique)** : l'agent (`worker.py`, `runners.py`, `common/`…) se met à jour **depuis une version du code signée et approuvée**,
+   exactement comme le code des tâches (signature Ed25519 + SHA-256 vérifiées par le worker). Le coordinateur lit l'`AGENT_VERSION` contenu dans chaque bundle approuvé ;
+   une machine plus ancienne est mise à jour : agent ≥ 1.6 → commande `agent_update` (seulement sans tâche en cours), le worker prépare le nouvel agent, **le valide
+   (import)**, sauvegarde les fichiers remplacés (`worker-data/agent_backup/`), les remplace, redémarre et confirme ; agents plus anciens (1.4, 1.5) → **tâche `script`**
+   réservée à la machine (`distributed/worker/self_update.py`, liste blanche), après laquelle la machine est mise en pause, redémarrée par son lanceur puis reprise
+   automatiquement. **Retour arrière automatique** : si le nouvel agent échoue 3 fois au démarrage avant d'avoir joint le coordinateur, l'ancien est restauré.
+   Jamais pendant un calcul ; au plus 3 essais par version et par machine, 20 min entre deux ; les lanceurs en cours (`START_WORKER*.bat`) ne sont jamais réécrits ;
+   une installation par les EXE n'est pas touchée (elle a OFSI-Updater). Interface : page **Machines** → carte « Mises à jour du worker » (réglage automatique,
+   état par machine, « Mettre à jour maintenant ») et menu « ⋯ » d'un PC. API : `GET /api/v1/x/agent`, `POST /api/v1/x/agent/settings {"auto": bool}`,
+   `POST /api/v1/x/agent/update {"worker": id}` ; côté worker `POST /api/v1/worker/agent/report`. Condition : un worker lancé hors de son lanceur
+   (`START_WORKER.bat`, démarrage automatique, service) ne se relance pas tout seul après la mise à jour ; il est repris au bout de 10 min avec une intervention.
 
    **Aucune fenêtre qui clignote** : un processus sans console (`pythonw.exe`) qui lance un programme console ouvre une fenêtre pour chacun. Tout lancement du worker
    (`nvidia-smi`, sonde Python, proxy, processus des tâches, arrêt forcé) passe donc par `hidden_kwargs()` (`CREATE_NO_WINDOW` + `SW_HIDE`) ; un test contrôle le code source

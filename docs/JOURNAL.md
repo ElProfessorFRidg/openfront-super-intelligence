@@ -998,3 +998,13 @@ Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, expos
 - Surcoût mesuré sur le vrai moteur (conteneur Linux, 4 cœurs, 4 moteurs, Easy/heldout, 12 bots) : 22–45 ms par image (`replay_view` + compression), 4,2–5,7 % du temps mur de l'évaluation ; 150 décisions Africa ≈ 6,7 Ko/image à 120 blocs ; quota 40 images/partie.
 - Page « Parties » : lecteur canvas (lecture, curseur, zoom, survol), A/B côte à côte, timeline et tableau synchronisés ; tournois round-robin depuis un paired_eval existant, classés sur résultats réels uniquement. Fixtures réelles : `trace_replay_{teacher,random}.json` (229 Ko). Spectateur en direct : non fait.
 
+## 2026-12-01 — Mise à jour automatique de l'agent worker (agent 1.6), y compris des anciens agents par une tâche
+- Avant : seul le code des tâches suivait les versions signées ; l'agent (paquet ZIP) se mettait à jour à la main sur chaque PC.
+- Source unique et vérifiée : une version du code **signée et approuvée** (l'agent est lu dans son bundle). Agent ≥ 1.6 : commande `agent_update` (sans tâche en cours) ;
+  agents 1.4/1.5 : tâche `script` réservée à la machine (`self_update.py`, liste blanche), puis pause, arrêt différé (le lanceur relance) et reprise automatique à la reconnexion.
+- Sûreté : validation du nouvel agent par import avant tout remplacement, sauvegarde, retour arrière automatique après 3 démarrages en échec, jamais pendant un calcul, 3 essais max par version,
+  lanceurs en cours jamais réécrits, PID du worker lu au moment de la programmation de l'arrêt (jamais celui d'un worker relancé), aucun chemin absolu dans les rapports remontés.
+- Tests : 4 unitaires (mise à jour, sauvegarde, retour arrière, refus d'un agent invalide, installation EXE ignorée) et 4 de bout en bout avec de vrais workers installés comme le paquet ZIP
+  et une vraie version signée (lecture de l'agent dans le bundle, chemin « commande », chemin « tâche » avec reprise, réglage automatique désactivé puis mise à jour forcée) ; navigateur : carte Machines.
+- Limite : la mise à jour ne vaut que pour une version publiée ET approuvée contenant l'agent 1.6 ; un worker lancé hors de son lanceur ne se relance pas seul.
+

@@ -13,6 +13,8 @@ import json, time, secrets, math
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
 from .store import J, L
 from .manual import placement
+
+ENGINE_FREE_SCRIPTS = {"distributed/worker/self_update.py"}
 from . import incidents, privacy
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
@@ -251,7 +253,8 @@ class Planner:
         needs_cuda = req.get("gpu") is True or (t["kind"] == "ppo_train" and L(t["params"], {}).get("device") == "cuda")
         if needs_cuda and not cap["cuda"]: return False, "PyTorch CUDA requis"
         if req.get("vram_gb", 0) > cap["vram"] and needs_cuda: return False, f"{req['vram_gb']} Go VRAM requis"
-        if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"]: return False, "moteur OpenFront absent sur la machine"
+        engine_free = t["kind"] == "script" and L(t["params"], {}).get("script") in ENGINE_FREE_SCRIPTS      # maintenance (mise a jour de l'agent) : sans moteur
+        if t["kind"] in ("ppo_train", "eval", "paired_eval", "selftest", "script") and not cap["engine"] and not engine_free: return False, "moteur OpenFront absent sur la machine"
         if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
         need = (1, 4) if "agent_params" in L(t["params"], {}) else (1, 0)          # agent 1.4 : parametres JSON (agent_params), moteur en chemin court
         have = tuple(int(x) if x.isdigit() else 0 for x in ((w["agent"] or "1.0").split(".") + ["0", "0"])[:2])

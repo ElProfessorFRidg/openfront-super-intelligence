@@ -13,10 +13,10 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
-from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG
+from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, agent_update as AU
 from distributed.worker.runners import KINDS
 
-AGENT_VERSION = "1.5"
+AGENT_VERSION = "1.6"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -57,7 +57,7 @@ class Worker:
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
         self.routes = self._build_routes(); self.route_i = 0
         self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
-        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self._diag_seen = []; self._diag_thread = None; self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
+        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self._diag_seen = []; self._diag_thread = None; self._au_failed = set(); self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -128,6 +128,34 @@ class Worker:
     def hello(self, restarted):
         r = self.call(self.client.post, "/api/v1/worker/hello", {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits(), "autostart": self.check_autostart(True)})
         self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
+        done = AU.commit(self.base)                                   # le nouvel agent a joint le coordinateur : mise a jour definitive
+        if done: log(f"mise a jour de l'agent confirmee ({done.get('from')} -> {AGENT_VERSION})"); self.agent_report("committed", done.get("from"), AGENT_VERSION)
+        last = self.base / "agent_update_last.json"
+        if last.exists():
+            try:
+                st = json.loads(last.read_text())
+                if st.get("rolled_back") and not st.get("reported"):
+                    self.agent_report("rolled_back", st.get("to"), AGENT_VERSION, st.get("why", "")); st["reported"] = time.time(); last.write_text(json.dumps(st, indent=1))
+            except (OSError, ValueError): pass
+
+    def agent_report(self, status, frm="", to="", message=""):
+        try: self.call(self.client.post, "/api/v1/worker/agent/report", {"status": status, "from": frm or "", "to": to or "", "message": message[:400]}, retries=1)
+        except Exception as e: log(f"rapport de mise a jour non transmis : {type(e).__name__}")
+
+    def agent_update(self, req):
+        """Commande `agent_update` {version, agent, manifest} : seulement sans tache en cours. Meme verification de signature qu'une tache (prepare_version).
+        Retourne True si le nouvel agent est installe (le worker redemarre alors pour le charger)."""
+        if not isinstance(req, dict) or "current" in self.state or not isinstance(req.get("manifest"), dict): return False
+        key = f"{req.get('version')}:{req.get('agent')}"
+        if key in self._au_failed: return False
+        try:
+            vdir = self.prepare_version(req["manifest"])
+            rep = AU.update_from(vdir, self.pkg, self.base, sys.executable, log=log)
+        except Exception as e:
+            self._au_failed.add(key); log(f"mise a jour de l'agent en echec : {type(e).__name__}: {e}"); self.agent_report("failed", AGENT_VERSION, req.get("agent"), f"{type(e).__name__}: {e}"); return False
+        if not rep.get("ok") or rep.get("skipped"):
+            self._au_failed.add(key); self.agent_report("skipped" if rep.get("ok") else "failed", AGENT_VERSION, req.get("agent"), rep.get("reason", "")); log(f"mise a jour de l'agent : {rep.get('reason')}"); return False
+        self.agent_report("applied", rep["from"], rep["to"]); return True
 
     # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface
     def check_autostart(self, force=False):
@@ -147,6 +175,8 @@ class Worker:
     def on_command(self, r):
         """Commandes du coordinateur (reponses de claim/heartbeat). Retourne True si le worker doit s'arreter (stop/restart)."""
         self.apply_autostart(r.get("autostart_want")); self.start_diagnose(r.get("diagnose"))
+        if r.get("agent_update") and self.agent_update(r["agent_update"]):
+            self.restarting = True; log("nouvel agent installe : redemarrage du worker pour le charger (~30 s)"); self.stop_evt.set(); return True
         cmd = r.get("command")
         if cmd == "restart": self.restarting = True; log("redemarrage demande depuis l'interface : le lanceur relancera le worker dans ~30 s"); self.stop_evt.set(); return True
         if cmd == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); self.stop_evt.set(); return True
@@ -249,7 +279,8 @@ class Worker:
     # ------------------------------------------------------------------ execution d'une tache
     def task_env(self, task):
         lim = self.limits(); env = dict(os.environ); eff = self.effective(); cores = str(eff["cores"]); self.eff_profile = eff
-        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_TORCH_THREADS=cores, OFSI_DIST_TASK=task["id"])
+        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_TORCH_THREADS=cores, OFSI_DIST_TASK=task["id"],
+                   OFSI_AGENT_DIR=str(self.pkg), OFSI_AGENT_RESTART_BY_COMMAND="1")
         if eff["max_ram_gb"]: env["OFSI_MAX_RAM_GB"] = str(eff["max_ram_gb"])          # indicatif pour les taches ; le garde-fou applique reste min_free_ram_gb
         if self.node: env["OFSI_NODE"] = self.node
         for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
@@ -507,6 +538,9 @@ def main():
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     (w.base / "worker.pid").write_text(str(os.getpid()))
+    state, pend = AU.on_start(w.pkg, w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
+    if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(0)
+    if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
     except Exception:                       # pythonw.exe n'a pas de stderr : l'erreur doit finir dans le journal
