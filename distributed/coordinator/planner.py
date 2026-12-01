@@ -631,7 +631,7 @@ class Planner:
             elif action == "requeue":   # liberer la machine mais laisser la tache continuer ailleurs depuis son checkpoint
                 if t["status"] in ("leased", "running"): db.execute("UPDATE tasks SET control='requeue', status='suspending' WHERE id=?", (tid,))
             elif action == "resume":
-                if t["status"] in ("suspended", "blocked", "failed", "held"): db.execute("UPDATE tasks SET status='waiting', attention=0, attempts=CASE WHEN status='failed' THEN 0 ELSE attempts END, finished=NULL, waiting_since=? WHERE id=?", (time.time(), tid))
+                if t["status"] in ("suspended", "blocked", "failed", "held"): db.execute("UPDATE tasks SET status='waiting', attention=0, attempts=CASE WHEN status='failed' THEN 0 ELSE attempts END, excluded=CASE WHEN status='failed' THEN '[]' ELSE excluded END, finished=NULL, waiting_since=? WHERE id=?", (time.time(), tid))
             elif action == "priority": db.execute("UPDATE tasks SET priority=? WHERE id=?", (float(value), tid))
             elif action == "value": db.execute("UPDATE tasks SET value=? WHERE id=?", (float(value), tid))
             elif action == "init_from": db.execute("UPDATE tasks SET init_from=?, resolved='{}' WHERE id=?", (J(value), tid))

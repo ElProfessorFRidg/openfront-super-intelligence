@@ -54,6 +54,7 @@ export async function openTask(id) {
     if (TERMINAL.has(t.status) && t.status !== 'failed') out.push(A('copy', 'Relancer une copie', 'pri'));
     else out.push(A('place', ACTIVE.has(t.status) ? 'Déplacer…' : ['failed', 'held', 'suspended'].includes(t.status) ? 'Relancer sur…' : 'Attribuer…', 'pri'));
     if (!TERMINAL.has(t.status)) out.push(A('priority', 'Priorité'));
+    if (!['leased', 'running', 'suspending', 'succeeded', 'cancelled'].includes(t.status)) out.push(A('version', 'Version du code…'));
     if (['leased', 'running', 'ready', 'waiting'].includes(t.status)) out.push(A('suspend', 'Suspendre'));
     if (!TERMINAL.has(t.status)) out.push(A('cancel', 'Annuler', 'dng'));
     out.push(`<button class="btn ghost" data-do="link">${icon('link').s}Copier le lien</button>`);
@@ -91,7 +92,7 @@ export async function openTask(id) {
   d.onTab(t => { tab = t; show() });
   d.footer.onclick = async e => {
     const b = e.target.closest('[data-do]'); if (!b) return; const a = b.dataset.do;
-    try { if (a === 'copy') await placementDialog(id, true); else if (a === 'place') await placementDialog(id, false); else if (['priority', 'suspend', 'cancel'].includes(a)) await taskControl(a, id); else if (a === 'link') copy(location.origin + '/#/taches/' + encodeURIComponent(id), 'Lien copié.') } catch (x) { toast(x.message, 'err') }
+    try { if (a === 'copy') await placementDialog(id, true); else if (a === 'place') await placementDialog(id, false); else if (['priority', 'suspend', 'cancel', 'version'].includes(a)) await taskControl(a, id); else if (a === 'link') copy(location.origin + '/#/taches/' + encodeURIComponent(id), 'Lien copié.') } catch (x) { toast(x.message, 'err') }
   };
   d.body.onclick = e => { const b = e.target.closest('[data-do=copycfg]'); if (b) copy(d.body.dataset.cfg || '', 'Configuration copiée.') };
   d.refresh = () => { if (!stop) load() };

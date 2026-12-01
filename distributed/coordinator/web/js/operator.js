@@ -17,6 +17,17 @@ export async function workerControl(action, id) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return;
   const base = '/api/v1/workers/' + encodeURIComponent(id) + '/control';
   if (action === 'pc-limits') return limitsDialog(w, base);
+  if (action === 'pc-rename') {
+    const d = dialog({ title: 'Renommer · ' + w.name, body: `<form id="rn"><p class="mut">Nom affiché dans l’interface et les journaux. L’identifiant (${esc(w.id)}) et l’accès du PC ne changent pas.</p><label class="f" style="margin-top:10px">Nom<input name="name" maxlength="60" required autofocus value="${esc(w.name)}"></label><p id="rs" role="status"></p>
+      <footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" type="button" data-x>Retour</button><button class="btn pri" type="submit">Renommer</button></footer></form>` });
+    const f = d.el.querySelector('#rn'); f.querySelector('[data-x]').onclick = d.close;
+    f.onsubmit = e => { e.preventDefault(); run(f, f.querySelector('#rs'), async () => { await api(base, { action: 'rename', value: f.elements.name.value }); refreshAll(); return 'Machine renommée.' }, d) }; return;
+  }
+  if (action === 'pc-canary-on' || action === 'pc-canary-off') {
+    const on = action === 'pc-canary-on';
+    if (!(await confirmDialog({ title: (on ? 'Activer' : 'Désactiver') + ' le mode canari · ' + w.name, text: on ? 'Ce PC pourra exécuter les versions du code encore en canari (non approuvées) et leur auto-test. À réserver à un PC de confiance.' : 'Ce PC n’exécutera plus que des versions approuvées.', ok: on ? 'Activer' : 'Désactiver' }))) return;
+    try { await api(base, { action: 'canary', value: on }); toast('Mode canari ' + (on ? 'activé' : 'désactivé') + ' · ' + w.name, 'ok'); refreshAll() } catch (e) { toast(e.message, 'err') } return;
+  }
   const ops = {
     'pc-stop': ['Arrêter le worker', 'Le worker s’arrête à sa prochaine connexion (au plus ~20 s). Sa tâche est remise en file et reprend depuis un checkpoint. Un worker arrêté ne peut PAS être relancé à distance : il repartira au prochain démarrage de Windows si le démarrage automatique est actif, ou via START_WORKER.bat. Pour libérer le PC en pouvant le reprendre d’ici, utilisez plutôt « Mettre en pause ».', 'stop', true],
     'pc-restart': ['Redémarrer le worker', 'Le worker s’arrête proprement (tâche en cours remise en file avec son checkpoint) puis son lanceur le relance après ~30 s. Fonctionne si le worker a été lancé par START_WORKER.bat, par le démarrage automatique ou par le service.', 'restart', false],
@@ -48,6 +59,15 @@ export async function taskControl(action, id) {
     const d = dialog({ title: 'Modifier la priorité', body: `<form id="pr"><p class="mut">La priorité intervient dans le classement de la file.</p><label class="f" style="margin-top:10px">Priorité<input name="priority" type="number" min="-50" max="1000" value="${esc(t.priority)}" required autofocus></label><p id="ps" role="status"></p>
       <footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" type="button" data-x>Retour</button><button class="btn pri" type="submit">Enregistrer</button></footer></form>` });
     const f = d.el.querySelector('#pr'); f.querySelector('[data-x]').onclick = d.close; f.onsubmit = e => { e.preventDefault(); run(f, f.querySelector('#ps'), async () => { await api(base + '/control', { action: 'priority', value: Number(f.priority.value) }); return 'Priorité enregistrée · ' + id }, d) }; return;
+  }
+  if (action === 'version') {
+    const t = await api(base), vers = (state.status?.versions || []).filter(v => ['approved', 'canary'].includes(v.status));
+    const d = dialog({ title: 'Version du code · ' + (t.name || id), body: `<form id="vf"><p class="mut">À utiliser après un correctif : la tâche (non en cours d’exécution) utilisera cette version au prochain démarrage. « Dernière approuvée » suit automatiquement les nouvelles versions compatibles.</p>
+      <label class="f" style="margin-top:10px">Version<select name="v"><option value="latest">Dernière approuvée (automatique)</option>${vers.map(v => `<option value="${esc(v.id)}" ${v.id === t.version ? 'selected' : ''}>${esc(v.id.slice(0, 12))} · ${v.status === 'canary' ? 'canari' : 'approuvée'} · ${esc((v.notes || '').slice(0, 60))}</option>`).join('')}</select></label>
+      <p class="sub">Actuelle : ${esc(t.version || '—')}${t.resolved?.version ? ' (résolue : ' + esc(t.resolved.version) + ')' : ''}</p><p id="vs" role="status"></p>
+      <footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" type="button" data-x>Retour</button><button class="btn pri" type="submit">Enregistrer</button></footer></form>` });
+    const f = d.el.querySelector('#vf'); f.querySelector('[data-x]').onclick = d.close;
+    f.onsubmit = e => { e.preventDefault(); run(f, f.querySelector('#vs'), async () => { await api(base + '/control', { action: 'version', value: f.elements.v.value, why: 'depuis l’interface' }); refreshAll(); return 'Version enregistrée · ' + id }, d) }; return;
   }
   const ops = { suspend: ['Suspendre la tâche', 'Le worker termine son interruption propre avant de libérer le PC. La tâche reste suspendue jusqu’à une relance.', 'Suspendre', false], cancel: ['Annuler la tâche', 'La tâche sort de la file. Les tâches qui en dépendent peuvent rester bloquées.', 'Annuler la tâche', true] };
   const [title, text, ok, danger] = ops[action];
