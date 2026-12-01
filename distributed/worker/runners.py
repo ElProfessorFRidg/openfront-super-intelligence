@@ -169,7 +169,7 @@ class PPOTrain(Run):
 
 
 EVAL_ALLOWED = {"per": "--per", "difficulties": "--difficulties", "maps": "--maps", "bots": "--bots", "seed0": "--seed0", "max_steps": "--max-steps",
-                "only": "--only", "envs": "--envs", "agent_params": "--agent-params"}
+                "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace"}
 
 
 def _summ(out):
@@ -186,10 +186,11 @@ class Eval(Run):
 
     def build(self, init_path=None, resume=False, agent_paths=None):
         p = self.t["params"]; base = _args(p, EVAL_ALLOWED, [("sample", "--sample")])
-        self.outs = []
+        self.outs = []; self.traces = []
         for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
-            out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out))
-            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base)
+            out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/dist_{self.t['id']}/trace_{which}.json"
+            if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
+            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout] if int(p.get("trace") or 0) > 0 else []))
 
     def result(self):
         if self.t["kind"] == "eval":
@@ -202,7 +203,7 @@ class Eval(Run):
                 "game_ids_hash": __import__("hashlib").sha256(",".join(map(str, ids)).encode()).hexdigest()[:16], "units_done": 2 * len(ids),
                 "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")}}
 
-    def artifacts(self): return [(p, "eval") for _, p in self.outs if p.exists()]
+    def artifacts(self): return [(p, "eval") for _, p in self.outs if p.exists()] + [(p, "trace") for _, p in getattr(self, "traces", []) if p.exists()]
 
 
 class Script(Run):

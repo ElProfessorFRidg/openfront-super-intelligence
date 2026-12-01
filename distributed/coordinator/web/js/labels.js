@@ -11,7 +11,7 @@ export const ACTIVE = new Set(['leased', 'running', 'suspending']);
 export const TERMINAL = new Set(['failed', 'succeeded', 'cancelled']);
 export const GROUPS = {
   follow: ['À suivre', 'running,leased,suspending,ready,waiting,blocked,suspended,held'], running: ['En cours', 'running,leased,suspending'], ready: ['Prêtes', 'ready,waiting'],
-  done: ['Réussies', 'succeeded'], failed: ['Échouées', 'failed'], all: ['Toutes', ''],
+  fav: ['Favoris', ''], done: ['Réussies', 'succeeded'], failed: ['Échouées', 'failed'], all: ['Toutes', ''],
 };
 // type d'evenement -> [libelle, icone, famille]
 export const EVENTS = {

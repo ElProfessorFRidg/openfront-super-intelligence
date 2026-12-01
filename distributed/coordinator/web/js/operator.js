@@ -88,7 +88,7 @@ function field(f, data) {
   else c = `<input name="${n}" type="number" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${f.default}" required>`;
   return `<label class="f">${esc(f.label)}${c}</label>`;
 }
-export async function createTask(workerId = '') {
+export async function createTask(workerId = '', opts = {}) {
   const data = await api('/api/v1/console'); state.console = data;
   const d = dialog({ title: 'Créer une tâche', wide: true, body: `<form id="mk" style="display:grid;gap:14px">
     <label class="f">Scénario<select name="preset">${opt(Object.entries(data.presets).map(([k, v]) => [k, v.title]), 'ppo')}</select></label><p id="pd" class="mut"></p>
@@ -132,7 +132,8 @@ export async function createTask(workerId = '') {
     if (last && b.placement.workers.length && !last.some(w => b.placement.workers.includes(w.id) && w.eligible)) { await preview(true); if (!last?.some(w => b.placement.workers.includes(w.id) && w.eligible)) return }
     ++seq; run(f, $q('#fs'), async () => { const r = await api('/api/v1/console/tasks', b); return r.created.length ? (b.held ? 'Tâche créée en pause · ' : 'Tâche mise en file · ') + r.created.join(', ') : 'Une tâche identique existe déjà dans cette expérience · ' + r.duplicates.join(', ') }, d);
   };
-  pick(); initial(); preview();
+  if (opts.preset && data.presets[opts.preset]) { f.elements.preset.value = opts.preset; pick(); if (opts.agent && f.elements.agent) f.elements.agent.value = opts.agent; if (opts.name) f.elements.taskname.value = opts.name } else pick();
+  initial(); preview();
 }
 /* ---------- enrolement ---------- */
 export async function addMachine() {

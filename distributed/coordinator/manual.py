@@ -21,6 +21,7 @@ EVAL = [
     {"key": "envs", "label": "Moteurs en parallèle", "min": 1, "max": 64, "default": 4},
     {"key": "seed0", "label": "Graine de départ du lot", "min": 0, "max": 99990000, "default": 2000000},
     {"key": "max_steps", "label": "Limite de décisions par partie", "min": 50, "max": 10000, "default": 1500},
+    {"key": "trace", "label": "Parties dont les décisions sont enregistrées (0 = aucune)", "min": 0, "max": 20, "default": 0},
 ]
 PRESETS = {
     "ppo": {"kind": "ppo_train", "title": "Entraîner un agent PPO", "description": "Initialisation aléatoire sur le curriculum de parties officielles. Produit un checkpoint et des métriques d’entraînement.", "devices": ["prefer", "cpu", "cuda"], "fields": PPO},

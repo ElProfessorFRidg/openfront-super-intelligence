@@ -3,6 +3,7 @@ import { esc, h, raw, icon, num, ago, dur } from '../util.js';
 import { STATUS, KINDS, PC_STATES, pcState, ACTIVE } from '../labels.js';
 import { gauge } from '../charts.js';
 import { loadOf } from '../api.js';
+import { star } from '../util.js';
 
 export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${esc(label || t)}</span>`) };
 export function progressOf(t) {
@@ -33,7 +34,7 @@ export function machineCard(w, { full = false, write = false } = {}) {
   const t = w.task;
   return h`<article class="card pc" data-machine="${w.id}">
     <h3><span class="dot ${stDot(st)}"></span><span class="nm" style="overflow-wrap:anywhere">${w.name}</span> <span class="badge ${st === 'free' ? 'ok' : st === 'busy' ? 'info' : st === 'offline' ? '' : 'warn'}">${PC_STATES[st]}</span>
-      <span style="margin-left:auto"></span><button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></h3>
+      <span style="margin-left:auto"></span>${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></h3>
     <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores ?? '—'} cœurs · ${ramTot ?? '—'} Go de RAM${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}

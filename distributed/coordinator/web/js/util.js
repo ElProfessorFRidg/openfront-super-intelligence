@@ -76,3 +76,10 @@ export function paint(el, html) {
   return true;
 }
 export const clearPaint = el => last.delete(el);
+
+/* Favoris (par navigateur) : taches et machines epinglees en tete de liste. */
+const FAV = 'ofsi-fav';
+export const favs = kind => new Set(LS.get(FAV, {})[kind] || []);
+export const isFav = (kind, id) => favs(kind).has(id);
+export function toggleFav(kind, id) { const all = LS.get(FAV, {}), s = new Set(all[kind] || []); s.has(id) ? s.delete(id) : s.add(id); all[kind] = [...s]; LS.set(FAV, all); return s.has(id) }
+export const star = (kind, id) => raw(`<button class="btn ghost sm ic" data-act="fav" data-kind="${esc(kind)}" data-id="${esc(id)}" data-k="fav-${esc(kind)}-${esc(id)}" aria-pressed="${isFav(kind, id)}" aria-label="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}" title="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="${isFav(kind, id) ? 'fill:var(--warn);stroke:var(--warn)' : ''}"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg></button>`);

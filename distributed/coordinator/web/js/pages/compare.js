@@ -89,7 +89,7 @@ export function mount(root) {
       if (!cache.has(a.sha)) cache.set(a.sha, await api('/api/v1/artifacts/' + a.sha).catch(() => null));
       const d = cache.get(a.sha); if (d && Array.isArray(d.parties)) outs.push({ name: task.kind === 'paired_eval' ? (a.name || '').replace(/^eval_|\.json$/g, '') : 'agent', agent: d.agent, parties: d.parties, usage: d.usage_types || {}, secondes: d.secondes });
     }
-    return outs;
+    return outs.sort((x, y) => x.name.localeCompare(y.name));
   }
   async function games(v) {
     const ev = tasks.filter(t => ['eval', 'paired_eval'].includes(t.kind) && t.status === 'succeeded');

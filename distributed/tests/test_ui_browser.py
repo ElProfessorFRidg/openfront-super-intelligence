@@ -37,7 +37,16 @@ class Browser(unittest.TestCase):
             adm._req("PUT", f"/api/v1/artifacts/{sha}?kind=eval&task={e}&name=eval_agent.json", raw=body)
         pe = adm.post("/api/v1/console/tasks", {"preset": "paired", "name": "A contre B", "params": {"agent_a": "teacher", "agent_b": "random", **common}})["created"][0]
         with app.store.lock: app.store.db.execute("UPDATE tasks SET status='succeeded', result=? WHERE id=?", (_j.dumps({"n": 60, "a_wins": 52, "b_wins": 17, "b_only": 3, "a_only": 38, "p": 1e-8}), pe)); app.store.db.commit()
+        fx = pathlib.Path(__file__).with_name("fixtures") / "trace_real_sample.json"; trace_a = fx.read_bytes(); tb = _j.loads(trace_a)
+        first = next(iter(tb["games"].values())); first["steps"][3][2] = [[2, 5, 1]]                     # B decide autre chose a la decision 3 : divergence connue
+        trace_b = _j.dumps(tb, separators=(",", ":")).encode()
+        for nm, body, tk in (("trace_agent_a.json", trace_a, pe), ("trace_agent_b.json", trace_b, pe)):
+            import hashlib as _hh; adm._req("PUT", f"/api/v1/artifacts/{_hh.sha256(body).hexdigest()}?kind=trace&task={tk}&name={nm}", raw=body)
         tid = app.store.q("SELECT id FROM tasks WHERE kind='synthetic'")[0]["id"]
+        import hashlib as _h
+        for kind, nm, data in (("checkpoint", "ckpt_latest.pt", b"poids-fictifs-de-test"), ("dataset", "demos.npz", b"x" * 2048)):
+            sha = _h.sha256(data).hexdigest(); adm._req("PUT", f"/api/v1/artifacts/{sha}?kind={kind}&task={tid}&name={nm}", raw=data)
+        app.store.add_version({"version": "abcdef12", "commit": "a" * 40, "bundle_sha256": "b" * 64, "compat": {"model": "m1"}}, "approved")
         with app.store.lock:
             app.store.db.execute("UPDATE tasks SET status='running', lease_worker=?, progress=? WHERE id=?", (wid, _j.dumps({"step": 10, "total": 40}), tid))
             for i in range(40): app.store.db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, i, time.time() + i, _j.dumps({"update": i, "winrate": 0.2 + 0.4 * (1 - math.exp(-i / 12))})))
@@ -52,7 +61,7 @@ class Browser(unittest.TestCase):
         env = {**os.environ, "OFSI_URL": f"http://127.0.0.1:{srv.server_port}", "OFSI_TOKEN": "admin-token-0123456789abcdef", "OFSI_TRIGGER": str(trigger), "OFSI_SHOTS": tmp, "OFSI_READ": "read-token-0123456789abcdef"}
         r = subprocess.run(["node", str(pathlib.Path(__file__).with_name("ui_browser_check.js"))], capture_output=True, text=True, env=env, cwd=tmp, timeout=180)
         print(r.stdout, r.stderr); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        for needle in ("fresh: \u25cf En direct", "machines on home: 1", "hash: #/taches", "live row ok", "filtered: 1", "secret leaked: false", "diag items:", "tooltip:", "drawer closed: 0", "theme: light", "sw: true", "offline: true", "hscroll: false", "tabbar visible: true", "read-only create button visible: false", "compare curves: 1", "compare eval rows: 2", "compare paired cards: 1", "compare heatmap rows: 4", "compare usage bars: 3", "js errors: []"): self.assertIn(needle, r.stdout)
+        for needle in ("fresh: \u25cf En direct", "machines on home: 1", "hash: #/taches", "live row ok", "filtered: 1", "secret leaked: false", "diag items:", "tooltip:", "drawer closed: 0", "theme: light", "sw: true", "offline: true", "hscroll: false", "tabbar visible: true", "read-only create button visible: false", "compare curves: 1", "compare eval rows: 2", "compare paired cards: 1", "compare heatmap rows: 4", "compare usage bars: 3", "models rows: 1", "data rows: 5", "versions rows: 1", "favorites machine: true", "favorites tasks filter: 1", "arena timeline: ok", "arena rows: ok", "arena divergence: ok", "js errors: []"): self.assertIn(needle, r.stdout)
 
 
 if __name__ == "__main__":

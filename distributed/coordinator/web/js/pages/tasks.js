@@ -1,6 +1,6 @@
 /* Taches : file filtrable + tiroir de detail (resume, metriques interactives, journal de la tache en direct, configuration) + actions. */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, ago, dur, copy, toast, paint, $ } from '../util.js';
+import { h, raw, esc, icon, ago, dur, copy, toast, paint, $, star, favs } from '../util.js';
 import { STATUS, GROUPS, KINDS, ACTIVE, TERMINAL, eventInfo, sevFamily } from '../labels.js';
 import { drawer } from '../ui.js';
 import { lineChart } from '../charts.js';
@@ -11,7 +11,7 @@ let current = null;
 const ui = { group: 'follow', q: '', exp: '' };
 function rowHtml(t, names) {
   const w = t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : '';
-  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'}</div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
+  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="row" style="flex-wrap:nowrap;gap:2px">${star("tasks", t.id)}<div><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'}</div></div></div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
 }
 export function mount(root, params) {
   if (params.get('g') && GROUPS[params.get('g')]) ui.group = params.get('g');
@@ -23,8 +23,9 @@ export function mount(root, params) {
     try { const p = new URLSearchParams(); const st = GROUPS[ui.group][1]; if (st) p.set('status', st); p.set('limit', '400'); rows = await api('/api/v1/tasks?' + p); state.tasks = rows; draw() } catch (e) { q('#tn').textContent = 'Chargement impossible : ' + e.message } finally { loading = false; if (again) { again = false; load() } }
   }
   function draw() {
-    const names = new Map((state.status?.workers || []).map(w => [w.id, w.name])), needle = ui.q.toLowerCase();
-    const list = rows.filter(t => !needle || (t.name + ' ' + t.id + ' ' + t.kind + ' ' + (t.experiment_id || '') + ' ' + (t.status || '')).toLowerCase().includes(needle));
+    const names = new Map((state.status?.workers || []).map(w => [w.id, w.name])), needle = ui.q.toLowerCase(), fv = favs('tasks');
+    const list = rows.filter(t => ui.group !== 'fav' || fv.has(t.id)).filter(t => !needle || (t.name + ' ' + t.id + ' ' + t.kind + ' ' + (t.experiment_id || '') + ' ' + (t.status || '')).toLowerCase().includes(needle));
+    list.sort((a, b) => (fv.has(b.id) - fv.has(a.id)));            // favoris d'abord (tri stable)
     paint(q('#tb'), list.length ? list.map(t => rowHtml(t, names)).join('') : `<tr><td colspan="5">${empty(rows.length ? 'Aucune tâche ne correspond à la recherche.' : 'Aucune tâche pour ce filtre.', 'tasks')}</td></tr>`);
     q('#tn').textContent = `${list.length} tâche(s)${rows.length >= 400 ? ' (400 premières)' : ''}`;
   }

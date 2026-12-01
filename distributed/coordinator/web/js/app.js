@@ -1,6 +1,6 @@
 /* Console OpenFront SI : coque (navigation laterale / barre d'onglets mobile), routeur par hash (#/page[/id][?filtres]), connexion, palette de commandes, raccourcis, themes, PWA. */
 import { api, session, setToken, state, subscribe, emit, onAuthLost } from './api.js';
-import { $, $$, h, raw, esc, icon, LS, toast, copy } from './util.js';
+import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs } from './util.js';
 import * as live from './live.js';
 import { closeAll, menu } from './ui.js';
 import * as home from './pages/home.js';
@@ -10,16 +10,20 @@ import * as logs from './pages/logs.js';
 import * as diag from './pages/diag.js';
 import * as admin from './pages/admin.js';
 import * as compare from './pages/compare.js';
+import * as models from './pages/models.js';
+import * as dataPage from './pages/data.js';
+import * as versionsPage from './pages/versions.js';
+import * as arena from './pages/arena.js';
 import { createTask, addMachine } from './operator.js';
 import { pcMenu, openMachine } from './pages/machines.js';
 import { workerControl, taskControl } from './operator.js';
 
-const PAGES = { accueil: ['Accueil', 'home', home], taches: ['Tâches', 'tasks', tasks], comparateur: ['Comparateur', 'flask', compare], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
+const PAGES = { accueil: ['Accueil', 'home', home], taches: ['Tâches', 'tasks', tasks], comparateur: ['Comparateur', 'flask', compare], arene: ['Parties', 'play', arena], modeles: ['Modèles', 'box', models], donnees: ['Données', 'down', dataPage], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], versions: ['Versions', 'bolt', versionsPage], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
 let page = null, pageKey = '', root = $('#view');
 /* ---------- coque ---------- */
 function shell() {
   $('#nav').innerHTML = Object.entries(PAGES).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
-  const SHORT = { admin: 'Admin' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur'].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
+  const SHORT = { admin: 'Admin' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur', 'donnees', 'versions', 'modeles', 'arene'].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
   $('#pal').innerHTML = `${icon('search').s}<span>Rechercher ou commander</span><kbd>Ctrl K</kbd>`; $('#bell').innerHTML = icon('bell').s; $('#out').innerHTML = icon('logout').s; themeIcon();
 }
 const themeIcon = () => { $('#th').innerHTML = (document.documentElement.dataset.theme === 'light' ? icon('sun') : icon('moon')).s };
@@ -79,18 +83,19 @@ function openPalette() {
   el.querySelector('#pq').oninput = () => { sel = 0; draw() }; el.querySelector('#pl').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) runI(+li.dataset.i) }; scrim.onclick = close; draw(); el.querySelector('#pq').focus();
 }
 function help() {
-  import('./ui.js').then(({ dialog }) => dialog({ title: 'Raccourcis clavier', body: `<dl class="facts"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Commandes rapides</dd><dt><kbd>g</kbd> puis <kbd>a</kbd> <kbd>t</kbd> <kbd>c</kbd> <kbd>m</kbd> <kbd>j</kbd> <kbd>d</kbd> <kbd>x</kbd></dt><dd>Accueil · Tâches · Comparateur · Machines · Journaux · Diagnostics · Administration</dd><dt><kbd>/</kbd></dt><dd>Rechercher dans les journaux</dd><dt><kbd>?</kbd></dt><dd>Cette aide</dd><dt><kbd>Échap</kbd></dt><dd>Fermer la fenêtre ou le panneau</dd></dl>` }));
+  import('./ui.js').then(({ dialog }) => dialog({ title: 'Raccourcis clavier', body: `<dl class="facts"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Commandes rapides</dd><dt><kbd>g</kbd> puis <kbd>a</kbd> <kbd>t</kbd> <kbd>c</kbd> <kbd>o</kbd> <kbd>p</kbd> <kbd>n</kbd> <kbd>v</kbd> <kbd>m</kbd> <kbd>j</kbd> <kbd>d</kbd> <kbd>x</kbd></dt><dd>Accueil · Tâches · Comparateur · Modèles · Parties · Données · Versions · Machines · Journaux · Diagnostics · Administration</dd><dt><kbd>/</kbd></dt><dd>Rechercher dans les journaux</dd><dt><kbd>?</kbd></dt><dd>Cette aide</dd><dt><kbd>Échap</kbd></dt><dd>Fermer la fenêtre ou le panneau</dd></dl>` }));
 }
 let g = 0;
 addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); pal ? pal.close() : openPalette(); return }
   const tag = (e.target.tagName || '').toLowerCase(); if (['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || $('#app').hidden) return;
   if (e.key === '?') { help(); return } if (e.key === '/') { e.preventDefault(); go('journaux'); setTimeout(() => page?.focusSearch?.(), 200); return }
-  if (g) { clearTimeout(g); g = 0; const m = { a: 'accueil', t: 'taches', c: 'comparateur', m: 'machines', j: 'journaux', d: 'diagnostics', x: 'admin' }[e.key]; if (m) go(m); return } if (e.key === 'g') g = setTimeout(() => g = 0, 1200);
+  if (g) { clearTimeout(g); g = 0; const m = { a: 'accueil', t: 'taches', c: 'comparateur', o: 'modeles', p: 'arene', n: 'donnees', v: 'versions', m: 'machines', j: 'journaux', d: 'diagnostics', x: 'admin' }[e.key]; if (m) go(m); return } if (e.key === 'g') g = setTimeout(() => g = 0, 1200);
 });
 /* ---------- actions globales (delegation) ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
+  if (a === 'fav') { const on = toggleFav(b.dataset.kind, b.dataset.id); toast(on ? 'Ajouté aux favoris.' : 'Retiré des favoris.', 'ok'); window.dispatchEvent(new CustomEvent('ofsi:refresh')); return }
   if (a === 'task') { go('taches/' + encodeURIComponent(b.dataset.id)); return }
   if (a === 'pc-menu') { pcMenu(b, b.dataset.id); return }
 });
