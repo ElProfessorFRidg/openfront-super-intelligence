@@ -169,10 +169,21 @@ class PPOTrain(Run):
     ALLOWED = {"envs": "--envs", "T": "--T", "max_decisions": "--max-decisions", "seed": "--seed", "ckpt_every": "--ckpt-every", "lr": "--lr", "ent": "--ent",
                "value_warmup": "--value-warmup", "kl_ref": "--kl-ref", "bc_coef": "--bc-coef", "bc_data": "--bc-data", "stage0": "--stage0", "max_steps": "--max-steps",
                "d_model": "--d-model", "layers": "--layers", "heads": "--heads", "ff": "--ff", "selfplay_opp": "--selfplay-opp", "device": "--device", "updates": "--updates", "epochs": "--epochs", "mb": "--mb", "clip": "--clip",
-               "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs"}
+               "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs",
+               "maps": "--maps", "difficulties": "--difficulties", "bots": "--bots", "nations": "--nations"}       # scenario CIBLE (micro-entrainement, cat. 08) : optionnel, absent = curriculum historique
+
+    @staticmethod
+    def check_scenario(p):
+        """Validation stricte des parametres de scenario (en plus de _safe) ; ppo2.py re-verifie les cartes contre le moteur installe."""
+        if not any(p.get(k) not in (None, "") for k in ("maps", "difficulties", "bots", "nations")): return
+        if p.get("real"): raise ValueError("scenario cible (maps/difficulties/bots/nations) incompatible avec real")
+        if not re.fullmatch(r"[A-Za-z0-9]{1,40}(,[A-Za-z0-9]{1,40}){0,5}", str(p.get("maps") or "")): raise ValueError(f"maps : 1 a 6 cartes alphanumeriques ({p.get('maps')!r})")
+        if p.get("difficulties") not in (None, "") and not set(str(p["difficulties"]).split(",")) <= {"Easy", "Medium", "Hard", "Impossible"}: raise ValueError(f"difficulties refusees : {p['difficulties']!r}")
+        if p.get("bots") not in (None, "") and (not re.fullmatch(r"\d{1,3}(,\d{1,3}){0,3}", str(p["bots"])) or max(map(int, str(p["bots"]).split(","))) > 400): raise ValueError(f"bots : 1 a 4 entiers 0..400 ({p['bots']!r})")
+        if p.get("nations") not in (None, "", "default", "disabled"): raise ValueError(f"nations : default ou disabled ({p['nations']!r})")
 
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
+        p = self.t["params"]; self.check_scenario(p); cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
         if resume: cmd.append("--resume")
         elif init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         self.steps = [cmd]
