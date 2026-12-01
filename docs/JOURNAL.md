@@ -769,3 +769,9 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Catégorie 07 : replays en images réelles, inspecteur d'actions, tournois
+- Traces format 2 (rétrocompatibles : format absent = 1) : images de carte capturées pendant les parties tracées via la commande démon existante `replay_view` (lecture seule), stats par joueur, unités ; inspecteur proposé/transmis/accepté/rejeté/inconnu avec effet observé (troupes demandées vs observées, transport lancé). « Accepté » = effet observé, jamais un accusé moteur (le moteur n'en renvoie pas).
+- Surcoût mesuré sur le vrai moteur (conteneur Linux, 4 cœurs, 4 moteurs, Easy/heldout, 12 bots) : 22–45 ms par image (`replay_view` + compression), 4,2–5,7 % du temps mur de l'évaluation ; 150 décisions Africa ≈ 6,7 Ko/image à 120 blocs ; quota 40 images/partie.
+- Page « Parties » : lecteur canvas (lecture, curseur, zoom, survol), A/B côte à côte, timeline et tableau synchronisés ; tournois round-robin depuis un paired_eval existant, classés sur résultats réels uniquement. Fixtures réelles : `trace_replay_{teacher,random}.json` (229 Ko). Spectateur en direct : non fait.
+
