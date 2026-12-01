@@ -840,3 +840,10 @@ Premier pilote retenu : `INVASION_CONTINENT` (scenarios World/continentaux versi
 
 ## STR-032 / STR-033 / STR-034 — Niveau humain, perimetre des essais humains, report de la phase humaine — **ACCEPTEES (directive : phase humaine DIFFEREE)**
 Je lance **aucune** partie automatisee contre des humains, **aucune** connexion au service multijoueur et ne developpe pas de client navigateur pour cette phase (STR-034, directive du proprietaire). L'autorisation mentionnee par STR-033 n'est pas verifiable par moi et n'est pas utilisee. Les references utiles a retenir pour la suite locale : tableau distinct bots/nations/agents independants, population de confirmation reservee, evaluation Easy/Medium/Hard/Impossible en victoires reelles sur World et cartes officielles (point 1 de STR-032, a mettre dans la file apres le champion stable). Le bilan sera presente au proprietaire avant tout passage a cette phase.
+
+## Selection seeds 72,000,001+ : DAgger BC (ckpt_e04 EMA) vs v5 gele — RESULTAT NEGATIF
+30 parties appariees (Europe/NorthAmerica/Asia x 20/100 bots x 5, horizon 1000, OFSI_OBS=v3, OFSI_FRACS=fine), 0 erreur. `benchmarks/sel_v5_n30.json` vs `benchmarks/sel_dagger_e04_n30.json`.
+- Survie : v5 26/30, DAgger e04 10/30 ; apparie cand-seul 2, ref-seul 18, McNemar p<0.001. Victoires : 10 vs 0 (p=0.002). Territoire diff −0.458 [−0.582, −0.333].
+- Conclusion : le modele neuronal agrege n'approche pas le professeur v5. Aucune amelioration strategique ; v5 reste la reference.
+- Reserves : seulement 5 epochs (run tue par redemarrage worker a l'epoch 4), ponderation perdants ancienne (0.3, sans --dagger-uniform), shards sans `src`. Ce n'est PAS une conclusion sur l'approche DAgger en general, seulement sur ce checkpoint. Aucune seed de confirmation finale touchee.
+- Suite : reentrainer avec --dagger-uniform, checkpoints par epoch evalues sur la force (pas la loss), puis comparaison appariee.
