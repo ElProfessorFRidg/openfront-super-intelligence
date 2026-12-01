@@ -1,4 +1,4 @@
-param([switch]$UserOnly, [switch]$NoStart, [switch]$Remove, [string]$TaskName = 'OpenFrontSI-Worker')
+param([switch]$UserOnly, [switch]$NoStart, [switch]$Remove, [switch]$KeepRunning, [switch]$Status, [string]$TaskName = 'OpenFrontSI-Worker')
 # Demarrage automatique du worker OpenFront SI.
 #  - Administrateur : tache planifiee AU DEMARRAGE DE WINDOWS (avant toute ouverture de session), compte SYSTEM => pour TOUS les utilisateurs,
 #    sans limite de duree, y compris sur batterie, relancee en cas d'echec. Le proxy est retrouve par le worker (dernier proxy memorise dans worker-data).
@@ -10,12 +10,20 @@ $startup = [Environment]::GetFolderPath('Startup')
 $launcher = Join-Path $startup 'OpenFrontSI-Worker.vbs'
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
+if ($Status) {
+    # Etat du demarrage automatique, lu par le worker (commande depuis l'interface) : une seule ligne, sans modification.
+    $mode = 'none'
+    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { $mode = 'task' }
+    elseif ((Test-Path $launcher) -or (Test-Path (Join-Path $startup 'OpenFrontSI-Worker.bat'))) { $mode = 'user' }
+    Write-Output "OFSI_AUTOSTART=$mode admin=$isAdmin"
+    exit 0
+}
 if ($Remove) {
     Remove-Item $launcher -ErrorAction SilentlyContinue
     Remove-Item (Join-Path $startup 'OpenFrontSI-Worker.bat') -ErrorAction SilentlyContinue   # ancien lanceur (versions anterieures)
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
         if (-not $isAdmin) { Write-Host 'Droits administrateur requis pour supprimer la tache planifiee : relancez en administrateur.'; exit 1 }
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if (-not $KeepRunning) { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }   # -KeepRunning : commande distante, le worker qui l'execute doit survivre
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
     }
     Write-Host 'Demarrage automatique supprime.'

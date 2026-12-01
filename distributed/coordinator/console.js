@@ -66,6 +66,13 @@ function actionButton(action, label, id, classes = '') {
   return `<button type="button" data-action="${esc(action)}" data-id="${esc(id)}" class="${classes}">${esc(label)}</button>`;
 }
 
+function autostartLabel(w) {
+  const a = w.autostart || {}, wantTxt = w.autostart_want ? ` · <b>en attente : ${w.autostart_want === 'on' ? 'activation' : 'désactivation'}</b> (appliquée dès que le PC est en ligne)` : '';
+  const m = {task:'activé · tous les utilisateurs, dès le démarrage de Windows', user:'activé · ce compte Windows seulement', none:'désactivé',
+    unsupported:'non pris en charge ici ('+esc(a.detail||'')+')', error:'erreur : '+esc(a.detail||'inconnue')}[a.mode];
+  return `Démarrage automatique : ${m || 'inconnu (agent trop ancien : mettez à jour le paquet worker)'}${wantTxt}`;
+}
+
 function renderWorkers(workers) {
   fleetSnapshot = workers;
   replaceStable($('workers'), workers.map(w => {
@@ -77,10 +84,15 @@ function renderWorkers(workers) {
       <p>${esc(hw.cpu_model || 'Processeur indisponible')} · ${esc(hw.cores ?? '—')} cœurs · ${esc(hw.ram_gb ?? '—')} Go RAM</p>
       <p class="mut">${gpu ? esc(gpu.name)+' · '+esc(gpu.vram_gb ?? '—')+' Go VRAM' : 'GPU indisponible'} · ${hw.cuda ? 'CUDA détecté' : 'sans CUDA'} · ${hw.engine ? 'moteur détecté' : 'moteur absent'}</p>
       <p class="mut">RAM libre ${esc(live.ram_avail_gb ?? '—')} Go · dernière activité il y a ${ago(w.last_seen)} · agent ${esc(w.agent || 'inconnu')}</p>
+      <p class="mut">${autostartLabel(w)}</p>
       <p>${task ? actionButton('details',task.name || task.id,task.id,'task-name') : esc(w.idle_reason || 'Aucune tâche attribuée')}</p>
       <div class="row-actions">
         ${actionButton('create-on','Créer pour ce PC',w.id,'admin-only')}
         ${actionButton(w.paused?'pc-resume':'pc-pause',w.paused?'Reprendre':'Mettre en pause',w.id,'admin-only')}
+        ${w.autostart && ['task','user','none','error'].includes(w.autostart.mode) ? (w.autostart.mode === 'task' || w.autostart.mode === 'user' ?
+          actionButton('pc-as-off','Désactiver le démarrage auto',w.id,'admin-only') : actionButton('pc-as-on','Activer le démarrage auto',w.id,'admin-only')) : ''}
+        ${w.autostart_want ? actionButton('pc-as-cancel','Annuler la demande',w.id,'admin-only') : ''}
+        ${w.online && !w.stopping ? actionButton('pc-restart','Redémarrer le worker',w.id,'admin-only') : ''}
         ${w.online && !w.stopping ? actionButton('pc-stop','Arrêter le worker',w.id,'admin-only danger') : ''}
         ${actionButton('pc-limits','Limites',w.id,'admin-only')}
         ${actionButton('pc-revoke','Révoquer',w.id,'admin-only danger')}
@@ -427,7 +439,11 @@ async function consoleAction(action,id) {
   if (action.startsWith('pc-') && worker) {
     const base = '/api/v1/workers/'+encodeURIComponent(id)+'/control';
     const operations = {
-      'pc-stop':['Arrêter le worker','Le worker reçoit la demande à sa prochaine connexion. La tâche en cours est réintégrée à la file et reprend depuis un checkpoint si disponible. Redémarrez le worker depuis le PC pour le reconnecter.','stop'],
+      'pc-stop':['Arrêter le worker','Le worker s’arrête à sa prochaine connexion (au plus ~20 s). La tâche en cours est réintégrée à la file et reprend depuis un checkpoint. Un worker arrêté ne peut PAS être relancé à distance : il repartira au prochain démarrage de Windows si le démarrage automatique est actif, ou via START_WORKER.bat. Pour libérer le PC en pouvant le reprendre d’ici, utilisez plutôt « Mettre en pause ».','stop'],
+      'pc-restart':['Redémarrer le worker','Le worker s’arrête proprement (tâche en cours remise en file avec son checkpoint) puis son lanceur le relance après ~30 s. Fonctionne si le worker a été lancé par START_WORKER.bat ou par le démarrage automatique.','restart'],
+      'pc-as-on':['Activer le démarrage automatique','Le worker crée la tâche de démarrage sur le PC (tous les utilisateurs, avant toute ouverture de session) s’il tourne en administrateur ; sinon seulement pour son compte. La demande est durable : elle s’applique dès que le PC est en ligne.','autostart_on'],
+      'pc-as-off':['Désactiver le démarrage automatique','Le worker supprime la tâche de démarrage ; il continue de tourner jusqu’à son arrêt. Il ne repartira pas au prochain démarrage de Windows. Réactivable ici tant qu’il est en ligne (ou relancé à la main).','autostart_off'],
+      'pc-as-cancel':['Annuler la demande de démarrage automatique','La demande en attente est retirée ; rien ne change sur le PC.','autostart_cancel'],
       'pc-pause':['Mettre le PC en pause','Le PC ne prend plus de nouvelles tâches. Sa tâche en cours est remise en file après l’arrêt du calcul.','pause'],
       'pc-resume':['Reprendre sur ce PC','Le PC pourra reprendre les tâches compatibles dès que le worker est connecté.','resume'],
       'pc-revoke':['Révoquer le PC','L’accès du worker sera coupé. Ses tâches seront réintégrées à la file. Vous pourrez le réautoriser dans Administration.','revoke']

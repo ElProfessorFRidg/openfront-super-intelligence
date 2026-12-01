@@ -13,10 +13,10 @@ import argparse, json, os, pathlib, platform, random, shutil, sys, threading, ti
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
-from distributed.worker import hw as HW
+from distributed.worker import hw as HW, autostart as AS
 from distributed.worker.runners import KINDS
 
-AGENT_VERSION = "1.4"
+AGENT_VERSION = "1.5"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -57,7 +57,7 @@ class Worker:
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
         self.routes = self._build_routes(); self.route_i = 0
         self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
-        self.server_paused = False; self.hw = {}
+        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -126,8 +126,31 @@ class Worker:
         return lim
 
     def hello(self, restarted):
-        r = self.call(self.client.post, "/api/v1/worker/hello", {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits()})
-        self.server_paused = r.get("paused", False)
+        r = self.call(self.client.post, "/api/v1/worker/hello", {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits(), "autostart": self.check_autostart(True)})
+        self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
+
+    # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface
+    def check_autostart(self, force=False):
+        if force or not self.autostart or time.time() - self.autostart_t > 300:
+            self.autostart = AS.status(self.pkg); self.autostart_t = time.time()
+        return self.autostart
+
+    def apply_autostart(self, want):
+        """Etat voulu par l'interface ('on'/'off'), reapplique tant que le coordinateur le redemande ; le resultat est rapporte au prochain appel."""
+        if want not in ("on", "off"): return
+        cur = self.check_autostart(); on = cur.get("mode") in ("task", "user")
+        if on == (want == "on") and cur.get("mode") not in ("error", "unsupported"): return
+        log(f"demarrage automatique : {'activation' if want == 'on' else 'desactivation'} demandee depuis l'interface")
+        self.autostart = AS.apply(self.pkg, want); self.autostart_t = time.time()
+        log(f"demarrage automatique : etat {self.autostart.get('mode')} {self.autostart.get('detail', '')}")
+
+    def on_command(self, r):
+        """Commandes du coordinateur (reponses de claim/heartbeat). Retourne True si le worker doit s'arreter (stop/restart)."""
+        self.apply_autostart(r.get("autostart_want"))
+        cmd = r.get("command")
+        if cmd == "restart": self.restarting = True; log("redemarrage demande depuis l'interface : le lanceur relancera le worker dans ~30 s"); self.stop_evt.set(); return True
+        if cmd == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); self.stop_evt.set(); return True
+        return False
 
     # ------------------------------------------------------------------ pause / horaires
     def locally_paused(self):
@@ -247,7 +270,7 @@ class Worker:
                     if prog and time.time() - last_plog > 30:
                         last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
                     body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
-                            "checkpoint_sha": ck_sha, "live": HW.live(self.base)}
+                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart()}
                     try:
                         r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
                         cmd = r.get("task_command") or ""
@@ -255,7 +278,7 @@ class Worker:
                             log(f"commande du coordinateur pour {tid} : {cmd} {r.get('reason', '')}"); run.request_stop(cmd)
                             if cmd == "abort": run.kill()
                         if r.get("command") == "pause": self.server_paused = True
-                        if r.get("command") == "stop": log("arret demande depuis l'interface"); self.stop_evt.set()
+                        self.on_command(r)
                     except (OSError, HTTPError) as e:
                         last_hb = time.time()
                         if isinstance(e, HTTPError) and e.code == 401 and not run.stopping:
@@ -315,23 +338,24 @@ class Worker:
             if why or self.server_paused:
                 if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
                 try:
-                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base)}, retries=1)
+                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
                     self.server_paused = r.get("command") == "pause"
-                    if r.get("command") == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); break
+                    if self.on_command(r): break
                 except (OSError, HTTPError): pass
                 self.stop_evt.wait(self.cfg["poll_s"]); continue
             self.send_outbox()
-            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base)})
+            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base), "autostart": self.check_autostart()})
             if not r.get("task"):
                 if r.get("reason") == "machine en pause": self.server_paused = True
-                if r.get("command") == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); break
+                if self.on_command(r): break
                 if idle_logged != r.get("reason"): log(f"aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
                 if once: break
                 self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
             idle_logged = ""; log(f"decision du coordinateur : {r.get('decision')}")
             self.execute(r["task"], r["version"]); done += 1; self.gc()
             if max_tasks and done >= max_tasks: break
-        if self.stop_evt.is_set() or self.stopped_on_request: (self.base / "STOPPED").touch()      # dit au lanceur (.bat) de NE PAS redemarrer le worker
+        if self.restarting: log("worker arrete pour redemarrage")       # pas de STOPPED : le lanceur (.bat) relance
+        elif self.stop_evt.is_set() or self.stopped_on_request: (self.base / "STOPPED").touch()      # dit au lanceur (.bat) de NE PAS redemarrer le worker
         log("worker arrete")
 
 
@@ -440,7 +464,7 @@ def main():
     if not cfg.get("work_dir"): cfg["work_dir"] = str(cfgp.resolve().parent / "worker-data")
     elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
     if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])
-    w = Worker(cfg)
+    cfg["_dir"] = str(cfgp.resolve().parent); w = Worker(cfg)
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     (w.base / "worker.pid").write_text(str(os.getpid()))

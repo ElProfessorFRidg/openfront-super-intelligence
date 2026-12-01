@@ -182,7 +182,7 @@ class Planner:
 
     @staticmethod
     def _availability(w, busy, now):
-        if w["command"] == "stop":
+        if w["command"] in ("stop", "restart"):
             return "stopping"
         if not w["online"] or w["last_seen"] < now - OFFLINE_S:
             return "offline"
@@ -283,12 +283,32 @@ class Planner:
             if hours > 2 * avg: s *= 0.5; why.append(f"machine disponible ~{avg:.1f} h en moyenne x0,5")
         return s, ", ".join(why)
 
+    def autostart_sync(self, worker_id, reported=None):
+        """Demarrage automatique : etat rapporte par le worker, et etat VOULU depuis l'interface (durable : reapplique tant que l'ecart existe, meme si le PC etait hors ligne).
+        Retourne l'etat voulu a appliquer ('on'/'off') ou ''. Un echec ou une plateforme non prise en charge annule la demande (pas de boucle) et leve une alerte."""
+        with self.s.tx() as db:
+            w = db.execute("SELECT autostart, autostart_want, name FROM workers WHERE id=?", (worker_id,)).fetchone()
+            if not w: return ""
+            want = w["autostart_want"]
+            if isinstance(reported, dict) and reported.get("mode"):
+                reported = {"mode": str(reported["mode"])[:12], "detail": str(reported.get("detail", ""))[:300], "admin": bool(reported.get("admin")), "t": time.time()}
+                db.execute("UPDATE workers SET autostart=? WHERE id=?", (J(reported), worker_id))
+                on = reported["mode"] in ("task", "user")
+                if want and reported["mode"] in ("error", "unsupported"):
+                    self.s.event(db, "autostart_failed", "warning", worker=worker_id, attention=True, want=want, mode=reported["mode"], detail=reported["detail"],
+                                 message=f"{w['name']} : demarrage automatique {want} impossible ({reported['detail'] or reported['mode']}) - a faire sur le PC (administrateur requis ?)")
+                    want = ""; db.execute("UPDATE workers SET autostart_want='' WHERE id=?", (worker_id,))
+                elif want and on == (want == "on"):
+                    self.s.event(db, "autostart_changed", "info", worker=worker_id, mode=reported["mode"], message=f"{w['name']} : demarrage automatique {'active' if on else 'desactive'}")
+                    want = ""; db.execute("UPDATE workers SET autostart_want='' WHERE id=?", (worker_id,))
+            return want
+
     def claim(self, worker_id, live=None):
         with self.s.tx() as db:
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone())
             self._touch(db, w, live)
-            if w["command"] == "stop":      # arret demande depuis l'interface : aucune tache n'est attribuee, la commande est livree une seule fois
-                db.execute("UPDATE workers SET command='', idle_reason='arret demande' WHERE id=?", (worker_id,)); return {"task": None, "reason": "arret demande", "command": "stop"}
+            if w["command"] in ("stop", "restart"):      # arret demande depuis l'interface : aucune tache n'est attribuee, la commande est livree une seule fois
+                cmd = w["command"]; db.execute("UPDATE workers SET command='', idle_reason=? WHERE id=?", ("redemarrage demande" if cmd == "restart" else "arret demande", worker_id)); return {"task": None, "reason": "arret demande", "command": cmd}
             if w["paused"]: db.execute("UPDATE workers SET idle_reason=? WHERE id=?", ("en pause", worker_id)); return {"task": None, "reason": "machine en pause"}
             busy = db.execute("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchone()
             if busy: return {"task": None, "reason": f"tache {busy['id']} deja en cours sur cette machine"}
@@ -365,7 +385,7 @@ class Planner:
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w, body.get("live"))
             resp = {"command": w["command"] or ("pause" if w["paused"] else ""), "limits": L(w["limits"], {})}
             if w["command"]:
-                db.execute("UPDATE workers SET command='',idle_reason=CASE WHEN command='stop' THEN 'arret demande' ELSE idle_reason END WHERE id=?", (worker_id,))
+                db.execute("UPDATE workers SET command='',idle_reason=CASE WHEN command='stop' THEN 'arret demande' WHEN command='restart' THEN 'redemarrage demande' ELSE idle_reason END WHERE id=?", (worker_id,))
             tid = body.get("task_id")
             if not tid: return resp
             t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)

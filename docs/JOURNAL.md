@@ -704,3 +704,10 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Le propriétaire des PC a poussé en parallèle une console de placement/création de tâches (`console.js`, `manual.py`) et un correctif équivalent pour les chemins longs : fusionnés (ma version du moteur en chemin court est un sur-ensemble de la sienne ; son test est conservé).
   Migration d'une base de l'ancienne version vérifiée (colonnes `placement`, `description`, `env`), 14 tests unitaires, 27 d'intégration, 2 sur le vrai moteur.
 - À faire côté PC : retélécharger `ofsi-worker-vps.zip` (agent 1.4) puis relancer les tâches en échec (`unexclude` + `resume`) ; 6 tâches en échec attendent (`link_engine`, `agent_params`, ancien bug du moteur). 19 événements d'intervention à acquitter.
+
+## 2026-12-01 — Pilotage des machines depuis l'interface : démarrage automatique, redémarrage, arrêt, pause (agent 1.5)
+- Demande : depuis le tableau de bord, activer/désactiver le démarrage automatique d'un PC, l'arrêter en cours de route, le réactiver, etc.
+- Coordinateur : colonnes `workers.autostart` (état rapporté) et `autostart_want` (état voulu, durable) ; actions `restart`, `autostart_on`, `autostart_off`, `autostart_cancel` sur `/workers/<id>/control` ; `planner.autostart_sync` renvoie `autostart_want` dans les réponses hello/claim/heartbeat tant que l'écart existe ; échec ou plateforme non prise en charge => demande annulée + alerte (pas de boucle).
+- Worker 1.5 : `worker/autostart.py` (lit/applique via `autostart.ps1 -Status` / `-NoStart` / `-Remove -KeepRunning`), commandes centralisées (`on_command`), `restart` = sortie sans marqueur `STOPPED` pour que le lanceur relance. Interface : état + boutons par machine.
+- Limite documentée : un worker arrêté ne se relance pas à distance (utiliser la pause). Tests : redémarrage réel avec vrai worker, état voulu durable + alerte d'échec ; CI Windows étendue (état de la tâche, retrait sans arrêt). Non encore vérifié sur un vrai PC : activation/désactivation par un worker SYSTEM.
+
