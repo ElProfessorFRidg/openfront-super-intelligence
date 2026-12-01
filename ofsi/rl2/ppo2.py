@@ -54,7 +54,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=3); ap.add_argument("--mb", type=int, default=192); ap.add_argument("--gamma", type=float, default=0.997); ap.add_argument("--lam", type=float, default=0.95)
     ap.add_argument("--init", default="random"); ap.add_argument("--value-warmup", type=int, default=0, help="N premieres mises a jour : on n'entraine QUE la tete de valeur (politique gelee) pour ne pas detruire une initialisation pre-entrainee"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--resume", action="store_true"); ap.add_argument("--ckpt-every", type=int, default=10)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu"); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--stage0", type=int, default=0)
-    ap.add_argument("--real", action="store_true", help="curriculum REPRESENTATIF : cartes officielles vedettes/grandes, 20 -> 400 bots, overtime (ofsi/rl2/realistic.py) ; cartes de validation exclues"); ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
+    ap.add_argument("--real", action="store_true", help="curriculum REPRESENTATIF : cartes officielles vedettes/grandes, 20 -> 400 bots, overtime (ofsi/rl2/realistic.py) ; cartes de validation exclues"); ap.add_argument("--re-anchor", action="store_true", help="STR-019 : en reprise, accepter que la reference KL devienne le checkpoint de reprise (NOUVELLE experience)"); ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
     ap.add_argument("--kl-ref", type=float, default=0.0, help="coefficient de la penalite KL vers la politique INITIALE gelee (ancrage ; 0 = desactive)")
     ap.add_argument("--bc-coef", type=float, default=0.0, help="coefficient de la perte d'imitation auxiliaire sur les demonstrations gagnantes (0 = desactive)"); ap.add_argument("--bc-data", default="data/demos_v3/shard_*.npz"); ap.add_argument("--bc-bs", type=int, default=64)
     a = ap.parse_args(); dev = a.device
@@ -75,9 +75,21 @@ def main():
         rng.seed(a.seed * 1000003 + upd0); print(f"reprise update {upd0}, etape {cur.stage} (generateur de configs reinitialise a partir de la mise a jour : pas de rejeu de la meme sequence)", flush=True)
     elif a.init != "random":
         c = ckpt.load(a.init, dev); model.load_state_dict(c["model"], strict=False); print(f"initialise depuis {a.init}", flush=True)
-    ref = None
-    if a.kl_ref > 0:                                    # politique de reference = poids d'initialisation, gelee (jamais mise a jour)
-        import copy; ref = copy.deepcopy(model).eval()
+    ref = None; ref_info = {"path": (a.init if a.init != "random" else None), "sha256": (ckpt.sha(a.init) if a.init != "random" and os.path.exists(a.init) else None), "re_anchor": False}
+    if a.kl_ref > 0:                                    # politique de reference = poids d'initialisation ORIGINAUX, gelee (jamais mise a jour). STR-019 : en --resume, la reference N'EST PLUS le checkpoint de reprise
+        import copy
+        if a.resume and os.path.exists(latest):
+            prev = ckpt.load(latest, dev).get("ref") or {}
+            if prev.get("path") and prev.get("sha256"):
+                if os.path.exists(prev["path"]) and ckpt.sha(prev["path"]) == prev["sha256"]:
+                    ref = copy.deepcopy(model); ref.load_state_dict(ckpt.load(prev["path"], dev)["model"], strict=False); ref_info = {"path": prev["path"], "sha256": prev["sha256"], "re_anchor": False}
+                    print(f"reference KL restauree depuis l'initialisation ORIGINALE {prev['path']} (sha256 {prev['sha256'][:12]})", flush=True)
+                elif a.re_anchor: ref = copy.deepcopy(model); ref_info = {"path": None, "sha256": None, "re_anchor": True}; print("RE-ANCRAGE explicite : la reference devient le checkpoint de reprise (NOUVELLE experience)", flush=True)
+                else: sys.exit(f"reference KL originale introuvable ou alteree ({prev.get('path')}) : retablir le fichier, ou relancer avec --re-anchor (nouvelle experience, a documenter)")
+            elif a.re_anchor: ref = copy.deepcopy(model); ref_info = {"path": None, "sha256": None, "re_anchor": True}; print("RE-ANCRAGE explicite (ancien checkpoint sans reference enregistree)", flush=True)
+            else: sys.exit("checkpoint de reprise SANS reference KL enregistree (ancienne version) : --re-anchor pour continuer (la reference deviendra le checkpoint de reprise : objectif different du run non interrompu)")
+        else: ref = copy.deepcopy(model)
+        ref = ref.eval()
         for p_ in ref.parameters(): p_.requires_grad_(False)
     demo = None
     if a.bc_coef > 0:
@@ -143,8 +155,8 @@ def main():
         if upd % 3 == 0: print({k: rec[k] for k in ("update", "env_steps", "decisions_per_s", "stage", "recent200_winrate", "recent200_progress", "recent200_mean_return", "entropy")}, flush=True)
         if not np.isfinite(rec["pg_loss"]) or not np.isfinite(rec["v_loss"]): print("DIVERGENCE (NaN) : arret, AUCUN checkpoint ecrit (le dernier bon est conserve)", flush=True); diverged = True; break
         if upd % a.ckpt_every == 0:
-            ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
-    if not diverged: ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log})
+            ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log, "ref": ref_info})
+    if not diverged: ckpt.save(latest, {"model": model.state_dict(), "arch": model.arch, "opt": opt.state_dict(), "update": upd, "env_steps": steps_total, "t_total": t_total, "stage": cur.stage, "cur_log": cur.log, "ref": ref_info})
     env.close(); print("arret propre, checkpoint sauvegarde", flush=True)
 
 
