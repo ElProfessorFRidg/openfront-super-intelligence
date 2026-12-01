@@ -1,0 +1,8 @@
+{"produit_le": "2026-12-01", "depot": "ElProfessorFRidg/openfront-super-intelligence", "branche": "main-vl3jm6",
+ "demande": "STR-003 / STR-002 (cas concret bg62000003)", "script": "ofsi/rl2/trace_game.py", "commit_code": "voir git log (pas d'edition de ces fichiers)",
+ "format": "JSONL : 1re ligne `meta`, une ligne par decision (etat avant/apres, attaques entrantes/sortantes, types disponibles, actions proposees, top-5 de probabilites des types et valeur pour l'agent neuronal), derniere ligne `fin`. L'acceptation par le moteur n'est PAS observable : comparer avant/apres.",
+ "fichiers": [
+  {"chemin": "traces/str003_bcv5_final_Europe20_bg62000003.jsonl", "agent": "modele final BC v5 (epoque 13, grille de fractions fine, decodage echantillonne seed torch 0)", "checkpoint_sha256": "a calculer sur runs/bc_v5_fine/ckpt_latest.pt (non commite : 5,7 Mo ; disponible a la demande)", "carte": "Europe", "bots": 20, "graine_moteur": "bg62000003", "fin": "mort tick 9702 (476 decisions)", "reproduit_benchmark": "confirm_bcv5_final_n66.json _id 3 : identique (steps 476, tick 9702)"},
+  {"chemin": "traces/str003_teacher5_Europe20_bg62000003.jsonl", "agent": "professeur v5 (seed professeur = _id 3)", "carte": "Europe", "bots": 20, "graine_moteur": "bg62000003", "fin": "mort tick 4902 (236 decisions)", "reproduit_benchmark": "confirm_v5_n66.json _id 3 : identique"}
+ ],
+ "conservation": "dans le depot (historique git) ; pas de purge prevue", "limites": "une seule partie par agent ; pas de snapshot exact ni d'alternatives contrefactuelles (a faire) ; masques/candidats detailles non enregistres (seuls les TYPES disponibles le sont)"}

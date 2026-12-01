@@ -45,6 +45,7 @@ class NeuralAgent:
     def act(self, obs, st, costs, cands):
         T = self.torch
         with T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample)
+        self.last_diag = {"type_probs0": out["type_probs0"][0].float().cpu().numpy(), "entropy": float(out["entropy"][0]), "value": float(out["value"][0])}      # diagnostic (trace_game)
         A = []
         for k in range(S.M_SUB):
             t = int(out["types"][0, k])

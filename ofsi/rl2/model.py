@@ -77,6 +77,7 @@ class PolicyV2(nn.Module):
             m = o["type_mask"] & ~used
             m[:, S.T["STOP"]] = m[:, S.T["STOP"]] | (o["type_mask"][:, S.T["STOP"]])
             tl = tl.masked_fill(~m, NEG)
+            if k == 0: tp0 = torch.softmax(tl, -1)                                  # distribution des TYPES au premier pas (diagnostic : confiance/hesitation ; gratuit)
             if actions is None:
                 dist = torch.distributions.Categorical(logits=tl); t = tl.argmax(-1) if greedy else dist.sample()
             else:
@@ -107,7 +108,7 @@ class PolicyV2(nn.Module):
             used = used | F.one_hot(t, S.NT).bool(); used[:, S.T["STOP"]] = False
             prev = prev + temb * alive.unsqueeze(-1)
             alive = alive & (t != S.T["STOP"])
-        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float()}
+        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0}
 
 
 def collate(obs_list, device):
