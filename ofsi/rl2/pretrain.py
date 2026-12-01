@@ -78,14 +78,22 @@ def run(a):
                 out["wm_win"] = a.wm_win_weight * F.binary_cross_entropy_with_logits(wl.float(), ex["win"]); out["wm_ret"] = F.smooth_l1_loss(rt.float(), ex["ret"])
         return out
 
+    ema = {k: v.detach().clone() for k, v in model.state_dict().items()} if a.ema else None
     steps_done = 0; n_ep = a.epochs if not a.steps else 10**6; best = {"val": float("inf"), "epoch": -1, "state": None, "wh": None}
     for ep in range(n_ep):
         model.train(); perm = np.random.permutation(tr); acc = {}
         for i in range(0, len(perm), a.bs):
             idx = np.sort(perm[i:i + a.bs]); L = losses(idx, True); loss = sum(v for v in L.values()); opt.zero_grad(set_to_none=True); loss.backward(); nn.utils.clip_grad_norm_(params, 1.0); opt.step(); steps_done += 1
+            if ema is not None:
+                with torch.no_grad():
+                    for k, v in model.state_dict().items():
+                        if v.is_floating_point(): ema[k].mul_(a.ema).add_(v.detach(), alpha=1 - a.ema)
+                        else: ema[k].copy_(v)
             for k, v in L.items(): acc.setdefault(k, []).append(v.item())
             if a.steps and steps_done >= a.steps: break
         if a.patience and ep - best["epoch"] >= a.patience: print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
+        raw = None
+        if ema is not None: raw = {k: v.detach().clone() for k, v in model.state_dict().items()}; model.load_state_dict(ema)       # validation/sauvegarde sur les poids MOYENNES
         model.eval(); vacc = {}
         with torch.no_grad():
             for i in range(0, len(data.va), a.bs):
@@ -97,6 +105,9 @@ def run(a):
         if vtot < best["val"]: best.update(val=vtot, epoch=ep, state={k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
         if vtot <= best["val"] and best["epoch"] == ep:                              # SAUVEGARDE a chaque amelioration (un redemarrage de la session ne perd plus la meilleure epoque)
             _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / "ckpt_latest.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"partial": True, "best_epoch": ep, "val": vtot}}, keep=0)
+        if a.save_every_epoch:
+            _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / f"ckpt_e{ep:02d}.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"epoch": ep, "val": vtot}}, keep=0)
+        if raw is not None: model.load_state_dict(raw); model.train()
         rec = {"epoch": ep, "steps": steps_done, "val_total": vtot, **{"train_" + k: float(np.mean(v)) for k, v in acc.items()}, **{"val_" + k: float(np.mean(v)) for k, v in vacc.items()}}; hist.append(rec); print({k: round(v, 4) for k, v in rec.items()}, flush=True)
         if a.steps and steps_done >= a.steps: break
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -107,5 +118,5 @@ def run(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--method", choices=["bc", "ssl", "both"], required=True); ap.add_argument("--data", default="data/demos_v2/shard_*.npz"); ap.add_argument("--out", required=True)
-    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
+    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--ema", type=float, default=0.0, help="moyenne exponentielle des POIDS (ex. 0,999) : stabilise les checkpoints (variabilite constatee entre epoques voisines) ; la validation et les sauvegardes utilisent les poids moyennes"); ap.add_argument("--save-every-epoch", action="store_true", help="sauvegarde ckpt_eNN.pt a CHAQUE epoque (selection ulterieure par la force de jeu)"); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
     run(ap.parse_args())
