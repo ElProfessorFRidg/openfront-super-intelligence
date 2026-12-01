@@ -38,10 +38,12 @@ class Publisher:
         self.last_visibility = fn(); return self.last_visibility
 
     def _git(self, *args, check=True):
-        cfg = []
+        cfg = []; extra = {}
         if self.token and self.remote.startswith("https://"):
-            cred = base64.b64encode(f"x-access-token:{self.token}".encode()).decode(); cfg = ["-c", f"http.extraHeader=Authorization: Basic {cred}"]
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": self.author.split(" <")[0], "GIT_AUTHOR_EMAIL": self.author.split("<")[1].rstrip(">"),
+            # jeton passe par l'ENVIRONNEMENT (GIT_CONFIG_*), jamais dans l'argv : la ligne de commande est lisible par tout compte local (/proc/*/cmdline) (audit)
+            cred = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
+            extra = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": f"Authorization: Basic {cred}"}
+        env = {**os.environ, **extra, "GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": self.author.split(" <")[0], "GIT_AUTHOR_EMAIL": self.author.split("<")[1].rstrip(">"),
                "GIT_COMMITTER_NAME": self.author.split(" <")[0], "GIT_COMMITTER_EMAIL": self.author.split("<")[1].rstrip(">")}
         r = subprocess.run(["git", *cfg, "-C", str(self.dir), *args], capture_output=True, text=True, env=env, timeout=300)
         if check and r.returncode != 0: raise RuntimeError(f"git {args[0]} : {(r.stderr or r.stdout).strip()[-500:]}".replace(self.token or "\0", "***"))

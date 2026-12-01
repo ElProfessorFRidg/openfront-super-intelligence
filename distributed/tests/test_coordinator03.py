@@ -340,6 +340,10 @@ class LateAndThrottle(unittest.TestCase):
             def __init__(s, ip, xf=""): s.client_address = (ip, 1); s.headers = {"X-Forwarded-For": xf} if xf else {}
         self.assertEqual(client_key(H("127.0.0.1", "203.0.113.9, 10.0.0.1")), "203.0.113.9"); self.assertEqual(client_key(H("198.51.100.4", "1.2.3.4")), "198.51.100.4")
         self.assertEqual(client_key(H("127.0.0.1", "pas une ip!")), "127.0.0.1")
+        # proxy dans un autre conteneur Docker (Caddy/Traefik) : adresse privee 172.x ; les clients restent distincts
+        self.assertEqual(client_key(H("172.18.0.5", "203.0.113.9")), "203.0.113.9"); self.assertEqual(client_key(H("172.18.0.5", "198.51.100.7")), "198.51.100.7")
+        # un client qui ajoute un faux en-tete a GAUCHE ne choisit pas sa cle : on lit de droite a gauche
+        self.assertEqual(client_key(H("172.18.0.5", "1.2.3.4, 203.0.113.9")), "203.0.113.9"); self.assertEqual(client_key(H("172.18.0.5", "203.0.113.9, 10.0.0.2")), "203.0.113.9")
 
     def test_http_bruteforce_gets_429_and_valid_token_still_works_for_others(self):
         os.environ["OFSI_AUTH_FAIL_LIMIT"] = "3"
@@ -354,7 +358,7 @@ class LateAndThrottle(unittest.TestCase):
                 except urllib.error.HTTPError as e: return e.code
             self.assertEqual([call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}) for _ in range(3)], [401, 401, 401])
             self.assertEqual(call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}), 429)
-            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 429)          # meme client bloque, meme avec le bon jeton, jusqu'a la fin de la fenetre
+            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 200)          # un jeton VALIDE n'est jamais bloque (audit : sinon deni de service sur admin/workers)
             self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.77"}), 200)          # un autre client n'est pas affecte
         finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
 

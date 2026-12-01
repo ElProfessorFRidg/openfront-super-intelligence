@@ -140,7 +140,7 @@ class Run:
             except OSError:
                 tmp.unlink(missing_ok=True)
                 if not snap.exists(): raise                          # vrai probleme ; sinon l'autre ecrivain a deja depose le meme contenu (adresse par contenu)
-        self.last_ck = sha; return snap, sha
+        return snap, sha                                             # last_ck n'est pose qu'APRES un envoi reussi (worker) : un envoi rate est retente
 
     # --- spectateur en direct : fichier LIVE = demande active (lue par eval2 --live-dir), live.json = derniere image ; jamais dans le heartbeat ---
     LIVE_MAX = 16384
@@ -242,7 +242,7 @@ class Eval(Run):
             base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
             out = f"runs/{self.name}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/{self.name}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
-            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/dist_{self.t['id']}"] if int(p.get("trace") or 0) > 0 else []))
+            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/{self.name}"] if int(p.get("trace") or 0) > 0 else []))
 
     def result(self):
         if self.t["kind"] == "eval":

@@ -21,14 +21,16 @@ SECRET_PATTERNS = [
     ("private_key", re.compile(r"-----BEGIN (?:[A-Z ]+)?PRIVATE KEY-----")),
     ("aws_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("url_credentials", re.compile(r"\b[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@")),
-    ("signed_url", re.compile(r"(?i)[?&](?:X-Amz-Signature|X-Goog-Signature|sig|token|access_token|signature)=[A-Za-z0-9%._\-]{12,}")),
+    ("signed_url", re.compile(r"(?i)[?&](?:X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token|X-Goog-Signature|X-Goog-Credential|sig|token|access_token|signature)=[A-Za-z0-9%._\-]{12,}")),
     ("auth_header", re.compile(r"(?i)\bauthorization\s*[:=]\s*(?:basic|bearer|token)\s+\S{8,}")),
 ]
 PATH_PATTERNS = [
-    ("windows_path", re.compile(r"\b[A-Za-z]:\\(?:Users|Documents and Settings|ProgramData|Windows)\\[^\s\"']*", re.I)),
-    ("unix_home_path", re.compile(r"(?<![\w./])/(?:home|root|Users|var/lib|mnt|data)/[^\s\"']+")),
+    ("windows_path", re.compile(r"(?<![\w])[A-Za-z]:[\\/][^\s\"'<>|]{2,}")),                                   # TOUT chemin absolu Windows (C:\OFSI, D:\Jean...)
+    ("unc_path", re.compile(r"\\\\[\w.$-]+\\[^\s\"']+")),
+    ("unix_home_path", re.compile(r"(?<![\w./:])/(?:home|root|Users|var|mnt|data|opt|srv|tmp|etc|media|private|Volumes)/[^\s\"']+")),
 ]
 NET_PATTERNS = [
+    ("private_ipv6", re.compile(r"(?i)(?<![\w:])(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]*(?![\w:])")),
     ("private_ip", re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.1|169\.254\.\d{1,3}\.\d{1,3})\b")),
     ("local_host", re.compile(r"(?i)\b(?:localhost|[\w-]+\.(?:local|lan|internal|corp))\b(?::\d+)?")),
 ]

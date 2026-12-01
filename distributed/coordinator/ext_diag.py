@@ -16,6 +16,7 @@ from .store import L
 from distributed.worker import diagnostics as D
 
 LOCK = threading.Lock()
+DOC_LOCK = threading.RLock()            # documents de diagnostic (relivraison / resultat)
 MAX_OPEN_PER_WORKER = 3; REDELIVER_S = 90; MAX_SENDS = 3; EXPIRE_S = 900; INDEX_MAX = 300; REPAIR_COOLDOWN_S = 3600; MAX_BODY = 40000
 INCIDENT_MAX_AGE_S = 6 * 3600; CHAINS_MAX = 200; ACTIVE_STATES = ("diagnostic_en_attente", "reparation_demandee")
 STATUSES = ("ok", "warn", "fail", "timeout", "error", "refused")
@@ -86,13 +87,14 @@ def worker_response(app, worker_id, resp):
     s = app.store; op = s.kv_get("diag.open", {}); mine = [c for c, w in op.items() if w == worker_id]
     if not mine: return
     now = time.time(); out = []
-    for cid in mine[:MAX_OPEN_PER_WORKER]:
-        d = _get(s, cid)
-        if not d or d["status"] not in ("pending", "sent"): _index(s, opened=(cid, None)); continue
-        if d["status"] == "sent" and now - d["sent_t"] < REDELIVER_S: continue
-        if d["sends"] >= MAX_SENDS: d["status"] = "expired"; d["note"] = "aucun resultat apres 3 livraisons"; _put(s, d); _index(s, opened=(cid, None)); continue
-        d["status"] = "sent"; d["sent_t"] = now; d["sends"] += 1; _put(s, d)
-        out.append({"correlation_id": cid, "ids": d["ids"], "repair": d["repair"], "repair_args": d["repair_args"]})
+    with DOC_LOCK:                    # lecture-modification-ecriture du document sous verrou : un resultat qui arrive en meme temps n'est jamais ecrase (audit)
+      for cid in mine[:MAX_OPEN_PER_WORKER]:
+          d = _get(s, cid)
+          if not d or d["status"] not in ("pending", "sent"): _index(s, opened=(cid, None)); continue
+          if d["status"] == "sent" and now - d["sent_t"] < REDELIVER_S: continue
+          if d["sends"] >= MAX_SENDS: d["status"] = "expired"; d["note"] = "aucun resultat apres 3 livraisons"; _put(s, d); _index(s, opened=(cid, None)); continue
+          d["status"] = "sent"; d["sent_t"] = now; d["sends"] += 1; _put(s, d)
+          out.append({"correlation_id": cid, "ids": d["ids"], "repair": d["repair"], "repair_args": d["repair_args"]})
     if out: resp["diagnose"] = out
 
 
@@ -124,8 +126,11 @@ def _sanitize(body, worker_id):
 def route_result(app, req):
     s = app.store; body = req["body"]; cid = str(body.get("correlation_id") or ""); d = _get(s, cid) if cid.startswith("dg_") else None
     if not d or d["worker"] != req["worker"]: return 404, {"error": "demande inconnue pour cette machine"}
-    if d["status"] == "done": return 200, {"ok": True, "duplicate": True}              # renvoi : jamais compte deux fois
-    d["result"] = _sanitize(body, req["worker"]); d["status"] = "done"; d["finished"] = time.time(); _put(s, d); _index(s, opened=(cid, None))
+    res = _sanitize(body, req["worker"])
+    with DOC_LOCK:                                                                       # meme verrou que la relivraison : transition atomique vers « done »
+        d = _get(s, cid)
+        if d["status"] == "done": return 200, {"ok": True, "duplicate": True}          # renvoi : jamais compte deux fois
+        d["result"] = res; d["status"] = "done"; d["finished"] = time.time(); _put(s, d); _index(s, opened=(cid, None))
     bad = [r["diag"] for r in d["result"]["results"] if r["status"] in ("fail", "timeout")]
     with s.tx() as db: s.event(db, "diag_result", "warning" if bad else "info", worker=req["worker"], correlation_id=cid, failed=bad, repair=(d["result"].get("repair") or {}).get("done"))
     return 200, {"ok": True}

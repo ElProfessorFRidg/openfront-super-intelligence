@@ -94,12 +94,26 @@ def read_json(path, default=None):
     except (OSError, ValueError): return default
 
 
+_SECRET_FIELDS = ("enroll_token", "token", "worker_token", "admin_token")     # champs qui rendent un fichier JSON confidentiel (0600)
+
+
 def write_json_atomic(path, obj):
-    """Ecriture atomique (fichier temporaire + os.replace) : une coupure ne laisse jamais un JSON tronque."""
+    """Ecriture atomique (fichier temporaire + os.replace) : une coupure ne laisse jamais un JSON tronque.
+    Un fichier qui contient un secret (jeton) est cree 0600 des le depart puis restreint (ACL Windows) : os.replace remettait les droits par defaut
+    et rendait le jeton d'enrolement lisible par tout compte local (audit)."""
     p = pathlib.Path(path); p.parent.mkdir(parents=True, exist_ok=True)
+    secret = isinstance(obj, dict) and any(obj.get(k) for k in _SECRET_FIELDS)
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+    data = json.dumps(obj, indent=1, ensure_ascii=False).encode("utf-8")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600 if secret else 0o644)
+    with os.fdopen(fd, "wb") as f: f.write(data)
+    if secret and not IS_WINDOWS: os.chmod(tmp, 0o600)
     os.replace(tmp, p)
+    if secret:
+        try:
+            from distributed.exe import secrets as _sec
+            _sec.restrict_file(p)
+        except Exception: pass
 
 
 def now_iso(): return time.strftime("%Y-%m-%dT%H:%M:%S%z")

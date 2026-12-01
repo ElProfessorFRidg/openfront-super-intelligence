@@ -38,12 +38,39 @@ class Throttle:
         with self.lock: self.hits.setdefault(key, []).append(now); self._prune(now)
 
 
+def _trusted_proxies():
+    """Proxys dont on accepte X-Forwarded-For : boucle locale + reseaux prives (Caddy/Traefik dans un autre conteneur Docker arrivent en 172.x/10.x).
+    Reglable : OFSI_TRUSTED_PROXIES="127.0.0.1/32,10.0.0.0/8,..." ; "none" = ne jamais faire confiance a l'en-tete."""
+    import ipaddress
+    raw = os.environ.get("OFSI_TRUSTED_PROXIES", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7")
+    if raw.strip().lower() == "none": return []
+    out = []
+    for c in raw.split(","):
+        try: out.append(ipaddress.ip_network(c.strip(), strict=False))
+        except ValueError: pass
+    return out
+
+
+_TRUSTED = None
+
+
 def client_key(handler):
+    """Adresse du client REEL. Derriere un proxy de confiance, X-Forwarded-For est lu de DROITE a gauche : on saute les proxys de confiance et on garde
+    la premiere adresse qui n'en est pas un (le client ne peut pas usurper ce que le proxy ajoute a droite). Une connexion directe n'est jamais remplacee par l'en-tete."""
+    import ipaddress
+    global _TRUSTED
+    if _TRUSTED is None: _TRUSTED = _trusted_proxies()
+    def trusted(a):
+        try: ip = ipaddress.ip_address(a)
+        except ValueError: return False
+        return any(ip in n for n in _TRUSTED)
     ip = handler.client_address[0]
-    if ip in ("127.0.0.1", "::1"):
-        xf = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-        if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", xf): return xf
-    return ip
+    if not trusted(ip): return ip
+    hops = [h.strip() for h in (handler.headers.get("X-Forwarded-For") or "").split(",") if h.strip()]
+    for h in reversed(hops):
+        if not re.fullmatch(r"[0-9a-fA-F:.]{3,45}", h): break
+        if not trusted(h): return h
+    return hops[0] if hops and re.fullmatch(r"[0-9a-fA-F:.]{3,45}", hops[0]) else ip
 
 
 def web_files():
@@ -225,9 +252,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
                 if not r: app.throttle.fail("enroll:" + ck)
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
-            wait = app.throttle.blocked("auth:" + ck)
-            role, w = app.role(self.headers) if not wait else (None, None)
+            role, w = app.role(self.headers)                       # un jeton VALIDE n'est jamais bloque (sinon des echecs d'autrui couperaient admin et workers)
             if role is None:
+                wait = app.throttle.blocked("auth:" + ck)
                 if wait:
                     self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
@@ -318,7 +345,9 @@ class Handler(BaseHTTPRequestHandler):
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
-            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); EXT.on_complete(app, b.get("task_id"), b); return self._send(200, r)
+            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b)
+            if r.get("accepted") and not r.get("idempotent_replay"): EXT.on_complete(app, b.get("task_id"), b)     # un resultat tardif REJETE ne declenche rien (audit)
+            return self._send(200, r)
         r = EXT.worker_dispatch(app, method, p, self._json() if method == "POST" else {}, w["id"])      # routes d'extension ouvertes aux workers (ex. resultat de diagnostic)
         if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})

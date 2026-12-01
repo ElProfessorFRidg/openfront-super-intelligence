@@ -355,8 +355,15 @@ class Worker:
                     ck_sha = ""
                     ck = run.checkpoint(self.base / "cache") if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
                     if ck:
-                        try: ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""; uploaded_ck = ck_sha or uploaded_ck; last_ck_up = time.time()
-                        except Exception as e: log(f"envoi du checkpoint differe : {e}")
+                        # checkpoint FINAL : quelques essais avant de conclure (sinon la tache serait acceptee avec un checkpoint perime)
+                        for k in range(4 if done else 1):
+                            try:
+                                ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""
+                                if ck_sha: uploaded_ck = ck_sha; run.last_ck = ck[1]
+                                last_ck_up = time.time(); break
+                            except Exception as e:
+                                log(f"envoi du checkpoint {'final ' if done else ''}differe : {e}")
+                                if done and k < 3: time.sleep(2 ** k)
                     if done: break
                     prog = {k: v for k, v in (pending_rows[-1] if pending_rows else {}).items() if not isinstance(v, (list, dict))}
                     if prog: prog["step"] = prog.get("update", prog.get("step", 0))
