@@ -769,3 +769,8 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Catégorie 04 : profils d'exécution, benchmark, autotune recommandé, simulateur (premier lot)
+- `worker/profiles.py` (eco/équilibré/high/extreme opt-in/custom/nuit, garde-fous mesurés qui ne font que réduire, plafonds locaux prioritaires, sans profil = comportement historique), `worker/bench.py` (benchmark versionné, tâche `script` en liste blanche), `coordinator/ext_compute.py` + page Calcul (recommandations avec leur mesure, simulateur d'ETA par placement). Multi-slots volontairement non implémenté (P0 WM2-REV-002, détail dans la roadmap).
+- Aucun gain de performance n'est revendiqué : seuls des microbenchmarks sont fournis ; envs et batch ne sont pas recommandés faute de courbe mesurée. Non vérifié : vrai PC Windows, capteurs batterie/température réels, GPU (aucun GPU ici).
+

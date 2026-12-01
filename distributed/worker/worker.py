@@ -13,7 +13,7 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
-from distributed.worker import hw as HW, autostart as AS
+from distributed.worker import hw as HW, autostart as AS, profiles as PR
 from distributed.worker.runners import KINDS
 
 AGENT_VERSION = "1.5"
@@ -152,6 +152,12 @@ class Worker:
         if cmd == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); self.stop_evt.set(); return True
         return False
 
+    def effective(self):
+        """Profil d'execution effectif (categorie 04) : profil demande (limits.json 'profile') reduit par les garde-fous mesures ; le plafond local prime."""
+        eff = PR.resolve(self.limits(), self.hw, PR.sensors()); self.eff_profile = eff
+        if eff["reduced"] and eff["reasons"] != getattr(self, "_eff_logged", None): self._eff_logged = eff["reasons"]; log("profil effectif " + eff["profile"] + " : " + " ; ".join(eff["reasons"]))
+        return eff
+
     # ------------------------------------------------------------------ pause / horaires
     def locally_paused(self):
         if (self.base / "PAUSE").exists(): return "fichier PAUSE"
@@ -225,12 +231,13 @@ class Worker:
 
     # ------------------------------------------------------------------ execution d'une tache
     def task_env(self, task):
-        lim = self.limits(); env = dict(os.environ); cores = str(lim.get("max_cores") or os.cpu_count() or 1)
-        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_DIST_TASK=task["id"])
+        lim = self.limits(); env = dict(os.environ); eff = self.effective(); cores = str(eff["cores"]); self.eff_profile = eff
+        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_TORCH_THREADS=cores, OFSI_DIST_TASK=task["id"])
+        if eff["max_ram_gb"]: env["OFSI_MAX_RAM_GB"] = str(eff["max_ram_gb"])          # indicatif pour les taches ; le garde-fou applique reste min_free_ram_gb
         if self.node: env["OFSI_NODE"] = self.node
         for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
         env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
-        use_gpu = lim.get("use_gpu", True) and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
+        use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
         return env, use_gpu and bool(self.hw.get("cuda"))
 
