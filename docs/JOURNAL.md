@@ -769,3 +769,9 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Catégorie 09 : gouvernance, suivi de livraison, suggestions append-only (agent)
+- Ajout : `docs/governance/` (ADR, REVIEWS, TEST_PLAN, delivery.json), `distributed/coordinator/ext_governance.py` (GET suivi, POST suggestions), page « Suivi », `distributed/tests/test_governance.py`.
+- Mesuré : `python3 -W ignore -m unittest distributed.tests.test_governance` : 17 tests OK. Syntaxe du module JS vérifiée avec `node --check`.
+- Constat : la roadmap et `distributed/` n'existent pas sur la branche de départ `worktree-agent-afa302a8bf24c6b54` ; le travail est posé sur `governance/cat09-suivi`, issu de `plan/worker-manager-v2` (e3d61a4).
+- Aucun lot validé. Non vérifié : Hugging Face réel, Windows réel, GPU, VPS, accessibilité. Les suggestions sont stockées mais aucune interface de validation humaine n'existe encore.
