@@ -49,3 +49,45 @@ Statut : observations et propositions à examiner, pas des résultats validés n
 - Ne pas dupliquer une note déjà présente ; signaler les corrections et l'évolution du statut plutôt que supprimer l'historique.
 
 Pour les interfaces et le Strategy Lab : branche plan/worker-manager-v2, docs/STRATEGY_LAB_V2_PLAN.md et maquettes docs/mockups/strategy-lab/. Ces documents sont complémentaires, pas une autorisation de déploiement.
+
+## 2026-12-01 — STR-002 — Audit continu de maîtrise des mécaniques avancées et analyse de parties
+
+**Source inspectée :** PR #1, 67465c9e1f536e6369fd22660da48d969c08b08b ; teacher_v2.py, teacher_v4.py, teacher_v5.py, action_ledger.py, space.py, env2.py ; JOURNAL.md et PROOF_MATRIX.md. Demande utilisateur : surveiller également les mécaniques rares, les usages excessifs, les interactions complexes et les occasions ratées dans les parties, pas seulement la victoire.
+
+### Faits et limites
+
+- Le registre contient 32 types, dont 30 jouables hors STOP/SPAWN dans l'audit antérieur ; le corpus historique ne couvrait que 11 types. Le professeur v4 a émis 21 types sur 32 ; les profils ajoutés n'ont pas battu v2 au criblage de 18 parties. Le profil naval a construit 92 navires pour 23 M d'or nominaux, et tous modules combinés ont dégradé la survie. Ne pas réactiver ces modules en bloc.
+- V5 hérite de V2 : le comportement nucléaire de base est silo puis Atom Bomb dans certaines conditions, pas une maîtrise démontrée de H/MIRV/SAM ou des navires militaires. Le v4 possède des règles supplémentaires expérimentales, pas des compétences validées du champion.
+- Le décodeur MOVE_WARSHIPS transmet actuellement tous les IDs des navires du joueur vers une même destination ; vérifier si le moteur autorise une sélection plus fine avant de proposer escadres. La banque nucléaire est construite pour Atom Bomb et réutilisée pour H/MIRV : vérifier légalité et candidats propres à chaque type.
+- Le ledger actuel peut assimiler une baisse d'or à une acceptation de bombe/don, ou une disparition d'attaque/transport à une annulation. Cela ne démontre pas la causalité, notamment avec plusieurs actions et événements simultanés. Il faut des IDs et événements moteur corrélés, sinon statut inconnu ou inféré. Les effets à court terme ne démontrent pas le gain stratégique.
+
+### Catalogue de pistes avancées à examiner (jeu uniquement)
+
+| ID | Mécanique | Hypothèse / diagnostic à tester |
+|---|---|---|
+| M01 | Bombe A, H, MIRV | Candidats et coûts propres à chaque type, disponibilité, cible légale et valeur attendue dans le jeu, protection adverse, coût d'opportunité, lancement/interception/impact distingués ; ne pas forcer une bombe simplement parce qu'elle est disponible. |
+| M02 | SAM et défense anti-missile | Couverture réelle selon règles du moteur, actifs protégés, interception, placement/upgrade et dépenses ; comparer protection utile, surconstruction et absence de protection. |
+| M03 | Navires militaires | Rôle réellement permis par le moteur, protection du commerce/transport, engagement et déplacement, nombre utile, coût et bénéfice ; éviter flotte inactive ou mouvements répétitifs. |
+| M04 | Transports et débarquements | Quantités demandées/embarquées/arrivées, destination, routes observées, navires perdus, tête de pont, annulations, invasions multiples ; comparer stratégie proactive et réactive. |
+| M05 | Attaques terrestres | Allocation dynamique, plusieurs fronts, réévaluation, finition/enclaves (STR-001), menaces entrantes, saturation et économie des troupes ; vérifier budget global. |
+| M06 | Retraite et annulations | Attaques devenues inutiles, transport vers cible invalidée, retour de ressources réellement observé, éviter annulations prématurées ou boucles. |
+| M07 | Économie et commerce | Villes, ports, usines, trains/navires commerciaux selon règles, revenu marginal, upgrade vs nouvelle construction, dépenses inutiles, réserve d'or et récupération. |
+| M08 | Défense terrestre | Postes de défense placés selon front et menace, efficacité observée, protection des infrastructures, réallocation en cas de perte de territoire. |
+| M09 | Diplomatie | Alliances, acceptation/refus/renouvellement/rupture, désignation de cible, dons d'or/troupes, embargos individuels/globaux et emojis si effets moteur avérés ; évaluer intérêt, coût, cooldown et risque, éviter spam. |
+| M10 | Spawn et géographie | Connexité, frontières, accès marin, espace disponible, densité et adversaires ; comparer choix de départ avec mêmes graines/conditions autorisées. |
+| M11 | Adaptation en cours de partie | Réactions aux adversaires forts/faibles, changements de situation, menaces, pénuries et occasions ; mémoire de cibles et historique, éviter oscillations. |
+| M12 | Fin de partie | Seuil de victoire moteur, adversaires résiduels, risque de défaite tardive, territoire utile, arbitrage expansion/défense. |
+| M13 | Gestion des unités | Upgrades, suppression uniquement si pertinente et légale, sélection d'unités distinctes, capacités et coûts ; vérifier limites de banques/candidats. |
+| M14 | Coordination de mécaniques | Tester interactions économie→naval, défense→expansion, transport→consolidation, diplomatie→gestion des fronts, nucléaire→résultat territorial dans le jeu ; comparer à facteurs isolés, pas de fusion naïve. |
+| M15 | Inaction / surutilisation | STOP, demandes répétées, or dormant, bateaux inutilisés, constructions excessives, cibles répétées, absence de réponse à menace ; distinguer attente optimale et occasion ratée. |
+| M16 | Limites d'observation et actions | Audit des 32 types, candidats tronqués/cachés, masques périmés, slots M_SUB, fractions continues vs cinq classes neuronales, compatibilité checkpoints ; ne pas confondre défaut de politique avec défaut d'interface. |
+
+### Routine de revue à chaque nouvelle publication
+
+Examiner les replays, traces, ledgers et benchmarks réellement disponibles (pas de prétention d'accès aux parties non publiées). Choisir un échantillon de victoires, défaites, timeouts et configurations difficiles, par seed et agent. Pour chaque anomalie : lien du run/artefact, tick ou décision si disponible, état, opportunité légale observée, action proposée/sélectionnée/transmise/confirmée, effet attribuable ou inconnu, hypothèse alternative, coût et test. Ne pas conclure de fréquence seule : publier nombre d'occasions où une action était pertinente/légale, taux d'utilisation conditionnel, taux de rejet/inconnu, coût, effets et résultat final. Échantillonner traces et mesurer overhead.
+
+Construire une matrice par mécanique : disponibilité → sélection → exécution confirmée → effet tactique → valeur stratégique appariée → généralisation ; chaque niveau indépendant, preuve et n. Une mécanique rare peut être bien maîtrisée, une mécanique fréquente peut être gaspillée. Inclure les actions jamais utilisées quand une occasion existe, et les répétitions inutiles. Si la trace ne suffit pas, proposer instrumentation ciblée, pas de verdict inventé.
+
+Tester d'abord sur scénarios de développement (états initiaux versionnés, handicaps explicitement artificiels), comparer décision/action alternative sur snapshot exact si possible, puis ablations appariées contre V5 gelé, budgets et graines indépendantes, confirmation à puissance suffisante sur nouvelles configurations. Garder les résultats négatifs. Pour les modèles neuronaux, envisager démos de plusieurs spécialistes validés, DAgger, curriculum ciblé et contrôle d'oubli, sans forcer une fréquence cible pour la couverture. Vérifier performance globale, pas seulement score de compétence. Ne pas perturber les calculs en cours.
+
+**Statut :** audit statique et propositions à examiner ; aucun nouveau scénario exécuté ni gain démontré. Les notes suivantes doivent approfondir les anomalies réelles au fil des artefacts publiés, dédupliquer et conserver les preuves.
