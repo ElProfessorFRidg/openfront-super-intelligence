@@ -1,12 +1,12 @@
 /* Comparateur scientifique : courbes superposees (lissage affiche), evaluations par protocole (heatmap + classement + IC de Wilson), comparaisons appariees agregees (McNemar exact, difference B-A).
    Regle d'integrite : seules des evaluations de MEME protocole sont rapprochees ; ce qui manque est ecrit « indisponible », jamais remplace par zero. */
-import { api, state } from '../api.js';
+import { api, state, session } from '../api.js';
 import { h, raw, esc, icon, num, ago, dur, copy, toast, paint } from '../util.js';
 import { multiLine, SERIES, exportChart, scatter } from '../charts.js';
-import { wilson, mcnemarExact, pairedDiff, ema, mean, protocolKey, toCsv, parseProtocol, filterProtocols, paretoFront, tableSvg, heatFill } from '../stats.js';
+import { wilson, mcnemarExact, pairedDiff, ema, mean, protocolKey, toCsv, parseProtocol, filterProtocols, paretoFront, tableSvg, heatFill, sprt } from '../stats.js';
 import { empty } from './shared.js';
 
-const ui = { gameA: '', gameB: '', gmax: 150, tab: 'curves', sel: new Set(), metric: '', smooth: 1, proto: '', group: '', difficulty: 'ALL', seed: '', cost: 'total' };
+const ui = { gameA: '', gameB: '', gmax: 150, nk: '', nr: '', nq: '', nfix: 0, tab: 'curves', sel: new Set(), metric: '', smooth: 1, proto: '', group: '', difficulty: 'ALL', seed: '', cost: 'total' };
 const DIFFS = ['Easy', 'Medium', 'Hard', 'Impossible', 'ALL'], DN = { Easy: 'Facile', Medium: 'Moyen', Hard: 'Difficile', Impossible: 'Impossible', ALL: 'Toutes' };
 const sg = (v, n = 4) => new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: n }).format(v);
 const protoLabel = k => { const o = Object.fromEntries(k.split('|').map(x => x.split('='))); return `${o.maps} · ${o.difficulties} · ${o.per}/carte · bots ${o.bots} · graine ${o.seed0}${o.sample === 'true' ? ' · échantillonné' : ''}` };
@@ -14,12 +14,12 @@ const pc = (v, d = 1) => v == null ? 'indisponible' : (v * 100).toFixed(d).repla
 function download(name, text, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
 const label = (t, which = 'agent') => { const a = t.params?.[which]; if (a == null) return t.name || t.id; if (typeof a === 'string') return a === 'teacher' ? 'Professeur' : a === 'random' ? 'Aléatoire' : a.slice(0, 12); if (a.from_task) return a.from_task; if (a.sha) return a.sha.slice(0, 12); return t.name || t.id };
 export function mount(root) {
-  root.innerHTML = `<div class="bar-tools"><div class="seg" id="ct" role="group" aria-label="Type de comparaison"><button data-t="curves">Courbes d’entraînement</button><button data-t="evals">Évaluations</button><button data-t="paired">Comparaisons appariées</button><button data-t="games">Parties évaluées</button><button data-t="league">Ligue et champions</button><button data-t="pareto">Qualité / coût</button></div><span class="sp"></span></div><div id="cv" class="grid" style="gap:14px"></div>`;
+  root.innerHTML = `<div class="bar-tools"><div class="seg" id="ct" role="group" aria-label="Type de comparaison"><button data-t="curves">Courbes d’entraînement</button><button data-t="evals">Évaluations</button><button data-t="paired">Comparaisons appariées</button><button data-t="games">Parties évaluées</button><button data-t="league">Ligue et champions</button><button data-t="pareto">Qualité / coût</button><button data-t="notes">Carnet</button></div><span class="sp"></span></div><div id="cv" class="grid" style="gap:14px"></div>`;
   const q = s => root.querySelector(s); let tasks = [], busy = 0;
   const syncTab = () => q('#ct').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === ui.tab));
   async function load() { try { tasks = await api('/api/v1/tasks?limit=500'); state.tasks = tasks } catch (e) { q('#cv').innerHTML = `<p class="err">${esc(e.message)}</p>`; return } draw() }
   function bindImg(base) { root.querySelectorAll('button[data-img]').forEach(b => b.onclick = async () => { const el = q('#' + b.dataset.for), r = el && await exportChart(el, b.dataset.img, base); if (!r) return toast('Export impossible : graphique vide.'); const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }) }
-  function draw() { syncTab(); const v = ++busy; ({ curves, evals, paired, games, league, pareto })[ui.tab](v) }
+  function draw() { syncTab(); const v = ++busy; ({ curves, evals, paired, games, league, pareto, notes })[ui.tab](v) }
   /* ---------- courbes ---------- */
   async function curves(v) {
     const cand = tasks.filter(t => ['ppo_train', 'synthetic'].includes(t.kind) && t.status !== 'cancelled').slice(0, 60);
@@ -69,7 +69,8 @@ export function mount(root) {
   async function paired(v) {
     const exps = [...new Set(tasks.filter(t => t.kind === 'paired_eval').map(t => t.experiment_id))];
     if (!exps.length) { q('#cv').innerHTML = `<section class="card">${empty('Aucune comparaison appariée. Lancez « Comparer deux agents » depuis Tâches : mêmes cartes, mêmes graines, même PC.', 'flask')}</section>`; return }
-    const aggs = await Promise.all(exps.map(e => api('/api/v1/aggregate/' + encodeURIComponent(e)).then(g => [e, g]).catch(() => [e, {}]))); if (v !== busy) return;
+    const [aggs, sp] = await Promise.all([Promise.all(exps.map(e => api('/api/v1/aggregate/' + encodeURIComponent(e)).then(g => [e, g]).catch(() => [e, {}]))), api('/api/v1/x/sequential/protocols').catch(() => ({ protocols: [] }))]); if (v !== busy) return;
+    const protoOf = c => sp.protocols.find(x => x.ref === c.eid + '|' + c.key);
     const cards = [];
     for (const [eid, groups] of aggs) for (const [key, g] of Object.entries(groups)) {
       const t = tasks.find(x => x.experiment_id === eid && x.kind === 'paired_eval'), n = g.n || 0, A = g.a_wins || 0, B = g.b_wins || 0, d = pairedDiff(g.b_only || 0, g.a_only || 0, n), ca = wilson(A, n), cb = wilson(B, n), p = g.p_mcnemar_exact ?? mcnemarExact(g.b_only || 0, g.a_only || 0);
@@ -82,12 +83,43 @@ export function mount(root) {
         <div><div class="sub">Écart B − A (apparié)</div><div class="kpi"><span class="v ${c.p < .05 ? (c.d.d > 0 ? 'ok' : 'err') : ''}">${c.d.d == null ? 'indisponible' : (c.d.d >= 0 ? '+' : '') + (c.d.d * 100).toFixed(1).replace('.', ',') + ' pt'}</span><span class="s">IC95 ${c.d.lo == null ? '—' : (c.d.lo * 100).toFixed(1).replace('.', ',')} à ${c.d.hi == null ? '—' : (c.d.hi * 100).toFixed(1).replace('.', ',')} pt · p exact ${c.p < 1e-4 ? '< 0,0001' : c.p.toFixed(4).replace('.', ',')}</span></div></div></div>
       <p class="sub" style="margin-top:8px">Paires discordantes : B seul gagne <b>${c.g.b_only || 0}</b>, A seul gagne <b>${c.g.a_only || 0}</b>. ${c.p < .05 ? 'Écart statistiquement établi sur ce protocole.' : 'Écart non établi : plus de parties sont nécessaires.'} Machines : ${(c.g.machines || []).join(', ') || 'indisponible'}.</p>
       ${c.st?.disponible ? h`<details style="margin-top:8px"><summary>Stratification carte × difficulté (appariée, ${c.st.n_apparie} paires)</summary><div class="tbl-wrap"><table class="t"><thead><tr><th>Carte</th><th>Difficulté</th><th>n</th><th>B seul / A seul</th><th>Écart B − A</th><th>p exact</th></tr></thead><tbody>${c.st.lignes.map(x => h`<tr><td>${x.carte}</td><td>${DN[x.difficulte] || x.difficulte}</td><td>${x.n}${x.faible_effectif ? ' (faible effectif)' : ''}</td><td>${x.b_only} / ${x.a_only}</td><td>${x.ecart_b_moins_a == null ? 'indisponible' : (x.ecart_b_moins_a * 100).toFixed(1).replace('.', ',') + ' pt'}</td><td>${x.p_mcnemar_exact < 1e-4 ? '< 0,0001' : x.p_mcnemar_exact.toFixed(4).replace('.', ',')}</td></tr>`)}</tbody></table></div><p class="sub">${c.st.note}</p></details>` : h`<p class="sub" style="margin-top:8px">Stratification : indisponible (fichiers d’évaluation par partie absents du coordinateur).</p>`}
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-rep="md" data-i="${cards.indexOf(c)}">Rapport Markdown</button><button class="btn sm" data-rep="html" data-i="${cards.indexOf(c)}">Rapport HTML</button></div></section>`)}
+      ${seqBlock(c, protoOf(c), cards.indexOf(c))}
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-note="${c.eid}|${c.key}">Noter dans le carnet</button><button class="btn sm" data-rep="md" data-i="${cards.indexOf(c)}">Rapport Markdown</button><button class="btn sm" data-rep="html" data-i="${cards.indexOf(c)}">Rapport HTML</button></div></section>`)}
       <div class="row"><button class="btn sm" id="xp">${icon('down')}Exporter JSON</button></div>`);
+    if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
+    root.querySelectorAll('button[data-note]').forEach(b => b.onclick = () => { ui.tab = 'notes'; ui.nk = 'comparaison'; ui.nr = b.dataset.note; draw() });
+    root.querySelectorAll('button[data-pre]').forEach(b => b.onclick = async () => {
+      const f = id => +root.querySelector(`#${id}-${b.dataset.pre}`).value, c = cards[+b.dataset.pre];
+      try { await api('/api/v1/x/sequential/preregister', { experiment: c.eid, group: c.key, alpha: f('sa'), beta: f('sb'), p1: f('sp'), max_discordant: f('sm') }); toast('Protocole préenregistré (définitif).', 'ok'); draw() } catch (e) { toast(e.message, 'err') } });
     root.querySelectorAll('button[data-rep]').forEach(b => b.onclick = async () => { const c = cards[+b.dataset.i]; try { const r = await api('/api/v1/x/reports/comparison/' + encodeURIComponent(c.eid) + '/' + encodeURIComponent(c.key)); const md = b.dataset.rep === 'md'; download('rapport-' + c.key + (md ? '.md' : '.html'), md ? r.markdown : r.html, md ? 'text/markdown' : 'text/html') } catch (e) { toast('Rapport impossible : ' + e.message) } });
     q('#xp')?.addEventListener('click', () => download('comparaisons-appariees.json', JSON.stringify(cards.map(c => ({ experience: c.eid, groupe: c.key, a: c.la, b: c.lb, paires: c.n, a_victoires: c.A, b_victoires: c.B, b_seul: c.g.b_only, a_seul: c.g.a_only, ecart_b_moins_a: c.d.d, ic95: [c.d.lo, c.d.hi], p_mcnemar_exact: c.p, complet: c.g.complete, avertissement: c.g.warning || null })), null, 1), 'application/json'));
   }
 
+  /* ---------- protocole sequentiel (SPRT) : n'a de valeur QUE s'il est preenregistre avant de regarder ---------- */
+  const DEC = { B_meilleur: ['ok', 'Arrêt autorisé : B meilleur que A (borne haute franchie).'], pas_d_avantage: ['warn', 'Arrêt autorisé : pas d’avantage de B au niveau p1 préenregistré (borne basse franchie).'], continuer: ['', 'Continuer : aucun arrêt anticipé n’est permis tant qu’aucune borne n’est franchie.'], tronque_non_concluant: ['warn', 'Troncature atteinte : non concluant (jamais une victoire).'] };
+  function seqBlock(c, p, i) {
+    if (!p) return h`<details style="margin-top:8px"><summary>Protocole séquentiel (SPRT) : non préenregistré</summary><p class="sub">Sans protocole préenregistré, <b>aucun arrêt anticipé n’est autorisé</b> : seul le p exact à effectif fixe fait foi. Fixez α, β, p1 et la troncature <b>avant</b> de regarder les résultats ; ils ne pourront plus être changés (l’horodatage prouve l’ordre dans le carnet, pas que personne n’a regardé les données).</p>
+      <div class="ff admin-only"><label class="f">α<input id="sa-${i}" type="number" step="0.01" value="0.05"></label><label class="f">β<input id="sb-${i}" type="number" step="0.01" value="0.2"></label><label class="f">p1 (B gagne parmi les discordantes)<input id="sp-${i}" type="number" step="0.05" value="0.7"></label><label class="f">Troncature (paires discordantes)<input id="sm-${i}" type="number" value="200"></label></div>
+      <button class="btn sm admin-only" data-pre="${i}">Préenregistrer le protocole</button></details>`;
+    const r = sprt(c.g.b_only || 0, c.g.a_only || 0, p.protocole), [k, txt] = DEC[r.decision], pr = p.protocole;
+    return h`<div style="margin-top:8px"><div class="row"><b>Protocole séquentiel (SPRT, unilatéral)</b><span class="badge ${k}">${r.decision.replaceAll('_', ' ')}</span></div><p class="sub">${txt}</p>
+      <p class="sub">LLR ${r.llr.toFixed(3).replace('.', ',')} · bornes ${r.lower.toFixed(3).replace('.', ',')} / ${r.upper.toFixed(3).replace('.', ',')} · ${r.n_discordantes}/${pr.max_discordant} paires discordantes · α=${pr.alpha} β=${pr.beta} p1=${pr.p1} · préenregistré le ${new Date(p.t * 1000).toLocaleString('fr-FR')} · empreinte ${p.sha.slice(0, 12)}${c.g.complete ? '' : ' · résultats partiels (fragments manquants)'}</p></div>`;
+  }
+  /* ---------- carnet de recherche : notes horodatees en ajout seul, jamais de secret ---------- */
+  async function notes(v) {
+    const d = await api('/api/v1/x/notebook?kind=' + encodeURIComponent(ui.nk) + '&ref=' + encodeURIComponent(ui.nr) + '&q=' + encodeURIComponent(ui.nq)).catch(e => ({ erreur: e.message })); if (v !== busy) return;
+    if (d.erreur) { q('#cv').innerHTML = `<section class="card"><p class="err">${esc(d.erreur)}</p></section>`; return }
+    q('#cv').innerHTML = String(h`<section class="card"><div class="card-h"><h2>Carnet de recherche</h2><span class="sub">notes horodatées en ajout seul · liées à une tâche, une comparaison, un modèle ou une campagne</span></div>
+      <div class="ff"><label class="f">Type<select id="nk"><option value="">Tous</option>${d.kinds.map(k => h`<option ${k === ui.nk ? raw('selected') : ''}>${k}</option>`)}</select></label><label class="f">Référence<input id="nr" value="${ui.nr}" placeholder="t_…, sha, expérience|groupe"></label><label class="f">Recherche<input id="nq" value="${ui.nq}"></label></div>
+      <div class="admin-only" style="margin:10px 0"><textarea id="nt" rows="3" style="width:100%" placeholder="${ui.nfix ? 'Correction de la note #' + ui.nfix : 'Nouvelle note (jamais de jeton, chemin local ni adresse privée : refusée sans rien enregistrer)'}"></textarea><div class="row" style="margin-top:6px"><button class="btn sm" id="na">${ui.nfix ? 'Ajouter la correction' : 'Ajouter la note'}</button>${ui.nfix ? h`<button class="btn sm" id="nc">Annuler la correction</button>` : ''}</div></div>
+      ${d.notes.length ? h`<div class="tbl-wrap"><table class="t"><thead><tr><th>#</th><th>Quand</th><th>Type</th><th>Référence</th><th>Note</th><th></th></tr></thead><tbody>${d.notes.map(n => h`<tr><td>${n.seq}</td><td class="sub">${new Date(n.t * 1000).toLocaleString('fr-FR')}</td><td>${n.kind}</td><td class="mono sub">${n.ref.length > 40 ? n.ref.slice(0, 40) + '…' : n.ref}</td><td style="white-space:pre-wrap">${n.text}${n.corrige ? h`<div class="sub">corrige la note #${n.corrige}</div>` : ''}</td><td>${n.kind === 'protocole' ? '' : h`<button class="btn sm admin-only" data-fix="${n.seq}" data-kind="${n.kind}" data-ref="${n.ref}">Corriger</button>`}</td></tr>`)}</tbody></table></div>` : empty('Aucune note pour ce filtre.', 'logs')}
+      <p class="sub">Une note ne se modifie ni ne se supprime : une correction est une nouvelle note qui désigne l’ancienne. Les protocoles séquentiels préenregistrés apparaissent ici (type « protocole »).</p></section>`);
+    if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
+    q('#nk').onchange = e => { ui.nk = e.target.value; draw() }; q('#nr').onchange = e => { ui.nr = e.target.value.trim(); draw() }; q('#nq').onchange = e => { ui.nq = e.target.value; draw() };
+    root.querySelectorAll('button[data-fix]').forEach(b => b.onclick = () => { ui.nfix = +b.dataset.fix; ui.nk = b.dataset.kind; ui.nr = b.dataset.ref; draw() });
+    q('#nc')?.addEventListener('click', () => { ui.nfix = 0; draw() });
+    q('#na').onclick = async () => { try { await api('/api/v1/x/notebook', { kind: ui.nk || 'general', ref: ui.nr || 'general', text: q('#nt').value, ...(ui.nfix ? { corrige: ui.nfix } : {}) }); ui.nfix = 0; toast('Note ajoutée.', 'ok'); draw() } catch (e) { toast(e.message, 'err') } };
+  }
   /* ---------- ligue : Bradley-Terry / Elo sur evaluations APPARIEES reelles + historique des champions ---------- */
   async function league(v) {
     const d = await api('/api/v1/x/reports/league').catch(e => ({ erreur: e.message })); if (v !== busy) return;
