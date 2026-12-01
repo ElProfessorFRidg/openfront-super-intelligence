@@ -22,6 +22,17 @@ def unpack(shard, idx):
     o["ptr_mask"] = np.unpackbits(shard["ptr_mask"][idx])[:S.NT * S.NB].reshape(S.NT, S.NB).astype(bool); return o
 
 
+def _git():
+    import subprocess
+    try: return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=pathlib.Path(__file__).resolve().parents[2]).stdout.strip()
+    except Exception: return None
+
+
+def _sha(path):
+    import hashlib
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--maps", default="Onion"); ap.add_argument("--difficulties", default="Easy"); ap.add_argument("--bots", default="8"); ap.add_argument("--envs", type=int, default=12)
@@ -59,14 +70,16 @@ def main():
             lab = (A + [(0, 0, 0)] * S.M_SUB)[:S.M_SUB]
             frac = np.array([float(x[2]) if isinstance(x[2], float) else (float(S.FRACS[x[2]]) if x[0] in S.PARAM_TYPES else 0.0) for x in lab], np.float32)       # fraction REELLE envoyee (continue pour v5)
             lab = [(x[0], x[1], (int(np.abs(S.FRACS - x[2]).argmin()) if isinstance(x[2], float) else x[2])) for x in lab]       # etiquette discrete = indice le plus proche
+            src = 0                                                   # SCHEMA 2 (STR-017) : source de l'action EXECUTEE : 0 professeur, 1 eleve (DAgger), 2 bruit ; le LABEL reste toujours celui du professeur
             if a.eps > 0 and rng.random() < a.eps:                  # divergence d'etat : on EXECUTE une action legale aleatoire, l'etiquette reste celle du professeur
-                tl = np.flatnonzero(o["type_mask"]); t = int(rng.choice(list(tl))); pl = np.flatnonzero(o["ptr_mask"][t]); A = [(t, int(rng.choice(list(pl))) if len(pl) else 0, rng.randrange(len(S.FRACS)))]
-            if students[i] is not None and rng.random() >= a.beta: A = students[i].act(o, st, costs, cands)          # DAgger : l'ELEVE conduit la partie ; etiquette = professeur
-            acts.append(A); rec.append((pack(o), np.array([x[0] for x in lab]), np.array([x[1] for x in lab]), np.array([x[2] for x in lab]), frac))
+                tl = np.flatnonzero(o["type_mask"]); t = int(rng.choice(list(tl))); pl = np.flatnonzero(o["ptr_mask"][t]); A = [(t, int(rng.choice(list(pl))) if len(pl) else 0, rng.randrange(len(S.FRACS)))]; src = 2
+            if students[i] is not None and rng.random() >= a.beta: A = students[i].act(o, st, costs, cands); src = 1          # DAgger : l'ELEVE conduit la partie ; etiquette = professeur
+            ex = (list(A) + [(0, 0, 0)] * S.M_SUB)[:S.M_SUB]; xfrac = np.array([float(x[2]) if isinstance(x[2], float) else (float(S.FRACS[x[2]]) if x[0] in S.PARAM_TYPES else 0.0) for x in ex], np.float32)       # actions EXECUTEES (distinctes des labels)
+            acts.append(A); rec.append((pack(o), np.array([x[0] for x in lab]), np.array([x[1] for x in lab]), np.array([x[2] for x in lab]), frac, src, np.array([x[0] for x in ex]), np.array([x[1] for x in ex]), np.array([(x[2] if not isinstance(x[2], float) else int(np.abs(S.FRACS - x[2]).argmin())) for x in ex]), xfrac))
         rew, done, info = env.step(acts)
         for i in range(a.envs):
             if rec[i] is None: continue
-            p, t, q, r_, fr_ = rec[i]; eps[i].append((p, t, q, r_, rew[i], fr_))
+            p, t, q, r_, fr_, src_, xt_, xp_, xpar_, xfr_ = rec[i]; eps[i].append((p, t, q, r_, rew[i], fr_, src_, xt_, xp_, xpar_, xfr_))
             if done[i]:
                 inf = info[i]; ep_counter += 1; E = eps[i]; ret = 0.0; rets = []
                 for x in reversed(E): ret = x[4] + 0.997 * ret; rets.append(ret)
@@ -74,13 +87,14 @@ def main():
                 for j, x in enumerate(E):
                     for k, v in x[0].items(): buf.setdefault(k, []).append(v)
                     buf.setdefault("types", []).append(x[1]); buf.setdefault("ptrs", []).append(x[2]); buf.setdefault("params", []).append(x[3]); buf.setdefault("frac", []).append(x[5])
+                    buf.setdefault("src", []).append(np.full(S.M_SUB, x[6], np.int8)); buf.setdefault("x_types", []).append(x[7]); buf.setdefault("x_ptrs", []).append(x[8]); buf.setdefault("x_params", []).append(x[9]); buf.setdefault("x_frac", []).append(x[10])        # schema 2
                     buf.setdefault("reward", []).append(np.float32(x[4])); buf.setdefault("ret", []).append(np.float32(rets[j])); buf.setdefault("ep", []).append(np.int32(ep_counter + a.seed * 100000))
                     buf.setdefault("step", []).append(np.int32(j)); buf.setdefault("win", []).append(np.int8(inf["win"])); buf.setdefault("last", []).append(np.int8(j == len(E) - 1))
                 n += len(E); stats["episodes"] += 1; stats["wins"] += int(inf["win"]); stats["decisions"] = n
                 meta.append({"ep": ep_counter + a.seed * 100000, "map": inf["cfg"]["map"], "difficulty": inf["cfg"]["difficulty"], "bots": inf["cfg"]["bots"], "end": inf["end"], "win": inf["win"], "steps": inf["steps"], "tick": inf["tick"], "progress": inf["progress"]})
                 eps[i] = []; teachers[i] = TCls(seed=a.seed * 1000 + ep_counter + 7, **tp); flush()
                 print(f"[{n:6d}/{a.decisions}] ep {ep_counter:4d} {inf['cfg']['map']:12s} {inf['cfg']['difficulty']:10s} {inf['end']:18s} steps={inf['steps']:4d} prog={inf['progress']:.2f} | victoires {stats['wins']}/{stats['episodes']} | {n/(time.time()-t0):.0f} dec/s", flush=True)
-    flush(final=True); (out / f"meta_{a.seed}.json").write_text(json.dumps({"stats": stats, "episodes": meta, "args": vars(a), "obs_profile": S.OBS_PROFILE, "n_players": S.N_PLAYERS, "seconds": round(time.time() - t0)}, indent=1), encoding="utf-8"); env.close(); print("termine", stats)
+    flush(final=True); (out / f"meta_{a.seed}.json").write_text(json.dumps({"schema": 2, "stats": stats, "episodes": meta, "args": vars(a), "code_commit": _git(), "fracs": S.FRAC_PROFILE, "teacher": a.teacher, "student_sha256": (_sha(a.student) if a.student else None), "ep_id_formule": "ep_counter + seed*100000 (UNIQUE seulement si seed distinct par collecte)", "obs_profile": S.OBS_PROFILE, "n_players": S.N_PLAYERS, "seconds": round(time.time() - t0)}, indent=1), encoding="utf-8"); env.close(); print("termine", stats)
 
 
 if __name__ == "__main__":

@@ -69,14 +69,19 @@ def run(a):
     arch = {k: v for k, v in (('d', a.d_model), ('layers', a.layers), ('heads', a.heads), ('ff', a.ff)) if v}; model = PolicyV2(**arch).to(dev); wh = WorldHead(model.d).to(dev); params = list(model.parameters()) + (list(wh.parameters()) if a.method in ("ssl", "both") else [])
     opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=1e-4); amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=(dev == "cuda"))
     w_ep = np.where(data.D["win"] == 1, 1.0, a.loser_weight).astype(np.float32)               # poids par decision (filtrage)
+    if a.dagger_uniform:
+        if "src" not in data.D: raise SystemExit("--dagger-uniform exige le champ `src` (collectes avec schema >= 2) : les anciens shards DAgger ne distinguent pas actions etudiant/professeur")
+        w_ep = np.where(data.D["src"][:, 0] > 0, 1.0, w_ep).astype(np.float32)
     tr = data.tr if a.method in ("ssl", "both") else data.tr[w_ep[data.tr] > 0]             # bc seul : on retire les decisions de poids nul ; "both" : TOUTES les trajectoires (le terme BC est pondere par w, le modele du monde apprend aussi des defaites)
     print(f"methode={a.method} decisions d'entrainement utilisees={len(tr)} (poids perdants={a.loser_weight})", flush=True); hist = []
 
     def losses(idx, train):
         o, act, ex = data.batch(idx, dev); w = torch.from_numpy(w_ep[idx]).to(dev); out = {}
         with torch.autocast(**amp):
-            r = model.act(o, actions=act); ctx, _, _ = model.encode(o)
-            if a.method in ("bc", "both"): out["bc"] = -(r["logp"].float() * w).sum() / w.sum().clamp(min=1e-6)
+            r = model.act(o, actions=act); ctx = model.encode(o)[0] if a.method in ("ssl", "both") else None      # STR-023 : le 2e encodage n'est utile qu'au modele du monde (BC pur : calcul inutile, gradients inchanges)
+            if a.method in ("bc", "both"):
+                out["bc"] = -(r["logp"].float() * w).sum() / w.sum().clamp(min=1e-6)
+                if not train: losses.stash = (float((r["logp"].float() * w).sum()), float(w.sum()), float(r["logp"].float().sum()), int(len(idx)))      # validation GLOBALE : somme ponderee / somme des poids sur TOUT le jeu (pas la moyenne de rapports par lot) ; NLL non ponderee en plus
             if a.method in ("ssl", "both"):
                 emb = sum(model.type_emb(act["types"][:, k]) for k in range(S.M_SUB)); fut, wl, rt = wh(ctx, emb)
                 m = ex["fmask"].float().unsqueeze(-1); out["wm_fut"] = (F.smooth_l1_loss(fut.float(), ex["fut"], reduction="none") * m).sum() / (m.sum() * len(SELF_IDX)).clamp(min=1)
@@ -98,21 +103,23 @@ def run(a):
             if a.steps and steps_done >= a.steps: break
         raw = None
         if ema is not None: raw = {k: v.detach().clone() for k, v in model.state_dict().items()}; model.load_state_dict(ema)       # validation/sauvegarde sur les poids MOYENNES
-        model.eval(); vacc = {}
+        model.eval(); vacc = {}; vg = []
         with torch.no_grad():
             for i in range(0, len(data.va), a.bs):
                 idx = data.va[i:i + a.bs]; L = losses(np.sort(idx), False)
                 for k, v in L.items(): vacc.setdefault(k, []).append(v.item())
-        if a.select == "bc": vtot = float(np.mean(vacc["bc"]))                                                          # objectif de politique
+                if getattr(losses, "stash", None): g = losses.stash; vg = [x + y for x, y in zip(vg, g)] if vg else list(g); losses.stash = None
+        vglob = (-vg[0] / max(vg[1], 1e-9)) if vg else None; vunif = (-vg[2] / max(vg[3], 1)) if vg else None                # perte GLOBALE ponderee et NLL non ponderee (comparables entre ponderations)
+        if a.select == "bc": vtot = float(vglob if vglob is not None else np.mean(vacc["bc"]))                          # objectif de politique : perte GLOBALE (STR-018), plus la moyenne naive des lots
         elif a.select == "dyn": vtot = float(np.mean(vacc["wm_fut"])) + float(np.mean(vacc["wm_ret"]))                  # dynamique (hors tete victoire)
         else: vtot = sum(float(np.mean(v)) for v in vacc.values())
         if vtot < best["val"]: best.update(val=vtot, epoch=ep, state={k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
         if vtot <= best["val"] and best["epoch"] == ep:                              # SAUVEGARDE a chaque amelioration (un redemarrage de la session ne perd plus la meilleure epoque)
-            _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / "ckpt_latest.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"partial": True, "best_epoch": ep, "val": vtot}}, keep=0)
+            _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / "ckpt_latest.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"partial": True, "best_epoch": ep, "val": vtot}, **({"wh": wh.state_dict()} if a.method in ("ssl", "both") else {})}, keep=0)
         if a.save_every_epoch:
             _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / f"ckpt_e{ep:02d}.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"epoch": ep, "val": vtot}}, keep=0)
         if raw is not None: model.load_state_dict(raw); model.train()
-        rec = {"epoch": ep, "steps": steps_done, "val_total": vtot, **{"train_" + k: float(np.mean(v)) for k, v in acc.items()}, **{"val_" + k: float(np.mean(v)) for k, v in vacc.items()}}; hist.append(rec); print({k: round(v, 4) for k, v in rec.items()}, flush=True)
+        rec = {"epoch": ep, "steps": steps_done, "val_total": vtot, **{"train_" + k: float(np.mean(v)) for k, v in acc.items()}, **{"val_" + k: float(np.mean(v)) for k, v in vacc.items()}, "val_bc_global": vglob, "val_nll_uniforme": vunif}; hist.append(rec); print({k: round(v, 4) for k, v in rec.items()}, flush=True)
         if a.steps and steps_done >= a.steps: break
         if patience_stop(ep, best["epoch"], a.patience): print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -123,5 +130,5 @@ def run(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--method", choices=["bc", "ssl", "both"], required=True); ap.add_argument("--data", default="data/demos_v2/shard_*.npz"); ap.add_argument("--out", required=True)
-    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--ema", type=float, default=0.0, help="moyenne exponentielle des POIDS (ex. 0,999) : stabilise les checkpoints (variabilite constatee entre epoques voisines) ; la validation et les sauvegardes utilisent les poids moyennes"); ap.add_argument("--save-every-epoch", action="store_true", help="sauvegarde ckpt_eNN.pt a CHAQUE epoque (selection ulterieure par la force de jeu)"); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
+    ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--dagger-uniform", action="store_true", help="STR-017 : les decisions dont l'action EXECUTEE venait de l'eleve/du bruit (champ `src` > 0 des collectes recentes) ne sont PAS ponderees par l'issue de la partie (elles portent des labels experts sur des etats de recuperation)"); ap.add_argument("--ema", type=float, default=0.0, help="moyenne exponentielle des POIDS (ex. 0,999) : stabilise les checkpoints (variabilite constatee entre epoques voisines) ; la validation et les sauvegardes utilisent les poids moyennes"); ap.add_argument("--save-every-epoch", action="store_true", help="sauvegarde ckpt_eNN.pt a CHAQUE epoque (selection ulterieure par la force de jeu)"); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
     run(ap.parse_args())
