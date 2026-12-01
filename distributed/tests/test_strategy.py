@@ -136,6 +136,16 @@ def _engine():
     return (ROOT / "vendor/openfront-engine/node_modules").exists() and (ROOT / "adapter").exists()
 
 
+class FrozenDefaults(unittest.TestCase):
+    @unittest.skipUnless(__import__("importlib.util").util.find_spec("numpy") is not None, "numpy absent : verification faite la ou le professeur est importable")
+    def test_frozen_defaults_equal_real_teacher_signature(self):
+        import inspect
+        from ofsi.rl2.teacher_v2 import TeacherV2
+        from ofsi.rl2 import space as S
+        real = {k: p.default for k, p in inspect.signature(TeacherV2.__init__).parameters.items() if k in SD.V2}
+        self.assertEqual(SD.V2_DEFAULTS, real); self.assertEqual(SD.N_FRACS, len(S.FRACS))
+
+
 @unittest.skipUnless(_engine() and os.environ.get("OFSI_SKIP_REAL") != "1" and __import__("importlib.util").util.find_spec("torch") is not None,
                      "moteur OpenFront ou PyTorch absent de CET interpreteur (lancer avec .venv/bin/python)")
 class RealEngine(unittest.TestCase):

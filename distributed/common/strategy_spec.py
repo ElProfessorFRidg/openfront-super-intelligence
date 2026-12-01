@@ -80,11 +80,13 @@ def validate_params(p):
     return out
 
 
+# Valeurs par defaut de TeacherV2.__init__ FIGEES ici (le coordinateur n'a ni numpy ni ofsi/) ; un test verifie qu'elles restent egales a la signature reelle.
+V2_DEFAULTS = {'ratio': 1.5, 'naval': True, 'diplomacy': True, 'nuke': True, 'city_per_tiles': 3500, 'reserve': 0.3, 'send': 3, 'expand': 2, 'defend': 0.5, 'ally_mode': 'none', 'ally_ratio': 0.6}
+
+
 def defaults(base):
     """Valeurs par defaut EFFECTIVES de chaque parametre pour une base (signature des classes + setdefault ally_mode='threats' de v3/v5)."""
-    import inspect
-    from ofsi.rl2.teacher_v2 import TeacherV2
-    d = {k: p.default for k, p in inspect.signature(TeacherV2.__init__).parameters.items() if k in V2}
+    d = dict(V2_DEFAULTS)
     if base in ("v3", "v5"): d["ally_mode"] = "threats"
     if base == "v3": d["rules"] = ",".join(V3_RULES)
     if base == "v4": d["mods"] = "none"
