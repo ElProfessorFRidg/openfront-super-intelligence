@@ -1,7 +1,7 @@
 """Tests de l'installateur : transfert reprenable, runtime isole (bundle hors ligne reel : venv + pip --no-index, faux Node/moteur sous Linux), mises a jour distantes
 (canaux, rollout, anti-rejeu, halt, revocation), service Windows (plans), profils, installation A/B. Les parties Windows reelles (SCM, ACL) sont testees par la CI windows-latest.
 Lancer : python -m unittest distributed.tests.test_exe_install -v"""
-import hashlib, http.server, io, json, os, pathlib, stat, subprocess, sys, tarfile, tempfile, threading, time, unittest, zipfile
+import hashlib, platform, http.server, io, json, os, pathlib, stat, subprocess, sys, tarfile, tempfile, threading, time, unittest, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common import ed25519, bundle as B
 from distributed.exe import lite, release, secrets as sec, core, transfer, runtime, remote, updater, winservice, supervisor, cli
@@ -382,7 +382,7 @@ class WizardTests(TmpHome):
         from distributed.exe import wizard
         c = FakeCoordinator(); said = []
         # url refuse d'abord (port ferme), l'utilisateur corrige l'adresse puis la connexion marche
-        bad = f"http://127.0.0.1:{free_port()}"; seq = iter([str(self.home.root), bad, "n", "n", "o", c.url, "pc", "", "", "balanced", "o", "manual", "n", "n", "n"])      # dossier, url KO, pas de proxy, ne pas continuer, reessayer, bonne url, nom, cle, releases, profil, gpu, demarrage, exes, runtime, start
+        bad = f"http://127.0.0.1:{free_port()}"; seq = iter(["", str(self.home.root), bad, "n", "n", "o", c.url, "pc", "", "", "balanced", "o", "manual", "n", "n", "n"])      # code (Entree = manuel), dossier, url KO, pas de proxy, ne pas continuer, reessayer, bonne url, nom, cle, releases, profil, gpu, demarrage, exes, runtime, start
         def ask(prompt): return next(seq)
         io = wizard.IO({}, say=said.append, ask=ask, secret=lambda p: "TOKEN1")
         os.environ["NO_PROXY"] = "127.0.0.1"
@@ -474,3 +474,66 @@ class ServiceAndProfileTests(TmpHome):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConnectCodeTests(TmpHome):
+    """Installation « un seul code » : le code de connexion contient serveur + jeton + cle ; l'assistant n'a plus rien a demander."""
+    def io(self, answers):
+        from distributed.exe import wizard
+        out = []; return wizard.IO(answers, say=out.append, scripted=True), out
+    def test_roundtrip_and_errors(self):
+        from distributed.common import connect_code as CC
+        c = CC.encode("https://ofsi.exemple.fr/", "enr_ABC-def_123", "ab" * 32, "https://rel.exemple.fr/")
+        self.assertTrue(c.startswith("OFSI1-")); d = CC.decode("  " + c + "\n")
+        self.assertEqual(d, {"url": "https://ofsi.exemple.fr", "token": "enr_ABC-def_123", "public_key": "ab" * 32, "releases": "https://rel.exemple.fr"})
+        self.assertEqual(CC.find("OFSI-Setup_" + c + ".exe")["token"], "enr_ABC-def_123"); self.assertIsNone(CC.find("OFSI-Setup.exe", ""))
+        body, crc = c[6:].rsplit("-", 1)
+        for bad in ("bonjour", c[:-1] + ("0" if c[-1] != "0" else "1"), "OFSI1-" + body[:-3] + "-" + crc):
+            with self.assertRaises(CC.CodeError): CC.decode(bad)
+        with self.assertRaises(CC.CodeError): CC.encode("ftp://x", "t")
+        with self.assertRaises(CC.CodeError): CC.encode("https://x", "")
+
+    def test_js_encoder_is_identical_to_python(self):
+        import shutil, subprocess
+        from distributed.common import connect_code as CC
+        node = shutil.which("node")
+        if not node: self.skipTest("node absent")
+        src = (pathlib.Path(__file__).resolve().parents[1] / "coordinator" / "web" / "js" / "operator.js").read_text(encoding="utf-8")
+        fn = src[src.index("const CRC = "):src.index("export function showEnroll")].replace("export function", "function")
+        cases = [("https://ofsi.exemple.fr", "enr_x", "", ""), ("http://127.0.0.1:8787/", "enr_" + "Z9_-" * 10, "cd" * 32, "https://r.fr/")]
+        js = fn + "\nconst C=" + json.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>connectCode(...c))))"
+        out = json.loads(subprocess.run([node, "--input-type=module"], input=js, capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [CC.encode(*c) for c in cases])
+
+    def test_express_wizard_with_only_the_code_configures_everything(self):
+        from distributed.exe import wizard
+        from distributed.common import connect_code as CC
+        c = FakeCoordinator(); code = CC.encode(c.url, "ENROLL-CODE-1", "ef" * 32)
+        try:
+            os.environ["NO_PROXY"] = "127.0.0.1"
+            io, out = self.io({"code": code, "home": str(self.home.root), "install_exes": False, "install_runtime": False, "start": False, "autostart": "manual"})
+            self.assertEqual(wizard.run(None, io, components=True), 0)
+        finally: c.close(); os.environ.pop("NO_PROXY", None)
+        cfg = json.loads(self.home.config.read_text()); raw = self.home.config.read_text()
+        self.assertEqual((cfg["coordinator"], cfg["public_key"], cfg["profile"]), (c.url, "ef" * 32, "balanced")); self.assertEqual(cfg["name"], (platform.node() or "pc")[:32])
+        self.assertEqual(sec.reveal(cfg["enroll_token"]), "ENROLL-CODE-1"); self.assertNotIn("ENROLL-CODE-1", raw); txt = "\n".join(out)
+        self.assertIn("Code de connexion reconnu", txt); self.assertIn("serveur joignable", txt); self.assertNotIn("ENROLL-CODE-1", txt)
+
+    def test_code_from_exe_name_and_bad_code_aborts(self):
+        from distributed.exe import wizard
+        from distributed.common import connect_code as CC
+        code = CC.encode("https://ofsi.exemple.fr", "T1"); old = sys.argv[0]
+        try:
+            sys.argv[0] = str(self.tmp / f"OFSI-Setup_{code}.exe"); io, _ = self.io({}); self.assertEqual(wizard.connection_code(io)["token"], "T1")
+        finally: sys.argv[0] = old
+        io, _ = self.io({"code": "OFSI1-abcdefghijklmnopqrst-00000000", "home": str(self.home.root)})
+        with self.assertRaises(wizard.Aborted): wizard.run(None, io)
+        self.assertFalse(self.home.config.exists())
+
+    def test_setup_cli_accepts_code(self):
+        from distributed.exe import cli
+        from distributed.common import connect_code as CC
+        code = CC.encode("https://ofsi.exemple.fr", "ENR-CLI-9", "aa" * 32)
+        self.assertEqual(cli.main(["--home", str(self.home.root), "setup", "--code", code, "--yes", "--json"]), 0)
+        cfg = json.loads(self.home.config.read_text()); self.assertEqual((cfg["coordinator"], cfg["public_key"]), ("https://ofsi.exemple.fr", "aa" * 32)); self.assertEqual(sec.reveal(cfg["enroll_token"]), "ENR-CLI-9")
+        self.assertNotEqual(cli.main(["--home", str(self.home.root), "setup", "--code", "OFSI1-pasbon", "--yes", "--json"]), 0)

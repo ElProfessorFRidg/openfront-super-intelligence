@@ -146,12 +146,20 @@ export async function addMachine() {
   const f = d.el.querySelector('#en'); f.querySelector('[data-x]').onclick = d.close;
   f.onsubmit = async e => { e.preventDefault(); try { const r = await api('/api/v1/enroll-tokens', { label: f.label.value }); d.close(); showEnroll(r.enroll_token); refreshAll() } catch (x) { f.querySelector('#es').textContent = x.message; f.querySelector('#es').className = 'err' } };
 }
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return s => { let c = 0xFFFFFFFF; for (let i = 0; i < s.length; i++) c = t[(c ^ s.charCodeAt(i)) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 } })();
+/* Code de connexion : meme algorithme que distributed/common/connect_code.py (teste) : OFSI1-<base64url(JSON compact)>-<crc32> */
+export function connectCode(url, token, key = '', releases = '') {
+  const d = { u: url.replace(/\/+$/, ''), t: token }; if (key) d.k = key; if (releases) d.r = releases.replace(/\/+$/, '');
+  const body = btoa(JSON.stringify(d).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return 'OFSI1-' + body + '-' + CRC(body).toString(16).padStart(8, '0');
+}
 export function showEnroll(token) {
-  const url = location.origin;
-  const d = dialog({ title: 'Brancher un ordinateur', body: `<p class="mut">Sur le PC à ajouter, lancez <b>OFSI-Lite</b> (ou OFSI-Setup) : l’assistant demande ces deux valeurs.</p>
-    <label class="f">Adresse du coordinateur<input readonly value="${esc(url)}" id="eu" onfocus="this.select()"></label><label class="f">Jeton d’enrôlement<input readonly value="${esc(token)}" id="et" onfocus="this.select()"></label>
-    <details><summary class="mut" style="cursor:pointer">Installation sans assistant (ligne de commande)</summary><pre class="json" style="margin-top:8px">OFSI-Lite --url &lt;adresse des releases&gt; --yes
-OFSI-Setup setup --url ${esc(url)} --token-file jeton.txt --yes
-OFSI-Worker start</pre></details>`, footer: `<button class="btn" id="cu">Copier l’adresse</button><button class="btn pri" id="ct">Copier le jeton</button>` });
-  import('./util.js').then(u => { d.el.querySelector('#cu').onclick = () => u.copy(url, 'Adresse copiée.'); d.el.querySelector('#ct').onclick = () => u.copy(token, 'Jeton copié.') });
+  const c = state.console || {}, url = c.public_url || location.origin, code = connectCode(url, token, c.signing_pubkey || '', c.releases_url || '');
+  const d = dialog({ title: 'Brancher un ordinateur', body: `<p class="mut">Sur le PC à ajouter, lancez <b>OFSI-Setup</b> (ou OFSI-Lite) et collez ce <b>code de connexion</b> : il contient l’adresse du serveur, le jeton et la clé de signature. L’assistant fait le reste (réglages recommandés, démarrage automatique), le PC apparaît ici sous son nom.</p>
+    <label class="f">Code de connexion<textarea readonly id="ec" rows="3" style="font-family:var(--mono);font-size:12px;word-break:break-all" onfocus="this.select()">${esc(code)}</textarea></label>
+    <p class="sub">Encore plus simple : renommez l’EXE téléchargé en <span class="mono">OFSI-Setup_${esc(code.slice(0, 12))}….exe</span> (nom complet copié par le bouton ci-dessous) ou posez un fichier <span class="mono">ofsi-code.txt</span> contenant ce code à côté de l’EXE : aucune saisie.</p>
+    <p class="sub">Ce code contient le jeton d’enrôlement : transmettez-le comme un mot de passe. Il se révoque dans Administration › Jetons.</p>
+    <details><summary class="mut" style="cursor:pointer">Valeurs séparées / ligne de commande</summary><label class="f">Adresse du coordinateur<input readonly value="${esc(url)}" onfocus="this.select()"></label><label class="f">Jeton d’enrôlement<input readonly value="${esc(token)}" onfocus="this.select()"></label><pre class="json" style="margin-top:8px">OFSI-Setup setup --code ${esc(code)} --yes
+OFSI-Worker start</pre></details>`, footer: `<button class="btn" id="cn">Copier le nom d’EXE</button><button class="btn pri" id="cc">Copier le code</button>` });
+  import('./util.js').then(u => { d.el.querySelector('#cc').onclick = () => u.copy(code, 'Code copié.'); d.el.querySelector('#cn').onclick = () => u.copy('OFSI-Setup_' + code + '.exe', 'Nom d’EXE copié.') });
 }

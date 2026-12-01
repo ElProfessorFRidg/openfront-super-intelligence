@@ -48,11 +48,40 @@ def _valid_url(v):
 def _valid_key(v): return None if not v or (len(v) == 64 and all(c in "0123456789abcdefABCDEF" for c in v)) else "cle publique Ed25519 : 64 caracteres hexadecimaux"
 
 
+EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True}
+
+
+def connection_code(io):
+    """Code de connexion (une seule chaine : serveur + jeton + cle) : reponse `code`, variable OFSI_CONNECT_CODE, fichier `ofsi-code.txt` a cote de l'EXE,
+    ou nom de l'EXE lui-meme (ex. « OFSI-Setup_OFSI1-....exe » telecharge depuis le tableau de bord). Sinon : question (Entree = configuration manuelle)."""
+    from distributed.common import connect_code as CC
+    exe = pathlib.Path(sys.argv[0] if sys.argv and sys.argv[0] else "")
+    side = exe.parent / "ofsi-code.txt"
+    try: side_txt = side.read_text(encoding="utf-8")[:4000] if side.is_file() else ""
+    except OSError: side_txt = ""
+    if "code" in io.answers:
+        try: return CC.decode(str(io.answers["code"]))
+        except CC.CodeError as e: raise Aborted(f"code : {e}")
+    found = CC.find(os.environ.get("OFSI_CONNECT_CODE", ""), exe.name, side_txt)
+    if found or io.scripted: return found
+    while True:
+        v = io.ask("code_prompt", "Collez le CODE DE CONNEXION donne par le tableau de bord (Entree = configuration manuelle)", "", secret=False)
+        if not v: return None
+        try: return CC.decode(v)
+        except CC.CodeError as e: io.say("  ! " + str(e))
+
+
 def run(home_arg=None, io=None, components=True):
     from distributed.exe import connect, setupx, supervisor, autostart, runtime
     io = io or IO(); say = io.say
     say("=" * 64); say(f" OpenFront SI - assistant d'installation (v{core.EXE_VERSION})"); say("=" * 64)
     say("Cet assistant configure ce PC comme noeud de calcul. Rien n'est installe sans votre accord ;\nvous pourrez tout changer ensuite (OFSI-Manager).\n")
+    code = connection_code(io)
+    if code:          # installation EXPRESS : le code suffit ; une seule confirmation, reglages recommandes (modifiables ensuite dans OFSI-Manager)
+        say(f"Code de connexion reconnu : serveur {core.redact_url(code['url'])}, jeton fourni" + (", cle de signature fournie" if code["public_key"] else "") + ".")
+        io.answers = {**{"url": code["url"], "token": code["token"], "public_key": code["public_key"], "update_url": code["releases"]}, **io.answers}
+        if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage a l'ouverture de session, runtime complet) ?", True):
+            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **io.answers}
     home = core.Home(io.ask("home", "1/8  Dossier d'installation", home_arg or str(core.default_home()))); home.ensure(); cfg = core.read_json(home.config, {}) or {}
     legacy = setupx.detect_v14(home)
     if legacy["present"]: say(f"  Installation existante detectee (identite et {legacy['checkpoints']} checkpoint(s) conserves, configuration sauvegardee avant modification).")

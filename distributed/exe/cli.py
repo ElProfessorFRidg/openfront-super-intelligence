@@ -21,6 +21,7 @@ def build_parser():
     p = P("setup", help="verifier/reparer/configurer l'installation")
     p.add_argument("--check", action="store_true"); p.add_argument("--repair", action="store_true"); p.add_argument("--deep", action="store_true", help="sonde aussi PyTorch/CUDA (plus lent)")
     p.add_argument("--url"); p.add_argument("--name"); p.add_argument("--proxy"); p.add_argument("--public-key"); p.add_argument("--runtime-root"); p.add_argument("--token-file")
+    p.add_argument("--code", help="code de connexion OFSI1-... (serveur + jeton + cle de signature en une seule chaine) ; remplace --url/--token-file/--public-key")
     p.add_argument("--machine-scope", action="store_true", help="jeton DPAPI portee machine (compte de service)"); p.add_argument("--cpu-only", action="store_true"); p.add_argument("--max-cores", type=int); p.add_argument("--force", action="store_true")
     p.add_argument("--noninteractive", action="store_true"); p.add_argument("--yes", action="store_true", help="consentement explicite (mode non interactif)"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--install-runtime", action="store_true", help="installe le runtime (venv + torch CPU/CUDA + Node + moteur) ; voir aussi la commande `runtime`"); p.add_argument("--bundle", help="bundle hors ligne (Full Setup)"); p.add_argument("--rollback-migration", action="store_true")

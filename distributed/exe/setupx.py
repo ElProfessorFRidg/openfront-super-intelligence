@@ -228,6 +228,11 @@ def run(args, home):
         r = install_runtime(home, args.runtime_root, args.dry_run, None, getattr(args, 'bundle', None)); core.emit(r, as_json, json.dumps(r)); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ
     if args.repair:
         r = repair(home, dry_run=args.dry_run); core.emit(r, as_json, "\n".join(r["actions"]) or "Rien a reparer."); return core.EXIT_OK
+    if getattr(args, "code", None):
+        from distributed.common import connect_code as CC
+        try: cc = CC.decode(args.code)
+        except CC.CodeError as e: core.emit({"ok": False, "error": str(e)}, as_json, f"Code de connexion refuse : {e}"); return core.EXIT_CONFIG
+        args.url = cc["url"]; args.public_key = args.public_key or cc["public_key"]; os.environ["OFSI_ENROLL_TOKEN"] = cc["token"]; args.token_file = None
     if args.url:
         if not args.yes and (args.noninteractive or not sys.stdin or not sys.stdin.isatty()):
             core.emit({"ok": False, "error": "consentement requis : ajouter --yes pour ecrire la configuration en mode non interactif"}, as_json, "Consentement requis : ajouter --yes."); return core.EXIT_USAGE

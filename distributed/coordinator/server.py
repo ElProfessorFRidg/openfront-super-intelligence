@@ -341,6 +341,7 @@ class Handler(BaseHTTPRequestHandler):
                                 ORDER BY updated DESC LIMIT 60""")
                 experiments = s.q("SELECT id,title,status FROM experiments ORDER BY created DESC LIMIT 100")
                 return self._send(200, {"write": role == "admin", "presets": PRESETS, "requirements": REQUIREMENTS,
+                                        "signing_pubkey": app.pubkey or "", "releases_url": os.environ.get("OFSI_RELEASES_URL", ""), "public_url": os.environ.get("OFSI_PUBLIC_URL", ""),
                                         "checkpoints": checkpoints, "models": models, "experiments": experiments})
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/placement", p)
             if m:
