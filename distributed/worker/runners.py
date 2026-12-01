@@ -42,12 +42,20 @@ def mcnemar_exact(b, c):
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)
 
 
+def run_name(task):
+    """Dossier de run : `dist_<tache>` (historique, mono-slot) ; en multi-slots, `dist_<tache>_<bail>` = un dossier PAR TENTATIVE (deux tentatives de la
+    meme tache sur la meme machine, l'une perimee, ne partagent jamais metrics.jsonl, STOP ni checkpoint). La reprise vient du checkpoint du coordinateur."""
+    lease = str(task.get("lease_id") or "")
+    if (task.get("slots", 1) > 1 or task.get("_isolate")) and re.fullmatch(r"l_[0-9a-f]{4,32}", lease): return f"dist_{task['id']}_{lease[-8:]}"
+    return f"dist_{task['id']}"
+
+
 class Run:
     """Processus d'une tache. `steps` = liste de commandes executees a la suite (paired_eval : deux evaluations)."""
 
     def __init__(self, task, vdir, python, env, log_path):
         self.t, self.vdir, self.py, self.env, self.log_path = task, pathlib.Path(vdir), python, env, log_path
-        self.rd = self.vdir / "runs" / f"dist_{task['id']}"; self.rd.mkdir(parents=True, exist_ok=True)
+        self.name = run_name(task); self.rd = self.vdir / "runs" / self.name; self.rd.mkdir(parents=True, exist_ok=True)
         for marker in ("STOP", "PAUSE"):          # marqueur laisse par une suspension precedente SUR CETTE machine : sinon la reprise s'arreterait
             (self.rd / marker).unlink(missing_ok=True)   # aussitot (code 0) et serait comptee comme reussie avec un travail tronque
         self.proc = None; self.steps = []; self.si = 0; self.t0 = time.time(); self.metrics_pos = 0; self.last_ck = None; self.stopping = None
@@ -132,7 +140,7 @@ class Run:
 
 class Synthetic(Run):
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "distributed/worker/synthetic_task.py", "--run", f"runs/dist_{self.t['id']}"]
+        p = self.t["params"]; cmd = [self.py, "-u", "distributed/worker/synthetic_task.py", "--run", f"runs/{self.name}"]
         cmd += _args(p, {"steps": "--steps", "step_s": "--step-s", "ckpt_every": "--ckpt-every", "fail_at": "--fail-at", "oom_at": "--oom-at", "curve": "--curve", "fail_if_init": "--fail-if-init"})
         if init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         if resume: cmd.append("--resume")
@@ -153,7 +161,7 @@ class PPOTrain(Run):
                "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs"}
 
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
+        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", self.name] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
         if resume: cmd.append("--resume")
         elif init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         self.steps = [cmd]
@@ -190,7 +198,7 @@ class Eval(Run):
             # Strategy Studio : parametres PROPRES a chaque agent (`agent_a_params`/`agent_b_params`, JSON plat) ; absents = `agent_params` commun (comportement historique)
             own = p.get(which + "_params") if which != "agent" else None
             base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
-            out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/dist_{self.t['id']}/trace_{which}.json"
+            out = f"runs/{self.name}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/{self.name}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
             self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout] if int(p.get("trace") or 0) > 0 else []))
 

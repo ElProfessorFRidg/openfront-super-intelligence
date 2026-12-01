@@ -14,6 +14,7 @@ from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env,
 from .store import J, L
 from .manual import placement
 from . import incidents, privacy
+from ..common import slots as SL
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
 OFFLINE_S = 90           # sans nouvelles depuis 90 s -> machine hors ligne
@@ -183,15 +184,16 @@ class Planner:
         score, reason = self._score(db, t, w, cap, exp_prio, gpu_backlog, running_ids, now)
         return score, vid, reason
 
-    @staticmethod
-    def _availability(w, busy, now):
+    def _availability(self, w, busy, now):
+        """`busy` : {worker: nombre de taches actives}. Multi-slots : une machine n'est « busy » que si tous ses emplacements sont pris."""
         if w["command"] in ("stop", "restart"):
             return "stopping"
         if not w["online"] or w["last_seen"] < now - OFFLINE_S:
             return "offline"
         if w["paused"]:
             return "paused"
-        return "busy" if w["id"] in busy else "free"
+        n = busy.get(w["id"], 0) if isinstance(busy, dict) else int(w["id"] in busy)
+        return "busy" if n and n >= self._slots(w, self._capacity(w)) else "free"
 
     def placement_options(self, tid=None, draft=None, retry=False, copy=False):
         """Read-only preview. The scheduler still decides at claim time under the write lock."""
@@ -214,7 +216,8 @@ class Planner:
             policy = L(t["placement"], {})
             running = {r["id"]: r["lease_worker"] for r in db.execute(
                 "SELECT id,lease_worker FROM tasks WHERE status IN ('leased','running','suspending')")}
-            busy = set(running.values())
+            busy = {}
+            for holder in running.values(): busy[holder] = busy.get(holder, 0) + 1
             priority = db.execute("SELECT priority FROM experiments WHERE id=?", (t["experiment_id"],)).fetchone()
             now = time.time()
             rows = []
@@ -237,7 +240,7 @@ class Planner:
         hw, lim = L(w["hw"], {}), L(w["limits"], {})
         cores = min(hw.get("cores", 1), lim.get("max_cores") or 10**6); ram = min(hw.get("ram_gb", 1), lim.get("max_ram_gb") or 10**6)
         gpus = [g for g in hw.get("gpus", []) if lim.get("use_gpu", True)]
-        return {"cores": cores, "ram": ram, "gpu": bool(gpus), "vram": max([g.get("vram_gb", 0) for g in gpus] or [0]), "engine": hw.get("engine", False),
+        return {"cores": cores, "ram": ram, "gpu": bool(gpus), "vram": max([g.get("vram_gb", 0) for g in gpus] or [0]), "n_gpus": len(gpus), "engine": hw.get("engine", False),
                 "torch": hw.get("torch", False), "cuda": hw.get("cuda", False) and bool(gpus), "disk": hw.get("disk_free_gb", 0), "kinds": lim.get("allowed_kinds"),
                 "max_h": lim.get("max_task_hours"), "os": hw.get("os", "")}
 
@@ -258,6 +261,39 @@ class Planner:
         if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
         return True, ""
+
+    # ---------------------------------------------------------------------  multi-slots (opt-in, categorie 04)
+    def _slots(self, w, cap):
+        """Emplacements autorises pour cette machine : 1 par defaut (comportement historique) ; > 1 seulement si limits.json le demande ET si l'agent
+        worker sait executer plusieurs taches (>= 1.6), plafonne par coeurs, RAM et profil (common/slots.py, meme regle que le worker)."""
+        lim = L(w["limits"], {})
+        if SL.requested(lim) <= 1 or not SL.agent_ok(w["agent"]): return 1
+        return SL.slot_cap(lim, cap["cores"], cap["ram"])
+
+    @staticmethod
+    def _uses_gpu(t, cap):
+        """La tache occuperait-elle le GPU de cette machine ? (necessaire : gpu=True / device cuda ; opportuniste : gpu=prefer ou PPO en device auto)."""
+        if not cap["cuda"]: return None
+        req, p = L(t["req"], {}), L(t["params"], {})
+        if req.get("gpu") is True or p.get("device") == "cuda": return "required"
+        if req.get("gpu") == "prefer" or (t["kind"] == "ppo_train" and p.get("device", "auto") != "cpu"): return "prefer"
+        return None
+
+    def _admit(self, t, cap, active):
+        """Admission multi-slots : la somme des ressources DEMANDEES (coeurs, RAM) des taches actives + la nouvelle reste <= capacite ; une seule tache GPU
+        par GPU (indice attribue). Retourne (ok, raison, indice_gpu|None)."""
+        req = L(t["req"], {}); reqs = [L(a["req"], {}) for a in active]
+        cores = sum(float(r.get("cores", 1) or 1) for r in reqs) + float(req.get("cores", 1) or 1)
+        if cores > cap["cores"]: return False, f"admission : {cores:g} coeurs demandes au total > {cap['cores']} autorises", None
+        ram = sum(float(r.get("ram_gb", 0) or 0) for r in reqs) + float(req.get("ram_gb", 0) or 0)
+        if ram > cap["ram"]: return False, f"admission : {ram:g} Go de RAM demandes au total > {cap['ram']} autorises", None
+        need = self._uses_gpu(t, cap)
+        if not need: return True, "", None
+        used = {L(a["resolved"], {}).get("gpu_index") for a in active}
+        free = [i for i in range(max(1, cap.get("n_gpus", 1))) if i not in used]
+        if free: return True, "", free[0]
+        if need == "required": return False, "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)", None
+        return True, "", None                                                    # GPU seulement prefere : execution sur CPU (CUDA masque cote worker)
 
     def _rate(self, w, t, cap):
         perf = L(w["perf"], {}).get(f"{t['kind']}:{t['unit']}")
@@ -316,14 +352,17 @@ class Planner:
             if (w["quarantine_until"] or 0) > time.time():     # disjoncteur : la machine reste visible, mais ne recoit rien (cause affichee)
                 why = f"quarantaine temporaire ({int(w['quarantine_until'] - time.time())} s) apres echecs repetes"
                 db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (why, worker_id)); return {"task": None, "reason": why}
-            busy = db.execute("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchone()
-            if busy: return {"task": None, "reason": f"tache {busy['id']} deja en cours sur cette machine"}
-            self._refresh(db); cap = self._capacity(w)
+            cap = self._capacity(w); slots = self._slots(w, cap)
+            mine = db.execute("SELECT id,req,params,kind,resolved FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall()
+            if mine and slots <= 1: return {"task": None, "reason": f"tache {mine[0]['id']} deja en cours sur cette machine"}
+            if len(mine) >= slots: return {"task": None, "reason": f"{len(mine)}/{slots} emplacements occupes sur cette machine"}
+            self._refresh(db)
             ready = [dict(r) for r in db.execute("SELECT * FROM tasks WHERE status='ready'")]
             exps = {r["id"]: dict(r) for r in db.execute("SELECT id,priority,status FROM experiments")}
             active = db.execute("SELECT id,lease_worker FROM tasks WHERE status IN ('leased','running','suspending')").fetchall()
             running_ids = {r["id"] for r in active}
-            busy_workers = {r["lease_worker"] for r in active}
+            busy_workers = {}
+            for r in active: busy_workers[r["lease_worker"]] = busy_workers.get(r["lease_worker"], 0) + 1
             competitors = None
             now = time.time()
             gpu_backlog = any(L(t["req"], {}).get("gpu") is True for t in ready)
@@ -333,6 +372,10 @@ class Planner:
                 priority = exps.get(t["experiment_id"], {}).get("priority", 0)
                 s, vid, swhy = self._candidate(db, t, w, cap, priority, gpu_backlog, running_ids, now)
                 if s is None: rejected.setdefault(swhy, []).append(t["id"]); continue
+                if slots > 1:
+                    ok, awhy, gidx = self._admit(t, cap, mine)
+                    if not ok: rejected.setdefault(awhy, []).append(t["id"]); continue
+                    t["_gpu_index"] = gidx
                 if L(t["placement"], {}).get("best"):
                     if competitors is None:
                         competitors = [(other, self._capacity(other)) for other in db.execute(
@@ -354,7 +397,8 @@ class Planner:
                 reason = "; ".join(f"{k} ({len(v)})" for k, v in rejected.items()) or ("aucune tache prete" + (f", {waiting} en attente de dependances" if waiting else ""))
                 db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (reason[:500], worker_id)); return {"task": None, "reason": reason}
             scored.sort(key=lambda x: -x[0]); s, t, vid, why = scored[0]
-            lease = "l_" + secrets.token_hex(8); resolved = L(t["resolved"], {}); resolved["version"] = vid
+            lease = "l_" + secrets.token_hex(8); resolved = L(t["resolved"], {}); resolved["version"] = vid; resolved.pop("gpu_index", None)
+            if slots > 1: resolved["gpu_index"] = t.get("_gpu_index")
             db.execute("UPDATE tasks SET status='leased', lease_id=?, lease_worker=?, lease_expires=?, resolved=?, updated=?, control='' WHERE id=?",
                        (lease, worker_id, time.time() + LEASE_S, J(resolved), time.time(), t["id"]))
             db.execute("UPDATE workers SET idle_reason='' WHERE id=?", (worker_id,))
@@ -370,6 +414,7 @@ class Planner:
             task = {k: t[k] for k in ("id", "experiment_id", "name", "kind", "unit")}
             task.update(env={**L(t["env"], {}), **resolved.get("env", {})}, params=params, req=L(t["req"], {}), inputs=L(t["inputs"], []), init_sha=resolved.get("init_sha", ""), resume_sha=t["checkpoint_sha"],
                         watch=L(t["watch"]), lease_id=lease, lease_s=LEASE_S, attempt=t["attempts"] + 1)
+            if slots > 1: task.update(slots=slots, gpu_index=resolved["gpu_index"])     # absent en mono-slot : reponse identique a l'historique
             return {"task": task, "version": L(v["manifest"]), "decision": why}
 
     # =====================================================================  suivi d'execution
