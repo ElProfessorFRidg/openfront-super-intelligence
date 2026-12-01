@@ -752,3 +752,15 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - **Pilotage** (`pilot.py`, page « Pilotage », g+i) : superviseur déterministe, dry-run par défaut, mode auto borné (2 actions, budget horaire, pause, annulation), journal de décisions, ETA en fourchette, incidents « réparé vérifié ».
 - Tests : `test_coordinator03` (27 tests), navigateur réel (page Pilotage), anciens tests inchangés (test_infra 41 OK).
 - NON fait en 03 : réparation à distance et correctifs signés par Claude (CTRL-07/08), campagnes DAG et allocation (CTRL-02–04), tests staging multi-PC, audit indépendant (CTRL-15/16), rate limiting/RBAC fin, migrations réversibles.
+
+## 2026-12-01 — Pilotage des machines depuis l'interface : démarrage automatique, redémarrage, arrêt, pause (agent 1.5)
+- Demande : depuis le tableau de bord, activer/désactiver le démarrage automatique d'un PC, l'arrêter en cours de route, le réactiver, etc.
+- Coordinateur : colonnes `workers.autostart` (état rapporté) et `autostart_want` (état voulu, durable) ; actions `restart`, `autostart_on`, `autostart_off`, `autostart_cancel` sur `/workers/<id>/control` ; `planner.autostart_sync` renvoie `autostart_want` dans les réponses hello/claim/heartbeat tant que l'écart existe ; échec ou plateforme non prise en charge => demande annulée + alerte (pas de boucle).
+- Worker 1.5 : `worker/autostart.py` (lit/applique via `autostart.ps1 -Status` / `-NoStart` / `-Remove -KeepRunning`), commandes centralisées (`on_command`), `restart` = sortie sans marqueur `STOPPED` pour que le lanceur relance. Interface : état + boutons par machine.
+- Limite documentée : un worker arrêté ne se relance pas à distance (utiliser la pause). Tests : redémarrage réel avec vrai worker, état voulu durable + alerte d'échec ; CI Windows étendue (état de la tâche, retrait sans arrêt). Non encore vérifié sur un vrai PC : activation/désactivation par un worker SYSTEM.
+
+
+## 2026-12-01 — Fusion avec la branche de base (agent 1.5) et portage dans le nouveau tableau de bord
+- La branche de base `claude/keen-euler-5j6ch0` avait avancé (commit `7a6f565` : redémarrage, démarrage automatique durable, agent 1.5) et entrait en conflit : le PR n'était plus fusionnable, donc la CI ne se lançait plus. Fusion faite ; conflits : migrations (union), signaux d'arrêt du worker + `_dir` (les deux conservés), journal.
+- L'ancienne `console.js` (supprimée par le nouveau tableau de bord) a reçu ces contrôles côté base : ils sont **portés** dans la nouvelle interface (menu machine : redémarrer, activer/désactiver/annuler le démarrage automatique ; état affiché dans le détail de la machine). Le superviseur Pilotage traite aussi `restart` comme un arrêt demandé.
+- Vérifié : test_infra (dont redémarrage réel et démarrage automatique), test_console, test_coordinator03, navigateur réel, test_exe : 110 tests OK. Non vérifié sur un vrai PC : activation du démarrage automatique par un worker SYSTEM (limite déjà notée par l'auteur du commit).

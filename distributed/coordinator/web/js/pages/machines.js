@@ -8,17 +8,24 @@ import { menu } from '../ui.js';
 import { addMachine, createTask, workerControl } from '../operator.js';
 
 const ui = { f: 'all' };
+const AS = { task: 'activé · tous les utilisateurs, dès le démarrage de Windows', user: 'activé · ce compte Windows seulement', none: 'désactivé' };
+export function autostartText(w) {
+  const a = w.autostart || {}, want = w.autostart_want ? ` · en attente : ${w.autostart_want === 'on' ? 'activation' : 'désactivation'} (appliquée dès que le PC est en ligne)` : '';
+  const m = AS[a.mode] || (a.mode === 'unsupported' ? 'non pris en charge ici (' + (a.detail || '') + ')' : a.mode === 'error' ? 'erreur : ' + (a.detail || 'inconnue') : 'inconnu (agent trop ancien : mettez à jour le paquet worker)');
+  return m + want;
+}
 export function pcMenu(anchor, id) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return;
   const items = [{ label: 'Détails de la machine', icon: 'server', run: () => openMachine(id) }];
   if (session.write) items.push({ label: 'Créer une tâche pour ce PC', icon: 'plus', run: () => createTask(id).catch(e => toast(e.message, 'err')) }, { label: w.paused ? 'Reprendre' : 'Mettre en pause', icon: w.paused ? 'play' : 'pause', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', id) },
-    { label: 'Limites…', icon: 'cog', run: () => workerControl('pc-limits', id) }, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
+    { label: 'Limites…', icon: 'cog', run: () => workerControl('pc-limits', id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
   menu(anchor, items);
 }
 export async function openMachine(id) {
   const { drawer } = await import('../ui.js'), w = state.status.workers.find(x => x.id === id); if (!w) return;
   const hw = w.hw || {}, hist = state.history;
   const d = drawer({ title: w.name, sub: id, badges: `<span class="badge">${esc(PC_STATES[pcState(w)])}</span>`, body: String(h`${machineCard(w, { full: true })}<div class="card"><div class="card-h"><h3>Matériel détecté</h3></div><dl class="facts"><dt>Système</dt><dd>${hw.os || '—'} ${hw.arch || ''}</dd><dt>Processeur</dt><dd>${hw.cpu_model || '—'}</dd><dt>Cœurs</dt><dd>${hw.cores ?? '—'} logiques${hw.physical_cores ? ' · ' + hw.physical_cores + ' physiques' : ''}</dd><dt>Mémoire</dt><dd>${hw.ram_gb ?? '—'} Go</dd><dt>GPU</dt><dd>${(hw.gpus || []).map(g => g.name + ' (' + g.vram_gb + ' Go)').join(', ') || 'aucun'}</dd><dt>PyTorch</dt><dd>${hw.torch_version || (hw.torch === false ? 'absent' : '—')}${hw.cuda ? ' · CUDA' : ''}</dd><dt>Moteur</dt><dd>${hw.engine ? 'détecté' : 'absent : ' + (hw.engine_error || '')}</dd><dt>Disque libre</dt><dd>${hw.disk_free_gb ?? '—'} Go</dd></dl></div>
+    <div class="card"><div class="card-h"><h3>Démarrage automatique</h3></div><p class="sub">${esc(autostartText(w))}</p></div>
     <div class="card"><div class="card-h"><h3>Limites locales</h3></div><pre class="json">${JSON.stringify(w.limits || {}, null, 2)}</pre></div>`) });
 }
 export function mount(root) {

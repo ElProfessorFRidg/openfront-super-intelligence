@@ -18,7 +18,11 @@ export async function workerControl(action, id) {
   const base = '/api/v1/workers/' + encodeURIComponent(id) + '/control';
   if (action === 'pc-limits') return limitsDialog(w, base);
   const ops = {
-    'pc-stop': ['Arrêter le worker', 'Le worker reçoit la demande à sa prochaine connexion. Sa tâche est remise en file et reprend depuis un checkpoint si disponible. Redémarrez-le depuis le PC pour le reconnecter.', 'stop', true],
+    'pc-stop': ['Arrêter le worker', 'Le worker s’arrête à sa prochaine connexion (au plus ~20 s). Sa tâche est remise en file et reprend depuis un checkpoint. Un worker arrêté ne peut PAS être relancé à distance : il repartira au prochain démarrage de Windows si le démarrage automatique est actif, ou via START_WORKER.bat. Pour libérer le PC en pouvant le reprendre d’ici, utilisez plutôt « Mettre en pause ».', 'stop', true],
+    'pc-restart': ['Redémarrer le worker', 'Le worker s’arrête proprement (tâche en cours remise en file avec son checkpoint) puis son lanceur le relance après ~30 s. Fonctionne si le worker a été lancé par START_WORKER.bat, par le démarrage automatique ou par le service.', 'restart', false],
+    'pc-as-on': ['Activer le démarrage automatique', 'Le worker crée la tâche de démarrage sur le PC (tous les utilisateurs, avant toute ouverture de session) s’il tourne en administrateur ; sinon seulement pour son compte. La demande est durable : elle s’applique dès que le PC est en ligne.', 'autostart_on', false],
+    'pc-as-off': ['Désactiver le démarrage automatique', 'Le worker supprime la tâche de démarrage ; il continue de tourner jusqu’à son arrêt et ne repartira pas au prochain démarrage de Windows. Réactivable ici tant qu’il est en ligne.', 'autostart_off', false],
+    'pc-as-cancel': ['Annuler la demande de démarrage automatique', 'La demande en attente est retirée ; rien ne change sur le PC.', 'autostart_cancel', false],
     'pc-pause': ['Mettre ce PC en pause', 'Le PC ne prend plus de nouvelle tâche ; sa tâche en cours est remise en file après l’arrêt propre du calcul.', 'pause', false],
     'pc-resume': ['Reprendre sur ce PC', 'Le PC reprendra les tâches compatibles dès que le worker est connecté.', 'resume', false],
     'pc-revoke': ['Révoquer ce PC', 'L’accès du worker est coupé et ses tâches sont remises en file. Vous pourrez le réautoriser dans Administration.', 'revoke', true],

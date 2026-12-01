@@ -39,7 +39,7 @@ def set_config(s, mode=None, paused=None, budget_per_h=None, actor="admin"):
 
 def worker_state(w, running, now):
     """offline | stale | paused | quarantined | stopping | busy | free | incompatible. Une telemetrie perimee n'est JAMAIS « libre »."""
-    if w["command"] == "stop": return "stopping", "arret demande"
+    if w["command"] in ("stop", "restart"): return "stopping", "arret ou redemarrage demande"
     if not w["online"]: return "offline", "pas de nouvelles depuis " + (f"{int(now - (w['last_seen'] or now))} s" if w["last_seen"] else "toujours")
     if (w["last_seen"] or 0) < now - STALE_S: return "stale", f"telemetrie perimee ({int(now - w['last_seen'])} s) : capacite libre inconnue"
     if (w["quarantine_until"] or 0) > now: return "quarantined", f"disjoncteur : encore {int(w['quarantine_until'] - now)} s"

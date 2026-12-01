@@ -405,6 +405,29 @@ class StopControl(unittest.TestCase):
         self.assertFalse((data / "STOP").exists() or (data / "STOPPED").exists(), "marqueurs perimes non nettoyes")
         (data / "STOP").touch(); self.assertEqual(self.wait_exit("F"), 0); self.assertTrue((data / "STOPPED").exists())
 
+    def test_restart_command_exits_without_stopped_marker(self):
+        """Redemarrage depuis l'interface : le worker sort SANS STOPPED, donc le lanceur (.bat) le relance."""
+        self.c.add_worker("R"); self.c.wait(lambda: any(w["online"] and w["name"] == "R" for w in self.c.admin.get("/api/v1/workers")), 60)
+        self.c.admin.post(f"/api/v1/workers/{self.c.wid('R')}/control", {"action": "restart"})
+        self.assertEqual(self.wait_exit("R"), 0); self.assertFalse((self.data("R") / "STOPPED").exists(), "STOPPED empecherait le lanceur de relancer le worker")
+        self.assertIn("redemarrage demande depuis l'interface", (self.data("R") / "worker.log").read_text(errors="replace"))
+
+    def test_autostart_want_is_durable_reported_and_failure_raises_alert(self):
+        """Etat voulu depuis l'interface : redemande tant que l'etat rapporte differe ; efface a l'atteinte ; un echec leve une alerte (pas de boucle)."""
+        tok = self.c.admin.post("/api/v1/enroll-tokens", {"label": "as"})["enroll_token"]; f = Client(self.c.url).post("/api/v1/enroll", {"enroll_token": tok, "name": "as1", "hw": {}})
+        cl = Client(self.c.url, f["token"]); wid = f["worker_id"]
+        r = cl.post("/api/v1/worker/hello", {"agent": "1.5", "hw": {}, "autostart": {"mode": "none"}}); self.assertEqual(r["autostart_want"], "")
+        self.c.admin.post(f"/api/v1/workers/{wid}/control", {"action": "autostart_on"})
+        self.assertEqual(cl.post("/api/v1/worker/claim", {"autostart": {"mode": "none"}}).get("autostart_want"), "on")        # toujours demande
+        self.assertEqual(cl.post("/api/v1/worker/claim", {}).get("autostart_want"), "on")                                      # meme sans rapport
+        self.assertNotIn("autostart_want", cl.post("/api/v1/worker/claim", {"autostart": {"mode": "task", "admin": True}}))   # atteint : efface
+        w = [x for x in self.c.admin.get("/api/v1/status")["workers"] if x["id"] == wid][0]; self.assertEqual(w["autostart"]["mode"], "task"); self.assertEqual(w["autostart_want"], "")
+        self.c.admin.post(f"/api/v1/workers/{wid}/control", {"action": "autostart_off"})
+        r = cl.post("/api/v1/worker/heartbeat", {"autostart": {"mode": "error", "detail": "droits administrateur requis"}}); self.assertNotIn("autostart_want", r)
+        st = self.c.admin.get("/api/v1/status"); self.assertTrue([x for x in st["workers"] if x["id"] == wid][0]["autostart_want"] == "")
+        ev = self.c.admin.get("/api/v1/events?limit=50"); evs = ev if isinstance(ev, list) else ev.get("events", [])
+        self.assertTrue(any(e.get("type") == "autostart_failed" for e in evs), "echec non signale")
+
 
 class Promotion(unittest.TestCase):
     """Un worker ne peut pas promouvoir ; la promotion exige une evaluation appariee fiable (n, p, CPU, une version, confirmation inedite)."""

@@ -43,7 +43,7 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("tasks", "description", "TEXT NOT NULL DEFAULT ''"),
               ("tasks", "fenced", "INTEGER NOT NULL DEFAULT 0"),
               ("enroll", "token", "TEXT"), ("enroll", "revoked", "INTEGER DEFAULT 0"), ("enroll", "uses_total", "INTEGER DEFAULT 0"), ("enroll", "last_used", "REAL"),
-              ("workers", "enroll_hash", "TEXT"),
+              ("workers", "enroll_hash", "TEXT"), ("workers", "autostart", "TEXT NOT NULL DEFAULT '{}'"), ("workers", "autostart_want", "TEXT NOT NULL DEFAULT ''"),
               ("tasks", "not_before", "REAL NOT NULL DEFAULT 0"), ("tasks", "error_class", "TEXT NOT NULL DEFAULT ''"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
               ("publish", "verdict", "TEXT NOT NULL DEFAULT ''")]

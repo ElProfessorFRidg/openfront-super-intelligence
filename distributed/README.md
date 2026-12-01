@@ -188,7 +188,16 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    | savoir s'il tourne, depuis quand, démarrage automatique installé ? | `STATUS_WORKER.bat` |
    | l'arrêter proprement (tâche sauvegardée puis reprise sur un autre PC) | `STOP_WORKER.bat`, ou bouton **« arrêter »** de la machine dans l'interface ; arrêt forcé proposé si la tâche met trop de temps |
    | le mettre en pause sans l'arrêter | `PAUSE_WORKER.bat` / `RESUME_WORKER.bat` ou bouton « pause » |
-   | l'empêcher de redémarrer avec Windows | `UNINSTALL_AUTOSTART.bat` (un simple arrêt le laisse repartir au prochain démarrage) |
+   | l'empêcher de redémarrer avec Windows | `UNINSTALL_AUTOSTART.bat` (un simple arrêt le laisse repartir au prochain démarrage), ou bouton **« Désactiver le démarrage auto »** de l'interface |
+
+   **Pilotage depuis l'interface (agent ≥ 1.5)** — chaque carte de machine affiche l'état du démarrage automatique (activé tous utilisateurs / ce compte / désactivé / erreur) et propose :
+   *Mettre en pause / Reprendre* (le worker reste vivant et joignable : réversible à distance, c'est le bon « interrupteur »), *Redémarrer le worker* (arrêt propre puis relance par le lanceur après ~30 s),
+   *Arrêter le worker*, *Activer / Désactiver le démarrage auto*, *Annuler la demande*, *Limites*, *Révoquer / Réautoriser*. API : `POST /api/v1/workers/<id>/control`
+   `{"action": "pause|resume|restart|stop|autostart_on|autostart_off|autostart_cancel|revoke|allow|limits"}`.
+   Le démarrage automatique est un **état voulu durable** : le coordinateur le redemande à chaque appel du worker tant que l'état rapporté diffère (PC hors ligne = appliqué à sa reconnexion) ;
+   le worker l'applique via `autostart.ps1` (`-NoStart` / `-Remove -KeepRunning`, il ne se tue pas lui-même), relit l'état et le rapporte ; un échec (typiquement : droits administrateur
+   absents pour la tâche SYSTEM) annule la demande et lève une alerte dans l'interface. **Limite assumée** : un worker *arrêté* (processus terminé) ne peut pas être relancé à distance — rien n'écoute
+   sur le PC ; il repart au prochain démarrage de Windows (si l'autostart est actif) ou à la main. Pour « éteindre » un PC en gardant la main depuis l'interface, utiliser la **pause**.
 
    **Dossier d'installation** : Windows limite les chemins à 260 caractères et le moteur contient des fichiers très profonds. Extraire la distribution **près de la racine** (ex. `C:\\OFSI`) et non dans `Téléchargements\\...` évite
    tout risque ; le worker raccourcit déjà son propre dossier (`worker-data\\e\\<10 hex>`) et utilise les chemins étendus, et dit explicitement quoi faire si ça échoue quand même.

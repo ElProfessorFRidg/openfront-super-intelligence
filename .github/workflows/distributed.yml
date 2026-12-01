@@ -57,7 +57,14 @@ jobs:
           if ($t.Principal.UserId -ne 'SYSTEM') { throw "compte inattendu : $($t.Principal.UserId)" }
           if ($t.Triggers[0].CimClass.CimClassName -ne 'MSFT_TaskBootTrigger') { throw "declencheur inattendu : $($t.Triggers[0].CimClass.CimClassName)" }
           if ($t.Settings.DisallowStartIfOnBatteries) { throw 'la tache ne doit pas refuser de demarrer sur batterie' }
+          $o = (& (Join-Path $d 'autostart.ps1') -Status -TaskName OfsiCiTest *>&1 | Out-String)
+          if ($o -notmatch 'OFSI_AUTOSTART=task') { throw "etat attendu task : $o" }
+          & (Join-Path $d 'autostart.ps1') -Remove -KeepRunning -TaskName OfsiCiTest
+          $o = (& (Join-Path $d 'autostart.ps1') -Status -TaskName OfsiCiTest *>&1 | Out-String)
+          if ($o -notmatch 'OFSI_AUTOSTART=none') { throw "etat attendu none apres retrait : $o" }
+          & (Join-Path $d 'autostart.ps1') -NoStart -TaskName OfsiCiTest
           & (Join-Path $d 'autostart.ps1') -Remove -TaskName OfsiCiTest
+          $global:LASTEXITCODE = 0
           if (Get-ScheduledTask -TaskName OfsiCiTest -ErrorAction SilentlyContinue) { throw 'tache non supprimee' }
       - name: Windows control script (status / stop detect a running worker through its lock)
         if: runner.os == 'Windows'

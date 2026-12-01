@@ -69,7 +69,7 @@ class App:
     # ------------------------------------------------------------------ vues
     def status(self):
         s = self.store; q = s.q
-        workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,w.command,"
+        workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,w.command,w.autostart,w.autostart_want,"
                     "(SELECT label FROM enroll e WHERE e.token_hash=w.enroll_hash) enroll_label FROM workers w ORDER BY w.online DESC, w.last_seen DESC")
         revoked = [{"id": w["id"], "name": w["name"], "last_seen": w["last_seen"], "hw": L(w["hw"], {}), "enroll_label": w["enroll_label"]} for w in workers if w["revoked"]]
         running = {t["lease_worker"]: t for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending')")}
@@ -79,7 +79,8 @@ class App:
             r = running.get(w["id"])
             ws.append({"id": w["id"], "name": w["name"], "online": bool(w["online"]), "paused": bool(w["paused"]), "canary": bool(w["canary"]), "last_seen": w["last_seen"],
                        "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"], "enroll_label": w["enroll_label"],
-                       "stopping": w["command"] == "stop" or (w["online"] and w["idle_reason"] == "arret demande"),
+                       "stopping": w["command"] in ("stop", "restart") or (w["online"] and w["idle_reason"] in ("arret demande", "redemarrage demande")),
+                       "autostart": L(w["autostart"], {}), "autostart_want": w["autostart_want"],
                        "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
                        "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
@@ -261,9 +262,16 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
-            return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10})
-        if p == "/api/v1/worker/claim" and method == "POST": return self._send(200, app.planner.claim(w["id"], self._json().get("live")))
-        if p == "/api/v1/worker/heartbeat" and method == "POST": return self._send(200, app.planner.heartbeat(w["id"], self._json()))
+            return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
+                                    "autostart_want": app.planner.autostart_sync(w["id"], b.get("autostart"))})
+        if p == "/api/v1/worker/claim" and method == "POST":
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.claim(w["id"], b.get("live"))
+            if want: r["autostart_want"] = want
+            return self._send(200, r)
+        if p == "/api/v1/worker/heartbeat" and method == "POST":
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.heartbeat(w["id"], b)
+            if want: r["autostart_want"] = want
+            return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
             b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); return self._send(200, r)
         return self._send(404, {"error": "introuvable"})
@@ -371,12 +379,15 @@ class Handler(BaseHTTPRequestHandler):
             with s.tx() as db:
                 if act == "pause": db.execute("UPDATE workers SET paused=1 WHERE id=?", (wid,))
                 elif act == "resume":
-                    db.execute("UPDATE workers SET paused=0,command=CASE WHEN command='stop' THEN '' ELSE command END WHERE id=?", (wid,))
+                    db.execute("UPDATE workers SET paused=0,command=CASE WHEN command IN ('stop','restart') THEN '' ELSE command END WHERE id=?", (wid,))
                 elif act == "revoke": db.execute("UPDATE workers SET revoked=1, online=0 WHERE id=?", (wid,))
                 elif act == "allow": db.execute("UPDATE workers SET revoked=0 WHERE id=?", (wid,))          # reautorisation : le worker reprend tout seul
                 elif act == "limits": db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["value"]), wid))
                 elif act == "canary": db.execute("UPDATE workers SET canary=? WHERE id=?", (1 if b.get("value", True) else 0, wid))
-                elif act in ("stop", "update"): db.execute("UPDATE workers SET command=? WHERE id=?", (act, wid))
+                elif act in ("stop", "update", "restart"): db.execute("UPDATE workers SET command=? WHERE id=?", (act, wid))
+                elif act in ("autostart_on", "autostart_off"):     # etat voulu, durable : applique par le worker des qu'il est joignable, puis rapporte
+                    db.execute("UPDATE workers SET autostart_want=? WHERE id=?", ("on" if act == "autostart_on" else "off", wid))
+                elif act == "autostart_cancel": db.execute("UPDATE workers SET autostart_want='' WHERE id=?", (wid,))
                 else: raise ValueError("action inconnue")
                 s.event(db, "worker_control", worker=wid, action=act, value=b.get("value"))
             if act == "revoke": app.planner.worker_restarted(wid)
