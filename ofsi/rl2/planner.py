@@ -25,7 +25,7 @@ class Planner:
     def _search(self, sess, obs, base_acts, keep, H):
         """Une recherche. Retourne (actions a jouer, meilleur nom, ecart de score meilleur-professeur, calcul depense) ; (base_acts, None, 0, 0) si le snapshot est invalide."""
         st, costs, cands = sess.cur
-        saved = (sess.step_i, dict(sess.cache), sess.grid_at, sess.last, sess.cur, sess.invalid_exec, sess.exec_n)
+        saved = (sess.step_i, dict(sess.cache), sess.grid_at, sess.last, sess.cur, sess.invalid_exec, sess.exec_n, sess.grid)        # STR-015 : `sess.grid` DOIT etre sauvegardee avec grid_at (sinon une grille future survit a la restauration)
         snap = sess.e.snapshot()
         try: sess.e.restore(snap)                      # VALIDATION : le snapshot doit etre restaurable ; une restauration immediate ne change pas l'etat (verifie par test) ; en cas d'echec le runner d'origine est conserve
         except Exception: self.n_snap_invalid += 1; return base_acts, None, 0.0, 0            # snapshot invalide (limite du moteur au commit epingle) : on ne planifie pas ce pas
@@ -37,7 +37,7 @@ class Planner:
                 sess.e.restore(snap); res = play_from(sess, acts, TeacherV2(seed=self.rs, **self.params), H); scores[name] = score(res); spent += res[3]
             sess.e.restore(snap)
         except Exception as e: raise PlannerAbort(str(e)[:200])
-        sess.step_i, sess.cache, sess.grid_at, sess.last, sess.cur, sess.invalid_exec, sess.exec_n = saved       # etat identique a l'entree
+        sess.step_i, sess.cache, sess.grid_at, sess.last, sess.cur, sess.invalid_exec, sess.exec_n, sess.grid = saved       # etat identique a l'entree
         self.cost += spent; best = max(scores, key=scores.get); self.n_plans += 1; gap = scores[best] - scores["teacher"]
         if best != "teacher" and gap > self.margin:
             self.n_switch += 1; self.chosen[best] = self.chosen.get(best, 0) + 1; self.gains.append(gap); return options[best], best, gap, spent

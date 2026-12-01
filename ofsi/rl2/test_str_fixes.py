@@ -42,4 +42,22 @@ out_f = run_v5(False); out_t = run_v5(True)
 tot = lambda out, tr=12000.0: sum(a[2] * tr for a in out if isinstance(a[2], float))
 check("v5 gele : deux ordres vendent chacun le meme budget (somme > stock disponible)", tot(out_f) > 12000 - 0.15 * 20000 + 1)
 check("v5 budget partage : la somme des ordres <= stock - reserve", tot(out_t) <= 12000 - 0.15 * 20000 + 1e-6)
+# --- STR-015 : modes mixtes, trois ordres, reserve deja insuffisante
+def run_orders(orders, troops, mx, shared, **modes):
+    te = TeacherV5(seed=1, shared_budget=shared, **modes); sup = te.__class__.__mro__[1]; orig = sup.act
+    sup.act = lambda self, obs, st, costs, cands: list(orders)
+    try:
+        st = {"spawnPhase": False, "self": {"troops": float(troops), "maxTroops": float(mx)}, "incomingAttacks": [], "outgoingAttacks": [], "players": [{"troops": 1000.0}] * 3}
+        S_po = S.OFF["players"][0]; return te.act({}, st, {}, {"boat": [{"ownerTroops": 0}]}), troops
+    finally: sup.act = orig
+po = S.OFF["players"][0]; bo = S.OFF["boat"][0]
+def total(out, troops): return sum((a[2] if isinstance(a[2], float) else float(S.FRACS[a[2]])) * troops for a in out if S.TYPES[a[0]] in ("ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT"))
+budget = lambda troops, mx: troops - 0.15 * mx
+orders3 = [(S.T["ATTACK_NEUTRAL"], 0, 1), (S.T["ATTACK_PLAYER"], po, 3), (S.T["BOAT"], bo, 2)]
+out, tr = run_orders(orders3, 60000, 100000, True)
+check("trois ordres, budget partage (tout dynamique) : somme <= stock - reserve", total(out, tr) <= budget(tr, 100000) + 1e-6)
+out, tr = run_orders(orders3, 60000, 100000, True, neutral_mode="fixed")
+check("mode mixte (neutre fixe, joueur/bateau dynamiques) : somme <= stock - reserve (l'ordre fixe est decompte)", total(out, tr) <= budget(tr, 100000) + 1e-6)
+out, tr = run_orders([(S.T["ATTACK_NEUTRAL"], 0, 1), (S.T["BOAT"], bo, 2)], 12000, 100000, True)
+check("reserve deja insuffisante (stock < 15 % du max) : aucun ordre dynamique emis", not [a for a in out if S.TYPES[a[0]] in ("ATTACK_NEUTRAL", "BOAT")])
 print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)

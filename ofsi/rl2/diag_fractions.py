@@ -10,9 +10,26 @@ from ofsi.rl2.model import PolicyV2
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--ckpt", required=True); ap.add_argument("--data", required=True); ap.add_argument("--out", default=""); ap.add_argument("--max", type=int, default=3000); ap.add_argument("--seed", type=int, default=0)
+    ap = argparse.ArgumentParser(); ap.add_argument("--ckpt", required=True); ap.add_argument("--data", required=True); ap.add_argument("--out", default=""); ap.add_argument("--max", type=int, default=3000); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--onpolicy", action="store_true", help="STR-015 : decisions REELLEMENT echantillonnees par le reseau (type, pointeur, fraction, TOUS les slots) sur les etats de validation, stratifiees par slot ; compare aux fractions du professeur sur les memes etats")
     a = ap.parse_args(); data = Data(a.data, seed=a.seed); pl = CK.load(a.ckpt, "cpu"); m = PolicyV2(**(pl.get("arch") or CK.arch_from_state(pl["model"]))); m.load_state_dict(pl["model"]); m.eval()
     T = data.D["types"][:, 0]; idx_all = data.va[np.isin(T[data.va], [S.T["ATTACK_NEUTRAL"], S.T["ATTACK_PLAYER"], S.T["BOAT"]])]; rng = np.random.default_rng(a.seed); idx_all = rng.permutation(idx_all)[:a.max]
+    if a.onpolicy:
+        torch.manual_seed(0); st = {}; teach = {}; fr = S.FRACS.astype(float)
+        with torch.no_grad():
+            for i in range(0, len(idx_all), 128):
+                idx = np.sort(idx_all[i:i + 128]); o, act, _ = data.batch(idx, "cpu"); out = m.act(o)
+                for j, ii in enumerate(idx):
+                    for k in range(S.M_SUB):
+                        t = int(out["types"][j, k])
+                        if S.TYPES[t] in ("ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT"): st.setdefault((S.TYPES[t], k), []).append(float(fr[int(out["params"][j, k])]))
+                    for k in range(S.M_SUB):
+                        t = int(data.D["types"][ii, k])
+                        if S.TYPES[t] in ("ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT"): teach.setdefault(S.TYPES[t], []).append(float(data.D["frac"][ii, k]) if "frac" in data.D else float(fr[int(data.D["params"][ii, k])]))
+        summ = {"etats": int(len(idx_all)), "episodes_validation": int(data.eps_va), "reseau_par_type_et_slot": {f"{n}|slot{k}": {"n": len(v), "part_gt_0.3": round(float(np.mean(np.array(v) > 0.3)), 4), "mediane": round(float(np.median(v)), 5)} for (n, k), v in sorted(st.items())},
+                "professeur_par_type": {n: {"n": len(v), "part_gt_0.3": round(float(np.mean(np.array(v) > 0.3)), 4), "mediane": round(float(np.median(v)), 5)} for n, v in sorted(teach.items())}, "avertissement": "incertitude PAR EPISODE (peu d'episodes de validation), pas par decision independante"}
+        print(json.dumps(summ, indent=1)[:2500])
+        if a.out: pathlib.Path(a.out).write_text(json.dumps({"ckpt": a.ckpt, "data": a.data, "onpolicy": summ}, indent=1), encoding="utf-8")
+        return
     res = {}; fr = S.FRACS.astype(float); g = torch.Generator().manual_seed(0)
     with torch.no_grad():
         for i in range(0, len(idx_all), 128):

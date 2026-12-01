@@ -49,5 +49,7 @@ class TeacherV5(TeacherV2):
                 if amt < 1500 or (D > 0 and amt < 1.22 * D): self.stats["dropped"] += 1; continue
                 par = float(min(0.95, amt / troops)); self.stats["boat"] += 1
                 if self.shared_budget: avail -= amt
+            elif self.shared_budget and name in ("ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT") and isinstance(par, (int, np.integer)):      # STR-015 : les ordres en mode « fixed » decomptent AUSSI leur quantite (fraction discrete x troupes) du budget partage
+                avail -= float(S.FRACS[int(par)]) * troops
             res.append((t, ptr, par))
         return res
