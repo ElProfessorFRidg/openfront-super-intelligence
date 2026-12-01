@@ -352,9 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
             if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
             if p == "/api/v1/private-store":
-                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement"})
+                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
                 return self._send(200, {"configured": True, **app.private.quota_state(int(qs.get("planned", ["0"])[0])),
-                                        "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")}})
+                                        "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")},
+                                        "uploads": app.private.upload_status(), "retention": s.retention_report()})
             if p == "/api/v1/workers": return self._send(200, app.status()["workers"])
             if p == "/api/v1/tasks": return self._send(200, app.tasks(qs))
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/metrics", p)
@@ -502,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/private-store/sync" and method == "POST":
             return self._send(200, app.private.sync() if app.private else {"error": "stockage prive non configure"})
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
+        if p == "/api/v1/publish/audit" and method == "POST":
+            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configuree"})
         if p == "/api/v1/publish/flush" and method == "POST":
             return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
         return self._send(404, {"error": "introuvable"})

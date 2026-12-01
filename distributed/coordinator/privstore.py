@@ -23,6 +23,8 @@ class Backend:
     def put(self, key, path): raise NotImplementedError      # -> locator
     def get(self, locator, dest): raise NotImplementedError  # ecrit dans dest
     def used_bytes(self): raise NotImplementedError
+    def has(self, key, size=None):                           # CTRL-19 : l'objet est-il DEJA la (taille identique) ? Faux par defaut = on renvoie (idempotent de toute facon)
+        return False
 
 
 class LocalDirBackend(Backend):
@@ -31,7 +33,9 @@ class LocalDirBackend(Backend):
         self.root = pathlib.Path(root); self.root.mkdir(parents=True, exist_ok=True); self._private = private; self.quota = quota_bytes
     def is_private(self): return self._private
     def put(self, key, path):
-        dst = self.root / key; dst.parent.mkdir(parents=True, exist_ok=True); tmp = dst.with_suffix(".part" + secrets.token_hex(2))
+        dst = self.root / key; dst.parent.mkdir(parents=True, exist_ok=True)
+        for old in dst.parent.glob(dst.name + ".part*"): old.unlink(missing_ok=True)      # reprise apres coupure : reste d'un envoi interrompu, jamais un objet visible
+        tmp = dst.parent / (dst.name + ".part" + secrets.token_hex(2))
         with open(path, "rb") as f, open(tmp, "wb") as o:
             while True:
                 b = f.read(CHUNK)
@@ -47,6 +51,8 @@ class LocalDirBackend(Backend):
                 if not b: break
                 o.write(b)
     def used_bytes(self): return sum(p.stat().st_size for p in self.root.rglob("*") if p.is_file())
+    def has(self, key, size=None):
+        f = self.root / key; return f.is_file() and (size is None or f.stat().st_size == size)
 
 
 class HFBackend(Backend):
@@ -68,6 +74,9 @@ class HFBackend(Backend):
         from huggingface_hub import hf_hub_download
         p = hf_hub_download(repo_id=self.repo_id, filename=locator, repo_type=self.repo_type, token=self._token, force_download=True)
         import shutil; shutil.copyfile(p, dest)
+    def has(self, key, size=None):
+        try: return bool(self.api.file_exists(repo_id=self.repo_id, filename=key, repo_type=self.repo_type))
+        except Exception: return False                         # doute -> on renvoie : upload_file avec un contenu identique ne cree pas de doublon
     def used_bytes(self):
         try: return sum((getattr(f, "size", 0) or 0) for f in self.api.list_repo_tree(repo_id=self.repo_id, repo_type=self.repo_type, recursive=True))
         except Exception: return 0
@@ -83,6 +92,7 @@ def sha256_file(p):
 class PrivateStore:
     def __init__(self, store, backend, tmpdir=None, max_per_pass=20):
         self.s, self.b = store, backend; self.tmp = pathlib.Path(tmpdir or (store.dir / "private-tmp")); self.tmp.mkdir(parents=True, exist_ok=True); self.max = max_per_pass
+        store.private_required = True                           # des maintenant, le ramasse-miettes du VPS ne supprime plus que des artefacts `verified` ici
 
     @staticmethod
     def key_for(kind, sha, name=""):
@@ -104,9 +114,13 @@ class PrivateStore:
             with self.s.tx() as db: self.s.event(db, "private_store_refused", "error", attention=True, backend=self.b.name, why="visibilite du depot prive non confirmee (publique ou inconnue) : AUCUN envoi")
             return self._mark(sha, "error", error="depot non confirme prive : envoi refuse", count=False)
         key = self.key_for(a["kind"], sha, a["name"]); man = self.manifest(a, key)
+        prev = self.s.q1("SELECT state FROM private_refs WHERE sha=? AND backend='primary'", (sha,)); retry_bad = bool(prev and prev["state"] == "error")   # apres une erreur : on renvoie pour de bon
+        self._mark(sha, "uploading", count=False)                # etat persistant : apres une coupure, l'artefact reste « en envoi » et sera repris (jamais compte comme sauvegarde)
         try:
-            loc = self.b.put(key, src); mp = self.tmp / (sha + ".manifest.json"); mp.write_text(json.dumps(man, sort_keys=True, ensure_ascii=False), encoding="utf-8")
+            loc = key if (not retry_bad and self.b.has(key, a["size"])) else self.b.put(key, src)         # reprise / ACK perdu : objet deja present -> pas de renvoi, mais re-verification complete ci-dessous
+            mp = self.tmp / (sha + ".manifest.json"); mp.write_text(json.dumps(man, sort_keys=True, ensure_ascii=False), encoding="utf-8")
             self.b.put(f"manifests/{sha[:2]}/{sha}.json", mp); mp.unlink(missing_ok=True)
+            self._mark(sha, "uploaded", locator=loc, count=False)
             chk = self.tmp / (sha + ".verify"); self.b.get(loc, chk)
             ok = sha256_file(chk) == sha and chk.stat().st_size == a["size"]; chk.unlink(missing_ok=True)
         except Exception as e:
@@ -133,6 +147,15 @@ class PrivateStore:
         out = {"verified": 0, "error": 0, "refused": 0}
         for a in rows:
             st = self.sync_one(a); out["verified" if st == "verified" else "error"] += 1
+        return out
+
+    def upload_status(self, limit=30, now=None):
+        """CTRL-20 : etat des envois pour la page Donnees (etat, age, priorite, erreur) ; les `verified` ne sont pas listes."""
+        now = now or time.time(); out = []
+        for r in self.s.q("""SELECT a.sha,a.kind,a.name,a.size,a.pinned,r.state,r.error,r.t FROM artifacts a LEFT JOIN private_refs r ON r.sha=a.sha AND r.backend='primary'
+                             WHERE COALESCE(r.state,'local')<>'verified' ORDER BY (a.kind='checkpoint') DESC, a.created LIMIT ?""", (limit,)):
+            out.append({"sha": r["sha"], "kind": r["kind"], "name": r["name"], "size": r["size"], "state": r["state"] or "local", "error": r["error"], "pinned": bool(r["pinned"]),
+                        "age_s": int(now - r["t"]) if r["t"] else None, "priority": "haute" if r["kind"] == "checkpoint" else "normale"})
         return out
 
     def quota_state(self, planned_bytes=0):

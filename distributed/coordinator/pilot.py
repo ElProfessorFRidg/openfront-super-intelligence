@@ -111,7 +111,7 @@ def observe(s, snap=None, now=None):
     p = snap["publish"]
     if p.get("pending", 0) >= BACKLOG_PUBLISH_N or p.get("oldest_pending_s", 0) >= BACKLOG_PUBLISH_AGE_S:
         out.append({"kind": "publish_backlog", "subject": "publish", "reason": f"{p.get('pending', 0)} publication(s) en attente (la plus ancienne : {p.get('oldest_pending_s', 0)} s)", "detail": p, "action": None})
-    for k in ("quarantined", "conflict"):
+    for k in ("quarantined", "conflict", "unverified", "failed"):
         if p.get(k): out.append({"kind": "publish_" + k, "subject": "publish", "reason": f"{p[k]} publication(s) en {k} : verification humaine requise", "detail": {}, "action": None})
     if snap["private"].get("error"): out.append({"kind": "private_store_errors", "subject": "private", "reason": f"{snap['private']['error']} artefact(s) non confirme(s) dans le stockage prive", "detail": snap["private"], "action": None})
     return out
