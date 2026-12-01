@@ -19,12 +19,12 @@ import { createTask, addMachine } from './operator.js';
 import { pcMenu, openMachine } from './pages/machines.js';
 import { workerControl, taskControl } from './operator.js';
 
-const PAGES = { accueil: ['Accueil', 'home', home], taches: ['Tâches', 'tasks', tasks], comparateur: ['Comparateur', 'flask', compare], arene: ['Parties', 'play', arena], modeles: ['Modèles', 'box', models], donnees: ['Données', 'down', dataPage], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], versions: ['Versions', 'bolt', versionsPage], pilotage: ['Pilotage', 'bolt', pilotPage], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
+let PAGES = { accueil: ['Accueil', 'home', home], taches: ['Tâches', 'tasks', tasks], comparateur: ['Comparateur', 'flask', compare], arene: ['Parties', 'play', arena], modeles: ['Modèles', 'box', models], donnees: ['Données', 'down', dataPage], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], versions: ['Versions', 'bolt', versionsPage], pilotage: ['Pilotage', 'bolt', pilotPage], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
 let page = null, pageKey = '', root = $('#view');
 /* ---------- coque ---------- */
 function shell() {
   $('#nav').innerHTML = Object.entries(PAGES).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
-  const SHORT = { admin: 'Admin' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur', 'donnees', 'versions', 'modeles', 'arene', 'pilotage'].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
+  const SHORT = { admin: 'Admin' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur', 'donnees', 'versions', 'modeles', 'arene', 'pilotage', ...(window.__ofsiExtPages || [])].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
   $('#pal').innerHTML = `${icon('search').s}<span>Rechercher ou commander</span><kbd>Ctrl K</kbd>`; $('#bell').innerHTML = icon('bell').s; $('#out').innerHTML = icon('logout').s; themeIcon();
 }
 const themeIcon = () => { $('#th').innerHTML = (document.documentElement.dataset.theme === 'light' ? icon('sun') : icon('moon')).s };
@@ -102,13 +102,21 @@ document.addEventListener('click', e => {
 });
 $('#pal').onclick = openPalette; $('#th').onclick = toggleTheme; $('#out').onclick = () => logout(); $('#bell').onclick = () => go('accueil');
 let deferred = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e });
+/* ---------- pages d'extension (ext_*.py cote coordinateur) : chargees a la connexion, inserees avant Diagnostics ---------- */
+async function loadExtensions() {
+  try {
+    const { pages = [] } = await api('/api/v1/extensions'); if (!pages.length) return; const add = {};
+    for (const pg of pages) { if (!/^[a-z0-9-]+$/.test(pg.key) || PAGES[pg.key] || !/^pages\/[\w-]+\.js$/.test(pg.module)) continue; try { add[pg.key] = [pg.label, pg.icon || 'info', await import('./' + pg.module)] } catch (e) { console.error(e) } }
+    const out = {}; for (const [k, v] of Object.entries(PAGES)) { if (k === 'diagnostics') Object.assign(out, add); out[k] = v } PAGES = out; window.__ofsiExtPages = Object.keys(add);
+  } catch { }
+}
 /* ---------- connexion ---------- */
 async function boot() {
   if (!session.tok) { $('#login').hidden = false; $('#app').hidden = true; $('#tok').focus(); return }
   try {
     const c = await api('/api/v1/console'); state.console = c; session.write = c.write; session.role = c.write ? 'admin' : 'read';
     document.body.dataset.write = String(c.write); $('#role').textContent = c.write ? 'Administrateur' : 'Lecture seule'; $('#login').hidden = true; $('#app').hidden = false;
-    shell(); badges(); live.start(); route(); freshness();
+    await loadExtensions(); shell(); badges(); live.start(); route(); freshness();
     if (!c.write) document.head.insertAdjacentHTML('beforeend', '<style>.admin-only{display:none!important}</style>');
   } catch (err) { $('#lerr').textContent = err.message; if (!$('#login').hidden || true) { setToken(''); $('#login').hidden = false; $('#app').hidden = true } }
 }
