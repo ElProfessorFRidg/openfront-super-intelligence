@@ -84,11 +84,14 @@ def main():
                 if os.path.exists(prev["path"]) and ckpt.sha(prev["path"]) == prev["sha256"]:
                     ref = copy.deepcopy(model); ref.load_state_dict(ckpt.load(prev["path"], dev)["model"], strict=False); ref_info = {"path": prev["path"], "sha256": prev["sha256"], "re_anchor": False}
                     print(f"reference KL restauree depuis l'initialisation ORIGINALE {prev['path']} (sha256 {prev['sha256'][:12]})", flush=True)
-                elif a.re_anchor: ref = copy.deepcopy(model); ref_info = {"path": None, "sha256": None, "re_anchor": True}; print("RE-ANCRAGE explicite : la reference devient le checkpoint de reprise (NOUVELLE experience)", flush=True)
+                elif a.re_anchor: ref = copy.deepcopy(model); ap_ = rd / f"ref_anchor_u{int(ckpt.load(latest, dev).get('update', 0))}.pt"; ckpt.save(str(ap_), {"model": ref.state_dict(), "arch": ref.arch, "update": 0, "env_steps": 0, "t_total": 0.0, "stage": 0, "cur_log": []}, keep=0); ref_info = {"path": str(ap_), "sha256": ckpt.sha(str(ap_)), "re_anchor": True}; print("RE-ANCRAGE explicite : la reference devient le checkpoint de reprise, ARCHIVEE (NOUVELLE experience)", flush=True)
                 else: sys.exit(f"reference KL originale introuvable ou alteree ({prev.get('path')}) : retablir le fichier, ou relancer avec --re-anchor (nouvelle experience, a documenter)")
-            elif a.re_anchor: ref = copy.deepcopy(model); ref_info = {"path": None, "sha256": None, "re_anchor": True}; print("RE-ANCRAGE explicite (ancien checkpoint sans reference enregistree)", flush=True)
+            elif a.re_anchor: ref = copy.deepcopy(model); ap_ = rd / f"ref_anchor_u{int(ckpt.load(latest, dev).get('update', 0))}.pt"; ckpt.save(str(ap_), {"model": ref.state_dict(), "arch": ref.arch, "update": 0, "env_steps": 0, "t_total": 0.0, "stage": 0, "cur_log": []}, keep=0); ref_info = {"path": str(ap_), "sha256": ckpt.sha(str(ap_)), "re_anchor": True}; print("RE-ANCRAGE explicite (ancien checkpoint sans reference enregistree), ARCHIVE", flush=True)
             else: sys.exit("checkpoint de reprise SANS reference KL enregistree (ancienne version) : --re-anchor pour continuer (la reference deviendra le checkpoint de reprise : objectif different du run non interrompu)")
-        else: ref = copy.deepcopy(model)
+        else:
+            ref = copy.deepcopy(model)
+            ap_ = rd / "ref_init.pt"; ckpt.save(str(ap_), {"model": ref.state_dict(), "arch": ref.arch, "update": 0, "env_steps": 0, "t_total": 0.0, "stage": 0, "cur_log": []}, keep=0)         # STR-025 : reference ARCHIVEE dans le run (quel que soit le mode : init fichier OU aleatoire) : reprises multiples et migration possibles
+            ref_info = {"path": str(ap_), "sha256": ckpt.sha(str(ap_)), "re_anchor": False, "source": ref_info["path"], "source_sha256": ref_info["sha256"]}
         ref = ref.eval()
         for p_ in ref.parameters(): p_.requires_grad_(False)
     demo = None

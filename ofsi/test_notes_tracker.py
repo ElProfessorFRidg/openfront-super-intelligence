@@ -43,4 +43,23 @@ r4, n4 = T.check(work, state, save=False); check("lecture INTEGRALE d'un fichier
 check("une valeur comme « FETCH_HEAD:docs/STRATEGY_NOTES.md » n'est PAS un SHA valide", not T.valid_sha("FETCH_HEAD:docs/STRATEGY_NOTES.md") and not T.valid_sha("") and not T.valid_sha("abc123"))
 # ecriture atomique : pas de fichier temporaire residuel
 check("ecriture atomique : pas de .tmp residuel", not list(tmp.glob("*.tmp")))
+# --- STR-025 : pending idempotent, CAS, preuves liees a la version, ID inconnu, doublons
+publish("# en-tete\n\n" + note(1, "v1") + note(2, "v1"), "reset"); st2 = tmp / "state2.json"
+r, _ = T.check(work, st2, save=True, now="2026-12-01T14:00:00Z")      # check --save, puis INCIDENT (aucune reponse) : les notes doivent rester a traiter
+r, _ = T.check(work, st2, save=True, now="2026-12-01T14:05:00Z"); check("check --save puis incident : les notes NON traitees restent dans a_traiter (dump idempotent)", r["a_traiter"] == ["STR-001", "STR-002"] and r["nouvelles"] == [])
+T.set_status("STR-001", "acceptee", preuves=["a.json"], state_path=st2); r, _ = T.check(work, st2, save=True, now="2026-12-01T14:10:00Z"); check("apres reponse : STR-001 n'est plus a traiter, STR-002 reste", r["a_traiter"] == ["STR-002"])
+try: T.set_status("STR-999", "acceptee", state_path=st2); check("ID inconnu refuse", False)
+except ValueError: check("ID inconnu refuse (pas de creation implicite)", True)
+h_old = json.loads(st2.read_text())["notes"]["STR-001"]["hash"]
+publish("# en-tete\n\n" + note(1, "v2 MODIFIEE") + note(2, "v1"), "modif"); r, _ = T.check(work, st2, save=True, now="2026-12-01T15:00:00Z"); check("note repondue puis modifiee : de nouveau a traiter", "STR-001" in r["a_traiter"] and r["modifiees"] == ["STR-001"])
+try: T.set_status("STR-001", "acceptee", state_path=st2); check("a_reverifier sans --hash refuse", False)
+except ValueError: check("note a REVERIFIER : exige l'empreinte analysee (--hash)", True)
+try: T.set_status("STR-001", "acceptee", state_path=st2, hash_analyse=h_old); check("hash analyse obsolete refuse", False)
+except ValueError: check("CAS : empreinte analysee obsolete (note modifiee pendant le traitement) refusee", True)
+h_new = json.loads(st2.read_text())["notes"]["STR-001"]["hash"]; T.set_status("STR-001", "rejetee", state_path=st2, hash_analyse=h_new)
+k = json.loads(st2.read_text())["notes"]["STR-001"]; check("revalidation avec ANCIENNES preuves seulement : la nouvelle revision n'est PAS resolue", not T.resolue(k) and k["statut"] == "rejetee")
+T.set_status("STR-001", "rejetee", preuves=["b.json"], state_path=st2, hash_analyse=h_new); check("preuve liee a la version actuelle : resolue", T.resolue(json.loads(st2.read_text())["notes"]["STR-001"]))
+publish("# en-tete\n\n" + note(1) + note(1, "doublon") , "dup")
+try: T.check(work, st2, save=False); check("identifiants dupliques refuses", False)
+except RuntimeError: check("identifiants de notes DUPLIQUES dans le fichier : refuses", True)
 print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)
