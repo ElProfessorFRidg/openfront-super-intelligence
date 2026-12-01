@@ -6,6 +6,8 @@
     def on_complete(app, task_id, body): ...                   # apres chaque fin de tache, facultatif
 
 Les routes POST exigent le role admin (verifie par le serveur avant l'appel) ; GET est accessible au role lecture. Une extension qui leve ValueError renvoie 400.
+Hooks cote WORKER (strict minimum, appeles par server._worker) : `WORKER_ROUTES = [("POST", r"/api/v1/worker/<regex>", fn)]` avec fn(app, req) ou req
+ajoute `worker` (id de la machine authentifiee) ; `def worker_response(app, worker_id, resp)` complete les reponses claim/heartbeat (ex. commande `diagnose`).
 Ainsi plusieurs fonctions peuvent etre developpees en parallele sans modifier server.py."""
 import importlib, pathlib, re, traceback
 
@@ -46,4 +48,20 @@ def on_complete(app, task_id, body):
     for m in modules():
         if hasattr(m, "on_complete"):
             try: m.on_complete(app, task_id, body)
+            except Exception: traceback.print_exc()
+
+
+def worker_dispatch(app, method, path, body, worker_id):
+    for m in modules():
+        for meth, rx, fn in getattr(m, "WORKER_ROUTES", []):
+            if meth != method: continue
+            mm = re.fullmatch(rx, path)
+            if mm: return fn(app, {"qs": {}, "body": body, "role": "worker", "match": mm, "worker": worker_id})
+    return None
+
+
+def worker_response(app, worker_id, resp):
+    for m in modules():
+        if hasattr(m, "worker_response"):
+            try: m.worker_response(app, worker_id, resp)
             except Exception: traceback.print_exc()

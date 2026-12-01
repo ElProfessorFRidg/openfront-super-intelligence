@@ -304,13 +304,15 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/worker/claim" and method == "POST":
             b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.claim(w["id"], b.get("live"))
             if want: r["autostart_want"] = want
-            return self._send(200, r)
+            EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
             b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.heartbeat(w["id"], b)
             if want: r["autostart_want"] = want
-            return self._send(200, r)
+            EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
             b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); EXT.on_complete(app, b.get("task_id"), b); return self._send(200, r)
+        r = EXT.worker_dispatch(app, method, p, self._json() if method == "POST" else {}, w["id"])      # routes d'extension ouvertes aux workers (ex. resultat de diagnostic)
+        if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})
 
     def _post_complete(self, b):
