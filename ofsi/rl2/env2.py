@@ -82,12 +82,13 @@ class Session:
 
     def apply(self, actions):
         """actions : liste de (type, indice_banque, parametre). Retourne le resultat du step."""
-        st, costs, cands = self.cur; intents = []
+        st, costs, cands = self.cur; intents = []; self.sent = []          # sent : (type, ptr, param, intent|None) -- lu par l'inspecteur de traces (aucun effet sur le jeu)
         for t, ptr, par in actions[:S.M_SUB]:
             try: it = S.decode(t, ptr, par, st, cands, st["units"])
             except Exception: it = None; self.invalid_exec += 1
             self.exec_n += 1
             if it is not None: it["clientID"] = self.cid; intents.append(it)
+            self.sent.append((t, ptr, par, it))
         ticks = 1 if st.get("spawnPhase") else self.de
         self.last = self.e.step_state(ticks, intents); self.step_i += 1
         return self.last

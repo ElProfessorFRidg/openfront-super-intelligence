@@ -30,6 +30,19 @@ const shots = process.env.OFSI_SHOTS || '.';
   await p.evaluate(() => location.hash = '#/arene'); await p.waitForSelector('#tl svg', { timeout: 10000 }); await sleep(600);
   console.log('arena timeline:', (await p.locator('#av svg').count()) >= 3 ? 'ok' : 'FEW'); console.log('arena rows:', (await p.locator('#av table.t tbody tr').count()) > 5 ? 'ok' : 'FEW');
   console.log('arena divergence:', (await p.innerText('#av')).includes('Première divergence à la décision 3') ? 'ok' : 'MISSING'); await p.screenshot({ path: shots + '/arena.png' });
+  { const opt = await p.locator('#at option', { hasText: 'Replay A/B' }).getAttribute('value'); await p.selectOption('#at', opt); await p.waitForSelector('canvas.rpc', { timeout: 10000 }); await sleep(900);
+    console.log('replay canvases:', await p.locator('canvas.rpc').count());
+    const before = await p.innerText('.rpi >> nth=0'); await p.fill('#rps', '40'); await p.dispatchEvent('#rps', 'input'); await sleep(600); const after = await p.innerText('.rpi >> nth=0');
+    console.log('replay seek:', before !== after && after.includes('décision 40') ? 'ok' : before + ' | ' + after);
+    const lit = await p.evaluate(() => [...document.querySelectorAll('canvas.rpc')].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 4 * 97) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size }));
+    console.log('replay colors:', lit.every(n => n > 3) ? 'ok' : 'FLAT ' + lit);
+    await p.click('#rpp'); await sleep(1300); await p.click('#rpp'); console.log('replay play:', (await p.inputValue('#rps')) !== '40' ? 'ok' : 'STUCK');
+    await p.locator('canvas.rpc >> nth=0').scrollIntoViewIfNeeded(); const box = await p.locator('canvas.rpc >> nth=0').boundingBox(); let tip = ''; for (const [fx, fy] of [[.5, .5], [.3, .4], [.6, .6], [.4, .3], [.7, .4]]) { await p.mouse.move(box.x + box.width * fx, box.y + box.height * fy); await sleep(80); tip = await p.locator('.rpt >> nth=0').innerText().catch(() => ''); if (tip && tip !== 'Eau') break }
+    console.log('replay hover:', tip ? 'ok' : 'EMPTY'); await p.click('#rzi'); await p.mouse.wheel(0, -200); console.log('replay zoom: ok');
+    const txt = await p.innerText('#av'); console.log('inspector statuses:', /accepté/.test(txt) && /inconnu/.test(txt) && /troupes demandées/.test(txt) ? 'ok' : 'MISSING');
+    await p.click('#arows tr >> nth=5'); await sleep(300); console.log('inspector seek:', (await p.inputValue('#rps')) === (await p.locator('#arows tr >> nth=5').getAttribute('data-d')) ? 'ok' : 'NO');
+    await p.waitForSelector('#atn .card-h', { timeout: 5000 }); console.log('tournaments section:', (await p.innerText('#atn')).includes('Duels et tournois') ? 'ok' : 'MISSING');
+    await p.screenshot({ path: shots + '/arena_replay.png' }); }
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800); console.log('admin tabs:', await p.locator('#at button').count());
   // fusion des tableaux de bord : interventions (acquittement unitaire), experiences (priorite/annulation), machine (renommer, canari), tache (version du code)
   await p.waitForSelector('#av [data-do=ack1]', { timeout: 8000 }); const nAtt = await p.locator('#av [data-do=ack1]').count(); await p.click('#av [data-do=ack1] >> nth=0'); await sleep(1200);

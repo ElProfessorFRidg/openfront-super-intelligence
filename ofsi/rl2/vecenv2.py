@@ -24,6 +24,7 @@ class VecEnv2:
         self.n, self.cfg_fn, self.max_steps = n, cfg_fn, max_steps
         self.sess = [Session(decide_every, max_steps) for _ in range(n)]; self.counter = 0
         self.pool = ThreadPoolExecutor(max_workers=n); self.pot = [0.0] * n; self.ep_ret = [0.0] * n; self.steps = [0] * n
+        self.end_hook = None                      # facultatif : fn(i, sess, info) appelee AVANT la remise a zero d'une partie terminee (images finales des replays)
         self.obs = list(self.pool.map(self._start, range(n)))
 
     def _start(self, i):
@@ -43,12 +44,16 @@ class VecEnv2:
         if wid is not None: win = (wid == me); ended = "win" if win else "loss_winner_other"
         elif not alive and not st.get("spawnPhase"): ended = "dead"
         elif self.steps[i] >= self.max_steps: ended = "timeout"
+        sess.post, sess.post_ok = st, bool(r["ok"])          # etat apres la fenetre de decision (inspecteur de traces)
         pot = potential(st) if not st.get("spawnPhase") else 0.0
         rew = SHAPE * (pot - self.pot[i]) + (WIN_R if win else LOSS_R if ended in ("dead", "loss_winner_other") else 0.0)
         self.pot[i] = pot; self.ep_ret[i] += rew; info = None
         if ended:
             info = {"end": ended, "win": win, "ret": self.ep_ret[i], "steps": self.steps[i], "cfg": sess.cfg, "tick": r["tick"], "progress": pot}
             if ended == "timeout" and alive: info["final_obs"] = sess.observe()          # TRONCATURE (pas une vraie fin) : l'etat final sert a amorcer la valeur (ppo2) au lieu de valoir 0
+            if self.end_hook is not None and ended != "engine_error":
+                try: self.end_hook(i, sess, info)
+                except Exception: pass
             if ended == "engine_error":
                 sess.close(); self.sess[i] = Session(sess.de, sess.max_steps)
             return rew, True, info, self._start(i)
