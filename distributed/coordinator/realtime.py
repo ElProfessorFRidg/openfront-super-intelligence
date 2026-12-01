@@ -100,19 +100,19 @@ class Conn:
 
 # ------------------------------------------------------------------ aide a la lecture des evenements
 EVENT_HELP = {
-    "task_failed": ("La tache a echoue sur la machine.", "Ouvrir la tache puis ses journaux ; relancer (meme config, nouvelle tentative) apres correction."),
-    "lease_expired": ("La machine n'a plus donne signe de vie pendant la tache (coupure reseau, veille, arret).", "Verifier la machine ; la tache repart d'un checkpoint sur un autre PC."),
-    "worker_offline": ("Le coordinateur ne recoit plus de battement de coeur de cette machine.", "Verifier reseau/veille/alimentation sur le PC ; OFSI-Connect pour diagnostiquer."),
-    "disk_low": ("Peu d'espace disque libre sur une machine ou sur le serveur.", "Liberer de l'espace ; purger les artefacts non epingles (administration)."),
-    "storage_full": ("Le quota de stockage du coordinateur est atteint : les envois sont refuses.", "Epingler l'utile, lancer le menage (gc) ou augmenter le quota."),
-    "publish_error": ("La publication des preuves vers GitHub a echoue.", "Verifier le jeton et la branche GitHub ; relancer la publication."),
-    "publish_conflict": ("Conflit de publication GitHub (branche modifiee ailleurs).", "Reconcilier la branche de resultats puis relancer."),
-    "regression": ("Une metrique suivie a nettement baisse.", "Comparer au checkpoint precedent ; ne pas promouvoir sans preuve."),
-    "stagnation": ("Plus d'amelioration mesuree depuis longtemps.", "Envisager l'arret anticipe prevu ou un autre reglage."),
-    "promotion_refused": ("La promotion du champion a ete refusee faute de preuve suffisante.", "Completer l'evaluation appariee requise."),
-    "artifact_rejected": ("Un artefact envoye a ete refuse (taille, quota ou empreinte).", "Verifier l'empreinte et le quota ; renvoyer."),
-    "late_result_ignored": ("Un resultat tardif d'une ancienne tentative a ete ignore (protection contre les doublons).", "Aucune action : comportement normal apres une reprise."),
-    "dependency_invalidated": ("Une tache amont a change : les taches dependantes sont reevaluees.", "Verifier le plan d'experience."),
+    "task_failed": ("La tâche a échoué sur la machine.", "Ouvrez la tâche puis ses journaux ; relancez (même configuration, nouvelle tentative) après correction."),
+    "lease_expired": ("La machine n'a plus donné signe de vie pendant la tâche (coupure réseau, veille, arrêt).", "Vérifiez la machine ; la tâche repart d'un checkpoint sur un autre PC."),
+    "worker_offline": ("Le coordinateur ne reçoit plus de battement de cœur de cette machine.", "Vérifiez réseau, veille et alimentation du PC ; OFSI-Connect permet de diagnostiquer."),
+    "disk_low": ("Peu d'espace disque libre sur une machine ou sur le serveur.", "Libérez de l'espace ; purgez les artefacts non épinglés (Administration)."),
+    "storage_full": ("Le quota de stockage du coordinateur est atteint : les envois sont refusés.", "Épinglez l'utile, lancez le ménage (Administration) ou augmentez le quota."),
+    "publish_error": ("La publication des preuves vers GitHub a échoué.", "Vérifiez le jeton et la branche GitHub, puis relancez la publication."),
+    "publish_conflict": ("Conflit de publication GitHub (branche modifiée ailleurs).", "Réconciliez la branche de résultats puis relancez."),
+    "regression": ("Une métrique suivie a nettement baissé.", "Comparez au checkpoint précédent ; ne promouvez pas sans preuve."),
+    "stagnation": ("Plus d'amélioration mesurée depuis longtemps.", "Envisagez l'arrêt anticipé prévu ou un autre réglage."),
+    "promotion_refused": ("La promotion du champion a été refusée faute de preuve suffisante.", "Complétez l'évaluation appariée requise."),
+    "artifact_rejected": ("Un artefact envoyé a été refusé (taille, quota ou empreinte).", "Vérifiez l'empreinte et le quota, puis renvoyez."),
+    "late_result_ignored": ("Un résultat tardif d'une ancienne tentative a été ignoré (protection contre les doublons).", "Aucune action : comportement normal après une reprise."),
+    "dependency_invalidated": ("Une tâche amont a changé : les tâches dépendantes sont réévaluées.", "Vérifiez le plan d'expérience."),
 }
 SECRET_RE = re.compile(r"(?i)(authorization:\s*bearer\s+)\S+|((?:token|password|secret|enroll_token)[\"'=: ]+)[^\s\"',}]+|(://)[^/@\s]*@|(wkr_|enr_)[A-Za-z0-9_-]{8,}")
 
@@ -185,18 +185,18 @@ def alerts(app, now=None):
             add(f"worker_offline:{w['id']}", "warning" if now - w["last_seen"] < 3600 else "info", f"{w['name']} hors ligne", f"Dernier signe il y a {int((now - w['last_seen']) // 60)} min.", *EVENT_HELP["worker_offline"], since=w["last_seen"])
         lv = w.get("live") or {}
         if w["online"] and lv.get("disk_free_gb") is not None and lv["disk_free_gb"] < 5: add(f"disk:{w['id']}", "error" if lv["disk_free_gb"] < 2 else "warning", f"Disque presque plein sur {w['name']}", f"{lv['disk_free_gb']} Go libres.", *EVENT_HELP["disk_low"])
-        if w["online"] and lv.get("ram_avail_gb") is not None and lv["ram_avail_gb"] < 1: add(f"ram:{w['id']}", "warning", f"Memoire faible sur {w['name']}", f"{lv['ram_avail_gb']} Go disponibles.", "Trop de programmes ou de moteurs en parallele.", "Fermer des applications ou reduire les limites locales.")
+        if w["online"] and lv.get("ram_avail_gb") is not None and lv["ram_avail_gb"] < 1: add(f"ram:{w['id']}", "warning", f"Mémoire faible sur {w['name']}", f"{lv['ram_avail_gb']} Go disponibles.", "Trop de programmes ou de moteurs en parallèle.", "Fermez des applications ou réduisez les limites locales.")
     s = st["storage"]
     if s["quota_bytes"]:
         r = s["used_bytes"] / s["quota_bytes"]
         if r >= .85: add("storage", "error" if r >= .95 else "warning", "Stockage du coordinateur presque plein", f"{r * 100:.0f} % du quota.", *EVENT_HELP["storage_full"])
     failed = app.store.q("SELECT experiment_id, COUNT(*) n, MIN(t) t0 FROM events WHERE type='task_failed' AND t>? GROUP BY experiment_id", (now - 86400,))
-    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} tache(s) echouee(s) (24 h)", f"Experience {f['experiment_id'] or 'sans experience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
-    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} tache(s) bloquee(s)", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dependance non satisfaite.", "Attribuer manuellement ou ajouter une machine compatible.", count=len(st["blocked"]))
+    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} tâche(s) échouée(s) (24 h)", f"Expérience {f['experiment_id'] or 'sans expérience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
+    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} tâche(s) bloquée(s)", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dépendance non satisfaite.", "Attribuez manuellement ou ajoutez une machine compatible.", count=len(st["blocked"]))
     pub = st.get("publish", {})
     if pub.get("failed") or pub.get("error"): add("publish", "warning", "Publication GitHub en erreur", json.dumps(pub), *EVENT_HELP["publish_error"])
     att = app.store.q("SELECT type, COUNT(*) n, MIN(t) t0 FROM events WHERE attention=1 AND acked=0 AND type NOT IN ('task_failed') GROUP BY type")
-    for a in att: add(f"attention:{a['type']}", "warning", f"{a['n']} evenement(s) a traiter : {a['type']}", "", *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
+    for a in att: add(f"attention:{a['type']}", "warning", f"{a['n']} événement(s) à traiter : {a['type']}", "", *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
     rank = {"error": 0, "warning": 1, "info": 2}; out.sort(key=lambda a: (rank.get(a["severity"], 3), -(a["since"] or 0)))
     return {"t": now, "alerts": out, "counts": {k: sum(1 for a in out if a["severity"] == k) for k in ("error", "warning", "info")}}
 
@@ -205,16 +205,16 @@ def alerts(app, now=None):
 def diagnostics(app, broker=None, now=None):
     now = now or time.time(); items = []
     def add(name, ok, level, detail, advice=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "advice": advice})
-    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} evenement(s)")
-    except Exception as e: add("base_de_donnees", False, "error", f"erreur : {e}", "Verifier le volume de donnees et les droits.")
+    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} événement(s)")
+    except Exception as e: add("base_de_donnees", False, "error", f"erreur : {e}", "Vérifiez le volume de données et les droits.")
     st = app.status(); s = st["storage"]; r = s["used_bytes"] / s["quota_bytes"] if s["quota_bytes"] else 0
-    add("stockage", r < .85, "warning", f"{s['used_bytes'] / 2**30:.2f} / {s['quota_bytes'] / 2**30:.1f} Go ({r * 100:.0f} %)", "Epingler l'utile puis lancer le menage (gc) ou augmenter le quota.")
-    on = [w for w in st["workers"] if w["online"]]; add("machines", bool(on), "warning", f"{len(on)} en ligne sur {len(st['workers'])}", "Demarrer un worker (OFSI-Worker start) ou verifier le reseau (OFSI-Connect).")
-    stale = [w["name"] for w in on if w["last_seen"] and now - w["last_seen"] > 90]; add("fraicheur_battements", not stale, "warning", "tous recents" if not stale else "anciens : " + ", ".join(stale), "Machine surchargee ou reseau instable.")
-    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", f"{sum(1 for v in st['versions'] if v['status'] == 'approved')} version(s) approuvee(s)", "Approuver une version pour que les workers puissent calculer.")
-    add("publication_github", not (st["publish"].get("failed") or st["publish"].get("error")), "warning", json.dumps(st["publish"]) or "{}", "Verifier le jeton GitHub.")
-    add("signature", bool(app.pubkey), "warning", "cle publique de signature configuree" if app.pubkey else "aucune cle de signature configuree", "Definir OFSI_SIGNING_PUBKEY : sans elle, les versions non signees sont refusees par les workers.")
-    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} connexion(s) WebSocket, curseur {ws['cursor']}, dernier changement d'etat il y a {ws['status_age']:.0f} s")
+    add("stockage", r < .85, "warning", f"{s['used_bytes'] / 2**30:.2f} / {s['quota_bytes'] / 2**30:.1f} Go ({r * 100:.0f} %)", "Épinglez l'utile puis lancez le ménage, ou augmentez le quota.")
+    on = [w for w in st["workers"] if w["online"]]; add("machines", bool(on), "warning", f"{len(on)} en ligne sur {len(st['workers'])}", "Démarrez un worker (OFSI-Worker start) ou vérifiez le réseau (OFSI-Connect).")
+    stale = [w["name"] for w in on if w["last_seen"] and now - w["last_seen"] > 90]; add("fraicheur_battements", not stale, "warning", "tous récents" if not stale else "anciens : " + ", ".join(stale), "Machine surchargée ou réseau instable.")
+    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", f"{sum(1 for v in st['versions'] if v['status'] == 'approved')} version(s) approuvée(s)", "Approuvez une version pour que les workers puissent calculer.")
+    add("publication_github", not (st["publish"].get("failed") or st["publish"].get("error")), "warning", json.dumps(st["publish"]) or "{}", "Vérifiez le jeton GitHub.")
+    add("signature", bool(app.pubkey), "warning", "clé publique de signature configurée" if app.pubkey else "aucune clé de signature configurée", "Définissez OFSI_SIGNING_PUBKEY : sans elle, les versions non signées sont refusées par les workers.")
+    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} connexion(s) WebSocket, curseur {ws['cursor']}, dernier changement d'état il y a {ws['status_age']:.0f} s")
     add("horloge_serveur", True, "warning", time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now)))
     bad = [i for i in items if not i["ok"]]
     return {"t": now, "ok": not any(i["level"] == "error" for i in bad), "items": items, "problems": len(bad)}
@@ -290,14 +290,19 @@ class Broker:
 
 # ------------------------------------------------------------------ PWA
 MANIFEST = {"name": "OpenFront SI - Console", "short_name": "OFSI", "start_url": "/#/accueil", "scope": "/", "display": "standalone", "background_color": "#10151d", "theme_color": "#10151d",
-            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, taches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
+            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, tâches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
 ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="26" fill="#10151d"/><circle cx="64" cy="64" r="34" fill="none" stroke="#75e1bf" stroke-width="10"/>'
             '<path d="M44 66l14 14 28-32" fill="none" stroke="#a2ceff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>')
-SW_JS = """// Service worker OFSI : met en cache la COQUILLE de l'application (pages statiques) ; JAMAIS l'API ni les jetons. Hors ligne : coquille + dernier etat memorise par la page.
-const V='ofsi-shell-v1';const SHELL=['/','/console.js','/realtime.js','/icon.svg','/manifest.webmanifest'];
+SW_TEMPLATE = """// Service worker OFSI : met en cache la COQUILLE de l'application (fichiers statiques) ; JAMAIS l'API ni les jetons. Hors ligne : coquille + dernier etat memorise par la page.
+const V='ofsi-shell-@VERSION@';const SHELL=@SHELL@.concat(['/icon.svg','/manifest.webmanifest']);
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname==='/healthz')return;
  e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(V).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||new Response('Hors ligne',{status:503}))))});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window'}).then(cs=>cs.length?cs[0].focus():self.clients.openWindow('/#/accueil')))});
 """
+
+
+def sw_js(shell):
+    """Service worker avec la liste EXACTE des fichiers de la coquille ; la version du cache change quand la liste change (mise a jour propre)."""
+    return SW_TEMPLATE.replace("@SHELL@", json.dumps(shell)).replace("@VERSION@", hashlib.sha1(json.dumps(shell).encode()).hexdigest()[:10])

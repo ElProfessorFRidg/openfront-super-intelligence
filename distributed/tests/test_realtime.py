@@ -143,12 +143,20 @@ class Stream(Base):
 class Api(Base):
     def test_static_pwa_is_public_and_never_caches_api(self):
         import urllib.request
-        for path, ct in (("/manifest.webmanifest", "manifest+json"), ("/sw.js", "javascript"), ("/icon.svg", "svg"), ("/realtime.js", "javascript"), ("/", "html")):
+        for path, ct in (("/manifest.webmanifest", "manifest+json"), ("/sw.js", "javascript"), ("/icon.svg", "svg"), ("/web/js/app.js", "javascript"), ("/web/app.css", "css"), ("/", "html")):
             r = urllib.request.urlopen(self.url + path); self.assertEqual(r.status, 200); self.assertIn(ct, r.headers["Content-Type"])
         self.assertEqual(json.loads(urllib.request.urlopen(self.url + "/manifest.webmanifest").read())["display"], "standalone")
         sw = urllib.request.urlopen(self.url + "/sw.js").read().decode(); self.assertIn("startsWith('/api/')", sw); self.assertEqual(urllib.request.urlopen(self.url + "/sw.js").headers["Service-Worker-Allowed"], "/")
         with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(self.url + "/api/v1/logs")
         self.assertEqual(e.exception.code, 401)
+        for bad in ("/web/../server.py", "/web/%2e%2e/server.py", "/web/js/../../store.py", "/web/nope.js", "/web/js"):                  # pas d'evasion hors du dossier web
+            with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(self.url + bad)
+            self.assertEqual(e.exception.code, 404, bad)
+        r = urllib.request.urlopen(self.url + "/web/app.css"); et = r.headers["ETag"]; self.assertTrue(et)
+        req = urllib.request.Request(self.url + "/web/app.css", headers={"If-None-Match": et})
+        with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 304)                                                                                    # cache conditionnel
+        self.assertIn("/web/js/app.js", sw)
 
     def test_logs_filters_search_pagination_export_redaction(self):
         self.add_event("task_failed", "error", error="crash Authorization: Bearer ABCDEF"); self.add_event("worker_online", "info"); self.add_event("disk_low", "warning", free_gb=1.2)

@@ -6,7 +6,7 @@ Roles et jetons (en-tete Authorization: Bearer ...) :
   worker  jeton propre a chaque machine (obtenu par enrolement, revocable individuellement) -> ses baux, ses artefacts, telechargements
 TLS : assure par Caddy (docker-compose) ou directement (--tls-cert/--tls-key). Ne jamais exposer ce port en clair sur Internet.
 Usage : python -m distributed.coordinator.server --data ./coord-data --port 8787"""
-import argparse, base64, hmac, json, os, re, select, ssl, sys, threading, time, traceback, pathlib, math
+import argparse, base64, hashlib, hmac, json, os, re, select, ssl, sys, threading, time, traceback, pathlib, math
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
@@ -15,9 +15,12 @@ from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B
 from . import realtime as RT
 
-UI = pathlib.Path(__file__).with_name("ui.html")
-CONSOLE_JS = pathlib.Path(__file__).with_name("console.js")
-REALTIME_JS = pathlib.Path(__file__).with_name("realtime.js")
+WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
+STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
+
+
+def web_files():
+    return sorted(f.relative_to(WEB).as_posix() for f in WEB.rglob("*") if f.is_file() and f.suffix in STATIC_TYPES)
 MAX_JSON = 4 * 2**20
 
 
@@ -159,14 +162,18 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app; u = urlparse(self.path); p = u.path; qs = parse_qs(u.query)
         try:
             if p == "/healthz": return self._send(200, {"ok": True, "t": time.time()})
-            if p == "/" and method == "GET": return self._send(200, raw=UI.read_bytes(), ctype="text/html; charset=utf-8")
-            if p == "/console.js" and method == "GET":
-                return self._send(200, raw=CONSOLE_JS.read_bytes(), ctype="text/javascript; charset=utf-8")
-            if method == "GET" and p in ("/realtime.js", "/manifest.webmanifest", "/sw.js", "/icon.svg"):          # coquille statique publique (aucune donnee)
-                if p == "/realtime.js": return self._send(200, raw=REALTIME_JS.read_bytes(), ctype="text/javascript; charset=utf-8")
+            if method == "GET" and (p == "/" or p.startswith("/web/")):
+                rel = "index.html" if p == "/" else p[5:]
+                f = (WEB / rel).resolve()
+                if not re.fullmatch(r"[\w.-]+(/[\w.-]+)*", rel) or WEB.resolve() not in f.parents or not f.is_file() or f.suffix not in STATIC_TYPES: return self._send(404, {"error": "introuvable"})
+                body = f.read_bytes(); etag = '"' + hashlib.sha1(body).hexdigest()[:20] + '"'
+                if self.headers.get("If-None-Match") == etag: self.send_response(304); self.send_header("ETag", etag); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return
+                self.send_response(200); self.send_header("Content-Type", STATIC_TYPES[f.suffix]); self.send_header("Content-Length", str(len(body))); self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache"); self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer"); self.send_header("X-Frame-Options", "DENY"); self.end_headers(); return self.wfile.write(body)
+            if method == "GET" and p in ("/manifest.webmanifest", "/sw.js", "/icon.svg"):          # coquille PWA publique (aucune donnee)
                 if p == "/manifest.webmanifest": return self._send(200, raw=J(RT.MANIFEST).encode(), ctype="application/manifest+json")
                 if p == "/icon.svg": return self._send(200, raw=RT.ICON_SVG.encode(), ctype="image/svg+xml")
-                self.send_response(200); b = RT.SW_JS.encode(); self.send_header("Content-Type", "text/javascript; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
+                self.send_response(200); b = RT.sw_js(["/"] + ["/web/" + x for x in web_files()]).encode(); self.send_header("Content-Type", "text/javascript; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
                 self.send_header("Service-Worker-Allowed", "/"); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return self.wfile.write(b)
             if p == "/api/v1/stream" and method == "GET": return self._stream()
             if p == "/api/v1/enroll" and method == "POST":

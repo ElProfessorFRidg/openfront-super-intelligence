@@ -1,0 +1,28 @@
+/* Libelles francais, familles de couleurs et icones des etats, types de taches et evenements. */
+export const STATUS = {
+  running: ['En cours', 'info'], leased: ['Attribuée', 'info'], suspending: ['Suspension…', 'warn'], ready: ['Prête', 'acc'], waiting: ['En attente', 'warn'], blocked: ['Bloquée', 'err'],
+  suspended: ['Suspendue', 'warn'], held: ['En pause', 'warn'], succeeded: ['Réussie', 'ok'], failed: ['Échouée', 'err'], cancelled: ['Annulée', ''],
+  approved: ['Approuvée', 'ok'], revoked: ['Révoquée', 'err'], pending: ['En attente', 'warn'], canary: ['Canari', 'info'], active: ['Active', 'ok'], paused: ['En pause', 'warn'],
+};
+export const KINDS = { ppo_train: 'Entraînement PPO', eval: 'Évaluation', paired_eval: 'Comparaison appariée', selftest: 'Auto-test moteur', synthetic: 'Diagnostic worker', script: 'Script du projet' };
+export const PC_STATES = { free: 'Libre', busy: 'Occupé', paused: 'En pause', offline: 'Hors ligne', stopping: 'Arrêt demandé' };
+export const DEVICES = { cpu: 'CPU uniquement', prefer: 'GPU préféré, CPU possible', cuda: 'GPU CUDA obligatoire' };
+export const ACTIVE = new Set(['leased', 'running', 'suspending']);
+export const TERMINAL = new Set(['failed', 'succeeded', 'cancelled']);
+export const GROUPS = {
+  follow: ['À suivre', 'running,leased,suspending,ready,waiting,blocked,suspended,held'], running: ['En cours', 'running,leased,suspending'], ready: ['Prêtes', 'ready,waiting'],
+  done: ['Réussies', 'succeeded'], failed: ['Échouées', 'failed'], all: ['Toutes', ''],
+};
+// type d'evenement -> [libelle, icone, famille]
+export const EVENTS = {
+  task_created: ['Tâche créée', 'plus', ''], task_ready: ['Tâche prête', 'check', ''], task_started: ['Tâche démarrée', 'play', 'info'], task_succeeded: ['Tâche réussie', 'check', 'ok'], task_failed: ['Tâche échouée', 'warn', 'err'],
+  task_suspended: ['Tâche suspendue', 'pause', 'warn'], task_requeued: ['Tâche remise en file', 'refresh', 'warn'], task_cancelled: ['Tâche annulée', 'x', ''], task_cancel_requested: ['Annulation demandée', 'x', 'warn'], task_control: ['Commande sur une tâche', 'cog', ''],
+  worker_online: ['Machine en ligne', 'server', 'ok'], worker_offline: ['Machine hors ligne', 'server', 'warn'], worker_enrolled: ['Machine enrôlée', 'server', 'ok'], worker_control: ['Commande sur une machine', 'cog', ''],
+  lease_expired: ['Bail expiré', 'warn', 'warn'], disk_low: ['Disque presque plein', 'warn', 'warn'], storage_full: ['Stockage plein', 'warn', 'err'], publish_error: ['Erreur de publication', 'warn', 'warn'], publish_conflict: ['Conflit de publication', 'warn', 'warn'],
+  new_checkpoint: ['Nouveau checkpoint', 'box', 'info'], new_best_metric: ['Nouveau meilleur score', 'bolt', 'ok'], new_champion: ['Nouveau champion', 'bolt', 'ok'], regression: ['Régression détectée', 'warn', 'err'], stagnation: ['Stagnation', 'pulse', 'warn'],
+  version_uploaded: ['Version déposée', 'box', ''], version_approved: ['Version approuvée', 'check', 'ok'], version_revoked: ['Version révoquée', 'x', 'warn'], decision: ['Décision d’attribution', 'tasks', ''], experiment_created: ['Expérience créée', 'flask', ''],
+  enroll_token_created: ['Jeton d’enrôlement créé', 'user', ''], artifact_gc: ['Nettoyage du stockage', 'trash', ''], promotion_refused: ['Promotion refusée', 'warn', 'warn'],
+};
+export const eventInfo = e => EVENTS[e.type] || [e.type.replaceAll('_', ' '), 'info', e.severity === 'error' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : ''];
+export const sevFamily = e => e.severity === 'error' || e.type === 'task_failed' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : '';
+export function pcState(w) { return w.stopping ? 'stopping' : !w.online ? 'offline' : w.paused ? 'paused' : w.task ? 'busy' : 'free' }
