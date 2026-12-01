@@ -155,11 +155,11 @@ Spécifications : [Strategy Lab, sections 2–3, 7–9](STRATEGY_LAB_V2_PLAN.md)
 
 **Produit :** expérimenter des comportements du jeu sans réécriture manuelle à chaque essai. Responsable proposé : équipe IA/moteur.
 
-- [ ] Variantes versionnées du professeur : finir petit voisin si utile, conquête continent/composante, invasion navale, ratios dynamiques, réserves et plusieurs fronts.
-- [ ] Paramètres de défense, diplomatie, économie, choix de spawn et mécaniques du jeu ; règles/contraintes/reward distingués de poids neuronaux.
-- [ ] Éditeur de scénarios, budgets réduits, handicap initial explicitement artificiel, micro-entraînement et contrôle d'oubli.
-- [ ] Ablations A/B/factorielles, campagnes appariées, validation indépendante, comparaison sur grandes cartes et adversaires variés.
-- [ ] Les nouvelles stratégies restent hypothèses ; pas de gain revendiqué sans résultats, ni d'automatisation publique non autorisée.
+- [~] Variantes versionnées du professeur (`ofsi/rl2/strategy_variants.json`, validation stricte `ofsi/rl2/studio.py`) : finir petit voisin, conquête de la plus grande composante (cible des bateaux), invasion navale à effectif dynamique (v5), ratios dynamiques (v5), réserves prudentes. **Plusieurs fronts : non supporté** (un seul ATTACK_PLAYER par décision) et refusé explicitement.
+- [~] Défense (profil v4 defender), diplomatie (ally_mode), économie (city_per_tiles), choix de spawn (largest/random) ; règles/contraintes séparées : `recompense` figée (`env2_default`, non modifiable) et `poids_neuronaux` obligatoirement null.
+- [~] Éditeur de scénarios (page Stratégie) limité à ce qu'`env2`/`eval2` acceptent : carte(s) du moteur, difficultés, bots, nations, budget de décisions réduit, handicap initial = spawn imposé, **marqué ARTIFICIEL**. Troupes/or initiaux et `overrides` refusés. Contrôle d'oubli = re-éval appariée sur le protocole de base. **Micro-entraînement ciblé : non fait** (`ppo_train` n'accepte ni scénario ni distribution de situations).
+- [~] Générateur A/B et factoriel (`ext_strategy.py`, ≤ 12 cellules) → tâches `paired_eval` à graines appariées : dev, confirmation sur graines indépendantes (chevauchement refusé), contrôle d'oubli ; résultat d'un worker ancien (sans écho des paramètres par agent) marqué non valide. Grandes cartes possibles mais non encore évaluées.
+- [~] Statut « hypothèse » seul autorisé dans le fichier de variantes. Une seule mesure réelle courte (fixture `distributed/tests/fixtures/strategy_real_eval.json`) : non concluante, aucun gain revendiqué.
 
 Spécifications : [Strategy Lab, sections 4–6 et 8–10](STRATEGY_LAB_V2_PLAN.md). Maquettes : [Strategy Studio](mockups/strategy-lab/02-strategy-studio.svg), [entraînement ciblé](mockups/strategy-lab/04-targeted-training.svg). Dépendances : PR #1 pour comportement/action-space, 05/06 pour validation, 07 pour observabilité avancée.
 
