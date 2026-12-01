@@ -173,10 +173,15 @@ class Fixture(unittest.TestCase):
 
 
 class Routes(unittest.TestCase):
+    def _app(self, App):
+        import shutil
+        d = tempfile.mkdtemp(prefix="ofsi_strat_"); self.addCleanup(shutil.rmtree, d, True)       # nettoyages en ordre inverse : stop, fermeture de la base, puis dossier
+        app = App(d, "admin-token-0123456789abcdef"); self.addCleanup(app.store.db.close); self.addCleanup(app.stop.set); return app
+
     def test_state_plan_submit_validity(self):
         from distributed.coordinator.server import App
-        with tempfile.TemporaryDirectory() as d:
-            app = App(d, "admin-token-0123456789abcdef"); self.addCleanup(app.store.db.close); self.addCleanup(app.stop.set)
+        if True:
+            app = self._app(App)          # base fermee AVANT la suppression du dossier (Windows refuse d'effacer un fichier SQLite ouvert)
             from distributed.coordinator import extensions
             self.assertIn(X.PAGE, extensions.pages())
             code, st = extensions.dispatch(app, "GET", "/api/v1/x/strategy", {}, {}, "read"); self.assertEqual(code, 200); self.assertEqual(st["experiments"], [])
@@ -195,8 +200,8 @@ class Routes(unittest.TestCase):
     def test_micro_route_checks_checkpoint_and_never_promotes(self):
         from distributed.coordinator.server import App
         from distributed.coordinator import extensions, promotion
-        with tempfile.TemporaryDirectory() as d:
-            app = App(d, "admin-token-0123456789abcdef"); self.addCleanup(app.store.db.close); self.addCleanup(app.stop.set)
+        if True:
+            app = self._app(App)          # base fermee AVANT la suppression du dossier (Windows refuse d'effacer un fichier SQLite ouvert)
             with self.assertRaises(ValueError): extensions.dispatch(app, "POST", "/api/v1/x/strategy/micro", {}, MB(), "admin")       # checkpoint inconnu du coordinateur
             with app.store.tx() as db: db.execute("INSERT INTO artifacts(sha,size,kind,name,created) VALUES(?,?,?,?,?)", (SHA, 1, "checkpoint", "ckpt_latest.pt", 0.0))
             code, out = extensions.dispatch(app, "POST", "/api/v1/x/strategy/micro", {}, {**MB(), "submit": True, "held": True}, "admin")
@@ -207,7 +212,7 @@ class Routes(unittest.TestCase):
             _, st = extensions.dispatch(app, "GET", "/api/v1/x/strategy", {}, {}, "read"); self.assertEqual(st["experiments"][0]["meta"]["design"], "micro")
 
 
-_TORCH = __import__("importlib.util").util.find_spec("torch") is not None
+_TORCH = _importable("torch")
 
 
 @unittest.skipUnless(_TORCH, "PyTorch absent de CET interpreteur (ppo2.py l'importe)")
