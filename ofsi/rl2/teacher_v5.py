@@ -17,9 +17,10 @@ NEUTRAL_SAT = 8500.0          # ~ 400 * tileCost moyen (plaine 16,5 ; montagne 2
 class TeacherV5(TeacherV2):
     name = "teacher_v5"
 
-    def __init__(self, seed=0, neutral_mode="dyn", player_mode="dyn", boat_mode="dyn", def_mult=1.3, floor_frac=0.15, **kw):
+    def __init__(self, seed=0, neutral_mode="dyn", player_mode="dyn", boat_mode="dyn", def_mult=1.3, floor_frac=0.15, shared_budget=False, **kw):
         kw.setdefault("ally_mode", "threats"); super().__init__(seed=seed, **kw)
         self.neutral_mode, self.player_mode, self.boat_mode, self.def_mult, self.floor_frac = neutral_mode, player_mode, boat_mode, def_mult, floor_frac
+        self.shared_budget = shared_budget          # STR-001G : decrementer `avail` entre les ordres d'une MEME decision (v5 gele = False : chaque ordre voyait le meme budget, le moteur ecretait ensuite au stock reel)
         self.stats = {"neutral": 0, "player": 0, "boat": 0, "dropped": 0}
 
     def act(self, obs, st, costs, cands):
@@ -36,14 +37,17 @@ class TeacherV5(TeacherV2):
                 amt = min(avail, NEUTRAL_SAT)
                 if amt < 1500: self.stats["dropped"] += 1; continue
                 par = float(min(0.95, amt / troops)); self.stats["neutral"] += 1
+                if self.shared_budget: avail -= amt
             elif name == "ATTACK_PLAYER" and self.player_mode == "dyn":
                 D = float(pl[ptr - po]["troops"]); amt = min(avail, 1.67 * D)
                 if amt < 1.22 * D: self.stats["dropped"] += 1; continue          # pas assez pour une attaque efficace sans entamer la defense : ne pas attaquer
                 par = float(min(0.95, amt / troops)); self.stats["player"] += 1
+                if self.shared_budget: avail -= amt
             elif name == "BOAT" and self.boat_mode == "dyn":
                 bo = S.OFF["boat"][0]; bc = cands["boat"][ptr - bo]; D = float(bc.get("ownerTroops") or 0)
                 amt = min(avail, max(NEUTRAL_SAT, 1.67 * D))
                 if amt < 1500 or (D > 0 and amt < 1.22 * D): self.stats["dropped"] += 1; continue
                 par = float(min(0.95, amt / troops)); self.stats["boat"] += 1
+                if self.shared_budget: avail -= amt
             res.append((t, ptr, par))
         return res

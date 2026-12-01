@@ -58,6 +58,11 @@ class WorldHead(nn.Module):
     def forward(self, ctx, act_emb): h = self.net(torch.cat([ctx, act_emb], -1)); return self.fut(h).view(-1, len(HORIZONS), len(SELF_IDX)), self.win(h).squeeze(-1), self.ret(h).squeeze(-1)
 
 
+def patience_stop(ep, best_epoch, patience):
+    """Arret anticipe : a tester APRES la validation et la sauvegarde de l'epoque `ep` (STR-003 : l'ancien code testait avant, et une epoque deja entrainee pouvait n'etre ni evaluee ni sauvegardee)."""
+    return bool(patience) and ep - best_epoch >= patience
+
+
 def run(a):
     dev = "cuda" if torch.cuda.is_available() else "cpu"; torch.manual_seed(a.seed); np.random.seed(a.seed); t0 = time.time()
     data = Data(a.data, seed=a.seed); print(f"donnees: {data.n} decisions, episodes train/val = {data.eps_tr}/{data.eps_va} ; victoires dans l'ensemble: {int((data.D['last'] == 1).sum() and data.D['win'][data.D['last'] == 1].sum())} / {int((data.D['last'] == 1).sum())} episodes", flush=True)
@@ -91,7 +96,6 @@ def run(a):
                         else: ema[k].copy_(v)
             for k, v in L.items(): acc.setdefault(k, []).append(v.item())
             if a.steps and steps_done >= a.steps: break
-        if a.patience and ep - best["epoch"] >= a.patience: print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
         raw = None
         if ema is not None: raw = {k: v.detach().clone() for k, v in model.state_dict().items()}; model.load_state_dict(ema)       # validation/sauvegarde sur les poids MOYENNES
         model.eval(); vacc = {}
@@ -110,6 +114,7 @@ def run(a):
         if raw is not None: model.load_state_dict(raw); model.train()
         rec = {"epoch": ep, "steps": steps_done, "val_total": vtot, **{"train_" + k: float(np.mean(v)) for k, v in acc.items()}, **{"val_" + k: float(np.mean(v)) for k, v in vacc.items()}}; hist.append(rec); print({k: round(v, 4) for k, v in rec.items()}, flush=True)
         if a.steps and steps_done >= a.steps: break
+        if patience_stop(ep, best["epoch"], a.patience): print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     if best["state"] is not None: model.load_state_dict(best["state"]); print(f"checkpoint retenu = MEILLEURE validation : epoque {best['epoch']} (val_total={best['val']:.4f}) ; derniere epoque={ep}", flush=True)
     ckpt.save(str(out / "ckpt_latest.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"method": a.method, "best_epoch": best["epoch"], "best_val": best["val"], "hist": hist, "n_train": int(len(tr)), "loser_weight": a.loser_weight}}, keep=0)
