@@ -5,15 +5,16 @@ import numpy as np
 
 
 def check(pattern, profile=None):
-    files = sorted(glob.glob(pattern)); rows = {}; problems = {"profil_incompatible": [], "doublon_identique": [], "doublon_contradictoire": [], "episode_dans_deux_shards": [], "step_discontinu": [], "tronque_sans_last": [], "champs_manquants": []}
-    need = ("ep", "step", "last", "types", "ptrs", "params")
+    files = sorted(glob.glob(pattern)); rows = {}; problems = {"profil_incompatible": [], "doublon_identique": [], "doublon_contradictoire": [], "episode_dans_deux_shards": [], "step_discontinu": [], "tronque_sans_last": [], "step_initial_non_nul": [], "last_mal_place": [], "champs_manquants": []}
+    if not files: problems["aucun_shard"] = [{"motif": f"glob vide : {pattern}"}]; return {"shards": 0, "episodes": 0, "decisions": 0, "problemes": {k: len(v) for k, v in problems.items()}, "details": {"aucun_shard": problems["aucun_shard"]}, "quarantaine_episodes": [], "propre": False}      # FAIL-CLOSED (STR-024)
+    need = ("ep", "step", "last", "types", "ptrs", "params", "win", "players", "self")
     for f in files:
-        z = np.load(f)
-        miss = [k for k in need if k not in z.files]
+        zz = np.load(f); z = {k: zz[k] for k in zz.files}; zz.close()                  # chaque tableau decompresse UNE fois par shard (l'acces `z[k][i]` sur NpzFile redecompressait a chaque ligne)
+        miss = [k for k in need if k not in z]
         if miss: problems["champs_manquants"].append({"shard": f, "manque": miss}); continue
-        if profile and "players" in z.files and "self" in z.files and (z["players"].shape[1], z["self"].shape[1]) != tuple(profile): problems["profil_incompatible"].append({"shard": f, "dims": [int(z["players"].shape[1]), int(z["self"].shape[1])], "attendu": list(profile)})
+        if profile and (z["players"].shape[1], z["self"].shape[1]) != tuple(profile): problems["profil_incompatible"].append({"shard": f, "dims": [int(z["players"].shape[1]), int(z["self"].shape[1])], "attendu": list(profile)})
         for i in range(len(z["ep"])):
-            h = hashlib.sha1(z["types"][i].tobytes() + z["ptrs"][i].tobytes() + z["params"][i].tobytes()).hexdigest()[:12]
+            h = hashlib.sha1(b"".join(z[k][i].tobytes() for k in ("types", "ptrs", "params", "win", "players", "self") ) + b"".join(z[k][i].tobytes() for k in ("frac", "reward", "ret", "src", "x_types") if k in z)).hexdigest()[:12]       # empreinte de TOUTES les donnees pertinentes (actions, issue, observation, schema 2)
             rows.setdefault((int(z["ep"][i]), int(z["step"][i])), []).append((f, h, bool(z["last"][i])))
     eps = {}
     for (ep, st), lst in rows.items():
@@ -27,7 +28,10 @@ def check(pattern, profile=None):
         steps = sorted(d); files_ep = {x[0] for lst in d.values() for x in lst}
         if len(files_ep) > 1 and len({pathlib.Path(f).name.split("_")[1] for f in files_ep if "_" in pathlib.Path(f).name}) > 1: problems["episode_dans_deux_shards"].append({"ep": ep, "shards": sorted(files_ep)}); quarantaine.add(ep)
         if steps != list(range(steps[0], steps[0] + len(steps))): problems["step_discontinu"].append({"ep": ep, "steps_manquants": sorted(set(range(steps[0], steps[-1] + 1)) - set(steps))[:10]}); quarantaine.add(ep)
-        if not any(x[2] for lst in d.values() for x in lst): problems["tronque_sans_last"].append({"ep": ep, "decisions": len(steps)}); quarantaine.add(ep)
+        lasts = [st for st, lst in d.items() if any(x[2] for x in lst)]
+        if not lasts: problems["tronque_sans_last"].append({"ep": ep, "decisions": len(steps)}); quarantaine.add(ep)
+        elif lasts != [steps[-1]]: problems["last_mal_place"].append({"ep": ep, "last_aux_steps": lasts[:5], "dernier_step": steps[-1]}); quarantaine.add(ep)          # `last` doit etre UNIQUE et au dernier step
+        if steps[0] != 0: problems["step_initial_non_nul"].append({"ep": ep, "premier_step": steps[0]}); quarantaine.add(ep)
     for k in ("doublon_contradictoire",): quarantaine |= {x["ep"] for x in problems[k]}
     return {"shards": len(files), "episodes": len(eps), "decisions": len(rows), "problemes": {k: len(v) for k, v in problems.items()}, "details": {k: v[:20] for k, v in problems.items() if v}, "quarantaine_episodes": sorted(quarantaine), "propre": not any(problems.values())}
 
