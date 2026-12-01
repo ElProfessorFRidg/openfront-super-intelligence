@@ -30,7 +30,7 @@ jobs:
       - name: Ed25519 RFC 8032 vector and bundle round trip
         run: python -m unittest distributed.tests.test_units -v
       - name: Console real time (WebSocket RFC 6455, deltas, logs, alerts, diagnostics, PWA shell)
-        run: python -W ignore -m unittest distributed.tests.test_realtime distributed.tests.test_console distributed.tests.test_stats_js distributed.tests.test_loadtest distributed.tests.test_trace distributed.tests.test_coordinator03 distributed.tests.test_campaigns distributed.tests.test_compute distributed.tests.test_registry distributed.tests.test_reports distributed.tests.test_governance distributed.tests.test_diagnostics distributed.tests.test_replay distributed.tests.test_strategy distributed.tests.test_prod_image distributed.tests.test_fleet distributed.tests.test_live -v
+        run: python -W ignore -m unittest distributed.tests.test_realtime distributed.tests.test_console distributed.tests.test_stats_js distributed.tests.test_loadtest distributed.tests.test_trace distributed.tests.test_coordinator03 distributed.tests.test_campaigns distributed.tests.test_compute distributed.tests.test_registry distributed.tests.test_reports distributed.tests.test_governance distributed.tests.test_diagnostics distributed.tests.test_replay distributed.tests.test_strategy distributed.tests.test_prod_image distributed.tests.test_fleet distributed.tests.test_live distributed.tests.test_publishing -v
       - name: Multi-worker integration (simulated machines, synthetic tasks)
         env:
           OFSI_KEEP_TMP: '1'
