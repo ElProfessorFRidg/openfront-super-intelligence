@@ -16,6 +16,7 @@ from distributed.common import bundle as B
 from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG
 from distributed.worker.runners import KINDS
 
+LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 AGENT_VERSION = "1.5"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
@@ -277,9 +278,14 @@ class Worker:
             if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
             else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
             log("commande :", " ".join(map(str, run.steps[0])), f"(+{len(run.steps) - 1} etape(s) ensuite)" if len(run.steps) > 1 else "", "| profil :", json.dumps(task.get("env") or {}))
-            run.start(); last_row = {}; last_plog = 0; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []
+            run.start(); last_row = {}; last_plog = 0; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []; live_on = False; last_live = 0
             while True:
                 rc = run.poll(); done = rc is not None
+                if live_on and not done and time.time() - last_live >= LIVE_EVERY_S:      # envoi SEPARE du heartbeat : au plus 1 image / ~10 s, <= 16 Ko, derniere image seulement
+                    last_live = time.time(); fr = run.live_read()
+                    if fr:
+                        try: self.call(self.client.post, "/api/v1/worker/live/frame", {"task_id": tid, "lease_id": task["lease_id"], "live": fr}, retries=0)
+                        except Exception as e: log(f"image de direct non envoyee ({e}) : sans consequence")
                 rows = run.new_metrics(); pending_rows += rows
                 if rows: last_row = rows[-1]
                 if done or time.time() - last_hb >= self.cfg["heartbeat_s"]:
@@ -301,6 +307,8 @@ class Worker:
                         if cmd and not run.stopping:
                             log(f"commande du coordinateur pour {tid} : {cmd} {r.get('reason', '')}"); run.request_stop(cmd)
                             if cmd == "abort": run.kill()
+                        lv = (r.get("live_view") or {}).get("task_id") == tid
+                        if lv != live_on: live_on = lv; run.live_set(lv)             # demande « regarder en direct » active (ou levee) pour CETTE tache
                         if r.get("command") == "pause": self.server_paused = True
                         self.on_command(r)
                     except (OSError, HTTPError) as e:
