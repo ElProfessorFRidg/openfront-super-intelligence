@@ -110,10 +110,49 @@ function tournaments(el, tasks) {
   }).catch(() => { el.innerHTML = '' });
 }
 
+
+/* ---- Spectateur en direct (ext_live.py) : derniere image d'une evaluation tracee EN COURS (sondage 5 s ; la demande expire sans spectateur) ---- */
+const lv = { task: '', timer: null, rp: null, view: null, p: null, n: 0 };
+const liveAge = a => a == null ? '' : a < 60 ? Math.round(a) + ' s' : Math.round(a / 60) + ' min';
+function liveSection(el, tasks) {
+  const running = tasks.filter(t => ['eval', 'paired_eval'].includes(t.kind) && ['leased', 'running'].includes(t.status) && +(t.params?.trace || 0) > 0);
+  if (lv.task && !running.some(t => t.id === lv.task)) liveStop(el, false);
+  if (!running.length && !lv.task) { el.hidden = true; el.innerHTML = ''; return }
+  el.hidden = false;
+  if (!el.querySelector('#lvb')) el.innerHTML = `<div class="card-h"><h2>En direct</h2><span class="sub">dernière image de la partie tracée, au plus une toutes les ~10 s ; rien n’est envoyé tant que personne ne regarde</span></div><div id="lvb" class="row" style="gap:8px;flex-wrap:wrap"></div><div id="lvs" hidden><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0"><span class="badge" id="lvf" role="status">en attente de la première image…</span><span class="sub" id="lvi"></span></div><div style="position:relative"><canvas id="lvc" width="640" height="400" style="width:100%;border-radius:6px;background:#0d1826;touch-action:none"></canvas><div class="rpt mono" id="lvt" hidden style="position:absolute;left:8px;bottom:8px;background:var(--bg2);padding:3px 6px;border-radius:4px;font-size:12px;max-width:95%"></div></div></div>`;
+  el.querySelector('#lvb').innerHTML = String(h`${running.map(t => h`<button class="btn sm lvgo" data-t="${t.id}" ${session.write ? '' : raw('disabled title="Réservé aux administrateurs"')} aria-pressed="${t.id === lv.task}">${icon('play')} ${t.id === lv.task ? 'En direct : ' : 'Regarder en direct : '}${t.name || t.id}</button>`)}${lv.task ? h`<button class="btn sm" id="lvx">Arrêter le direct</button>` : ''}`);
+  el.querySelectorAll('.lvgo').forEach(b => b.onclick = () => liveStart(el, b.dataset.t)); el.querySelector('#lvx')?.addEventListener('click', () => liveStop(el, true));
+}
+async function liveStart(el, id) {
+  try { await api(`/api/v1/x/live/${id}/start`, {}) } catch (e) { toast(e.message, 'err'); return }
+  lv.task = id; lv.rp = null; lv.p = null; lv.n = 0; el.querySelector('#lvs').hidden = false; clearInterval(lv.timer); lv.timer = setInterval(() => livePoll(el), 5000); livePoll(el);
+  el.querySelectorAll('.lvgo').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === id)));
+  if (!el.querySelector('#lvx')) { const x = document.createElement('button'); x.className = 'btn sm'; x.id = 'lvx'; x.textContent = 'Arrêter le direct'; x.onclick = () => liveStop(el, true); el.querySelector('#lvb').append(x) }
+}
+async function liveStop(el, tell) {
+  clearInterval(lv.timer); lv.timer = null; const id = lv.task; lv.task = ''; lv.rp = null; lv.p = null; if (id && tell) api(`/api/v1/x/live/${id}/stop`, {}).catch(() => { });
+  const s = el.querySelector('#lvs'); if (s) s.hidden = true; el.querySelectorAll('.lvgo').forEach(b => b.setAttribute('aria-pressed', 'false')); el.querySelector('#lvx')?.remove();
+}
+async function livePoll(el) {
+  const id = lv.task; if (!id) return; let r; const fb = el.querySelector('#lvf'), info = el.querySelector('#lvi');
+  try { r = await api(`/api/v1/x/live/${id}`) } catch (e) { fb.textContent = 'coordinateur injoignable'; fb.className = 'badge err'; return }
+  if (id !== lv.task) return;
+  if (!r.running) { fb.textContent = 'tâche terminée'; fb.className = 'badge'; info.textContent = 'Le direct s’arrête avec la tâche ; le replay complet sera disponible plus bas.'; clearInterval(lv.timer); lv.timer = null; return }
+  const f = r.frame; if (!f) { fb.textContent = 'en attente de la première image…'; fb.className = 'badge warn'; return }
+  const age = r.age_s, stale = age > (r.stale_after_s || 40); fb.textContent = (stale ? 'image ancienne : ' : 'à jour : ') + 'il y a ' + liveAge(age); fb.className = 'badge ' + (stale ? 'warn' : 'ok');
+  if (f.too_big) { info.textContent = `Image trop volumineuse pour le direct (${f.too_big} octets > 16 Ko) : non envoyée.`; return }
+  const rp = { gw: f.gw, gh: f.gh, W: f.W, H: f.H, self: f.self, names: f.names, frames: [{ ...f.frame, d: 0 }] }; const cv = el.querySelector('#lvc');
+  cv.height = Math.round(640 * Math.min(1.2, Math.max(.35, f.gh / f.gw)));
+  if (!lv.p || lv.rp?.gw !== rp.gw || lv.rp?.gh !== rp.gh) { lv.rp = rp; lv.view = { cv, tip: el.querySelector('#lvt'), rp, key: 'live', unitTypes: f.unit_types, repaintAll: () => lv.p?.paint() }; lv.p = player(lv.view) } else Object.assign(lv.rp, rp);
+  lv.view.key = 'live|' + id + '|' + (++lv.n); for (const k of [...decoded.keys()]) if (k.startsWith('live|')) decoded.delete(k);
+  await lv.p.show(0).catch(() => { }); const me = f.frame.p.find(q => q[0] === f.self);
+  info.textContent = `partie #${f.game ?? '?'} · décision ${f.frame.d} · tick ${f.frame.t}${me ? ` · agent : ${num(me[1])} cases, ${num(me[2])} troupes, ${num(me[3])} or` : ''} · ${f.frame.u.length} unités visibles · reçue ${new Date(r.received * 1000).toLocaleTimeString()}`;
+}
+
 export function mount(root) {
-  root.innerHTML = `<div class="card" id="ah"></div><div id="av" class="grid" style="gap:14px"></div><section class="card" id="atn" style="margin-top:14px"></section>`;
+  root.innerHTML = `<section class="card" id="alive" hidden></section><div class="card" id="ah"></div><div id="av" class="grid" style="gap:14px"></div><section class="card" id="atn" style="margin-top:14px"></section>`;
   const q = s => root.querySelector(s); let tasks = [], arts = [], busy = 0, timer = null, views = [], seek = () => { };
-  async function load() { try { [tasks, arts] = await Promise.all([api('/api/v1/tasks?limit=500'), api('/api/v1/artifacts')]) } catch (e) { q('#ah').innerHTML = `<p class="err">${esc(e.message)}</p>`; return } draw(); tournaments(q('#atn'), tasks) }
+  async function load() { try { [tasks, arts] = await Promise.all([api('/api/v1/tasks?limit=500'), api('/api/v1/artifacts')]) } catch (e) { q('#ah').innerHTML = `<p class="err">${esc(e.message)}</p>`; return } liveSection(q('#alive'), tasks); draw(); tournaments(q('#atn'), tasks) }
   async function draw() {
     const v = ++busy, withTrace = tasks.filter(t => ['eval', 'paired_eval'].includes(t.kind) && arts.some(a => a.task_id === t.id && a.kind === 'trace'));
     if (!withTrace.length) { q('#ah').innerHTML = String(h`<div class="card-h"><h2>Parties et décisions</h2></div>${empty('Aucune partie enregistrée. Créez une évaluation avec « Parties dont les décisions sont enregistrées » > 0 : le worker remonte alors la suite exacte des décisions de ces parties, des images de la carte et l’inspecteur d’actions.', 'flask')}`); q('#av').innerHTML = ''; return }
@@ -157,5 +196,5 @@ export function mount(root) {
     q('#ty').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { ui.type = b.dataset.t; draw() } }; q('#aq').onchange = e => { ui.q = e.target.value; draw() }; q('#am')?.addEventListener('click', () => { ui.max += 400; draw() });
     q('#ax').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toCsv(rows.map(x => ({ partie: ui.game, decision: x.step, progression: x.prog, type: x.type, cible: x.a[1], parametre: x.a[2], libelle: x.label, statut: x.ins?.s ?? 'inconnu', transmis: x.ins ? x.ins.tx : '', effet: x.ins?.fx ? JSON.stringify(x.ins.fx) : '', explication: x.ins?.why ?? '' })), ['partie', 'decision', 'progression', 'type', 'cible', 'parametre', 'libelle', 'statut', 'transmis', 'effet', 'explication'])], { type: 'text/csv' })); a.download = `partie-${ui.game}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) };
   }
-  load(); let t = null; return { update(w) { if (w === 'refresh') { clearTimeout(t); t = setTimeout(load, 900) } }, destroy() { clearTimeout(t); clearInterval(timer) } };
+  load(); let t = null; return { update(w) { if (w === 'refresh') { clearTimeout(t); t = setTimeout(load, 900) } }, destroy() { clearTimeout(t); clearInterval(timer); clearInterval(lv.timer); lv.timer = null; if (lv.task) { api(`/api/v1/x/live/${lv.task}/stop`, {}).catch(() => { }); lv.task = '' } } };
 }

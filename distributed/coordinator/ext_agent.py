@@ -1,9 +1,9 @@
 """Extension « mise a jour des workers » : l'agent (worker.py, runners.py, common/...) se met a jour depuis une version du code SIGNEE et APPROUVEE.
 
 - Agent disponible : lu dans le bundle signe de chaque version approuvee (distributed/worker/worker.py, AGENT_VERSION) ; la plus recente gagne.
-- Agent >= 1.6 : le coordinateur ajoute `agent_update` {version, manifest} aux reponses claim/heartbeat d'une machine SANS tache ; le worker verifie la
+- Agent >= 1.7 : le coordinateur ajoute `agent_update` {version, manifest} aux reponses claim/heartbeat d'une machine SANS tache ; le worker verifie la
   signature (comme pour une tache), valide le nouvel agent, le remplace, redemarre et rapporte (POST /api/v1/worker/agent/report).
-- Agents plus anciens (1.4, 1.5...) : une TACHE `script` (liste blanche) `distributed/worker/self_update.py`, reservee a la machine et epinglee sur la
+- Agents plus anciens (1.4, 1.5, 1.6...) : une TACHE `script` (liste blanche) `distributed/worker/self_update.py`, reservee a la machine et epinglee sur la
   version source ; apres sa reussite la machine est mise en pause le temps de son redemarrage (elle ne prend pas de calcul qu'elle abandonnerait),
   puis reprise automatiquement des qu'elle se presente avec le nouvel agent.
 - Automatique par defaut (reglage `auto`) ; « Mettre a jour » force une machine. Garde-fous : jamais pendant une tache, au plus 3 essais par version
@@ -11,7 +11,7 @@
 import re, tarfile, time
 from .store import J, L
 
-UPDATE_CMD_MIN = (1, 6)                 # premiere version d'agent qui comprend la commande `agent_update`
+UPDATE_CMD_MIN = (1, 7)                 # premiere version d'agent qui comprend la commande `agent_update`
 TRY_GAP_S = 20 * 60; AUTOPAUSE_MAX_S = 10 * 60; MAX_TRIES = 3; TICK_S = 25; EXPERIMENT = "agent_updates"
 SCRIPT = "distributed/worker/self_update.py"
 _VER = re.compile(rb'^AGENT_VERSION\s*=\s*"([0-9]+(?:\.[0-9]+)*)"', re.M)
@@ -77,7 +77,7 @@ def _busy(s, wid):
     return bool(s.q1("SELECT 1 FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (wid,)))
 
 
-# ------------------------------------------------------------------ agents >= 1.6 : commande dans les reponses
+# ------------------------------------------------------------------ agents >= 1.7 : commande dans les reponses
 def worker_response(app, worker_id, resp):
     s = app.store; w = s.q1("SELECT id, name, agent, paused FROM workers WHERE id=?", (worker_id,))
     if not w: return
@@ -105,7 +105,7 @@ def worker_response(app, worker_id, resp):
 
 
 def route_report(app, req):
-    """Rapport du worker (>= 1.6) apres une mise a jour : appliquee, deja a jour, echec, ou retour arriere au demarrage."""
+    """Rapport du worker (>= 1.7) apres une mise a jour : appliquee, deja a jour, echec, ou retour arriere au demarrage."""
     s = app.store; b = req["body"] or {}; wid = req["worker"]; w = s.q1("SELECT name, agent FROM workers WHERE id=?", (wid,))
     st = str(b.get("status", ""))[:20]; msg = str(b.get("message", ""))[:400]
     if st not in ("applied", "committed", "skipped", "failed", "rolled_back"): raise ValueError("statut inconnu")

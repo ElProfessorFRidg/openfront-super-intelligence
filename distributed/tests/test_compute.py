@@ -108,7 +108,7 @@ class Route(unittest.TestCase):
         app, _ = mk(); wid = enroll(app, "PC1", 4)
         self.assertIn("calcul", [p["key"] for p in EXT.pages()])
         code, snap = EXT.dispatch(app, "GET", "/api/v1/x/compute", {}, {}, "read"); self.assertEqual(code, 200)
-        self.assertEqual(snap["machines"][0]["autotune"]["recs"], []); self.assertFalse(snap["multi_slots"]["implemented"])
+        self.assertEqual(snap["machines"][0]["autotune"]["recs"], []); self.assertTrue(snap["multi_slots"]["implemented"]); self.assertTrue(snap["multi_slots"]["opt_in"])
         self.assertEqual(EXT.dispatch(app, "POST", "/api/v1/x/compute/bench", {}, {"worker": wid, "bench": fake_bench()}, "admin")[0], 200)
         code, snap = EXT.dispatch(app, "GET", "/api/v1/x/compute", {}, {}, "read"); self.assertEqual(snap["machines"][0]["bench"]["bench_version"], 1)
         with self.assertRaises(ValueError): EXT.dispatch(app, "POST", "/api/v1/x/compute/bench", {}, {"worker": wid, "bench": {"x": 1}}, "admin")

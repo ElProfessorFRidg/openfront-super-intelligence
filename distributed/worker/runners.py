@@ -3,7 +3,7 @@ par LISTE BLANCHE vers les scripts du projet (dans le bundle signe). Aucun chemi
 
 Contrat commun (celui de ofsi/rl2/ppo2.py) : dossier de run <version>/runs/dist_<tache>/ ; metrics.jsonl (progression) ; ckpt_latest.pt + .sha256 ;
 STOP = sauvegarde puis arret propre ; PAUSE = attente. La reprise sur une autre machine part du dernier checkpoint remonte au coordinateur."""
-import json, math, os, pathlib, re, signal, subprocess, sys, time, glob
+import json, math, os, pathlib, re, signal, subprocess, sys, threading, time, glob
 
 SAFE = re.compile(r"^[\w.,:+=@/ -]{0,200}$")
 
@@ -14,7 +14,7 @@ def _safe(v):
     return s
 
 
-JSON_PARAMS = {"agent_params"}          # parametres dont la valeur est un OBJET JSON plat (ex. {"ally_mode":"threats"}) passe tel quel comme UN argument (jamais par un shell)
+JSON_PARAMS = {"agent_params", "agent_a_params", "agent_b_params"}          # parametres dont la valeur est un OBJET JSON plat (ex. {"ally_mode":"threats"}) passe tel quel comme UN argument (jamais par un shell)
 
 
 def _json_arg(v):
@@ -42,12 +42,25 @@ def mcnemar_exact(b, c):
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)
 
 
+def run_name(task):
+    """Dossier de run : `dist_<tache>` (historique, mono-slot) ; en multi-slots, `dist_<tache>_<bail>` = un dossier PAR TENTATIVE (deux tentatives de la
+    meme tache sur la meme machine, l'une perimee, ne partagent jamais metrics.jsonl, STOP ni checkpoint). La reprise vient du checkpoint du coordinateur."""
+    lease = str(task.get("lease_id") or "")
+    if (task.get("slots", 1) > 1 or task.get("_isolate")) and re.fullmatch(r"l_[0-9a-f]{4,32}", lease): return f"dist_{task['id']}_{lease[-8:]}"
+    return f"dist_{task['id']}"
+
+
 class Run:
     """Processus d'une tache. `steps` = liste de commandes executees a la suite (paired_eval : deux evaluations)."""
 
+    @property
+    def name(self):
+        """Nom du dossier de run, toujours derive de la tache (jamais absent, meme pour un objet construit sans __init__)."""
+        return getattr(self, "_name", None) or run_name(self.t)
+
     def __init__(self, task, vdir, python, env, log_path):
         self.t, self.vdir, self.py, self.env, self.log_path = task, pathlib.Path(vdir), python, env, log_path
-        self.rd = self.vdir / "runs" / f"dist_{task['id']}"; self.rd.mkdir(parents=True, exist_ok=True)
+        self._name = run_name(task); self.rd = self.vdir / "runs" / self.name; self.rd.mkdir(parents=True, exist_ok=True)
         for marker in ("STOP", "PAUSE"):          # marqueur laisse par une suspension precedente SUR CETTE machine : sinon la reprise s'arreterait
             (self.rd / marker).unlink(missing_ok=True)   # aussitot (code 0) et serait comptee comme reussie avec un travail tronque
         self.proc = None; self.steps = []; self.si = 0; self.t0 = time.time(); self.metrics_pos = 0; self.last_ck = None; self.stopping = None
@@ -119,8 +132,34 @@ class Run:
         except OSError: return None                                  # remplacement en cours : on reessaiera au prochain heartbeat
         if hashlib.sha256(data).hexdigest() != sha: return None      # ecriture en cours
         snap = pathlib.Path(snap_dir) / sha
-        if not snap.exists(): tmp = snap.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, snap)
-        self.last_ck = sha; return snap, sha
+        if not snap.exists():
+            # nom temporaire UNIQUE : en multi-slots, deux taches peuvent produire au meme moment un checkpoint IDENTIQUE (meme SHA) ;
+            # un `.part` commun faisait echouer le renommage du second (FileNotFoundError classe a tort « panne d'environnement »).
+            tmp = snap.with_name(f"{sha}.{os.getpid()}.{threading.get_ident()}.part"); tmp.write_bytes(data)
+            try: os.replace(tmp, snap)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+                if not snap.exists(): raise                          # vrai probleme ; sinon l'autre ecrivain a deja depose le meme contenu (adresse par contenu)
+        return snap, sha                                             # last_ck n'est pose qu'APRES un envoi reussi (worker) : un envoi rate est retente
+
+    # --- spectateur en direct : fichier LIVE = demande active (lue par eval2 --live-dir), live.json = derniere image ; jamais dans le heartbeat ---
+    LIVE_MAX = 16384
+
+    def live_set(self, on):
+        f = self.rd / "LIVE"
+        try:
+            if on: f.touch()
+            else: f.unlink(missing_ok=True)
+        except OSError: pass
+
+    def live_read(self):
+        """Derniere image si elle est NOUVELLE depuis la derniere lecture, bornee a LIVE_MAX octets ; sinon None."""
+        f = self.rd / "live.json"
+        try:
+            st = f.stat()
+            if st.st_mtime_ns == getattr(self, "_live_m", None) or st.st_size > self.LIVE_MAX: return None
+            data = json.loads(f.read_text(encoding="utf-8")); self._live_m = st.st_mtime_ns; return data
+        except (OSError, ValueError): return None
 
     def progress(self, rows): return rows[-1] if rows else {}
     def result(self): return {"summary": f"code {self.rc}"}
@@ -132,7 +171,7 @@ class Run:
 
 class Synthetic(Run):
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "distributed/worker/synthetic_task.py", "--run", f"runs/dist_{self.t['id']}"]
+        p = self.t["params"]; cmd = [self.py, "-u", "distributed/worker/synthetic_task.py", "--run", f"runs/{self.name}"]
         cmd += _args(p, {"steps": "--steps", "step_s": "--step-s", "ckpt_every": "--ckpt-every", "fail_at": "--fail-at", "oom_at": "--oom-at", "curve": "--curve", "fail_if_init": "--fail-if-init"})
         if init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         if resume: cmd.append("--resume")
@@ -150,10 +189,21 @@ class PPOTrain(Run):
     ALLOWED = {"envs": "--envs", "T": "--T", "max_decisions": "--max-decisions", "seed": "--seed", "ckpt_every": "--ckpt-every", "lr": "--lr", "ent": "--ent",
                "value_warmup": "--value-warmup", "kl_ref": "--kl-ref", "bc_coef": "--bc-coef", "bc_data": "--bc-data", "stage0": "--stage0", "max_steps": "--max-steps",
                "d_model": "--d-model", "layers": "--layers", "heads": "--heads", "ff": "--ff", "selfplay_opp": "--selfplay-opp", "device": "--device", "updates": "--updates", "epochs": "--epochs", "mb": "--mb", "clip": "--clip",
-               "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs"}
+               "gamma": "--gamma", "lam": "--lam", "bc_bs": "--bc-bs",
+               "maps": "--maps", "difficulties": "--difficulties", "bots": "--bots", "nations": "--nations"}       # scenario CIBLE (micro-entrainement, cat. 08) : optionnel, absent = curriculum historique
+
+    @staticmethod
+    def check_scenario(p):
+        """Validation stricte des parametres de scenario (en plus de _safe) ; ppo2.py re-verifie les cartes contre le moteur installe."""
+        if not any(p.get(k) not in (None, "") for k in ("maps", "difficulties", "bots", "nations")): return
+        if p.get("real"): raise ValueError("scenario cible (maps/difficulties/bots/nations) incompatible avec real")
+        if not re.fullmatch(r"[A-Za-z0-9]{1,40}(,[A-Za-z0-9]{1,40}){0,5}", str(p.get("maps") or "")): raise ValueError(f"maps : 1 a 6 cartes alphanumeriques ({p.get('maps')!r})")
+        if p.get("difficulties") not in (None, "") and not set(str(p["difficulties"]).split(",")) <= {"Easy", "Medium", "Hard", "Impossible"}: raise ValueError(f"difficulties refusees : {p['difficulties']!r}")
+        if p.get("bots") not in (None, "") and (not re.fullmatch(r"\d{1,3}(,\d{1,3}){0,3}", str(p["bots"])) or max(map(int, str(p["bots"]).split(","))) > 400): raise ValueError(f"bots : 1 a 4 entiers 0..400 ({p['bots']!r})")
+        if p.get("nations") not in (None, "", "default", "disabled"): raise ValueError(f"nations : default ou disabled ({p['nations']!r})")
 
     def build(self, init_path=None, resume=False):
-        p = self.t["params"]; cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", f"dist_{self.t['id']}"] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
+        p = self.t["params"]; self.check_scenario(p); cmd = [self.py, "-u", "ofsi/rl2/ppo2.py", "--name", self.name] + _args(p, self.ALLOWED, [("proc_env", "--proc-env"), ("real", "--real")])
         if resume: cmd.append("--resume")
         elif init_path: cmd += ["--init", str(init_path.relative_to(self.vdir))]
         self.steps = [cmd]
@@ -169,7 +219,7 @@ class PPOTrain(Run):
 
 
 EVAL_ALLOWED = {"per": "--per", "difficulties": "--difficulties", "maps": "--maps", "bots": "--bots", "seed0": "--seed0", "max_steps": "--max-steps",
-                "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace"}
+                "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace", "nations": "--nations"}
 
 
 def _summ(out):
@@ -185,12 +235,14 @@ class Eval(Run):
         return a
 
     def build(self, init_path=None, resume=False, agent_paths=None):
-        p = self.t["params"]; base = _args(p, EVAL_ALLOWED, [("sample", "--sample")])
-        self.outs = []; self.traces = []
+        p = self.t["params"]; self.outs = []; self.traces = []
         for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
-            out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/dist_{self.t['id']}/trace_{which}.json"
+            # Strategy Studio : parametres PROPRES a chaque agent (`agent_a_params`/`agent_b_params`, JSON plat) ; absents = `agent_params` commun (comportement historique)
+            own = p.get(which + "_params") if which != "agent" else None
+            base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
+            out = f"runs/{self.name}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/{self.name}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
-            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout] if int(p.get("trace") or 0) > 0 else []))
+            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/{self.name}"] if int(p.get("trace") or 0) > 0 else []))
 
     def result(self):
         if self.t["kind"] == "eval":
@@ -201,7 +253,8 @@ class Eval(Run):
         return {"summary": f"A {sum(A[i] for i in ids)}/{len(ids)} vs B {sum(B[i] for i in ids)}/{len(ids)} (B seul {b}, A seul {c}, p={mcnemar_exact(b, c):.3g})",
                 "n": len(ids), "a_wins": sum(A[i] for i in ids), "b_wins": sum(B[i] for i in ids), "b_only": b, "a_only": c, "p": mcnemar_exact(b, c),
                 "game_ids_hash": __import__("hashlib").sha256(",".join(map(str, ids)).encode()).hexdigest()[:16], "units_done": 2 * len(ids),
-                "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")}}
+                "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")},
+                "agent_params": {"A": da.get("agent_params"), "B": db.get("agent_params")}}        # preuve que chaque agent a recu SES parametres (absent = worker ancien)
 
     def artifacts(self): return [(p, "eval") for _, p in self.outs if p.exists()] + [(p, "trace") for _, p in getattr(self, "traces", []) if p.exists()]
 

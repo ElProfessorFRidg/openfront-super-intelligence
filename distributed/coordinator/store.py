@@ -1,7 +1,7 @@
 """Etat persistant du coordinateur : SQLite en mode WAL, toutes les mutations sous UN verrou et dans UNE transaction (operations atomiques).
 Tables : workers, enroll, versions, experiments, tasks, artifacts, events (journal persistant, numerote), results (idempotence), publish (file GitHub).
 Rien n'est garde en memoire seulement : un redemarrage du VPS reprend exactement l'etat (baux compris, qui expirent normalement)."""
-import json, os, sqlite3, threading, time, hashlib, secrets, pathlib, shutil
+import json, os, re, sqlite3, threading, time, hashlib, secrets, pathlib, shutil
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint
 
 SCHEMA = """
@@ -46,7 +46,8 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("workers", "enroll_hash", "TEXT"), ("workers", "autostart", "TEXT NOT NULL DEFAULT '{}'"), ("workers", "autostart_want", "TEXT NOT NULL DEFAULT ''"),
               ("tasks", "not_before", "REAL NOT NULL DEFAULT 0"), ("tasks", "error_class", "TEXT NOT NULL DEFAULT ''"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
-              ("publish", "verdict", "TEXT NOT NULL DEFAULT ''")]
+              ("publish", "verdict", "TEXT NOT NULL DEFAULT ''"),
+              ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL")]
 J = json.dumps
 def L(s, default=None):
     if s is None: return default
@@ -247,18 +248,55 @@ class Store:
             for old in sorted(snap.glob("coordinator_*.sqlite3"))[:-keep_snapshots]: old.unlink(missing_ok=True)
         return freed
 
+    # ---------- POLITIQUE DE RETENTION (CTRL-12 / CTRL-20) ----------
+    # Jamais supprimes : (1) artefacts epingles ; (2) champions (table champions) ; (3) checkpoints de reprise CONFIRMES de toute tache (checkpoint_sha) ;
+    # (4) artefacts references par une tache non terminee (entrees, init) ; (5) artefacts references par le resultat d'une tache reussie ;
+    # (6) tout `report` pas encore `verified` dans le stockage prive (copie unique). Le reste (non epingle, non reference) n'est supprime que si,
+    # QUAND un stockage prive est configure (`private_required`), l'artefact y est `verified` : on ne detruit jamais la seule copie.
+    PROTECT_REASONS = ("pinned", "champion", "checkpoint_reprise", "reference_tache", "resultat_reference", "rapport_non_sauvegarde")
+    private_required = False          # passe a True par PrivateStore des qu'un stockage prive est configure
+
+    def protected(self):
+        """sha -> raison de protection (la premiere qui s'applique). Calcul pur, sans effet de bord."""
+        out = {}
+        def add(sha, why):
+            if isinstance(sha, str) and len(sha) == 64: out.setdefault(sha, why)
+        for a in self.q("SELECT sha FROM artifacts WHERE pinned=1"): add(a["sha"], "pinned")
+        for c in self.q("SELECT sha FROM champions"): add(c["sha"], "champion")
+        for t in self.q("SELECT checkpoint_sha, resolved, inputs, status, result FROM tasks"):
+            if t["checkpoint_sha"] and self.artifact_confirmed(t["checkpoint_sha"]): add(t["checkpoint_sha"], "checkpoint_reprise")
+            if t["status"] not in TERMINAL:
+                for i in L(t["inputs"], []): add(i.get("sha"), "reference_tache")
+                add(L(t["resolved"], {}).get("init_sha"), "reference_tache")
+            if t["status"] == "succeeded":
+                for m in re.findall(r"[0-9a-f]{64}", t["result"] or ""): add(m, "resultat_reference")
+        for r in self.q("SELECT a.sha FROM artifacts a LEFT JOIN private_refs r ON r.sha=a.sha AND r.backend='primary' WHERE a.kind='report' AND COALESCE(r.state,'local')<>'verified'"):
+            add(r["sha"], "rapport_non_sauvegarde")
+        return out
+
+    def private_verified(self, sha):
+        r = self.q1("SELECT state FROM private_refs WHERE sha=? AND backend='primary'", (sha,)); return bool(r and r["state"] == "verified")
+
+    def retention_report(self):
+        prot = self.protected(); rows = self.q("SELECT sha,size,pinned FROM artifacts"); by = {}; deletable = 0; blocked = 0
+        for a in rows:
+            if a["sha"] in prot: by[prot[a["sha"]]] = by.get(prot[a["sha"]], 0) + 1
+            elif self.private_required and not self.private_verified(a["sha"]): blocked += 1
+            else: deletable += 1
+        return {"private_required": self.private_required, "protected": by, "deletable": deletable, "kept_until_private_verified": blocked, "total": len(rows)}
+
     def gc(self, need=0):
-        """Libere de la place : supprime d'abord les artefacts NON epingles et NON references, du plus ancien acces au plus recent.
-        Ne supprime jamais un artefact epingle (champion, resultat valide) ni le dernier checkpoint d'une tache non terminee."""
-        refs = self.referenced(); freed = 0; target = self.used_bytes() + need - self.quota
-        # le dernier checkpoint de chaque tache terminee avec succes est protege tant que la tache n'est pas archivee
-        for t in self.q("SELECT checkpoint_sha FROM tasks WHERE status='succeeded' AND checkpoint_sha!=''"): refs.add(t["checkpoint_sha"])
+        """Libere de la place selon la politique ci-dessus, du plus ancien acces au plus recent. Chaque suppression est journalisee ; chaque refus lie au stockage prive aussi."""
+        prot = self.protected(); freed = 0; target = self.used_bytes() + need - self.quota; held = 0
         for a in self.q("SELECT sha,size FROM artifacts WHERE pinned=0 ORDER BY last_access ASC"):
             if freed >= target: break
-            if a["sha"] in refs: continue
+            if a["sha"] in prot: continue
+            if self.private_required and not self.private_verified(a["sha"]): held += 1; continue
             self.artifact_path(a["sha"]).unlink(missing_ok=True)
             with self.tx() as db: db.execute("DELETE FROM artifacts WHERE sha=?", (a["sha"],)); self.event(db, "artifact_gc", sha=a["sha"], size=a["size"])
             freed += a["size"]
+        if held and freed < target:
+            with self.tx() as db: self.event(db, "gc_blocked_private", "warning", attention=True, held=held, why="artefacts non references conserves : pas encore verifies dans le stockage prive")
         return freed
 
     # ---------- rapports PRIVES (version complete, non expurgee, jamais envoyee a GitHub) ----------

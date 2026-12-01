@@ -102,8 +102,87 @@ class Registry(unittest.TestCase):
         q = call(self.app, "GET", "/api/v1/x/registry/quality", qs={"sha": [d2]})[1]
         self.assertEqual(next(c for c in q["checks"] if c["check"] == "fuite_hash_splits")["state"], "alerte"); self.assertEqual(q["leaks"][0]["n"], 1)
 
+    def test_pipeline_presets_preview_then_validated_submit_with_budget(self):
+        _, lst = call(self.app, "GET", "/api/v1/x/registry/presets"); self.assertEqual({x["key"] for x in lst["presets"]}, {"prolonger_evaluer_confirmer", "reproduire_nouvelles_seeds"})
+        before = self.s.q1("SELECT COUNT(*) n FROM tasks")["n"]
+        _, pv = call(self.app, "POST", "/api/v1/x/registry/preset/preview", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6})
+        self.assertTrue(pv["ok"], pv["errors"]); self.assertEqual(self.s.q1("SELECT COUNT(*) n FROM tasks")["n"], before)                    # apercu : rien cree
+        self.assertEqual(pv["margin"], 1.2)
+        for u, c in pv["cost"].items(): self.assertGreaterEqual(pv["budget"][u], c); self.assertLessEqual(pv["budget"][u], c * 1.2 + 1)         # budget affiche = estimation x 1,2
+        stages = {n["stage"] for n in pv["nodes"]}; self.assertTrue({"smoke", "pilot", "train", "paired", "confirm", "aggregate"} <= stages)
+        self.assertIn("ESTIMATIONS", pv["estimation"]); self.assertTrue(any(str(d).startswith("sha:") for n in pv["nodes"] for d in n["deps"]))      # entree exacte visible dans le DAG
+        _, ok = call(self.app, "POST", "/api/v1/x/registry/preset/submit", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6})
+        self.assertTrue(ok["ok"]); self.assertEqual(ok["budget"], pv["budget"]); self.assertGreater(self.s.q1("SELECT COUNT(*) n FROM tasks")["n"], before)
+        self.assertEqual(self.s.q1("SELECT init_from FROM tasks WHERE id=?", (ok["campaign"] + ".train",))["init_from"], json.dumps({"sha": self.c2}))
+        act = self.s.q1("SELECT * FROM reg_actions WHERE action='preset:prolonger_evaluer_confirmer'"); self.assertEqual(json.loads(act["provenance"])["campaign"], ok["campaign"])
+        with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/preset/submit", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6, "seed_base": pv["seed_ranges"][0]["seed0"]})   # meme apercu soumis deux fois : doublon refuse
+        r = call(self.app, "POST", "/api/v1/x/registry/preset/preview", {"preset": "reproduire_nouvelles_seeds", "sha": self.c2})[1]; self.assertTrue(r["ok"], r["errors"])
+        self.assertNotIn("train", {n["stage"] for n in r["nodes"]})                                                                       # reproduction : aucun entrainement
+        lo = [x["lo"] for x in r["seed_ranges"]]; used = [x["hi"] for x in pv["seed_ranges"]]; self.assertGreater(min(lo), max(used))      # graines neuves, disjointes de la campagne precedente
+        for bad in ({"preset": "x", "sha": self.c2}, {"preset": "reproduire_nouvelles_seeds", "sha": "0" * 64}, {"preset": "reproduire_nouvelles_seeds", "sha": self.c2, "per": 0}):
+            with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/preset/preview", bad)
+
     def test_page_declared(self):
         self.assertEqual(R.PAGE["module"], "pages/studio.js"); self.assertTrue(any(p["key"] == "studio" for p in EXT.pages()))
+
+
+class ImportPublished(unittest.TestCase):
+    """Import historique de resultats PUBLIES (clone de la branche de resultats) : hashes verifies, provenance partielle marquee, fichiers non conformes refuses."""
+    def setUp(self):
+        import tempfile
+        self.app, self.tmp = mk(); self.s = self.app.store; self.repo = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_pub_")); self.files = self.repo / "ckpts"; self.files.mkdir()
+        self.ck = hashlib.sha256(b"published-ckpt").hexdigest(); self.parent = hashlib.sha256(b"parent-ckpt").hexdigest()
+    def tearDown(self): self.s.db.close(); shutil.rmtree(self.tmp, ignore_errors=True); shutil.rmtree(self.repo, ignore_errors=True)
+
+    def doc(self, exp="e1", task="t1", outcome="succeeded", rid="r1", **kw):
+        d = {"experiment": exp, "task": task, "name": task, "kind": "ppo_train", "outcome": outcome, "result_id": rid, "params": {"updates": 4}, "req": {}, "attempts": 1,
+             "reproducibility": {"code_commit": "c" * 40, "version": "v1", "compat": {"engine": "e1"}, "init_checkpoint_sha256": self.parent, "init_from": "sha", "inputs": [],
+                                 "machine": {"worker": "w1", "cpu": "X", "cores": 8, "ram_gb": 16, "os": "linux", "gpu": [], "torch": "2"}},
+             "checkpoint": {"sha256": self.ck}, "published": "2026-01-01T00:00:00Z"}
+        d.update(kw); return d
+
+    def put(self, doc, rel=None, raw=None):
+        rel = rel or f"results/{doc['experiment']}/{doc['task']}/{doc['outcome']}_{doc['result_id']}.json"
+        f = self.repo / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(raw if raw is not None else json.dumps(doc).encode()); return rel
+
+    def run_import(self, **kw): return call(self.app, "POST", "/api/v1/x/registry/import-published", {"dir": str(self.repo), **kw})[1]
+
+    def test_import_marks_partial_provenance_and_is_idempotent(self):
+        self.put(self.doc()); self.put(self.doc(task="t2", outcome="failed", rid="r2", checkpoint={"sha256": None})); (self.files / self.ck).write_bytes(b"published-ckpt")
+        dry = self.run_import(dry_run=True); self.assertEqual(dry["counts"]["imported"], 1); self.assertEqual(call(self.app, "GET", "/api/v1/x/registry")[1]["n"], 0)       # dry-run n'ecrit rien
+        r = self.run_import(files_dir=str(self.files)); self.assertTrue(r["ok"]); self.assertEqual((r["counts"]["imported"], r["counts"]["skipped"]), (1, 1)); self.assertTrue(r["imported"][0]["checkpoint_file_verified"])
+        _, e = call(self.app, "GET", "/api/v1/x/registry/entry", qs={"sha": [self.ck]})
+        self.assertEqual(e["provenance"], R.PARTIAL); self.assertIn("provenance partielle", e["parent_state"]); self.assertEqual(e["parents"], [self.parent])
+        self.assertEqual(e["frozen"]["task"]["env"], R.UNKNOWN); self.assertTrue(e["frozen"]["imported"]["checkpoint_file_verified"]); self.assertEqual(e["status"]["status"], "candidat")
+        r2 = self.run_import(); self.assertEqual((r2["counts"]["imported"], r2["counts"]["already"]), (0, 1))
+        imp = self.s.q("SELECT verdict FROM reg_imports"); self.assertEqual([x["verdict"] for x in imp], ["importe_partiel"])
+        with self.assertRaises(sqlite3.DatabaseError): self.s.db.execute("DELETE FROM reg_imports")
+
+    def test_without_checkpoint_file_is_not_claimed_verified(self):
+        self.put(self.doc()); r = self.run_import(); self.assertFalse(r["imported"][0]["checkpoint_file_verified"])
+        self.assertFalse(call(self.app, "GET", "/api/v1/x/registry/entry", qs={"sha": [self.ck]})[1]["frozen"]["imported"]["checkpoint_file_verified"])
+
+    def test_non_conforming_files_are_refused(self):
+        (self.files / self.ck).write_bytes(b"TAMPERED")
+        self.put(self.doc(), rel="results/e1/t1/succeeded_r1.json")                                                              # hash du checkpoint != fichier fourni
+        self.put(self.doc(task="t3", rid="r3"), rel="results/e1/t3/succeeded_WRONG.json")                                        # result_id != nom
+        self.put(self.doc(task="t4", rid="r4", checkpoint={"sha256": "xyz"}))                                                    # sha mal forme
+        self.put(None, rel="results/e1/t5/succeeded_r5.json", raw=b"{pas du json")
+        self.put(self.doc(task="t7", rid="r7", reproducibility={"code_commit": "zz"}))
+        self.put(None, rel="results/e1/t8/notes.json", raw=b"{}")                                                                # nom hors format
+        r = self.run_import(files_dir=str(self.files))
+        self.assertEqual(r["counts"]["imported"], 0); self.assertFalse(r["ok"]); self.assertEqual(r["counts"]["refused"], 6)
+        why = " ".join(x for f in r["refused"] for x in f["problems"])
+        for frag in ("ne correspond pas au SHA-256", "result_id incoherent", "checkpoint.sha256 invalide", "JSON invalide", "code_commit invalide", "chemin non conforme"): self.assertIn(frag, why)
+        self.assertEqual(call(self.app, "GET", "/api/v1/x/registry")[1]["n"], 0)
+        self.assertTrue(all(x["verdict"] == "refuse" for x in self.s.q("SELECT verdict FROM reg_imports")))
+
+    def test_bad_inputs_and_symlinks(self):
+        with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/import-published", {"dir": str(self.repo)})                 # pas de results/
+        with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/import-published", {})
+        self.put(self.doc()); (self.repo / "results" / "e1" / "t1" / "succeeded_link.json").symlink_to(self.repo / "results" / "e1" / "t1" / "succeeded_r1.json")
+        r = self.run_import(); self.assertEqual(r["counts"]["imported"], 1)                                                          # le lien symbolique est ignore, pas suivi
+        with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/import-published", {"dir": str(self.repo), "files_dir": str(self.repo / "absent")})
 
 
 if __name__ == "__main__": unittest.main()

@@ -37,6 +37,40 @@ class Curriculum:
             self.log.append({"update": upd, "from": self.stage, "to": self.stage + 1, "winrate": float(np.mean(self.hist)), "n": self.win}); self.stage += 1; self.hist.clear()
 
 
+SCEN_DIFFS = ("Easy", "Medium", "Hard", "Impossible")
+
+
+class ScenarioCurriculum:
+    """Micro-entrainement CIBLE (Strategy Studio, categorie 08) : distribution FIXE de parties (cartes x difficultes x bots, nations), tirage uniforme,
+    aucune progression d'etape. Graines de partie 't' + 9 chiffres tirees du generateur de --seed : disjointes PAR CONSTRUCTION des graines d'eval2 ('e...')."""
+    def __init__(self, maps, diffs, bots, nations=""):
+        self.maps, self.diffs, self.bots, self.nations = maps, diffs, bots, nations; self.stage, self.log = 0, []
+
+    def sample(self, rng):
+        c = {"map": rng.choice(self.maps), "difficulty": rng.choice(self.diffs), "bots": rng.choice(self.bots), "_stage": 0, "_seed": f"t{rng.randrange(10 ** 9):09d}"}
+        if self.nations: c["nations"] = self.nations
+        return c
+
+    def report(self, info, upd): pass
+
+
+def scenario_from_args(a):
+    """--maps/--difficulties/--bots/--nations -> ScenarioCurriculum, ou None si aucun n'est donne (comportement historique inchange). Erreur explicite sinon."""
+    if not (a.maps or a.difficulties or a.bots or a.nations): return None
+    if a.real: sys.exit("--maps/--difficulties/--bots/--nations (scenario cible) incompatibles avec --real (curriculum representatif)")
+    maps = [m for m in a.maps.split(",") if m]; diffs = [d for d in (a.difficulties or "Easy").split(",") if d]
+    if not 1 <= len(maps) <= 6 or any(not m.isalnum() for m in maps): sys.exit(f"--maps : 1 a 6 cartes du moteur separees par des virgules ({a.maps!r})")
+    from ofsi.rl2.studio import engine_maps
+    known, src = engine_maps(); bad = [m for m in maps if m not in known]
+    if bad and src == "moteur": sys.exit(f"--maps : cartes inconnues du moteur {bad}")
+    if not diffs or any(d not in SCEN_DIFFS for d in diffs): sys.exit(f"--difficulties parmi {SCEN_DIFFS} ({a.difficulties!r})")
+    try: bots = [int(x) for x in (a.bots or "8").split(",") if x]
+    except ValueError: sys.exit(f"--bots : entiers separes par des virgules ({a.bots!r})")
+    if not 1 <= len(bots) <= 4 or any(not 0 <= b <= 400 for b in bots): sys.exit("--bots : 1 a 4 entiers dans [0, 400]")
+    if a.nations not in ("", "default", "disabled"): sys.exit("--nations : '' (defaut du moteur) ou disabled")
+    return ScenarioCurriculum(maps, diffs, bots, "" if a.nations == "default" else a.nations)
+
+
 def actions_from(out, i):
     A = []
     for k in range(S.M_SUB):
@@ -57,7 +91,10 @@ def main():
     ap.add_argument("--real", action="store_true", help="curriculum REPRESENTATIF : cartes officielles vedettes/grandes, 20 -> 400 bots, overtime (ofsi/rl2/realistic.py) ; cartes de validation exclues"); ap.add_argument("--re-anchor", action="store_true", help="STR-019 : en reprise, accepter que la reference KL devienne le checkpoint de reprise (NOUVELLE experience)"); ap.add_argument("--proc-env", action="store_true", help="un PROCESSUS par moteur (VecEnv2Proc) : ~2x le debit mesure a 4 moteurs ; observations identiques (test_vecenv_proc)"); ap.add_argument("--selfplay-opp", default="", help="checkpoint d'un adversaire NEURONAL GELE dans la meme partie (auto-jeu, MISSION §28)"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0)
     ap.add_argument("--kl-ref", type=float, default=0.0, help="coefficient de la penalite KL vers la politique INITIALE gelee (ancrage ; 0 = desactive)")
     ap.add_argument("--bc-coef", type=float, default=0.0, help="coefficient de la perte d'imitation auxiliaire sur les demonstrations gagnantes (0 = desactive)"); ap.add_argument("--bc-data", default="data/demos_v3/shard_*.npz"); ap.add_argument("--bc-bs", type=int, default=64)
-    a = ap.parse_args(); dev = a.device
+    ap.add_argument("--maps", default="", help="scenario CIBLE (micro-entrainement) : cartes du moteur separees par des virgules ; vide = curriculum historique")
+    ap.add_argument("--difficulties", default="", help="scenario cible : difficultes (defaut Easy si --maps)"); ap.add_argument("--bots", default="", help="scenario cible : nombres de bots (defaut 8)")
+    ap.add_argument("--nations", default="", help="scenario cible : '' (defaut du moteur) | disabled")
+    a = ap.parse_args(); dev = a.device; scen = scenario_from_args(a)
     torch.manual_seed(a.seed); np.random.seed(a.seed); rng = random.Random(a.seed)
     if dev == "cuda": torch.backends.cuda.matmul.allow_tf32 = True; torch.backends.cudnn.allow_tf32 = True
     rd = pathlib.Path("runs") / a.name; rd.mkdir(parents=True, exist_ok=True); latest = str(rd / "ckpt_latest.pt")
@@ -69,7 +106,7 @@ def main():
     else: arch.update(want)
     print("architecture :", arch, flush=True)
     model = PolicyV2(**arch).to(dev); opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4, eps=1e-6)
-    cur = RealCurriculum() if a.real else Curriculum(); cur.stage = a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
+    cur = scen or (RealCurriculum() if a.real else Curriculum()); cur.stage = 0 if scen else a.stage0; upd0, steps_total, t_total = 0, 0, 0.0
     if a.resume and os.path.exists(latest):
         c = ckpt.load(latest, dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"]); upd0, steps_total, t_total = c["update"], c["env_steps"], c["t_total"]; cur.stage, cur.log = c["stage"], c["cur_log"]
         rng.seed(a.seed * 1000003 + upd0); print(f"reprise update {upd0}, etape {cur.stage} (generateur de configs reinitialise a partir de la mise a jour : pas de rejeu de la meme sequence)", flush=True)

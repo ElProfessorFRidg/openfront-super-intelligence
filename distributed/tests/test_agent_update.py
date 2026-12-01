@@ -87,7 +87,7 @@ class EndToEnd(unittest.TestCase):
         st = self.c.admin.get("/api/v1/x/agent"); self.assertEqual(st["latest"], {"version": self.v["version"], "agent": "9.2"}); self.assertTrue(st["auto"])
 
     def test_b_recent_agent_updates_by_command_and_commits(self):
-        self.start("N", "1.6"); self.exited("N")
+        self.start("N", "1.7"); self.exited("N")
         d = self.c.workers["N"]["dir"]; self.assertFalse((d / "worker-data/STOPPED").exists(), "redemarrage : le lanceur doit relancer"); self.assertEqual(AU.agent_version(d), "9.2")
         log = (d / "worker-data/worker.log").read_text(errors="replace"); self.assertIn("nouvel agent installe", log)
         self.spawn("N")                                                     # le lanceur (.bat / service) relance le worker
@@ -108,8 +108,8 @@ class EndToEnd(unittest.TestCase):
 
     def test_d_auto_off_means_nothing_happens(self):
         self.c.admin.post("/api/v1/x/agent/settings", {"auto": False}); self.addCleanup(self.c.admin.post, "/api/v1/x/agent/settings", {"auto": True})
-        self.start("M", "1.6"); self.c.wait(lambda: self.agent("M") == "1.6", 30); time.sleep(4)
-        self.assertIsNone(self.c.workers["M"]["proc"].poll(), "aucune mise a jour sans le reglage automatique"); self.assertEqual(AU.agent_version(self.c.workers["M"]["dir"]), "1.6")
+        self.start("M", "1.7"); self.c.wait(lambda: self.agent("M") == "1.7", 30); time.sleep(4)
+        self.assertIsNone(self.c.workers["M"]["proc"].poll(), "aucune mise a jour sans le reglage automatique"); self.assertEqual(AU.agent_version(self.c.workers["M"]["dir"]), "1.7")
         r = self.c.admin.post("/api/v1/x/agent/update", {"worker": self.wid("M")}); self.assertIn("9.2", r["message"])      # forcee depuis l'interface
         self.exited("M"); self.assertEqual(AU.agent_version(self.c.workers["M"]["dir"]), "9.2")
 

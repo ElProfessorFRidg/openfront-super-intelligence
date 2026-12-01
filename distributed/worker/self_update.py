@@ -1,9 +1,9 @@
-"""Tache `script` (liste blanche) : met a jour l'agent d'un worker ANCIEN (< 1.6, sans commande `agent_update`) depuis CETTE version signee.
+"""Tache `script` (liste blanche) : met a jour l'agent d'un worker ANCIEN (< 1.7, sans commande `agent_update`) depuis CETTE version signee.
 
 Le worker execute ce script depuis le dossier de la version (signature et SHA-256 deja verifies par lui). Le script :
   1. retrouve le dossier de l'agent (variable OFSI_AGENT_DIR des agents recents, sinon parent du dossier de travail worker-data) ;
   2. prepare, VALIDE (import), sauvegarde et remplace les fichiers (distributed/worker/agent_update.py) ;
-  3. fait redemarrer le worker pour charger le nouvel agent : agent >= 1.6 -> le coordinateur envoie `restart` apres la tache ;
+  3. fait redemarrer le worker pour charger le nouvel agent : agent >= 1.7 -> le coordinateur envoie `restart` apres la tache ;
      agent plus ancien -> un petit processus detache, sans fenetre, attend que le resultat soit transmis puis termine le worker ; son lanceur
      (START_WORKER.bat / demarrage automatique) le relance ~30 s plus tard avec le nouvel agent. Le resultat est deja dans la boite d'envoi sur disque.
 Code de sortie 0 = a jour (ou deja a jour) ; rapport JSON dans runs/dist_<tache>/agent_update_report.json."""

@@ -12,7 +12,7 @@ from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
 from .planner import Planner
 from .manual import PRESETS, REQUIREMENTS, task_from_form
-from ..common import bundle as B
+from ..common import bundle as B, slots as SL
 from . import realtime as RT, pilot, extensions as EXT
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
@@ -38,12 +38,39 @@ class Throttle:
         with self.lock: self.hits.setdefault(key, []).append(now); self._prune(now)
 
 
+def _trusted_proxies():
+    """Proxys dont on accepte X-Forwarded-For : boucle locale + reseaux prives (Caddy/Traefik dans un autre conteneur Docker arrivent en 172.x/10.x).
+    Reglable : OFSI_TRUSTED_PROXIES="127.0.0.1/32,10.0.0.0/8,..." ; "none" = ne jamais faire confiance a l'en-tete."""
+    import ipaddress
+    raw = os.environ.get("OFSI_TRUSTED_PROXIES", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7")
+    if raw.strip().lower() == "none": return []
+    out = []
+    for c in raw.split(","):
+        try: out.append(ipaddress.ip_network(c.strip(), strict=False))
+        except ValueError: pass
+    return out
+
+
+_TRUSTED = None
+
+
 def client_key(handler):
+    """Adresse du client REEL. Derriere un proxy de confiance, X-Forwarded-For est lu de DROITE a gauche : on saute les proxys de confiance et on garde
+    la premiere adresse qui n'en est pas un (le client ne peut pas usurper ce que le proxy ajoute a droite). Une connexion directe n'est jamais remplacee par l'en-tete."""
+    import ipaddress
+    global _TRUSTED
+    if _TRUSTED is None: _TRUSTED = _trusted_proxies()
+    def trusted(a):
+        try: ip = ipaddress.ip_address(a)
+        except ValueError: return False
+        return any(ip in n for n in _TRUSTED)
     ip = handler.client_address[0]
-    if ip in ("127.0.0.1", "::1"):
-        xf = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-        if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", xf): return xf
-    return ip
+    if not trusted(ip): return ip
+    hops = [h.strip() for h in (handler.headers.get("X-Forwarded-For") or "").split(",") if h.strip()]
+    for h in reversed(hops):
+        if not re.fullmatch(r"[0-9a-fA-F:.]{3,45}", h): break
+        if not trusted(h): return h
+    return hops[0] if hops and re.fullmatch(r"[0-9a-fA-F:.]{3,45}", hops[0]) else ip
 
 
 def web_files():
@@ -102,17 +129,21 @@ class App:
         workers = q("SELECT w.id,w.name,w.online,w.paused,w.revoked,w.last_seen,w.hw,w.limits,w.perf,w.live,w.canary,w.idle_reason,w.agent,w.command,w.autostart,w.autostart_want,"
                     "(SELECT label FROM enroll e WHERE e.token_hash=w.enroll_hash) enroll_label FROM workers w ORDER BY w.online DESC, w.last_seen DESC")
         revoked = [{"id": w["id"], "name": w["name"], "last_seen": w["last_seen"], "hw": L(w["hw"], {}), "enroll_label": w["enroll_label"]} for w in workers if w["revoked"]]
-        running = {t["lease_worker"]: t for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending')")}
+        running = {}                                       # multi-slots : plusieurs taches actives possibles par machine
+        for t in q("SELECT id,name,kind,lease_worker,progress,status,experiment_id FROM tasks WHERE status IN ('leased','running','suspending') ORDER BY started"):
+            running.setdefault(t["lease_worker"], []).append(t)
         ws = []
         for w in workers:
             if w["revoked"]: continue
-            r = running.get(w["id"])
+            rs = running.get(w["id"]) or []; r = rs[0] if rs else None
             ws.append({"id": w["id"], "name": w["name"], "online": bool(w["online"]), "paused": bool(w["paused"]), "canary": bool(w["canary"]), "last_seen": w["last_seen"],
                        "hw": L(w["hw"], {}), "limits": L(w["limits"], {}), "perf": L(w["perf"], {}), "live": L(w["live"], {}), "agent": w["agent"], "enroll_label": w["enroll_label"],
                        "stopping": w["command"] in ("stop", "restart") or (w["online"] and w["idle_reason"] in ("arret demande", "redemarrage demande")),
                        "autostart": L(w["autostart"], {}), "autostart_want": w["autostart_want"],
                        "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
-                       "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
+                       **({"tasks": [{"id": x["id"], "name": x["name"], "kind": x["kind"], "status": x["status"], "progress": L(x["progress"], {})} for x in rs]} if len(rs) > 1 else {}),
+                       "slots": SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), "free_slots": SL.free_slots(SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), len(rs)),
+                       "idle_reason": w["idle_reason"] if w["online"] and (not r or len(rs) < SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])) else ""})
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
         att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
         idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
@@ -221,9 +252,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
                 if not r: app.throttle.fail("enroll:" + ck)
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
-            wait = app.throttle.blocked("auth:" + ck)
-            role, w = app.role(self.headers) if not wait else (None, None)
+            role, w = app.role(self.headers)                       # un jeton VALIDE n'est jamais bloque (sinon des echecs d'autrui couperaient admin et workers)
             if role is None:
+                wait = app.throttle.blocked("auth:" + ck)
                 if wait:
                     self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
@@ -298,11 +329,15 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
+            EXT.worker_hello(app, w["id"], b)
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
             return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
                                     "autostart_want": app.planner.autostart_sync(w["id"], b.get("autostart"))})
         if p == "/api/v1/worker/claim" and method == "POST":
-            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.claim(w["id"], b.get("live"))
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
+            if isinstance(b.get("limits"), dict):                      # limites locales modifiees sans redemarrage (ex. `slots`) : appliquees avant l'attribution
+                with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            r = app.planner.claim(w["id"], b.get("live"))
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
@@ -310,7 +345,9 @@ class Handler(BaseHTTPRequestHandler):
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
-            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); EXT.on_complete(app, b.get("task_id"), b); return self._send(200, r)
+            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b)
+            if r.get("accepted") and not r.get("idempotent_replay"): EXT.on_complete(app, b.get("task_id"), b)     # un resultat tardif REJETE ne declenche rien (audit)
+            return self._send(200, r)
         r = EXT.worker_dispatch(app, method, p, self._json() if method == "POST" else {}, w["id"])      # routes d'extension ouvertes aux workers (ex. resultat de diagnostic)
         if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})
@@ -352,9 +389,10 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
             if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
             if p == "/api/v1/private-store":
-                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement"})
+                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
                 return self._send(200, {"configured": True, **app.private.quota_state(int(qs.get("planned", ["0"])[0])),
-                                        "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")}})
+                                        "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")},
+                                        "uploads": app.private.upload_status(), "retention": s.retention_report()})
             if p == "/api/v1/workers": return self._send(200, app.status()["workers"])
             if p == "/api/v1/tasks": return self._send(200, app.tasks(qs))
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/metrics", p)
@@ -502,6 +540,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/private-store/sync" and method == "POST":
             return self._send(200, app.private.sync() if app.private else {"error": "stockage prive non configure"})
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
+        if p == "/api/v1/publish/audit" and method == "POST":
+            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configuree"})
         if p == "/api/v1/publish/flush" and method == "POST":
             return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
         return self._send(404, {"error": "introuvable"})

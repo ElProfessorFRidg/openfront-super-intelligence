@@ -239,7 +239,7 @@ class Pilot(unittest.TestCase):
     def test_default_is_dry_run_and_applies_nothing(self):
         self.assertEqual(pilot.get_config(self.app.store)["mode"], "dry")
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old")]})
-        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked','{}','z')")
+        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked',?,'z')", (J({"compat": VER["compat"]}),))
         r = pilot.tick(self.app); self.assertEqual(r["applied"], 0); self.assertGreaterEqual(r["recorded"], 1)
         self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id='t1'")["version"], "v_old")
         d = self.app.store.q1("SELECT * FROM decisions WHERE kind='retarget_version'"); self.assertEqual(d["applied"], 0); self.assertIn("dry-run", d["reason"])
@@ -247,12 +247,12 @@ class Pilot(unittest.TestCase):
 
     def test_auto_retargets_then_undo_and_budget_and_pause(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old"), syn("t2", version="v_old")]})
-        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked','{}','z')")
+        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked',?,'z')", (J({"compat": VER["compat"]}),))
         pilot.set_config(self.app.store, mode="auto", paused=True); r = pilot.tick(self.app); self.assertEqual(r["applied"], 0)
         self.assertIn("pause", self.app.store.q1("SELECT reason FROM decisions WHERE kind='retarget_version' ORDER BY id LIMIT 1")["reason"])
         with self.app.store.tx() as db: db.execute("DELETE FROM decisions")
         pilot.set_config(self.app.store, paused=False, budget_per_h=1); r = pilot.tick(self.app); self.assertEqual(r["applied"], 1)       # budget horaire = 1
-        done = self.app.store.q1("SELECT id, subject FROM decisions WHERE applied=1"); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "latest")
+        done = self.app.store.q1("SELECT id, subject FROM decisions WHERE applied=1"); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "v_test1")
         pilot.undo(self.app, done["id"]); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "v_old")
         with self.assertRaises(ValueError): pilot.undo(self.app, done["id"])
         pilot.set_config(self.app.store, mode="off"); self.assertEqual(pilot.tick(self.app)["observations"], 0)
@@ -261,7 +261,7 @@ class Pilot(unittest.TestCase):
     def test_retry_transient_once_only(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", max_attempts=1)]}); t = claim_one(self.app, self.w, "t1")
         finish(self.app, self.w, t, outcome="failed", error="getaddrinfo failed", exit_code=1); self.assertEqual(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], "failed")
-        pilot.set_config(self.app.store, mode="auto"); r = pilot.tick(self.app); self.assertEqual(r["applied"], 1); self.assertIn(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], ("waiting", "ready"))
+        pilot.set_config(self.app.store, mode="auto"); r = pilot.tick(self.app); self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM decisions WHERE kind='retry_transient' AND applied=1")["n"], 1); self.assertIn(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], ("waiting", "ready"))
         with self.app.store.tx() as db: db.execute("UPDATE tasks SET status='failed', attention=1 WHERE id='t1'")
         self.assertEqual(pilot.tick(self.app, now=time.time() + 5000)["applied"], 0)               # deja relancee une fois : plus de relance automatique
 
@@ -340,6 +340,10 @@ class LateAndThrottle(unittest.TestCase):
             def __init__(s, ip, xf=""): s.client_address = (ip, 1); s.headers = {"X-Forwarded-For": xf} if xf else {}
         self.assertEqual(client_key(H("127.0.0.1", "203.0.113.9, 10.0.0.1")), "203.0.113.9"); self.assertEqual(client_key(H("198.51.100.4", "1.2.3.4")), "198.51.100.4")
         self.assertEqual(client_key(H("127.0.0.1", "pas une ip!")), "127.0.0.1")
+        # proxy dans un autre conteneur Docker (Caddy/Traefik) : adresse privee 172.x ; les clients restent distincts
+        self.assertEqual(client_key(H("172.18.0.5", "203.0.113.9")), "203.0.113.9"); self.assertEqual(client_key(H("172.18.0.5", "198.51.100.7")), "198.51.100.7")
+        # un client qui ajoute un faux en-tete a GAUCHE ne choisit pas sa cle : on lit de droite a gauche
+        self.assertEqual(client_key(H("172.18.0.5", "1.2.3.4, 203.0.113.9")), "203.0.113.9"); self.assertEqual(client_key(H("172.18.0.5", "203.0.113.9, 10.0.0.2")), "203.0.113.9")
 
     def test_http_bruteforce_gets_429_and_valid_token_still_works_for_others(self):
         os.environ["OFSI_AUTH_FAIL_LIMIT"] = "3"
@@ -354,7 +358,7 @@ class LateAndThrottle(unittest.TestCase):
                 except urllib.error.HTTPError as e: return e.code
             self.assertEqual([call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}) for _ in range(3)], [401, 401, 401])
             self.assertEqual(call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}), 429)
-            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 429)          # meme client bloque, meme avec le bon jeton, jusqu'a la fin de la fenetre
+            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 200)          # un jeton VALIDE n'est jamais bloque (audit : sinon deni de service sur admin/workers)
             self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.77"}), 200)          # un autre client n'est pas affecte
         finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
 

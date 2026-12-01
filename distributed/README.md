@@ -205,8 +205,8 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    tout risque ; le worker raccourcit déjà son propre dossier (`worker-data\\e\\<10 hex>`) et utilise les chemins étendus, et dit explicitement quoi faire si ça échoue quand même.
    **Mise à jour de l'agent (automatique)** : l'agent (`worker.py`, `runners.py`, `common/`…) se met à jour **depuis une version du code signée et approuvée**,
    exactement comme le code des tâches (signature Ed25519 + SHA-256 vérifiées par le worker). Le coordinateur lit l'`AGENT_VERSION` contenu dans chaque bundle approuvé ;
-   une machine plus ancienne est mise à jour : agent ≥ 1.6 → commande `agent_update` (seulement sans tâche en cours), le worker prépare le nouvel agent, **le valide
-   (import)**, sauvegarde les fichiers remplacés (`worker-data/agent_backup/`), les remplace, redémarre et confirme ; agents plus anciens (1.4, 1.5) → **tâche `script`**
+   une machine plus ancienne est mise à jour : agent ≥ 1.7 → commande `agent_update` (seulement sans tâche en cours), le worker prépare le nouvel agent, **le valide
+   (import)**, sauvegarde les fichiers remplacés (`worker-data/agent_backup/`), les remplace, redémarre et confirme ; agents plus anciens (1.4 à 1.6) → **tâche `script`**
    réservée à la machine (`distributed/worker/self_update.py`, liste blanche), après laquelle la machine est mise en pause, redémarrée par son lanceur puis reprise
    automatiquement. **Retour arrière automatique** : si le nouvel agent échoue 3 fois au démarrage avant d'avoir joint le coordinateur, l'ancien est restauré.
    Jamais pendant un calcul ; au plus 3 essais par version et par machine, 20 min entre deux ; les lanceurs en cours (`START_WORKER*.bat`) ne sont jamais réécrits ;

@@ -5,7 +5,7 @@ import { h, raw, esc, icon, ago, dur, bytes, toast, paint } from '../util.js';
 import { confirmDialog } from '../ui.js';
 import { empty } from './shared.js';
 
-const ST = { free: ['Libre', 'ok'], busy: ['Occupée', 'info'], paused: ['En pause', 'warn'], stale: ['Télémétrie périmée', 'warn'], offline: ['Hors ligne', 'err'], quarantined: ['Quarantaine', 'err'], stopping: ['Arrêt demandé', 'warn'] };
+const ST = { free: ['Libre', 'ok'], busy: ['Occupée', 'info'], partial: ['Partiellement libre', 'ok'], paused: ['En pause', 'warn'], stale: ['Télémétrie périmée', 'warn'], offline: ['Hors ligne', 'err'], quarantined: ['Quarantaine', 'err'], stopping: ['Arrêt demandé', 'warn'] };
 const KIND = { idle_with_backlog: 'Machine libre malgré du travail prêt', stale_telemetry: 'Télémétrie périmée', quarantine: 'Machine en quarantaine', stuck_ready: 'Tâche prête sans machine', retarget_version: 'Version révoquée à re-pointer', retry_transient: 'Panne transitoire à relancer', human_needed: 'Intervention humaine', failed: 'Échec', publish_backlog: 'File de publication', publish_quarantined: 'Publication mise en quarantaine', publish_conflict: 'Conflit de publication', private_store_errors: 'Stockage privé en erreur' };
 const MODE = { off: 'Désactivé', dry: 'Observer seulement (dry-run)', auto: 'Automatique borné' };
 const pill = (k, l) => `<span class="badge ${k}">${esc(l)}</span>`;
@@ -25,7 +25,7 @@ export function mount(root) {
     draw();
   }
   function draw() {
-    if (!P) return; const c = P.config, s = P.state, ws = s.workers, free = ws.filter(w => w.state === 'free').length, tk = s.tasks;
+    if (!P) return; const c = P.config, s = P.state, ws = s.workers, free = ws.filter(w => w.state === 'free' || w.state === 'partial').length, tk = s.tasks;
     paint(q('#pk'), `<div class="card kpi"><span class="l">Machines libres</span><span class="v ${free ? 'ok' : ''}">${free}<small>/${ws.length}</small></span><span class="s">télémétrie fraîche seulement</span></div>
       <div class="card kpi"><span class="l">Tâches prêtes</span><span class="v">${s.ready}</span><span class="s">${(s.stuck || []).length} sans machine depuis &gt; 10 min</span></div>
       <div class="card kpi"><span class="l">Propositions</span><span class="v ${P.proposals.length ? 'warn' : ''}">${P.proposals.length}</span><span class="s">mode : ${esc(MODE[c.mode])}${c.paused ? ' · en pause' : ''}</span></div>

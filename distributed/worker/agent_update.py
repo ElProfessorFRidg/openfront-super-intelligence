@@ -1,7 +1,7 @@
 """Mise a jour de l'AGENT worker (worker.py, runners.py, common/ ...) depuis une version du code SIGNEE et deja verifiee (bundle Ed25519 + SHA-256).
 
 Deux chemins, meme logique :
-  - agent >= 1.6 : commande `agent_update` du coordinateur (reponse claim/heartbeat), appliquee seulement sans tache en cours, puis redemarrage ;
+  - agent >= 1.7 : commande `agent_update` du coordinateur (reponse claim/heartbeat), appliquee seulement sans tache en cours, puis redemarrage ;
   - agents plus anciens : tache `script` (liste blanche) `distributed/worker/self_update.py` executee depuis la version signee.
 
 Securite et surete :

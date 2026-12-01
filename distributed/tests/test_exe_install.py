@@ -502,7 +502,7 @@ class ConnectCodeTests(TmpHome):
         fn = src[src.index("const CRC = "):src.index("export function showEnroll")].replace("export function", "function")
         cases = [("https://ofsi.exemple.fr", "enr_x", "", ""), ("http://127.0.0.1:8787/", "enr_" + "Z9_-" * 10, "cd" * 32, "https://r.fr/")]
         js = fn + "\nconst C=" + json.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>connectCode(...c))))"
-        out = json.loads(subprocess.run([node, "--input-type=module"], input=js, capture_output=True, text=True, check=True).stdout)
+        out = json.loads(subprocess.run([node, "--input-type=module"], input=js, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         self.assertEqual(out, [CC.encode(*c) for c in cases])
 
     def test_express_wizard_with_only_the_code_configures_everything(self):
@@ -537,3 +537,21 @@ class ConnectCodeTests(TmpHome):
         self.assertEqual(cli.main(["--home", str(self.home.root), "setup", "--code", code, "--yes", "--json"]), 0)
         cfg = json.loads(self.home.config.read_text()); self.assertEqual((cfg["coordinator"], cfg["public_key"]), ("https://ofsi.exemple.fr", "aa" * 32)); self.assertEqual(sec.reveal(cfg["enroll_token"]), "ENR-CLI-9")
         self.assertNotEqual(cli.main(["--home", str(self.home.root), "setup", "--code", "OFSI1-pasbon", "--yes", "--json"]), 0)
+
+
+class ConfigPermissions(TmpHome):
+    """Audit : le jeton d'enrolement (protege « plain: » hors Windows) ne doit jamais devenir lisible par les autres comptes apres une reecriture."""
+    @unittest.skipIf(os.name == "nt", "droits POSIX")
+    def test_config_with_token_stays_0600_after_every_rewrite(self):
+        from distributed.exe import wizard, setupx
+        from distributed.common import connect_code as CC
+        c = FakeCoordinator()
+        try:
+            os.environ["NO_PROXY"] = "127.0.0.1"
+            io = wizard.IO({"code": CC.encode(c.url, "ENR-PERM-1"), "home": str(self.home.root), "install_exes": False, "install_runtime": False, "start": False, "autostart": "manual"}, say=lambda *a: None, scripted=True)
+            self.assertEqual(wizard.run(None, io, components=True), 0)
+        finally: c.close(); os.environ.pop("NO_PROXY", None)
+        self.assertEqual(stat.S_IMODE(self.home.config.stat().st_mode), 0o600)
+        cfg = json.loads(self.home.config.read_text()); cfg["profile"] = "eco"; core.write_json_atomic(self.home.config, cfg)
+        self.assertEqual(stat.S_IMODE(self.home.config.stat().st_mode), 0o600)
+        core.write_json_atomic(self.tmp / "public.json", {"a": 1}); self.assertNotEqual(stat.S_IMODE((self.tmp / "public.json").stat().st_mode), 0o600)   # sans secret : droits par defaut

@@ -1,5 +1,5 @@
 /* Calcul : profils par machine, benchmark reçu, recommandations d'autotune (jamais appliquées en silence : on affiche la valeur et la mesure qui la justifie),
-   simulateur d'ETA / débit total par placement (débits mesurés seulement, avec incertitude), multi-slots (non implémenté, raison affichée). Tout vient de /api/v1/x/compute. */
+   simulateur d'ETA / débit total par placement (débits mesurés seulement, avec incertitude), multi-slots (opt-in, limites affichées). Tout vient de /api/v1/x/compute. */
 import { api } from '../api.js';
 import { esc, dur, ago, toast, paint, copy } from '../util.js';
 import { empty } from './shared.js';
@@ -31,7 +31,7 @@ export function mount(root) {
     paint(q('#cm'), D.machines.length ? D.machines.map(machine).join('') + `<p class="sub">Lancer un benchmark : tâche <span class="mono">script</span> existante, params <span class="mono">${J(D.bench_task.params)}</span>, ou <span class="mono">python -m distributed.worker.bench</span> sur la machine puis POST du JSON sur <span class="mono">/api/v1/x/compute/bench</span>. ${esc(D.bench_task.note)}</p>` : String(empty('Aucune machine enrôlée.', 'server')));
     const S = D.simulation.scenarios;
     paint(q('#cs'), S.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Placement</th><th>ETA (central)</th><th>Fourchette</th><th>Hors estimation</th><th>Incertitude</th></tr></thead><tbody>${S.map(s => `<tr><td>${esc(s.label)}</td><td>${s.placed ? dur(s.eta_s) : '—'}</td><td>${s.placed ? range(s.range_s) : '—'}</td><td class="sub">${s.unplaceable_cost ? esc(s.unplaceable_cost) + ' unités sans mesure' : '—'}</td><td class="sub">${esc(s.uncertainty)}</td></tr>`).join('')}</tbody></table></div><p class="sub">${esc(D.simulation.note)}</p>` : String(empty('File vide ou aucune machine en ligne avec un débit mesuré.', 'check')));
-    paint(q('#cx'), `<b>Non implémenté (volontairement).</b> ${esc(D.multi_slots.why)}`);
+    paint(q('#cx'), D.multi_slots.implemented ? `<b>Disponible (opt-in).</b> ${esc(D.multi_slots.how)}<br><span class="warn">Limites : ${esc(D.multi_slots.limits)}</span>` : `<b>Non implémenté.</b> ${esc(D.multi_slots.why || '')}`);
   }
   root.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copy(b.dataset.copy, 'Recommandation copiée.') });
   load(); const iv = setInterval(() => { if (!root.isConnected) clearInterval(iv); else load() }, 30000);

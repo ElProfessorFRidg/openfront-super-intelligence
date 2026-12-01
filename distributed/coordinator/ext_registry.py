@@ -3,7 +3,7 @@
 Immuabilite : tables en ajout seul (declencheurs SQLite qui refusent UPDATE/DELETE). Le noyau d'une entree (hash, parents, tache, version, materiel) est fige a
 l'insertion ; ce qui evolue (statut, exposition reelle, evaluations) est soit ajoute en journal (reg_status), soit recalcule en lecture depuis les taches reelles.
 Tout ce qui est inconnu est dit « inconnu » (jamais devine). Les actions creent de vraies taches via planner.submit, avec provenance enregistree."""
-import base64, hashlib, io, json, re, time
+import base64, hashlib, io, json, math, pathlib, re, time
 from ..common.protocol import TERMINAL, COMPAT_FOR
 from .store import J, L
 from . import manual
@@ -86,7 +86,7 @@ def _status(s, sha):
 
 def _entry(s, e, full=False):
     d = L(e["data"], {}); out = {"sha": e["sha"], "kind": e["kind"], "name": e["name"], "parents": L(e["parents"], []), "parent_state": e["parent_state"], "task_id": e["task_id"],
-                                 "registered": e["created"], "status": _status(s, e["sha"]), "size": d.get("size"), "code": d.get("code"), "hardware": d.get("hardware"),
+                                 "registered": e["created"], "provenance": d.get("provenance"), "status": _status(s, e["sha"]), "size": d.get("size"), "code": d.get("code"), "hardware": d.get("hardware"),
                                  "task_kind": (d.get("task") or {}).get("kind") if isinstance(d.get("task"), dict) else UNKNOWN}
     if full: out["frozen"] = d; out["exposure"] = exposure(s, e["sha"]); out["children"] = [c["sha"] for c in s.q("SELECT sha,parents FROM reg_entries") if e["sha"] in L(c["parents"], [])]; out["status_history"] = s.q("SELECT status,why,t FROM reg_status WHERE sha=? ORDER BY seq", (e["sha"],))
     return out
@@ -397,6 +397,149 @@ def import_manifest(app, body):
     return {"ok": not problems, "verdict": verdict, "problems": problems, "sha": sha}
 
 
+# ------------------------------------------------------------------ import historique des resultats PUBLIES (branche de resultats)
+PUB_PATH = re.compile(r"results/([A-Za-z0-9._-]{1,120})/([A-Za-z0-9._-]{1,120})/(succeeded|failed|cancelled)_([A-Za-z0-9._-]{1,120})\.json")
+HEX64, HEX40 = re.compile(r"[a-f0-9]{64}"), re.compile(r"[a-f0-9]{40}")
+MAX_PUB_FILE = 2 << 20
+MAX_PUB_FILES = 5000
+PARTIAL = "importe, provenance partielle"
+
+
+def _check_published(rel, raw):
+    """Valide un fichier publie (`results/<exp>/<tache>/<issue>_<result_id>.json`). Retourne (doc, [problemes]). Aucune hypothese favorable."""
+    pr = []; m = PUB_PATH.fullmatch(rel)
+    if not m: return None, ["chemin non conforme (attendu results/<experience>/<tache>/<issue>_<result_id>.json)"]
+    if len(raw) > MAX_PUB_FILE: return None, ["fichier trop volumineux"]
+    try: doc = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError): return None, ["JSON invalide"]
+    if not isinstance(doc, dict): return None, ["le document n'est pas un objet JSON"]
+    exp, task, outcome, rid = m.groups()
+    for k, v in (("experiment", exp), ("task", task), ("outcome", outcome)):
+        if doc.get(k) != v: pr.append(f"champ {k} incoherent avec le chemin")
+    if str(doc.get("result_id")) != rid: pr.append("result_id incoherent avec le nom du fichier")
+    ck = (doc.get("checkpoint") or {}).get("sha256") if isinstance(doc.get("checkpoint"), dict) else None
+    if ck not in (None, "") and not (isinstance(ck, str) and HEX64.fullmatch(ck)): pr.append("checkpoint.sha256 invalide")
+    rep = doc.get("reproducibility")
+    if rep is not None and not isinstance(rep, dict): pr.append("reproducibility invalide")
+    elif isinstance(rep, dict):
+        cc, ic = rep.get("code_commit"), rep.get("init_checkpoint_sha256")
+        if cc not in (None, "") and not (isinstance(cc, str) and HEX40.fullmatch(cc)): pr.append("code_commit invalide")
+        if ic not in (None, "") and not (isinstance(ic, str) and HEX64.fullmatch(ic)): pr.append("init_checkpoint_sha256 invalide")
+    return (doc if not pr else None), pr
+
+
+def import_published(app, body):
+    """Importe dans le registre les checkpoints decrits par les resultats PUBLIES (dossier local ou clone de la branche de resultats : `dir`, qui contient `results/`).
+    Verifications : chemin/identifiants coherents, SHA-256 bien formes, hash du fichier JSON enregistre ; si `files_dir` fournit le fichier du checkpoint (nomme <sha> ou <sha>.*),
+    son SHA-256 est recalcule et doit correspondre (sinon refus). Sans fichier : entree acceptee mais marquee « importe, provenance partielle » (lignage, code et materiel
+    declares par le fichier public, non verifiables). Les fichiers non conformes sont refuses, jamais corriges. `dry_run` : rien n'est ecrit."""
+    s = _db(app); sync(app)
+    root = pathlib.Path(str(body.get("dir") or "")).expanduser()
+    if not body.get("dir") or not (root / "results").is_dir(): raise ValueError("`dir` doit etre un dossier contenant results/ (clone de la branche des resultats).")
+    fdir = pathlib.Path(str(body["files_dir"])).expanduser() if body.get("files_dir") else None
+    if fdir is not None and not fdir.is_dir(): raise ValueError("`files_dir` n'est pas un dossier.")
+    dry = bool(body.get("dry_run")); out = {"imported": [], "refused": [], "already": [], "skipped": []}
+    files = sorted(p for p in (root / "results").rglob("*.json") if not p.is_symlink() and p.is_file())
+    if len(files) > MAX_PUB_FILES: raise ValueError(f"trop de fichiers ({len(files)} > {MAX_PUB_FILES}) : importer par sous-dossier.")
+    for f in files:
+        rel = f.relative_to(root).as_posix()
+        try: raw = f.read_bytes()
+        except OSError: out["refused"].append({"path": rel, "problems": ["fichier illisible"]}); continue
+        fsha = hashlib.sha256(raw).hexdigest(); doc, pr = _check_published(rel, raw); ck = ""
+        if doc is not None:
+            ck = ((doc.get("checkpoint") or {}).get("sha256") or "") if isinstance(doc.get("checkpoint"), dict) else ""
+            if doc.get("outcome") != "succeeded" or not ck: out["skipped"].append({"path": rel, "why": "aucun checkpoint a enregistrer (issue non reussie ou sans checkpoint)"}); continue
+            cand = [p for p in fdir.iterdir() if p.is_file() and not p.is_symlink() and (p.name == ck or p.name.startswith(ck + "."))] if fdir else []
+            if cand:
+                h = hashlib.sha256()
+                with open(cand[0], "rb") as fh:
+                    for c in iter(lambda: fh.read(1 << 20), b""): h.update(c)
+                if h.hexdigest() != ck: pr.append("le fichier du checkpoint ne correspond pas au SHA-256 publie")
+        if pr:
+            out["refused"].append({"path": rel, "problems": pr})
+            if not dry:
+                with s.tx() as db: db.execute("INSERT INTO reg_imports(t,manifest_hash,sha,verdict,detail) VALUES(?,?,?,?,?)", (time.time(), fsha, ck or None, "refuse", J(pr)))
+            continue
+        if s.q1("SELECT 1 FROM reg_entries WHERE sha=?", (ck,)): out["already"].append({"path": rel, "sha": ck}); continue
+        rep = doc.get("reproducibility") or {}; mach = rep.get("machine") or {}; verified = bool(cand)
+        data = {"sha": ck, "kind": "checkpoint", "size": UNKNOWN, "name": doc.get("name") or doc["task"], "artifact_created": UNKNOWN, "artifact_meta": {}, "provenance": PARTIAL,
+                "imported": {"source": rel, "file_sha256": fsha, "checkpoint_file_verified": verified, "published": doc.get("published")},
+                "task": {"id": doc["task"], "kind": doc.get("kind"), "name": doc.get("name"), "experiment": doc["experiment"], "params": doc.get("params"), "env": UNKNOWN,
+                         "req": doc.get("req"), "init_from": rep.get("init_from") or None, "inputs": rep.get("inputs") or [], "attempts": doc.get("attempts"), "unit": UNKNOWN},
+                "code": ({"version": rep.get("version"), "commit": rep.get("code_commit"), "bundle_sha": UNKNOWN, "compat": rep.get("compat") or UNKNOWN} if rep.get("code_commit") or rep.get("version") else UNKNOWN),
+                "hardware": ({"worker": UNKNOWN, "id": mach.get("worker") or UNKNOWN, "hw": {k: mach.get(k) for k in ("cpu", "cores", "ram_gb", "os", "gpu", "torch")}} if mach else UNKNOWN)}
+        parents = [rep["init_checkpoint_sha256"]] if rep.get("init_checkpoint_sha256") else []
+        state = f"{PARTIAL} : parent declare par le fichier public, non verifie" if parents else f"{PARTIAL} : aucun parent declare"
+        if not dry:
+            with s.tx() as db:
+                db.execute("INSERT OR IGNORE INTO reg_entries(sha,kind,name,parents,parent_state,task_id,created,data) VALUES(?,?,?,?,?,?,?,?)",
+                           (ck, "checkpoint", data["name"], J(parents), state, None, time.time(), J(data)))
+                db.execute("INSERT INTO reg_imports(t,manifest_hash,sha,verdict,detail) VALUES(?,?,?,?,?)", (time.time(), fsha, ck, "importe_partiel", J({"source": rel, "checkpoint_file_verified": verified})))
+        out["imported"].append({"path": rel, "sha": ck, "checkpoint_file_verified": verified})
+    return {"ok": not out["refused"], "dry_run": dry, "counts": {k: len(v) for k, v in out.items()}, **out,
+            "note": "Les entrees importees portent « " + PARTIAL + " » : lignage, code et materiel sont ceux DECLARES par le fichier public, sans fichier de checkpoint le contenu n'est pas verifie."}
+
+
+# ------------------------------------------------------------------ presets de pipeline (reutilisent ext_campaigns : apercu valide, puis soumission validee)
+PRESETS = {
+    "prolonger_evaluer_confirmer": {"label": "Prolonger + évaluer apparié + confirmer", "needs": "checkpoint",
+        "stages": ["smoke", "pilot", "train", "paired", "confirm"],
+        "about": "Reprend le checkpoint EXACT, ajoute des mises à jour PPO, compare le résultat à l'original sur des graines neuves, puis confirme sur des graines disjointes (seulement si les critères préenregistrés sont atteints)."},
+    "reproduire_nouvelles_seeds": {"label": "Reproduire sur de nouvelles seeds", "needs": "checkpoint",
+        "stages": ["smoke", "paired", "confirm"],
+        "about": "Rejoue le checkpoint candidat contre une référence (teacher par défaut) sur des graines jamais utilisées, puis confirmation indépendante. Aucun entraînement."},
+}
+BUDGET_MARGIN = 1.2
+
+
+def preset_spec(s, body):
+    """Construit le modele de campagne d'un preset (pur : ne cree rien) ; leve ValueError si la source est inconnue. Le budget = cout estime x 1,2 (arrondi), calcule apres un premier plan."""
+    from . import ext_campaigns as C
+    body = body or {}; name = body.get("preset"); p = PRESETS.get(name)
+    if not p: raise ValueError("preset inconnu : " + ", ".join(PRESETS))
+    sha = body.get("sha")
+    e = s.q1("SELECT sha, kind, name FROM reg_entries WHERE sha=?", (sha,)) if isinstance(sha, str) else None
+    if not e or e["kind"] != "checkpoint": raise ValueError("source : un checkpoint du registre est requis")
+    def num(k, d, lo, hi):
+        v = body.get(k, d)
+        if type(v) is not int or not lo <= v <= hi: raise ValueError(f"{k} : entier entre {lo} et {hi}")
+        return v
+    shards, confirm = num("shards", 2, 1, 16), num("confirm_shards", 1, 1, 8); per = num("per", 2, 1, 50)
+    seeds = {"base": num("seed_base", C.next_free_seed(s), 0, 99_000_000), "paired": shards, "confirm": confirm}
+    base = body.get("baseline", "teacher" if name == "reproduire_nouvelles_seeds" else {"sha": sha})
+    spec = {"title": f"{p['label']} · {e['name'] or sha[:12]}"[:120], "hypothesis": f"Preenregistre ({name}) : le checkpoint {sha[:12]} depasse la reference sur des graines neuves ; sinon l'ecart n'est pas etabli.",
+            "baseline": base, "stages": p["stages"], "eval": {"maps": "heldout", "difficulties": "Medium", "per": per, "bots": "12", "envs": 2}, "seeds": seeds,
+            "stop": {"max_failed_shards": 1, "max_hours": 48}, "promotion": {"alpha": 0.05, "min_net_wins": num("min_net_wins", 3, 1, 1000)}, "max_parallel": 4}
+    if "train" in p["stages"]: spec["train"] = {"init": {"sha": sha}, "updates": num("updates", 20, 1, 100000), "envs": 2, "T": 64, "pilot_updates": 1}
+    else: spec["candidate"] = {"sha": sha}
+    probe = C.validate(s, {**spec, "budget": dict(C.CAPS)})                       # 1er plan : cout estime (le budget declare est requis par la validation)
+    cost = (probe.get("plan") or {}).get("cost")
+    if cost: spec["budget"] = {u: min(C.CAPS[u], math.ceil(c * BUDGET_MARGIN)) for u, c in cost.items()}
+    else: spec["budget"] = dict(C.CAPS)
+    return spec, e
+
+
+def preset_preview(app, body):
+    from . import ext_campaigns as C
+    s = _db(app); sync(app); spec, e = preset_spec(s, body); v = C.validate(s, spec)
+    plan = v.get("plan"); nodes = plan["nodes"] if plan else []
+    if not plan:                                                                  # plan absent (erreurs) : DAG tout de meme calcule pour la lecture, a partir du plan de sondage
+        probe = C.validate(s, {**spec, "budget": dict(C.CAPS)}); nodes = (probe.get("plan") or {}).get("nodes", [])
+    return {"preset": body.get("preset"), "source": e, "ok": v["ok"], "errors": v["errors"], "warnings": v["warnings"], "needs_implementation": v["needs_implementation"],
+            "duplicate": v.get("duplicate"), "budget": spec["budget"], "cost": plan["cost"] if plan else None, "margin": BUDGET_MARGIN, "seed_ranges": plan["seed_ranges"] if plan else [],
+            "nodes": nodes, "spec": spec, "estimation": "Couts = ESTIMATIONS declaratives du planificateur (jeux, decisions, secondes), jamais des mesures ; budget = estimation x " + str(BUDGET_MARGIN) + "."}
+
+
+def preset_submit(app, body):
+    from . import ext_campaigns as C
+    s = _db(app); sync(app); spec, e = preset_spec(s, body); v = C.create(app, spec)
+    if not v["ok"]: raise ValueError("campagne refusee : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
+    with s.tx() as db:
+        db.execute("INSERT INTO reg_actions(t,action,source_task,source_sha,created_tasks,provenance) VALUES(?,?,?,?,?,?)",
+                   (time.time(), "preset:" + body["preset"], e and (s.q1("SELECT task_id FROM reg_entries WHERE sha=?", (e["sha"],)) or {}).get("task_id") or "", e["sha"], J(v["created"]), J({"campaign": v["id"], "preset": body["preset"], "budget": spec["budget"], "seeds": spec["seeds"]})))
+    return {"ok": True, "campaign": v["id"], "created": v["created"], "duplicates": v["duplicates"], "warnings": v["warnings"], "budget": spec["budget"]}
+
+
 # ------------------------------------------------------------------ routes
 def _q(req, k, d=""): return (req["qs"].get(k) or [d])[0]
 def _list(app, req):
@@ -423,8 +566,12 @@ ROUTES = [("GET", r"/api/v1/x/registry", _list), ("GET", r"/api/v1/x/registry/en
           ("GET", r"/api/v1/x/registry/export", lambda app, req: (200, export_manifest(app, _q(req, "sha")))),
           ("POST", r"/api/v1/x/registry/action", lambda app, req: (200, act(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/status", _status_set),
+          ("GET", r"/api/v1/x/registry/presets", lambda app, req: (200, {"presets": [{"key": k, **v} for k, v in PRESETS.items()], "budget_margin": BUDGET_MARGIN})),
+          ("POST", r"/api/v1/x/registry/preset/preview", lambda app, req: (200, preset_preview(app, req["body"]))),
+          ("POST", r"/api/v1/x/registry/preset/submit", lambda app, req: (200, preset_submit(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/transform", lambda app, req: (200, transform(app, req["body"]))),
-          ("POST", r"/api/v1/x/registry/import", lambda app, req: (200, import_manifest(app, req["body"])))]
+          ("POST", r"/api/v1/x/registry/import", lambda app, req: (200, import_manifest(app, req["body"]))),
+          ("POST", r"/api/v1/x/registry/import-published", lambda app, req: (200, import_published(app, req["body"])))]
 PAGE = {"key": "studio", "label": "Studio", "icon": "box", "module": "pages/studio.js", "short": "g s"}
 
 
