@@ -28,7 +28,10 @@ def load_all(pattern):
 
 class Data:
     def __init__(self, pattern, val_frac=0.15, seed=0):
-        self.D = load_all(pattern); n = len(self.D["ep"]); eps = np.unique(self.D["ep"]); rng = np.random.default_rng(seed); rng.shuffle(eps)
+        self.D = load_all(pattern)
+        if "frac" in self.D and S.FRAC_PROFILE != "v1":           # fractions CONTINUES du professeur v5 -> indice le plus proche de la grille du processus (jamais d'imitation d'une fraction que la grille ne peut pas representer)
+            fr = self.D["frac"]; pt = np.isin(self.D["types"], list(S.PARAM_TYPES)); idx = np.abs(S.FRACS[None, None, :] - fr[..., None]).argmin(-1); self.D["params"] = np.where(pt, idx, self.D["params"]).astype(self.D["params"].dtype)
+        n = len(self.D["ep"]); eps = np.unique(self.D["ep"]); rng = np.random.default_rng(seed); rng.shuffle(eps)
         nv = max(1, int(len(eps) * val_frac)); self.val_eps = set(eps[:nv].tolist()); isval = np.array([e in self.val_eps for e in self.D["ep"]])
         self.tr, self.va = np.flatnonzero(~isval), np.flatnonzero(isval); self.n = n
         # cibles du modele du monde : etat futur a h pas dans le MEME episode

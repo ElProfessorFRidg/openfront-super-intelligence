@@ -9,10 +9,11 @@ NEG = -1e9
 
 
 class PolicyV2(nn.Module):
-    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None):
+    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None):
+        assert n_fracs in (None, len(S.FRACS)), f"grille de fractions du checkpoint ({n_fracs} niveaux) != processus ({len(S.FRACS)} : OFSI_FRACS={S.FRAC_PROFILE}) : lancer avec OFSI_FRACS={'fine' if n_fracs == 24 else 'v1'}"
         assert n_players in (None, S.N_PLAYERS) and agg in (None, bool(S.AGG)), f"profil d'observation du checkpoint (n_players={n_players}, agg={agg}) != profil du processus (n_players={S.N_PLAYERS}, agg={S.AGG}) : lancer avec OFSI_OBS={'v3' if (n_players or 0) > 24 else 'v2'}"
         super().__init__()
-        self.d = d; self.arch = {"d": d, "layers": layers, "heads": heads, "ff": ff, "n_players": S.N_PLAYERS, "agg": bool(S.AGG)}      # recopie dans chaque checkpoint (portabilite : un reseau plus gros doit se recharger partout)
+        self.d = d; self.arch = {"d": d, "layers": layers, "heads": heads, "ff": ff, "n_players": S.N_PLAYERS, "agg": bool(S.AGG), "n_fracs": len(S.FRACS)}      # recopie dans chaque checkpoint (portabilite : un reseau plus gros doit se recharger partout)
         mlp = lambda i: nn.Sequential(nn.Linear(i, d), nn.GELU(), nn.Linear(d, d))
         self.e_self, self.e_pl, self.e_un, self.e_at = mlp(S.S_DIM), mlp(S.FP), mlp(S.FU), mlp(S.FA)
         self.kind = nn.Embedding(5, d)                                  # self / joueur / unite / attaque / grille
