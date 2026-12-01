@@ -53,9 +53,14 @@ def run_name(task):
 class Run:
     """Processus d'une tache. `steps` = liste de commandes executees a la suite (paired_eval : deux evaluations)."""
 
+    @property
+    def name(self):
+        """Nom du dossier de run, toujours derive de la tache (jamais absent, meme pour un objet construit sans __init__)."""
+        return getattr(self, "_name", None) or run_name(self.t)
+
     def __init__(self, task, vdir, python, env, log_path):
         self.t, self.vdir, self.py, self.env, self.log_path = task, pathlib.Path(vdir), python, env, log_path
-        self.name = run_name(task); self.rd = self.vdir / "runs" / self.name; self.rd.mkdir(parents=True, exist_ok=True)
+        self._name = run_name(task); self.rd = self.vdir / "runs" / self.name; self.rd.mkdir(parents=True, exist_ok=True)
         for marker in ("STOP", "PAUSE"):          # marqueur laisse par une suspension precedente SUR CETTE machine : sinon la reprise s'arreterait
             (self.rd / marker).unlink(missing_ok=True)   # aussitot (code 0) et serait comptee comme reussie avec un travail tronque
         self.proc = None; self.steps = []; self.si = 0; self.t0 = time.time(); self.metrics_pos = 0; self.last_ck = None; self.stopping = None
