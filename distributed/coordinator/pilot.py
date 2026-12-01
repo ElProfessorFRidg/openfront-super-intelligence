@@ -11,6 +11,7 @@ Le controle local et le retrait de consentement priment toujours : une machine e
 import json, time
 from .store import J, L
 from . import incidents
+from ..common import slots as SL
 
 STALE_S = 60                    # telemetrie plus vieille que 60 s : machine « perimee », jamais comptee comme capacite libre
 COOLDOWN_S = 900                # une meme decision (genre, sujet) n'est enregistree qu'une fois par 15 min : pas de tempete
@@ -44,17 +45,25 @@ def worker_state(w, running, now):
     if (w["last_seen"] or 0) < now - STALE_S: return "stale", f"telemetrie perimee ({int(now - w['last_seen'])} s) : capacite libre inconnue"
     if (w["quarantine_until"] or 0) > now: return "quarantined", f"disjoncteur : encore {int(w['quarantine_until'] - now)} s"
     if w["paused"]: return "paused", "pause locale ou distante (respectee)"
-    if w["id"] in running: return "busy", f"tache {running[w['id']]}"
+    act = running.get(w["id"]); act = [] if not act else ([act] if isinstance(act, str) else list(act)); n = machine_slots(w)
+    if act and len(act) >= n: return "busy", f"tache {act[0]}" if n <= 1 else f"{len(act)}/{n} emplacements occupes ({', '.join(act[:3])})"
+    if act: return "partial", f"{len(act)}/{n} emplacements occupes, {SL.free_slots(n, len(act))} libre(s) : " + (w["idle_reason"] or "capacite restante disponible")   # jamais « occupee » tant qu'un emplacement est libre
     return "free", w["idle_reason"] or "libre"
+
+
+def machine_slots(w):
+    return SL.worker_slots(L(w["hw"], {}) or {}, L(w["limits"], {}) or {}, w["agent"])
 
 
 def inspect(s, now=None):
     now = now or time.time()
-    running = {r["lease_worker"]: r["id"] for r in s.q("SELECT id, lease_worker FROM tasks WHERE status IN ('leased','running','suspending')")}
+    running = {}
+    for r in s.q("SELECT id, lease_worker FROM tasks WHERE status IN ('leased','running','suspending')"): running.setdefault(r["lease_worker"], []).append(r["id"])
     ws = []
     for w in s.q("SELECT * FROM workers WHERE revoked=0"):
-        st, why = worker_state(w, running, now); live = L(w["live"], {}) or {}; limits = L(w["limits"], {}) or {}
-        ws.append({"id": w["id"], "name": w["name"], "state": st, "why": why, "task": running.get(w["id"]), "last_seen_s": int(now - w["last_seen"]) if w["last_seen"] else None,
+        st, why = worker_state(w, running, now); live = L(w["live"], {}) or {}; n_slots = machine_slots(w); limits = L(w["limits"], {}) or {}
+        ws.append({"id": w["id"], "name": w["name"], "state": st, "why": why, "task": (running.get(w["id"]) or [None])[0], "tasks": running.get(w["id"]) or [], "slots": n_slots,
+                   "free_slots": SL.free_slots(n_slots, len(running.get(w["id"]) or [])) if st in ("busy", "partial", "free") else 0, "last_seen_s": int(now - w["last_seen"]) if w["last_seen"] else None,
                    "cpu": live.get("cpu_pct"), "ram_free_gb": live.get("ram_free_gb"), "gpu": bool((L(w["hw"], {}) or {}).get("gpus")), "limits": limits, "trips": w["trips"]})
     counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
     ready = s.q("SELECT id,name,kind,experiment_id,waiting_since,updated,not_before,error_class,version,est_cost,unit,req FROM tasks WHERE status='ready'")
@@ -77,22 +86,24 @@ def eta(s, ws, now):
     for w in s.q("SELECT id, perf FROM workers WHERE revoked=0 AND online=1"):
         for k, v in (L(w["perf"], {}) or {}).items(): perf.setdefault(k, []).append(float(v))
     out = []; total_lo = total_hi = 0.0; known = True
+    sl = [w for w in ws if w["state"] in ("free", "partial", "busy")]
     for (kind, unit), cost in by.items():
         rates = perf.get(f"{kind}:{unit}") or []
         if not rates or cost <= 0: out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": None, "basis": "inconnu : aucune mesure de debit"}); known = known and cost <= 0; continue
         lo, hi = cost / sum(rates), cost / max(1e-9, min(rates)); total_lo += lo; total_hi += hi
         out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": round((lo + hi) / 2), "range_s": [round(lo), round(hi)], "basis": f"{len(rates)} machine(s) mesuree(s)"})
     return {"items": out, "total_range_s": [round(total_lo), round(total_hi)] if known and out else None,
-            "note": "fourchette = toutes les machines mesurees en parallele (borne basse) / la plus lente seule (borne haute)"}
+            "slots": {"total": sum(w["slots"] for w in sl), "free": sum(w["free_slots"] for w in sl), "multi_slot_machines": sum(1 for w in sl if w["slots"] > 1)},
+            "note": "fourchette = toutes les machines mesurees en parallele (borne basse) / la plus lente seule (borne haute) ; le debit mesure est celui d'UNE tache : les emplacements supplementaires ne sont PAS comptes comme gain de debit tant qu'il n'est pas mesure"}
 
 
 def observe(s, snap=None, now=None):
     """Propositions deterministes (genre, sujet, raison, detail, action_possible). Pure : ne modifie rien."""
     now = now or time.time(); snap = snap or inspect(s, now); out = []
-    free = [w for w in snap["workers"] if w["state"] == "free"]
+    free = [w for w in snap["workers"] if w["state"] in ("free", "partial")]
     for w in free:
         if snap["ready"] and w["why"] not in ("libre", ""):         # une machine qui vient de s'annoncer n'est pas « en echec » : on attend sa raison d'inactivite reelle
-            out.append({"kind": "idle_with_backlog", "subject": w["id"], "reason": f"{w['name']} est libre alors que {snap['ready']} tache(s) sont pretes : {w['why']}", "detail": {"idle_reason": w["why"]}, "action": None})
+            out.append({"kind": "idle_with_backlog", "subject": w["id"], "reason": f"{w['name']} {'est libre' if w['state'] == 'free' else 'a ' + str(w['free_slots']) + ' emplacement(s) libre(s)'} alors que {snap['ready']} tache(s) sont pretes : {w['why']}", "detail": {"idle_reason": w["why"]}, "action": None})
     for w in snap["workers"]:
         if w["state"] == "stale": out.append({"kind": "stale_telemetry", "subject": w["id"], "reason": f"{w['name']} : {w['why']}", "detail": {}, "action": None})
         if w["state"] == "quarantined": out.append({"kind": "quarantine", "subject": w["id"], "reason": f"{w['name']} en quarantaine : {w['why']}", "detail": {"trips": w["trips"]}, "action": None})

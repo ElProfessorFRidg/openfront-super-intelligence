@@ -12,7 +12,7 @@ from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
 from .planner import Planner
 from .manual import PRESETS, REQUIREMENTS, task_from_form
-from ..common import bundle as B
+from ..common import bundle as B, slots as SL
 from . import realtime as RT, pilot, extensions as EXT
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
@@ -115,7 +115,8 @@ class App:
                        "autostart": L(w["autostart"], {}), "autostart_want": w["autostart_want"],
                        "task": ({"id": r["id"], "name": r["name"], "kind": r["kind"], "status": r["status"], "progress": L(r["progress"], {})} if r else None),
                        **({"tasks": [{"id": x["id"], "name": x["name"], "kind": x["kind"], "status": x["status"], "progress": L(x["progress"], {})} for x in rs]} if len(rs) > 1 else {}),
-                       "idle_reason": w["idle_reason"] if w["online"] and not r else ""})
+                       "slots": SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), "free_slots": SL.free_slots(SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), len(rs)),
+                       "idle_reason": w["idle_reason"] if w["online"] and (not r or len(rs) < SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])) else ""})
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
         att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
         idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
@@ -306,7 +307,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
                                     "autostart_want": app.planner.autostart_sync(w["id"], b.get("autostart"))})
         if p == "/api/v1/worker/claim" and method == "POST":
-            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.claim(w["id"], b.get("live"))
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
+            if isinstance(b.get("limits"), dict):                      # limites locales modifiees sans redemarrage (ex. `slots`) : appliquees avant l'attribution
+                with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            r = app.planner.claim(w["id"], b.get("live"))
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":

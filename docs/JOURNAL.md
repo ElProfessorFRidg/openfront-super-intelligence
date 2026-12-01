@@ -1032,3 +1032,9 @@ Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, expos
 - Worker : un thread par emplacement, dossier de run et journal par tentative (`dist_<tâche>_<bail>`), état persistant par bail, verrous boîte d'envoi / versions / cache, STOP/pause/arrêt = suspension avec checkpoint de toutes les tâches.
 - MESURÉ (conteneur Linux 4 CPU, tâches synthétiques qui dorment) : 1 worker à 2 emplacements exécute 2 tâches simultanément, STOP → 2 suspensions avec checkpoint remises en file, relance → reprise des deux « au pas » du checkpoint jusqu'au bout (`test_multislot`, ~16 s). **Aucun gain de débit mesuré** sur une vraie charge (moteur/torch absents ici) : rien n'est revendiqué ; à mesurer 1 vs 2 emplacements à workload identique avant toute activation.
 - Limites : VRAM non sommée, ports/caches du moteur non isolés vérifiés, `inputs` dans le dossier de version partagé, aucun vrai PC testé.
+
+## 2026-12-01 — Multi-slots : capacité partielle, VRAM sommée, `slots` sans redémarrage
+- Pilote/campagnes : une machine à N emplacements avec k < N tâches est `partial` (capacité restante N-k), jamais `busy` ; `idle_reason`/`idle_with_backlog` et la vue `status` en tiennent compte ; `_free_workers` des campagnes compte les emplacements libres (borne `max_parallel`). ETA : emplacements affichés, débit mesuré non multiplié (aucune mesure de gain).
+- Admission VRAM : somme des `vram_gb` demandés par GPU, refus au-delà de la VRAM détectée ; sans `vram_gb` déclaré, exclusivité du GPU comme avant.
+- Worker : `limits.json` `slots` relu sans redémarrage (boucles ajoutées, bascule mono -> multi entre deux tâches, boucle en trop arrêtée après sa tâche, jamais pendant) ; limites changées renvoyées au claim suivant.
+- MESURÉ : tests unitaires + infra `MultiSlotDynamic` (tâches synthétiques). Aucun gain de débit revendiqué ; aucun vrai PC.
