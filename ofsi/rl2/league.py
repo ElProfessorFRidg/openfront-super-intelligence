@@ -28,9 +28,13 @@ class TeacherAgent:
     def act(self, obs, st, costs, cands): return self.t.act(obs, st, costs, cands)
 
 
+CAPS = {"ATTACK_NEUTRAL": 0.26, "BOAT": 0.30}      # maxima observes dans data/demos_v5 (0,259 et 0,85 pour le bateau mais 98,3 % <= 0,30) : voir docs/JOURNAL.md (STR-004)
+
+
 class NeuralAgent:
     _cache = {}
-    def __init__(self, ckpt, device=None, sample=True, seed=0):
+    def __init__(self, ckpt, device=None, sample=True, seed=0, param_mode="sample"):
+        self.param_mode = param_mode      # "sample" (defaut) | "greedy" (fraction = mode, type/cible echantillonnes) | "cap" (fraction ECRETEE au support des demonstrations du professeur v5 : neutre <= 0,26, bateau <= 0,30)
         import torch
         torch.manual_seed(seed); self.sample = sample          # ECHANTILLONNE par defaut : le decodage glouton fausse les politiques PPO (cf. journal 2026-11-26)
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -44,13 +48,16 @@ class NeuralAgent:
         self.m = NeuralAgent._cache[key]
     def act(self, obs, st, costs, cands):
         T = self.torch
-        with T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample)
+        with T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample, greedy_params=(self.param_mode == "greedy"))
         self.last_diag = {"type_probs0": out["type_probs0"][0].float().cpu().numpy(), "entropy": float(out["entropy"][0]), "value": float(out["value"][0])}      # diagnostic (trace_game)
         A = []
         for k in range(S.M_SUB):
             t = int(out["types"][0, k])
             if t == S.T["STOP"]: break
-            A.append((t, int(out["ptrs"][0, k]), int(out["params"][0, k])))
+            par = int(out["params"][0, k])
+            if self.param_mode == "cap" and S.TYPES[t] in CAPS:                          # decodage a support restreint : jamais plus que le maximum OBSERVE chez le professeur v5 pour ce type
+                ok = np.flatnonzero(S.FRACS <= CAPS[S.TYPES[t]]); par = min(par, int(ok.max()) if len(ok) else 0)
+            A.append((t, int(out["ptrs"][0, k]), par))
         return A
 
 
@@ -59,6 +66,8 @@ def make_agent(spec, seed=0, *, device=None):
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
     if spec == "teacher_threats": return TeacherAgent(TeacherV2, seed, ally_mode="threats")
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
+    if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy")
+    if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap")
     if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False)           # decodage GLOUTON explicite (par defaut : echantillonne)
     return NeuralAgent(spec, device=device)
 

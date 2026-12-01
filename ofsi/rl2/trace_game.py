@@ -18,6 +18,22 @@ def make(agent, spec_id):
     return make_agent("teacher_threats", seed=spec_id) if agent == "teacher" else make_agent(agent)
 
 
+def _intent(t, p, par, st, cands):
+    try: return S.decode(t, p, par, st, cands, st["units"])        # intent moteur PROPOSE (avant sess.apply) : ce n'est pas un evenement confirme
+    except Exception as e: return {"erreur_decodage": str(e)[:80]}
+
+
+def _cand(t, p, cands):
+    """Candidat decode (identifiant/coordonnees/proprietaire) pour les types a banque ; None sinon."""
+    n = S.TYPES[t]
+    try:
+        if n == "BOAT": c = cands["boat"][p - S.OFF["boat"][0]]; return {k: c.get(k) for k in ("tile", "x", "y", "owner", "ownerType", "ownerTroops", "landmass", "landmassSize")}
+        if n.startswith("BUILD_") and n != "BUILD_Warship": c = cands["tiles_" + n[6:]][p - S.OFF["tiles_" + n[6:]][0]]; return {k: c.get(k) for k in ("tile", "x", "y", "shore", "border", "cost")}
+        if n.startswith("NUKE_"): c = cands["nuke"][p - S.OFF["nuke"][0]]; return {k: c.get(k) for k in ("tile", "x", "y", "owner", "ownerTiles", "cost")}
+    except Exception: return None
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--map", default="Europe"); ap.add_argument("--bots", type=int, default=20); ap.add_argument("--difficulty", default="Medium")
     ap.add_argument("--seed", required=True, help="graine moteur, ex. bg62000003"); ap.add_argument("--id", type=int, required=True, help="_id de la partie dans eval_big (graine du professeur)"); ap.add_argument("--horizon", type=int, default=1000); ap.add_argument("--out", required=True)
@@ -31,9 +47,9 @@ def main():
         if "self" in st and not was:
             s = st["self"]; tm = obs["type_mask"]; diag = getattr(ag, "last_diag", None)
             rec = {"step": steps, "tick": sess.last.get("tick"), "avant": {"tiles": s["tiles"], "troops": round(s["troops"]), "max": s["maxTroops"], "gold": s["gold"], "units": s["units"], "allies": len(s.get("allies", []))},
-                   "entrant": [{"de": x["from"], "troops": x["troops"]} for x in st["incomingAttacks"] if not x["retreating"]][:6], "sortant": [{"cible": x["target"], "troops": x["troops"]} for x in st["outgoingAttacks"]][:6],
+                   "entrant": [{"de": x["from"], "troops": x["troops"], "retraite": x["retreating"]} for x in st["incomingAttacks"]], "sortant": [{"id": x["id"], "cible": x["target"], "troops": x["troops"], "retraite": x["retreating"]} for x in st["outgoingAttacks"]],     # TOUTES les attaques (plus de troncature a 6)
                    "disponible": [S.TYPES[i] for i in np.flatnonzero(tm) if S.TYPES[i] != "STOP"],
-                   "actions": [{"type": S.TYPES[t], "ptr": int(p), "param": (float(par) if isinstance(par, float) else int(par)), "fraction": (float(par) if isinstance(par, float) else (float(S.FRACS[par]) if t in S.PARAM_TYPES else None))} for t, p, par in acts]}
+                   "actions": [{"type": S.TYPES[t], "ptr": int(p), "param": (float(par) if isinstance(par, float) else int(par)), "fraction": (float(par) if isinstance(par, float) else (float(S.FRACS[par]) if t in S.PARAM_TYPES else None)), "intent": _intent(t, p, par, st, cands), "candidat": _cand(t, p, cands)} for t, p, par in acts]}
             if diag is not None:
                 tp = diag["type_probs0"]; top = np.argsort(-tp)[:5]; rec["modele"] = {"top5_types": [[S.TYPES[int(i)], round(float(tp[i]), 4)] for i in top], "entropie": round(diag["entropy"], 3), "valeur": round(diag["value"], 3)}
         r = sess.apply(acts); steps += 1

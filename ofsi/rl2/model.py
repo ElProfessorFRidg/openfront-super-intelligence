@@ -62,7 +62,7 @@ class PolicyV2(nn.Module):
         return self.value(ctx).squeeze(-1).float()
 
     # ---------- decodage autoregressif ----------
-    def act(self, o, actions=None, greedy=False):
+    def act(self, o, actions=None, greedy=False, greedy_params=False):
         """o : dict de tenseurs (batch). actions=None -> echantillonne ; sinon teacher forcing sur (types, ptrs, params) [B,M].
         Retourne dict : types, ptrs, params [B,M], logp [B] (somme), entropy [B], value [B]."""
         ctx, bank, _ = self.encode(o)
@@ -99,7 +99,7 @@ class PolicyV2(nn.Module):
             lpp = pd.log_prob(p); enp = pd.entropy()
             sel = bank[torch.arange(B, device=dev), p]
             par_l = self.param_head(torch.cat([q + temb, sel], -1)).float(); prd = torch.distributions.Categorical(logits=par_l)
-            if actions is None: pr = par_l.argmax(-1) if greedy else prd.sample()
+            if actions is None: pr = par_l.argmax(-1) if (greedy or greedy_params) else prd.sample()
             else: pr = actions["params"][:, k]
             lpr = prd.log_prob(pr); enr = prd.entropy(); has_par = alive & self.uses_param[t]
             logp = logp + torch.where(alive, lp, 0 * lp) + torch.where(has_ptr, lpp, 0 * lpp) + torch.where(has_par, lpr, 0 * lpr)
