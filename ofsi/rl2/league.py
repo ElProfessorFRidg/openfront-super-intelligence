@@ -61,6 +61,12 @@ class NeuralAgent:
         return A
 
 
+def stable_seed(x):
+    """Graine STABLE entre processus (STR-010) : le hash() des chaines de Python est sale par processus (PYTHONHASHSEED), donc `hash(seed) % 1000` n'etait pas reproductible."""
+    import zlib
+    return zlib.crc32(str(x).encode("utf-8")) % 1000
+
+
 def make_agent(spec, seed=0, *, device=None):
     if spec == "random": return RandomAgent(seed)
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
@@ -74,7 +80,7 @@ def make_agent(spec, seed=0, *, device=None):
 
 def play(specs, cfg, seed, max_steps=1500):
     """Joue UNE partie avec len(specs) agents ; retourne par agent : victoire, tuiles finales, progression, vivant."""
-    ms = MultiSession(len(specs), max_steps=max_steps); ag = [make_agent(s, seed=i + hash(seed) % 1000) for i, s in enumerate(specs)]
+    ms = MultiSession(len(specs), max_steps=max_steps); ag = [make_agent(s, seed=i + stable_seed(seed)) for i, s in enumerate(specs)]
     try:
         obs = ms.start(cfg, seed); info = None
         while True:

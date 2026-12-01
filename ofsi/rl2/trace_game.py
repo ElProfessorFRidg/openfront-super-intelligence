@@ -44,6 +44,8 @@ def main():
         if obs is None: end = "dead"; break
         st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); acts = ag.act(obs, st, costs, cands)
         rec = None
+        if was and st.get("spawnPhase"):                                   # STR-011 : journaliser le SPAWN (candidats offerts, choix)
+            sp = [(c[0], c[1], c[2]) for c in cands.get("spawn", [])[:64]]; f.write(json.dumps({"spawn": {"n_candidats": len(cands.get("spawn", [])), "choix": [{"ptr": int(p), "cand": (list(map(float, sp[p - S.OFF["spawn"][0]])) if 0 <= p - S.OFF["spawn"][0] < len(sp) else None)} for t, p, par in acts]}}) + "\n")
         if "self" in st and not was:
             s = st["self"]; tm = obs["type_mask"]; diag = getattr(ag, "last_diag", None)
             rec = {"step": steps, "tick": sess.last.get("tick"), "avant": {"tiles": s["tiles"], "troops": round(s["troops"]), "max": s["maxTroops"], "gold": s["gold"], "units": s["units"], "allies": len(s.get("allies", []))},
