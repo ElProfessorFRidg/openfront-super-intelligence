@@ -769,3 +769,7 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Catégorie 05 : registre immuable, actions de recherche, Data Lab (extension `ext_registry`)
+
+Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, exposition réelle, « inconnu » explicite), cinq actions distinctes (retry, reproduction, prolongation, warm-start, extension d'évaluation avec dédup des graines) via `planner.submit`, contrôles qualité de dataset, transformation versionnée, export/import vérifié ; page Studio. Tests : `distributed/tests/test_registry.py`. Reste : pipeline visuel/campagnes, import GitHub/VPS, contenu des datasets (voir roadmap 05).
