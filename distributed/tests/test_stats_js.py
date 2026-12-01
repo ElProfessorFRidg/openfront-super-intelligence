@@ -50,5 +50,14 @@ class StatsJs(unittest.TestCase):
         self.assertNotIn("var(", s); self.assertEqual(s.count("width=\"3\""), 0)
 
 
+    def test_table_svg_and_heat_fill_for_heatmap_export(self):
+        self.assertEqual(node("[S.heatFill(0),S.heatFill(1),S.heatFill(null),S.heatFill(7)]"), ["#f1f5f9", "#2dd4bf", "#e5e7eb", "#2dd4bf"])      # borne a [0,1], null = neutre
+        x = node("S.tableSvg({title:'T<&>',cols:['Facile','Moyen'],rows:[{head:'agent \"a\"',cells:[{text:'50 %',sub:'5/10',fill:S.heatFill(.5)},null]}],note:'n'})")
+        self.assertTrue(x.startswith("<svg ")); self.assertNotIn("var(", x); self.assertIn("T&lt;&amp;&gt;", x); self.assertIn("agent &quot;a&quot;", x)
+        self.assertEqual(x.count("indisponible"), 1); self.assertIn("5/10", x)                                                      # cellule absente : « indisponible », jamais 0
+        self.assertEqual(x.count("<rect"), 2); self.assertIn('viewBox="0 0 ', x)
+        self.assertNotIn("<script", node("S.tableSvg({rows:[{head:'<script>',cells:[]}]})"))
+
+
 if __name__ == "__main__":
     unittest.main()

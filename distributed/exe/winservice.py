@@ -199,6 +199,7 @@ def _run_service(home):
         if not ctx["h"]: _slog(home, f"RegisterServiceCtrlHandlerExW a echoue : {ctypes.get_last_error()}"); return
         report(ST_START_PENDING, 0, 5000)
         def _sup():
+            os.environ["OFSI_RUN_MODE"] = "service"          # telemetrie de deploiement (hello du worker)
             try: ctx.update(rc=supervisor.run_supervisor(home))
             except BaseException:
                 import traceback; _slog(home, "ERREUR superviseur :\n" + traceback.format_exc()); ctx.update(rc=1)

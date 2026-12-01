@@ -298,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
+            EXT.worker_hello(app, w["id"], b)
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
             return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
                                     "autostart_want": app.planner.autostart_sync(w["id"], b.get("autostart"))})
