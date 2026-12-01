@@ -11,6 +11,7 @@ nombre de shards actifs borne par les PC libres (arrivee d'un PC = plus de shard
 Tous les couts sont des ESTIMATIONS declaratives (unites du planificateur), aucun gain n'est suppose."""
 import json, math, re, time
 from ..common.protocol import COMPAT_FOR, fingerprint
+from ..common import slots as SL
 from .store import J, L
 from .manual import PPO, EVAL, number
 
@@ -252,9 +253,12 @@ def _passes(agg, promo): return agg["net_wins"] >= promo["min_net_wins"] and agg
 
 # =====================================================================  replanification bornee
 def _free_workers(s, now):
-    busy = {r["lease_worker"] for r in s.q("SELECT lease_worker FROM tasks WHERE status IN ('leased','running','suspending')")}
-    return sum(1 for w in s.q("SELECT id, paused, quarantine_until, last_seen, online, command FROM workers WHERE revoked=0")
-               if w["online"] and (w["last_seen"] or 0) > now - 90 and not w["paused"] and (w["quarantine_until"] or 0) <= now and not w["command"] and w["id"] not in busy)
+    """Capacite libre en TACHES (emplacements restants) : une machine a N emplacements dont k sont pris compte N-k (jamais 0 tant qu'un emplacement est libre)."""
+    act = {}
+    for r in s.q("SELECT lease_worker FROM tasks WHERE status IN ('leased','running','suspending')"): act[r["lease_worker"]] = act.get(r["lease_worker"], 0) + 1
+    return sum(SL.free_slots(SL.worker_slots(L(w["hw"], {}) or {}, L(w["limits"], {}) or {}, w["agent"]), act.get(w["id"], 0))
+               for w in s.q("SELECT id, paused, quarantine_until, last_seen, online, command, hw, limits, agent FROM workers WHERE revoked=0")
+               if w["online"] and (w["last_seen"] or 0) > now - 90 and not w["paused"] and (w["quarantine_until"] or 0) <= now and not w["command"])
 
 
 def _set(s, cid, status=None, state=None, ev=None, **data):

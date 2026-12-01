@@ -119,7 +119,7 @@ def snapshot(app, exclude=None):
                          "perf": {k: {"rate": v, "samples": len(smp.get(w["id"], {}).get(k, []))} for k, v in perf.items()}, "bench": hist[0] if hist else None, "bench_history": len(hist),
                          "autotune": recommend(hw, lim, hist, perf, smp.get(w["id"], {}), now)})
     return {"t": now, "machines": machines, "bench_task": BENCH_TASK, "simulation": simulate(_queue_tasks(s), _workers(s, smp), exclude),
-            "multi_slots": {"implemented": False, "why": "P0 WM2-REV-002 : baux, heartbeats et checkpoints sont par TENTATIVE et par machine ; deux taches concurrentes sur un PC exigeraient un bail par tentative, une reservation de ressources et une isolation (dossier, GPU, ports, RAM). Voir roadmap 04."}}
+            "multi_slots": {"implemented": True, "opt_in": True, "how": "limits.json du PC : \"slots\": N (eco = 1 ; au-dela de 2 seulement en extreme avec extreme_optin) ; plafonne par coeurs, RAM (2 Go/emplacement) et VRAM ; un GPU par tache sauf vram_gb declaree ; modifiable sans redemarrer le worker.", "limits": "gain de debit non mesure sur vrais ppo_train/eval ; isolation des ports/caches du moteur non verifiee ; aucun essai sur un vrai PC (voir roadmap 04)."}}
 
 
 def _get(app, req): return 200, snapshot(app, ((req["qs"] or {}).get("exclude") or [None])[0])

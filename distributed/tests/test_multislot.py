@@ -100,6 +100,43 @@ class PlannerSlots(unittest.TestCase):
         self.assertEqual(st[t2["id"]]["status"], "ready"); self.assertEqual(st[t3["id"]]["lease_worker"], other)
         self.assertEqual(st[t3["id"]]["status"], "leased")
 
+    def test_vram_sum_per_gpu(self):
+        gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
+        setw(self.app, self.w, {"slots": 2}, hw=gpu)
+        g = lambda i, v, p: syn(i, req={"gpu": True, "vram_gb": v}, priority=p)
+        self.sub(g("a", 5, 9), g("b", 5, 8), g("huge", 10, 7), g("c", 3, 6))
+        t1 = self.pl.claim(self.w)["task"]; self.assertEqual((t1["id"], t1["gpu_index"]), ("a", 0))
+        r = self.pl.claim(self.w); self.assertEqual((r["task"]["id"], r["task"]["gpu_index"]), ("c", 0), r)       # 5+3 <= 8 : partage du GPU ; b (5+5) refusee
+        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}))
+        self.assertIn("VRAM demandee 10 Go au total > 8 Go du GPU 0", ne); self.assertIn("10 Go VRAM requis", ne)   # huge : jamais eligible (depasse le GPU)
+
+    def test_vram_undeclared_stays_exclusive(self):
+        gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
+        setw(self.app, self.w, {"slots": 2}, hw=gpu)
+        self.sub(syn("a", req={"gpu": True, "vram_gb": 2}, priority=9), syn("b", req={"gpu": True}, priority=8), syn("cpu"))
+        self.assertEqual(self.pl.claim(self.w)["task"]["id"], "a")
+        self.assertEqual(self.pl.claim(self.w)["task"]["id"], "cpu")                               # b ne declare pas sa VRAM : exclusivite historique
+
+    def test_partial_capacity_in_pilot_and_campaigns(self):
+        from distributed.coordinator import pilot, ext_campaigns as EC
+        setw(self.app, self.w, {"slots": 2}); self.sub(syn("a"), syn("b"), syn("c")); now = time.time()
+        free = lambda: EC._free_workers(self.app.store, now)
+        st = lambda: pilot.inspect(self.app.store, now)["workers"][0]
+        self.assertEqual((st()["state"], st()["slots"], st()["free_slots"], free()), ("free", 2, 2, 2))
+        self.pl.claim(self.w)
+        w = st(); self.assertEqual((w["state"], w["free_slots"], free()), ("partial", 1, 1)); self.assertIn("1/2 emplacements occupes, 1 libre", w["why"])
+        snap = pilot.inspect(self.app.store, now); self.assertEqual(snap["eta"]["slots"], {"total": 2, "free": 1, "multi_slot_machines": 1})
+        with self.app.store.tx() as db: db.execute("UPDATE workers SET idle_reason='aucune tache compatible' WHERE id=?", (self.w,))
+        obs = [o for o in pilot.observe(self.app.store, pilot.inspect(self.app.store, now), now) if o["kind"] == "idle_with_backlog"]
+        self.assertEqual(len(obs), 1); self.assertIn("1 emplacement(s) libre(s)", obs[0]["reason"])        # capacite restante signalee, pas « occupee »
+        self.pl.claim(self.w); w = st(); self.assertEqual((w["state"], w["free_slots"], free()), ("busy", 0, 0))
+
+    def test_single_slot_machine_stays_busy(self):
+        from distributed.coordinator import pilot, ext_campaigns as EC
+        setw(self.app, self.w, {}); self.sub(syn("a")); self.pl.claim(self.w); now = time.time()
+        w = pilot.inspect(self.app.store, now)["workers"][0]; self.assertEqual((w["state"], w["slots"], w["free_slots"], EC._free_workers(self.app.store, now)), ("busy", 1, 0, 0))
+        self.assertEqual(w["why"], f"tache a")
+
 
 class MultiSlotInfra(unittest.TestCase):
     """1 worker reel a 2 emplacements : 2 taches synthetiques en parallele, arret propre (STOP), reprise des deux depuis leur checkpoint."""
@@ -144,6 +181,37 @@ class MultiSlotInfra(unittest.TestCase):
         self.assertGreaterEqual(len(starts), 4)
         wlog = (c.workers["M"]["dir"] / "worker.log").read_text(errors="replace")
         self.assertIn("multi-slots : 2 emplacements", wlog)
+
+
+class MultiSlotDynamic(unittest.TestCase):
+    """Changement de `slots` dans limits.json SANS redemarrage : 1 -> 2 (bascule multi-slots), puis 2 -> 1 (l'emplacement en trop s'arrete apres sa tache)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from distributed.tests.harness import Cluster, make_code_repo
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.c.release(cls.repo)
+        cls.c.add_worker("D", limits={})
+        cls.c.wait(lambda: any(w["online"] for w in cls.c.admin.get("/api/v1/workers")), 60, what="worker en ligne")
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def test_raise_then_lower_slots_without_restart(self):
+        c = self.c; lim = c.workers["D"]["dir"] / "data" / "limits.json"; pid = c.workers["D"]["proc"].pid
+        log = lambda: (c.workers["D"]["dir"] / "worker.log").read_text(encoding="utf-8", errors="replace")
+        lim.write_text(json.dumps({"slots": 2}))
+        c.wait(lambda: "passage en multi-slots sans redemarrage" in log(), 30, what=lambda: log()[-2000:])
+        long = lambda i: {"id": i, "name": i, "kind": "synthetic", "params": {"steps": 60, "step_s": 0.25, "ckpt_every": 2, "tag": i}, "est_cost": 10, "unit": "seconds"}
+        c.submit({"experiment": {"id": "e_dyn"}, "tasks": [long("dy_a"), long("dy_b")]})
+        both = lambda: all(c.task(i)["status"] == "running" and c.task(i)["progress"].get("step", 0) >= 2 for i in ("dy_a", "dy_b"))
+        c.wait(both, 90, what=lambda: ([(c.task(i)["status"], c.task(i)["progress"]) for i in ("dy_a", "dy_b")], log()[-2000:]))          # 2 en parallele alors que le worker a demarre a 1 emplacement
+        lim.write_text(json.dumps({"slots": 1}))
+        c.wait(lambda: "emplacement retire" in log(), 60, what=lambda: log()[-2000:])
+        self.assertTrue(all(c.task(i)["status"] in ("running", "succeeded") for i in ("dy_a", "dy_b")))            # l'emplacement en trop n'est retire qu'APRES sa tache (jamais pendant)
+        c.wait_status(["dy_a", "dy_b"], timeout=120)
+        for i in ("dy_a", "dy_b"): self.assertEqual(c.task(i)["progress"].get("step"), 60)
+        self.assertIsNone(c.workers["D"]["proc"].poll()); self.assertEqual(c.workers["D"]["proc"].pid, pid)                              # jamais redemarre
+        self.assertFalse(c.events(type="task_suspended"), "aucune suspension : la tache de l'emplacement retire va a son terme")
 
 
 if __name__ == "__main__":

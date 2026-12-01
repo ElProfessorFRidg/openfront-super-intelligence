@@ -240,7 +240,7 @@ class Planner:
         hw, lim = L(w["hw"], {}), L(w["limits"], {})
         cores = min(hw.get("cores", 1), lim.get("max_cores") or 10**6); ram = min(hw.get("ram_gb", 1), lim.get("max_ram_gb") or 10**6)
         gpus = [g for g in hw.get("gpus", []) if lim.get("use_gpu", True)]
-        return {"cores": cores, "ram": ram, "gpu": bool(gpus), "vram": max([g.get("vram_gb", 0) for g in gpus] or [0]), "n_gpus": len(gpus), "engine": hw.get("engine", False),
+        return {"cores": cores, "ram": ram, "gpu": bool(gpus), "vram": max([g.get("vram_gb", 0) for g in gpus] or [0]), "vrams": [g.get("vram_gb", 0) for g in gpus], "n_gpus": len(gpus), "engine": hw.get("engine", False),
                 "torch": hw.get("torch", False), "cuda": hw.get("cuda", False) and bool(gpus), "disk": hw.get("disk_free_gb", 0), "kinds": lim.get("allowed_kinds"),
                 "max_h": lim.get("max_task_hours"), "os": hw.get("os", "")}
 
@@ -266,9 +266,7 @@ class Planner:
     def _slots(self, w, cap):
         """Emplacements autorises pour cette machine : 1 par defaut (comportement historique) ; > 1 seulement si limits.json le demande ET si l'agent
         worker sait executer plusieurs taches (>= 1.6), plafonne par coeurs, RAM et profil (common/slots.py, meme regle que le worker)."""
-        lim = L(w["limits"], {})
-        if SL.requested(lim) <= 1 or not SL.agent_ok(w["agent"]): return 1
-        return SL.slot_cap(lim, cap["cores"], cap["ram"])
+        return SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])
 
     @staticmethod
     def _uses_gpu(t, cap):
@@ -289,10 +287,19 @@ class Planner:
         if ram > cap["ram"]: return False, f"admission : {ram:g} Go de RAM demandes au total > {cap['ram']} autorises", None
         need = self._uses_gpu(t, cap)
         if not need: return True, "", None
-        used = {L(a["resolved"], {}).get("gpu_index") for a in active}
-        free = [i for i in range(max(1, cap.get("n_gpus", 1))) if i not in used]
-        if free: return True, "", free[0]
-        if need == "required": return False, "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)", None
+        # une tache sans vram_gb declaree occupe le GPU en exclusivite (comportement historique) ; des taches qui DECLARENT leur VRAM peuvent partager un GPU
+        # tant que la somme des VRAM demandees reste <= la VRAM detectee de CE GPU
+        vram = float(req.get("vram_gb", 0) or 0); vrams = cap.get("vrams") or [0] * max(1, cap.get("n_gpus", 1)); why = "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)"
+        for i in range(max(1, cap.get("n_gpus", 1))):
+            occ = [a for a in active if L(a["resolved"], {}).get("gpu_index") == i]
+            if not occ:
+                if vram and i < len(vrams) and vram > vrams[i]: why = f"admission : {vram:g} Go de VRAM demandes > {vrams[i]:g} Go du GPU {i}"; continue
+                return True, "", i
+            used = sum(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ)
+            if vram and all(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ):
+                if used + vram <= (vrams[i] if i < len(vrams) else 0): return True, "", i
+                why = f"admission : VRAM demandee {used + vram:g} Go au total > {(vrams[i] if i < len(vrams) else 0):g} Go du GPU {i}"
+        if need == "required": return False, why, None
         return True, "", None                                                    # GPU seulement prefere : execution sur CPU (CUDA masque cote worker)
 
     def _rate(self, w, t, cap):

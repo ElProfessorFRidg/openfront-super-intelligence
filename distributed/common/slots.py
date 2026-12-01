@@ -28,6 +28,19 @@ def slot_cap(lim, cores, ram_gb, profile=None):
     return max(1, n)
 
 
+def worker_slots(hw, lim, agent):
+    """Emplacements d'une machine vus du coordinateur (agent trop ancien -> 1) ; meme plafonnement coeurs/RAM que `planner._capacity`. Sert au planner, au pilote
+    et aux campagnes : une seule definition de la capacite."""
+    hw = hw or {}; lim = lim or {}
+    if requested(lim) <= 1 or not agent_ok(agent): return 1
+    return slot_cap(lim, min(hw.get("cores", 1), lim.get("max_cores") or 10**6), min(hw.get("ram_gb", 1), lim.get("max_ram_gb") or 10**6))
+
+
+def free_slots(n_slots, active):
+    """Capacite restante d'une machine a `n_slots` emplacements dont `active` sont pris (jamais negative)."""
+    return max(0, int(n_slots) - int(active))
+
+
 def agent_ok(agent):
     have = tuple(int(x) if x.isdigit() else 0 for x in ((agent or "1.0").split(".") + ["0", "0"])[:2])
     return have >= MIN_AGENT

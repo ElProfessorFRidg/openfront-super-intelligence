@@ -149,13 +149,21 @@ class Worker:
         return lim
 
     def hello(self, restarted):
-        body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self.limits(), "autostart": self.check_autostart(True)}
+        self._sent_limits = self.limits()
+        body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
         try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
         except Exception: pass
         r = self.call(self.client.post, "/api/v1/worker/hello", body)
         self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
 
     # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface
+    def claim_body(self):
+        """Corps de claim : `limits` n'est joint que s'il a change depuis le dernier envoi (limits.json modifie sans redemarrage, ex. `slots`) : le coordinateur applique la meme capacite."""
+        body = {"live": HW.live(self.base), "autostart": self.check_autostart()}; lim = self.limits()
+        with self._slock:
+            if lim != getattr(self, "_sent_limits", None): body["limits"] = lim; self._sent_limits = lim
+        return body
+
     def check_autostart(self, force=False):
         if force or not self.autostart or time.time() - self.autostart_t > 300:
             self.autostart = AS.status(self.pkg); self.autostart_t = time.time()
@@ -435,6 +443,8 @@ class Worker:
         if self.slots > 1: return self._run_multi(once, max_tasks)
         while not self.stop_evt.is_set():
             if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); self.stopped_on_request = True; log("fichier STOP : arret demande"); break
+            if not once and not self.busy() and self.slot_limit() > 1:       # limits.json a change (slots > 1) sans redemarrage : bascule en multi-slots entre deux taches
+                self.slots = self.slot_limit(); log("limits.json : plusieurs emplacements demandes, passage en multi-slots sans redemarrage"); return self._run_multi(once, max_tasks)
             why = self.locally_paused()
             if why or self.server_paused:
                 if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
@@ -445,7 +455,7 @@ class Worker:
                 except (OSError, HTTPError): pass
                 self.stop_evt.wait(self.cfg["poll_s"]); continue
             self.send_outbox()
-            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base), "autostart": self.check_autostart()})
+            r = self.call(self.client.post, "/api/v1/worker/claim", self.claim_body())
             if not r.get("task"):
                 if r.get("reason") == "machine en pause": self.server_paused = True
                 if self.on_command(r): break
@@ -476,10 +486,20 @@ class Worker:
         ne fait que surveiller STOP/pause et interroger le coordinateur quand plus aucune tache ne tourne. STOP, pause et arret suspendent TOUTES les taches
         (checkpoint de chacune, remise en file)."""
         log(f"multi-slots : {self.slots} emplacements (opt-in limits.json \"slots\")")
-        threads = [threading.Thread(target=self._slot_main, args=(i, once, max_tasks), daemon=True, name=f"slot{i}") for i in range(self.slots)]
-        for t in threads: t.start()
-        last_hb = 0.0; idle_logged = ""
-        while any(t.is_alive() for t in threads):
+        threads = {}; last_hb = 0.0; last_adj = 0.0; idle_logged = ""
+        def spawn(n):
+            for i in range(n):
+                if i not in threads or not threads[i].is_alive():
+                    threads[i] = threading.Thread(target=self._slot_main, args=(i, once, max_tasks), daemon=True, name=f"slot{i}"); threads[i].start()
+        spawn(self.slots)
+        while any(t.is_alive() for t in threads.values()):
+            if not self.stop_evt.is_set() and not once and time.time() - last_adj >= 2:
+                last_adj = time.time()                                          # `slots` modifie dans limits.json (ou garde-fou du profil) : on relit sans redemarrer
+                try: want = self.slot_limit()
+                except Exception: want = self.slots
+                if want != self.slots:
+                    log(f"multi-slots : {self.slots} -> {want} emplacement(s) (limites relues ; un emplacement en trop s'arrete APRES sa tache en cours)"); self.slots = want
+                if not (max_tasks and self._done >= max_tasks): spawn(self.slots)
             if not self.stop_evt.is_set():
                 if (self.base / "STOP").exists(): self.stopped_on_request = True; log("fichier STOP : arret demande (toutes les taches sont suspendues)"); self.stop_evt.set()
                 why = self.locally_paused()
@@ -492,7 +512,7 @@ class Worker:
                             self.server_paused = r.get("command") == "pause"; self.on_command(r)
                         except (OSError, HTTPError, Fatal): pass
                 else: idle_logged = ""
-            for t in threads: t.join(0.25)
+            for t in list(threads.values()): t.join(0.25 / max(1, len(threads)))
         if (self.base / "STOP").exists(): (self.base / "STOP").unlink(missing_ok=True)
         if self._fatal: raise self._fatal
         self._stopped()
@@ -509,10 +529,12 @@ class Worker:
         if i: self.stop_evt.wait(0.3 * i)                                       # decale les premieres demandes (journal lisible)
         while not self.stop_evt.is_set():
             if max_tasks and self._done >= max_tasks: break
+            if i and i >= self.slot_limit() and not once:
+                log(f"{tag}emplacement retire (limites relues) : arret apres la tache en cours"); break   # on n'est ici qu'entre deux taches : aucun calcul coupe
             if self.locally_paused() or self.server_paused or (self.base / "STOP").exists() or i >= self.slot_limit():
                 self.stop_evt.wait(min(self.cfg["poll_s"], 2)); continue
             self.send_outbox()
-            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base), "autostart": self.check_autostart()})
+            r = self.call(self.client.post, "/api/v1/worker/claim", self.claim_body())
             if not r.get("task"):
                 if r.get("reason") == "machine en pause": self.server_paused = True
                 if self.on_command(r): break

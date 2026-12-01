@@ -5,7 +5,7 @@ export const STATUS = {
   approved: ['Approuvée', 'ok'], revoked: ['Révoquée', 'err'], pending: ['En attente', 'warn'], canary: ['Canari', 'info'], active: ['Active', 'ok'], paused: ['En pause', 'warn'],
 };
 export const KINDS = { ppo_train: 'Entraînement PPO', eval: 'Évaluation', paired_eval: 'Comparaison appariée', selftest: 'Auto-test moteur', synthetic: 'Diagnostic worker', script: 'Script du projet' };
-export const PC_STATES = { free: 'Libre', busy: 'Occupé', paused: 'En pause', offline: 'Hors ligne', stopping: 'Arrêt demandé' };
+export const PC_STATES = { free: 'Libre', busy: 'Occupé', partial: 'Partiellement libre', paused: 'En pause', offline: 'Hors ligne', stopping: 'Arrêt demandé' };
 export const DEVICES = { cpu: 'CPU uniquement', prefer: 'GPU préféré, CPU possible', cuda: 'GPU CUDA obligatoire' };
 export const ACTIVE = new Set(['leased', 'running', 'suspending']);
 export const TERMINAL = new Set(['failed', 'succeeded', 'cancelled']);
@@ -25,4 +25,4 @@ export const EVENTS = {
 };
 export const eventInfo = e => EVENTS[e.type] || [e.type.replaceAll('_', ' '), 'info', e.severity === 'error' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : ''];
 export const sevFamily = e => e.severity === 'error' || e.type === 'task_failed' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : '';
-export function pcState(w) { return w.stopping ? 'stopping' : !w.online ? 'offline' : w.paused ? 'paused' : w.task ? 'busy' : 'free' }
+export function pcState(w) { return w.stopping ? 'stopping' : !w.online ? 'offline' : w.paused ? 'paused' : w.task ? ((w.free_slots || 0) > 0 ? 'partial' : 'busy') : 'free' }

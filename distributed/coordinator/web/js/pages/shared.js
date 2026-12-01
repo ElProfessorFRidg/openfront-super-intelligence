@@ -19,7 +19,7 @@ export function progressBar(t, compact = false) {
 }
 export const taskLabel = t => t.name || t.id;
 export const kindLabel = k => KINDS[k] || k;
-const stDot = s => ({ free: 'ok live', busy: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
+const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
 export function machineCard(w, { full = false, write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
   const gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null, vt = gpu?.vram_gb;
@@ -33,7 +33,7 @@ export function machineCard(w, { full = false, write = false } = {}) {
   ].join('') : '';
   const t = w.task;
   return h`<article class="card pc" data-machine="${w.id}">
-    <h3><span class="dot ${stDot(st)}"></span><span class="nm" style="overflow-wrap:anywhere">${w.name}</span> <span class="badge ${st === 'free' ? 'ok' : st === 'busy' ? 'info' : st === 'offline' ? '' : 'warn'}">${PC_STATES[st]}</span>
+    <h3><span class="dot ${stDot(st)}"></span><span class="nm" style="overflow-wrap:anywhere">${w.name}</span> <span class="badge ${st === 'free' || st === 'partial' ? 'ok' : st === 'busy' ? 'info' : st === 'offline' ? '' : 'warn'}">${PC_STATES[st]}${st === 'partial' ? ' · ' + (w.slots - w.free_slots) + '/' + w.slots : ''}</span>
       <span style="margin-left:auto"></span>${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></h3>
     <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores ?? '—'} cœurs · ${ramTot ?? '—'} Go de RAM${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
