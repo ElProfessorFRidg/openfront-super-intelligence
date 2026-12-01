@@ -183,3 +183,10 @@ jobs:
         with:
           name: ofsi-exe-${{ matrix.os }}
           path: dist-exe/
+      - name: Petit telechargement (OFSI-Setup seul, a lancer avec le code de connexion)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-setup-${{ matrix.os }}
+          path: |
+            dist-exe/OFSI-Setup*
+            !dist-exe/**/*.spec
