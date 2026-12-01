@@ -1,0 +1,236 @@
+"""Diagnostic distant TYPE et chaine de recuperation bornee (CTRL-06 / CTRL-07 / CTRL-09), lies aux incidents du superviseur (pilot.incident_list).
+
+Cote coordinateur : l'admin demande des diagnostics de la LISTE FERMEE du worker (distributed/worker/diagnostics.py) a UNE machine ; la demande est livree dans la
+reponse de claim/heartbeat (`diagnose`), le worker l'execute hors de son thread de calcul et poste le resultat expurge sur /api/v1/worker/diag/result (route
+d'extension ouverte aux workers : voir extensions.worker_dispatch). Aucun shell, aucun code, aucun chemin fourni.
+Chaine : classe d'incident -> diagnostics a lancer -> verdict -> action bornee proposee (une seule : purge d'une version en cache corrompue, sur demande de l'admin)
+ou escalade minimale avec instruction. Un incident n'est JAMAIS « repare » par un diagnostic ni par une reparation : seulement quand une tache de meme genre a
+reussi ensuite sur la meme machine (etat `repare verifie` de pilot.incident_list). Machine hors ligne : intervention distante impossible, rien n'est force."""
+import json, secrets, threading, time
+
+from . import pilot, privacy
+from .store import L
+from distributed.worker import diagnostics as D
+
+LOCK = threading.Lock()
+MAX_OPEN_PER_WORKER = 3; REDELIVER_S = 90; MAX_SENDS = 3; EXPIRE_S = 900; INDEX_MAX = 300; REPAIR_COOLDOWN_S = 3600; MAX_BODY = 40000
+STATUSES = ("ok", "warn", "fail", "timeout", "error", "refused")
+# classe d'incident -> diagnostics utiles (ordre). Les classes scientifiques ne sont PAS diagnostiquables a distance : on ne cherche pas de panne la ou il n'y en a pas.
+CHAINS = {"oom": ["resources"], "gpu": ["resources", "python"], "disk": ["disk"], "network": ["network"], "env": ["python", "engine", "cache"], "engine": ["engine", "python", "cache"],
+          "version": ["cache"], "timeout": ["network", "resources"], "crash": ["resources", "disk", "cache"], "data": [], "diverge": []}
+INSTRUCTION = {"disk": "Liberer de l'espace (ou verifier les droits d'ecriture) dans le dossier du worker sur cette machine.",
+               "python": "Reparer le runtime de la machine (Updater / Setup, action locale ou administrateur).", "engine": "Reparer le runtime du moteur (Updater / Setup) puis relancer un test.",
+               "network": "Verifier reseau/proxy/pare-feu de la machine ; aucun contournement TLS ou proxy n'est tente.", "resources": "Fermer des applications ou baisser les limites de memoire du worker.",
+               "cache": "Cache de version corrompu : reparation bornee disponible (voir l'action proposee)."}
+
+
+def _id(): return "dg_" + secrets.token_hex(6)
+
+
+def _get(s, cid): return s.kv_get("diag." + cid)
+
+
+def _put(s, doc): s.kv_set("diag." + doc["cid"], doc)
+
+
+def _worker(s, wid): return s.q1("SELECT id,name,online,revoked,last_seen FROM workers WHERE id=?", (wid,))
+
+
+def _index(s, cid=None, opened=None):
+    """Index borne des demandes (`diag.index`) et des demandes ouvertes {cid: worker} (`diag.open`, lu a chaque heartbeat : doit rester petit)."""
+    with LOCK:
+        if cid:
+            ix = (s.kv_get("diag.index", []) + [cid])[-INDEX_MAX:]; s.kv_set("diag.index", ix)
+        if opened is not None:
+            op = s.kv_get("diag.open", {}); cid2, wid = opened
+            if wid: op[cid2] = wid
+            else: op.pop(cid2, None)
+            s.kv_set("diag.open", op)
+
+
+def request(app, worker, ids, repair=None, repair_args=None, chain=None, actor="admin", now=None):
+    s = app.store; now = now or time.time(); w = _worker(s, worker)
+    if not w or w["revoked"]: raise ValueError("machine inconnue ou revoquee")
+    ids = list(dict.fromkeys(ids or []))
+    if not ids or any(i not in D.IDS for i in ids): raise ValueError("diagnostics hors liste fermee : " + ", ".join(D.IDS))
+    if repair is not None:
+        if repair not in D.REPAIRS: raise ValueError("reparation hors liste fermee : " + ", ".join(D.REPAIRS))
+        v = (repair_args or {}).get("version")
+        if not isinstance(v, str) or not D.VID_RX.fullmatch(v): raise ValueError("repair_args.version invalide")
+        recent = [d for d in list_requests(s, worker=worker, limit=60) if d.get("repair") and d["created"] > now - REPAIR_COOLDOWN_S]
+        if recent: raise ValueError("une reparation a deja ete demandee pour cette machine il y a moins d'une heure : verifier d'abord qu'une tache reussit")
+    opened = [d for d in list_requests(s, worker=worker, limit=30) if d["status"] in ("pending", "sent")]
+    if len(opened) >= MAX_OPEN_PER_WORKER: raise ValueError("trop de demandes ouvertes pour cette machine")
+    doc = {"cid": _id(), "worker": worker, "ids": ids, "repair": repair, "repair_args": {"version": repair_args["version"]} if repair else None, "chain": chain, "status": "pending",
+           "created": now, "sent_t": 0, "sends": 0, "actor": actor, "result": None, "note": "" if w["online"] else "machine hors ligne : la demande attend son retour (expire apres 15 min)"}
+    _put(s, doc); _index(s, cid=doc["cid"], opened=(doc["cid"], worker))
+    with s.tx() as db: s.event(db, "diag_requested", "info", worker=worker, correlation_id=doc["cid"], ids=ids, repair=repair, actor=actor)
+    return doc
+
+
+def list_requests(s, worker=None, limit=50):
+    out = []
+    for cid in reversed(s.kv_get("diag.index", [])):
+        d = _get(s, cid)
+        if d and (not worker or d["worker"] == worker): out.append(d)
+        if len(out) >= limit: break
+    return out
+
+
+def worker_response(app, worker_id, resp):
+    """Hook claim/heartbeat : ajoute `diagnose` = demandes a executer (livraison au plus MAX_SENDS fois, espacees de REDELIVER_S)."""
+    s = app.store; op = s.kv_get("diag.open", {}); mine = [c for c, w in op.items() if w == worker_id]
+    if not mine: return
+    now = time.time(); out = []
+    for cid in mine[:MAX_OPEN_PER_WORKER]:
+        d = _get(s, cid)
+        if not d or d["status"] not in ("pending", "sent"): _index(s, opened=(cid, None)); continue
+        if d["status"] == "sent" and now - d["sent_t"] < REDELIVER_S: continue
+        if d["sends"] >= MAX_SENDS: d["status"] = "expired"; d["note"] = "aucun resultat apres 3 livraisons"; _put(s, d); _index(s, opened=(cid, None)); continue
+        d["status"] = "sent"; d["sent_t"] = now; d["sends"] += 1; _put(s, d)
+        out.append({"correlation_id": cid, "ids": d["ids"], "repair": d["repair"], "repair_args": d["repair_args"]})
+    if out: resp["diagnose"] = out
+
+
+def _red(t, limit=600): return privacy.redact(D.redact(t, None, limit))          # double expurgation : celle du worker puis celle du coordinateur
+
+
+def _redact_obj(o):
+    try: x = json.loads(_red(json.dumps(o or {}, ensure_ascii=False), MAX_BODY))
+    except ValueError: return {"note": "detail illisible apres expurgation"}
+    return x if isinstance(x, dict) else {}
+
+
+def _sanitize(body, worker_id):
+    """Le worker n'est pas digne de confiance : forme, tailles, listes fermees, et expurgation SUPPLEMENTAIRE cote coordinateur."""
+    if len(json.dumps(body)) > MAX_BODY: raise ValueError("resultat trop volumineux")
+    res = []
+    for r in (body.get("results") or [])[:len(D.IDS)]:
+        if r.get("diag") not in D.IDS or r.get("status") not in STATUSES: continue
+        det = _redact_obj(r.get("detail"))
+        res.append({"diag": r["diag"], "status": r["status"], "detail": det, "recommendation": _red(str(r.get("recommendation", ""))[:300]),
+                    "elapsed_s": float(r.get("elapsed_s") or 0), "timeout_s": D.TIMEOUTS[r["diag"]]})
+    rep = body.get("repair"); out = {"results": res}
+    if isinstance(rep, dict): out["repair"] = {"action": str(rep.get("action"))[:40], "done": bool(rep.get("done")), "reason": _red(str(rep.get("reason", ""))[:200]), "was": _red(str(rep.get("was", ""))[:120])}
+    if isinstance(body.get("after"), dict) and body["after"].get("diag") in D.IDS and body["after"].get("status") in STATUSES:
+        out["after"] = {"diag": body["after"]["diag"], "status": body["after"]["status"], "detail": _redact_obj(body["after"].get("detail"))}
+    return out
+
+
+def route_result(app, req):
+    s = app.store; body = req["body"]; cid = str(body.get("correlation_id") or ""); d = _get(s, cid) if cid.startswith("dg_") else None
+    if not d or d["worker"] != req["worker"]: return 404, {"error": "demande inconnue pour cette machine"}
+    if d["status"] == "done": return 200, {"ok": True, "duplicate": True}              # renvoi : jamais compte deux fois
+    d["result"] = _sanitize(body, req["worker"]); d["status"] = "done"; d["finished"] = time.time(); _put(s, d); _index(s, opened=(cid, None))
+    bad = [r["diag"] for r in d["result"]["results"] if r["status"] in ("fail", "timeout")]
+    with s.tx() as db: s.event(db, "diag_result", "warning" if bad else "info", worker=req["worker"], correlation_id=cid, failed=bad, repair=(d["result"].get("repair") or {}).get("done"))
+    return 200, {"ok": True}
+
+
+# ---------------------------------------------------------------- chaine de recuperation
+def _incident(s, seq):
+    for i in pilot.incident_list(s, limit=300)["incidents"]:
+        if i["seq"] == seq: return i
+    return None
+
+
+def verdict(cls, results, repair=None):
+    """Verdict deterministe a partir des resultats (aucun modele). Retourne {verdict, cause, action, escalate, instruction}."""
+    by = {r["diag"]: r for r in results}; bad = [r for r in results if r["status"] in ("fail", "timeout")]; warn = [r for r in results if r["status"] == "warn"]
+    if cls in ("data", "diverge"): return {"verdict": "non_diagnostiquable", "cause": "echec scientifique ou donnees invalides", "action": None, "escalate": True, "instruction": "Decision requise : ne pas relancer a l'identique (voir politique de la classe)."}
+    if not results: return {"verdict": "en_attente", "cause": "", "action": None, "escalate": False, "instruction": ""}
+    c = by.get("cache")
+    if c and c["status"] == "fail" and (c.get("detail") or {}).get("corrupt"):
+        v = sorted(c["detail"]["corrupt"])[0]
+        return {"verdict": "cause_locale_confirmee", "cause": f"cache de version corrompu ({v})", "action": {"type": "purge_cache_version", "version": v}, "escalate": False,
+                "instruction": "Reparation bornee proposee : purge de cette version puis re-telechargement verifie (aucune tache ne doit tourner)."}
+    if bad:
+        r = bad[0]; esc = r["diag"] in ("disk", "python", "engine", "network", "resources")
+        return {"verdict": "cause_locale_confirmee", "cause": f"{r['diag']} : {r['status']}", "action": None, "escalate": esc, "instruction": r.get("recommendation") or INSTRUCTION.get(r["diag"], "")}
+    if warn: return {"verdict": "limite_locale", "cause": f"{warn[0]['diag']} : limite proche", "action": None, "escalate": False, "instruction": warn[0].get("recommendation", "")}
+    return {"verdict": "aucune_panne_locale", "cause": "tous les diagnostics sont sains", "action": None, "escalate": False,
+            "instruction": "Pas de panne locale detectee : comparer aux autres machines (bug commun possible) ou traiter comme echec de tache ; ne pas relancer en boucle."}
+
+
+def chain_start(app, seq, actor="admin"):
+    s = app.store; inc = _incident(s, int(seq))
+    if not inc: raise ValueError("incident inconnu")
+    ck = f"diag.chain.{inc['seq']}"; ch = s.kv_get(ck)
+    if ch: return chain_view(app, inc["seq"])
+    cls = inc.get("class") or "crash"; ids = CHAINS.get(cls, CHAINS["crash"]); ch = {"seq": inc["seq"], "task": inc["task"], "worker": inc["worker"], "class": cls, "ids": ids, "t": time.time(), "requests": [], "actor": actor}
+    if ids and inc["worker"]: ch["requests"].append(request(app, inc["worker"], ids, chain=inc["seq"], actor=actor)["cid"])
+    s.kv_set(ck, ch); return chain_view(app, inc["seq"])
+
+
+def chain_repair(app, seq, actor="admin"):
+    """Execute l'action bornee proposee par le verdict (une seule par chaine). Refus si pas de verdict, machine hors ligne ou action deja demandee."""
+    s = app.store; v = chain_view(app, int(seq))
+    if v["verdict"].get("action") is None: raise ValueError("aucune reparation proposee par le verdict de cette chaine")
+    if any(r.get("repair") for r in v["requests"]): raise ValueError("reparation deja demandee pour cette chaine : verifier qu'une tache reussit")
+    w = _worker(s, v["worker"])
+    if not w or not w["online"]: raise ValueError("machine hors ligne : intervention distante impossible jusqu'au retour du canal")
+    a = v["verdict"]["action"]; d = request(app, v["worker"], ["cache"], repair=a["type"], repair_args={"version": a["version"]}, chain=int(seq), actor=actor)
+    ch = s.kv_get(f"diag.chain.{int(seq)}"); ch["requests"].append(d["cid"]); s.kv_set(f"diag.chain.{int(seq)}", ch)
+    with s.tx() as db: s.event(db, "diag_repair_requested", "warning", worker=v["worker"], correlation_id=d["cid"], action=a["type"], version=a["version"], actor=actor)
+    return chain_view(app, int(seq))
+
+
+def chain_view(app, seq):
+    s = app.store; ch = s.kv_get(f"diag.chain.{int(seq)}")
+    if not ch: raise ValueError("pas de chaine pour cet incident (POST /api/v1/x/diag/chain)")
+    reqs = [_get(s, c) for c in ch["requests"]]; reqs = [r for r in reqs if r]
+    diag_results = []
+    for r in reqs:
+        if r["status"] == "done" and not r.get("repair"): diag_results = r["result"]["results"]
+    v = verdict(ch["class"], diag_results) if (diag_results or ch["class"] in ("data", "diverge")) else verdict(ch["class"], [])
+    rep = next((r for r in reqs if r.get("repair") and r["status"] == "done"), None); inc = _incident(s, ch["seq"]); w = _worker(s, ch["worker"]) if ch["worker"] else None
+    if not ch["ids"] and ch["class"] not in ("data", "diverge"): state = "sans_diagnostic"
+    elif inc and inc["state"] == "repare verifie": state = "repare verifie"
+    elif rep: state = "reparation_faite_a_verifier" if (rep["result"].get("repair") or {}).get("done") else "reparation_sans_effet"
+    elif any(r.get("repair") for r in reqs): state = "reparation_demandee"
+    elif diag_results or v["verdict"] == "non_diagnostiquable": state = "diagnostique"
+    elif reqs and all(r["status"] == "expired" for r in reqs): state = "injoignable"
+    else: state = "diagnostic_en_attente"
+    note = {"repare verifie": "une tache de meme genre a reussi ensuite sur cette machine",
+            "reparation_faite_a_verifier": "reparation executee, PAS ENCORE verifiee : attendre qu'une tache de meme genre reussisse sur cette machine",
+            "injoignable": "machine hors ligne ou muette : intervention distante impossible tant que le canal n'est pas revenu"}.get(state, "")
+    return {"seq": ch["seq"], "task": ch["task"], "worker": ch["worker"], "worker_online": bool(w and w["online"]), "class": ch["class"], "planned": ch["ids"], "state": state, "note": note,
+            "verdict": v, "requests": [{k: r[k] for k in ("cid", "ids", "repair", "status", "created", "sends", "note", "result") if k in r} for r in reqs],
+            "incident_state": inc["state"] if inc else None}
+
+
+# ---------------------------------------------------------------- routes admin
+def r_request(app, req):
+    b = req["body"]; d = request(app, b.get("worker", ""), b.get("ids"), b.get("repair"), b.get("repair_args"), actor="admin"); return 200, {"request": d}
+
+
+def r_chain_start(app, req): return 200, chain_start(app, req["body"].get("seq"))
+
+
+def r_chain_repair(app, req): return 200, chain_repair(app, req["body"].get("seq"))
+
+
+def r_chain_get(app, req):
+    q = req["qs"].get("seq", [None])[0]
+    if q is None: raise ValueError("seq requis")
+    return 200, chain_view(app, int(q))
+
+
+def r_list(app, req):
+    wid = req["qs"].get("worker", [None])[0]; return 200, {"allowlist": {"diagnostics": D.IDS, "repairs": D.REPAIRS, "timeouts_s": D.TIMEOUTS, "chains": CHAINS}, "requests": list_requests(app.store, wid, 50)}
+
+
+ROUTES = [("POST", r"/api/v1/x/diag/request", r_request), ("POST", r"/api/v1/x/diag/chain", r_chain_start), ("POST", r"/api/v1/x/diag/repair", r_chain_repair),
+          ("GET", r"/api/v1/x/diag/chain", r_chain_get), ("GET", r"/api/v1/x/diag/list", r_list)]
+WORKER_ROUTES = [("POST", r"/api/v1/worker/diag/result", route_result)]
+
+
+def tick(app):
+    """Expire les demandes jamais livrees/repondues (machine eteinte) : leur chaine passe en `injoignable` ; rien n'est force."""
+    s = app.store; now = time.time()
+    for cid in list(s.kv_get("diag.open", {})):
+        d = _get(s, cid)
+        if not d or d["status"] not in ("pending", "sent"): _index(s, opened=(cid, None)); continue
+        if now - d["created"] > EXPIRE_S:
+            d["status"] = "expired"; d["note"] = "aucune reponse de la machine dans le delai : intervention distante impossible"; _put(s, d); _index(s, opened=(cid, None))
+            with s.tx() as db: s.event(db, "diag_expired", "warning", worker=d["worker"], correlation_id=cid)

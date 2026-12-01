@@ -769,3 +769,8 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — 03D : diagnostic distant typé et réparation bornée (CTRL-06/07/09)
+- Worker : `distributed/worker/diagnostics.py`, liste fermée de 6 diagnostics (disque, python, moteur, réseau, ressources, cache), délai max, résultat expurgé, correlation_id ; commande coordinateur `diagnose` exécutée dans un thread à part. Une seule réparation : purge d'une version en cache corrompue (refusée pendant une tâche).
+- Coordinateur : `ext_diag.py` (demande admin, stockage, chaîne incident → diagnostics → verdict → action/escalade, expiration si machine muette). Jamais « réparé » sans tâche réussie ensuite.
+- Changement minimal hors extension : `server._worker` ouvre `EXT.worker_dispatch` (route `POST /api/v1/worker/diag/result`, rôle worker uniquement) et `EXT.worker_response` (ajoute `diagnose` aux réponses claim/heartbeat). Tests : `test_diagnostics` (13), unités, 03 et infra verts. Non testé : Windows réel, diagnostics sur vrai runtime moteur.

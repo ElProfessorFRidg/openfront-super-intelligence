@@ -13,7 +13,7 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B
-from distributed.worker import hw as HW, autostart as AS
+from distributed.worker import hw as HW, autostart as AS, diagnostics as DG
 from distributed.worker.runners import KINDS
 
 AGENT_VERSION = "1.5"
@@ -57,7 +57,7 @@ class Worker:
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
         self.routes = self._build_routes(); self.route_i = 0
         self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
-        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
+        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self._diag_seen = []; self._diag_thread = None; self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -146,11 +146,28 @@ class Worker:
 
     def on_command(self, r):
         """Commandes du coordinateur (reponses de claim/heartbeat). Retourne True si le worker doit s'arreter (stop/restart)."""
-        self.apply_autostart(r.get("autostart_want"))
+        self.apply_autostart(r.get("autostart_want")); self.start_diagnose(r.get("diagnose"))
         cmd = r.get("command")
         if cmd == "restart": self.restarting = True; log("redemarrage demande depuis l'interface : le lanceur relancera le worker dans ~30 s"); self.stop_evt.set(); return True
         if cmd == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); self.stop_evt.set(); return True
         return False
+
+    def start_diagnose(self, reqs):
+        """Commande `diagnose` (CTRL-06/07) : diagnostics de la liste fermee de diagnostics.py, executes dans un THREAD A PART (jamais dans la boucle de calcul ni
+        de heartbeat). Un seul a la fois ; une demande deja traitee (correlation_id) est ignoree ; le coordinateur redemande si le resultat n'arrive pas."""
+        if not isinstance(reqs, list): return
+        for req in reqs[:3]:
+            cid = str(req.get("correlation_id") or "")
+            if not cid or cid in self._diag_seen or (self._diag_thread and self._diag_thread.is_alive()): continue
+            self._diag_seen = (self._diag_seen + [cid])[-50:]
+            self._diag_thread = threading.Thread(target=self._diagnose, args=(req,), daemon=True); self._diag_thread.start()
+
+    def _diagnose(self, req):
+        try:
+            ctx = DG.Ctx(self.base, self.runtime or "", self.python, self.node, self.client, busy=lambda: "current" in self.state)
+            out = DG.run_request(req, ctx); log(f"diagnostic {out['correlation_id']} : " + ", ".join(f"{x['diag']}={x['status']}" for x in out["results"]) + (f" | reparation {out['repair']['action']} : {'faite' if out['repair'].get('done') else 'non faite'}" if out.get("repair") else ""))
+            self.call(self.client.post, "/api/v1/worker/diag/result", out, retries=2)
+        except Exception as e: log(f"diagnostic {req.get('correlation_id')} en echec : {type(e).__name__}")
 
     # ------------------------------------------------------------------ pause / horaires
     def locally_paused(self):
