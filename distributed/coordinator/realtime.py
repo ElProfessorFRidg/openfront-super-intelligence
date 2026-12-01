@@ -261,7 +261,7 @@ class Broker:
 
     def loop(self):
         while True:
-            time.sleep(0.5)
+            time.sleep(0.25)                                 # latence de livraison bornee (~0,25 s) pour un cout faible : une requete indexee par abonne
             with self.lock: conns = list(self.conns)
             if not conns:
                 time.sleep(2)

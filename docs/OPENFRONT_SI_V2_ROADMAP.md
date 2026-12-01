@@ -32,7 +32,7 @@ Spécifications : [Worker Manager, sections 1–4 et 7](WORKER_MANAGER_V2_PLAN.m
 - [x] Journaux en direct structurés : filtres (niveau, type, tâche, machine, période, texte), pagination, pause, lien de vue, export JSONL expurgé, cause probable et conseil par type d'événement ; alertes groupées/dédupliquées (cooldown 30 min, report 1 h/24 h) et notifications navigateur.
 - [~] Gestion machines et tâches : celle de la console existante (créer, pause, arrêt propre, limites, révocation, attribution). Migrer / mise à jour depuis l'interface : non fait (dépend de 03/04).
 - [~] UI responsive (barre d'onglets mobile, sans défilement horizontal), thème clair/sombre/système, navigation clavier, palette de commandes (Ctrl+K), vues enregistrées, PWA installable (manifeste + service worker qui ne met jamais l'API en cache) avec bandeau hors ligne. **Non fait** : favoris de tâches/machines, notifications push serveur (Web Push) — seules les notifications locales du navigateur ouvert existent.
-- [~] Tests : API/WebSocket sur coordinateur réel, navigateur réel (Chromium). **Non fait** : test de charge sur un vrai VPS et permissions multi-rôles avancées ; aucune commande arbitraire n'est exposée (inchangé).
+- [~] Tests : API/WebSocket sur coordinateur réel, navigateur réel (Chromium), **banc de charge réel** (`distributed/tests/loadtest.py`, rapport `docs/LOAD_TEST_REPORT.md` : 40 workers + 25 navigateurs WebSocket + 10 lecteurs HTTP + 8 tâches/s pendant 60 s sur une machine de test : 0 erreur, aucun événement perdu ni dupliqué, ≈ 13 % d'un cœur, 32 Mo). **Non fait** : mesure sur le VPS cible et permissions multi-rôles avancées ; aucune commande arbitraire n'est exposée (inchangé).
 
 Spécifications : [Dashboard scientifique, sections 1–3, 6, 8–9](DASHBOARD_SCIENTIFIC_V2_PLAN.md) ; [backlog UX](RESEARCH_CENTER_FEATURE_BACKLOG.md) ; [Worker Manager, section 8](WORKER_MANAGER_V2_PLAN.md). Dépendances : API cohérente, états et événements canoniques (03), provenance (05). Une interface lecture seule peut être prototypée plus tôt ; ne pas donner des commandes fictives.
 
@@ -81,10 +81,12 @@ Spécifications : [Dashboard scientifique, sections 3–4](DASHBOARD_SCIENTIFIC_
 
 **Produit :** visualiser et démontrer la progression, sans faux gains. Responsable proposé : équipe statistiques/visualisation.
 
-- [ ] Comparateur modèles/runs/checkpoints, SVG/PNG/CSV/JSON, filtres cartes/bots/difficultés/seeds, axes cohérents.
-- [ ] Victoires, survie, territoire, pertes, reward, débit, couverture, Pareto qualité/coût ; brut/lissé explicite, zoom et survol.
-- [ ] IC, n, paires discordantes, stratification, incompatibilités, résultats partiels, protocole séquentiel valide si extension adaptative.
-- [ ] Heatmaps, ligue/classements avec incertitude, historique champions, rapports et carnet de recherche.
+> **Implémentation partielle (page Comparateur de la console)** : `distributed/coordinator/web/js/pages/compare.js` + `stats.js` (statistiques testées contre des références, parité exacte avec le McNemar du coordinateur sur une grille 41×41). `[x]` livré et testé ; `[~]` partiel ; `[ ]` non fait.
+
+- [~] Comparateur de courbes d'entraînement (jusqu'à 8 tâches, axes communs, lissage affiché, survol à valeur exacte), évaluations par protocole identique, export CSV/JSON. **Non fait** : export PNG/SVG, filtres par seeds, comparaison de checkpoints non issus d'une tâche.
+- [~] Métriques tracées : celles que les workers remontent réellement (winrate, loss… selon la tâche). **Non fait** : survie, territoire, pertes, débit, couverture, Pareto qualité/coût (non remontés aujourd'hui).
+- [x] IC de Wilson 95 %, n affiché, paires discordantes, différence appariée B−A avec IC, p exact de McNemar, résultats partiels signalés (fragments), protocoles différents jamais mélangés, « indisponible » au lieu de zéro. **Non fait** : stratification, protocole séquentiel adaptatif.
+- [~] Heatmaps difficulté × agent (par protocole) et **carte × difficulté** par évaluation (parties réelles remontées par le worker), classement par taux avec IC, usage des types d'actions A/B. **Non fait** : ligue/tournois, historique des champions en page, rapports exportables et carnet de recherche.
 
 Spécifications : [Dashboard scientifique, section 5](DASHBOARD_SCIENTIFIC_V2_PLAN.md), [backlog graphiques](RESEARCH_CENTER_FEATURE_BACKLOG.md), [comparateur Strategy Lab](STRATEGY_LAB_V2_PLAN.md). Dépendances : 05 pour provenance fiable ; prototypes lecture seule possibles sur benchmarks existants. Maquette : [comparateur SVG](mockups/strategy-lab/03-experiment-comparison.svg).
 

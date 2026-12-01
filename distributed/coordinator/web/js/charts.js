@@ -35,3 +35,27 @@ export function lineChart(el, pts, { xLabel = 'pas', yLabel = '', color = 'var(-
   };
   svg.addEventListener('pointermove', move); svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); pt.setAttribute('visibility', 'hidden'); tip.hidden = true });
 }
+
+export const SERIES = [['#4fd1c5', ''], ['#7db9ff', '6 3'], ['#f5b955', '2 3'], ['#ff7a88', '9 3 2 3'], ['#b8a1ff', ''], ['#4ade9a', '6 3'], ['#f08fd0', '2 3'], ['#c9d36a', '9 3 2 3']];   // couleur + trait : lisible aussi en daltonisme
+/** Courbes superposees sur un axe X commun (curseur synchronise, valeurs exactes de TOUTES les series a l'abscisse la plus proche). series : [{name, pts:[[x,y]]}] */
+export function multiLine(el, series, { xLabel = 'pas', height = 280 } = {}) {
+  const all = series.flatMap(s => s.pts); if (!all.length) { el.innerHTML = '<div class="empty"><span>Aucune donnée à afficher.</span></div>'; return }
+  const W = Math.max(360, el.clientWidth || 700), H = height, L = 50, R = 14, T = 12, B = 28; let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1]));
+  if (x1 === x0) x1 = x0 + 1; if (y1 === y0) { y1 += 1; y0 -= 1 } const pad = (y1 - y0) * .08; y0 -= pad; y1 += pad;
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B), sg = (v, n = 4) => new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: n }).format(v);
+  const tk = n => Array.from({ length: n }, (_, i) => i / (n - 1));
+  const grid = tk(5).map(f => { const y = T + f * (H - T - B); return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${sg(y1 - f * (y1 - y0), 3)}</text>` }).join('');
+  const xt = tk(5).map(f => `<text x="${L + f * (W - L - R)}" y="${H - 8}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}" font-size="11" fill="var(--fg3)">${sg(x0 + f * (x1 - x0), 4)}</text>`).join('');
+  const lines = series.map((s, i) => `<polyline points="${s.pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${SERIES[i % 8][0]}" stroke-width="2" stroke-dasharray="${SERIES[i % 8][1]}" stroke-linejoin="round"/>`).join('');
+  const sum = series.map(s => `${s.name} : dernier ${s.pts.length ? sg(s.pts.at(-1)[1]) : 'n/d'}`).join(' ; ');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('Comparaison de ' + series.length + ' courbes. ' + sum)}">${grid}${xt}${lines}<line class="cur" y1="${T}" y2="${H - B}" stroke="var(--fg3)" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  const svg = el.querySelector('svg'), cur = svg.querySelector('.cur'), tip = el.querySelector('.tip');
+  svg.addEventListener('pointermove', ev => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width), xv = x0 + (mx - L) / (W - L - R) * (x1 - x0); let bx = null;
+    for (const p of all) if (bx == null || Math.abs(p[0] - xv) < Math.abs(bx - xv)) bx = p[0];
+    cur.setAttribute('x1', X(bx)); cur.setAttribute('x2', X(bx)); cur.setAttribute('visibility', 'visible');
+    const rows = series.map((s, i) => { let b = null; for (const p of s.pts) if (b == null || Math.abs(p[0] - bx) < Math.abs(b[0] - bx)) b = p; return `<div><span style="color:${SERIES[i % 8][0]}">━</span> ${esc(s.name)} : <b>${b && Math.abs(b[0] - bx) <= (x1 - x0) / 20 ? esc(sg(b[1], 5)) : 'n/d'}</b></div>` }).join('');
+    tip.hidden = false; tip.innerHTML = `<div class="dim">${esc(xLabel)} ${esc(sg(bx, 6))}</div>${rows}`; tip.style.left = Math.min(88, Math.max(12, X(bx) / W * 100)) + '%'; tip.style.top = '20%'; tip.style.transform = 'translate(-50%,0)';
+  });
+  svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); tip.hidden = true });
+}
