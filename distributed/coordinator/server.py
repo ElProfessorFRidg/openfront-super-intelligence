@@ -13,7 +13,7 @@ from .store import Store, J, L, hash_token
 from .planner import Planner
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B
-from . import realtime as RT, pilot
+from . import realtime as RT, pilot, extensions as EXT
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
@@ -87,6 +87,7 @@ class App:
                 self._pilot_t = time.time()
                 try: pilot.tick(self)
                 except Exception: traceback.print_exc()
+                EXT.tick(self)
                 if self.private: 
                     try: self.private.sync()
                     except Exception: traceback.print_exc()
@@ -309,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
             if want: r["autostart_want"] = want
             return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
-            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); return self._send(200, r)
+            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b); EXT.on_complete(app, b.get("task_id"), b); return self._send(200, r)
         return self._send(404, {"error": "introuvable"})
 
     def _post_complete(self, b):
@@ -328,6 +329,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _admin(self, method, p, qs, role="admin"):
         app = self.app; s = app.store
+        if p == "/api/v1/extensions" and method == "GET": return self._send(200, {"pages": EXT.pages()})
+        if p.startswith("/api/v1/x/"):                              # routes des extensions (ext_*.py)
+            r = EXT.dispatch(app, method, p, qs, self._json() if method == "POST" else {}, role)
+            if r is not None: return self._send(r[0], r[1])
         if method == "GET":
             if p == "/api/v1/console":
                 checkpoints = s.q("SELECT sha,name,task_id FROM artifacts WHERE kind='checkpoint' ORDER BY created DESC LIMIT 50")
