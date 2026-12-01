@@ -86,7 +86,9 @@ class Console(unittest.TestCase):
         base = {"task_id": tid, "lease_id": first["lease_id"]}
         reply = self.cpu.post("/api/v1/worker/heartbeat", base)
         self.assertEqual(reply["task_command"], "requeue")
-        snapshot = "c"*64
+        import hashlib, io
+        data = b"checkpoint reel " * 64; snapshot = hashlib.sha256(data).hexdigest()      # un checkpoint doit etre CONFIRME (televerse) pour servir de point de reprise
+        self.assertIn(self.app.store.put_artifact(snapshot, io.BytesIO(data), len(data), "checkpoint", "c.pt", self.a, tid)[0], (200, 201))
         self.cpu.post("/api/v1/worker/complete", {**base, "result_id":"old-suspend","outcome":"suspended","checkpoint_sha":snapshot})
         second = self.claim(self.cuda)
         self.assertEqual((second["id"],second["resume_sha"]), (tid,snapshot))

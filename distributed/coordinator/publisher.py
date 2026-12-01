@@ -8,13 +8,27 @@
   (trivial : que des ajouts) puis nouvel essai. Jamais de --force.
 - Jeton : GitHub fine-grained PAT limite a CE depot, permission « Contents: read and write » ; transmis par en-tete HTTP a chaque commande, jamais ecrit sur disque.
 Claude integre ensuite les resultats utiles dans la PR #1 (branche principale de travail) : la publication automatique n'ecrit JAMAIS sur la branche de la PR."""
-import base64, os, subprocess, time, pathlib, json, shutil
+import base64, os, re, subprocess, time, pathlib, json, shutil
+from . import privacy
 
 
 class Publisher:
     def __init__(self, store, remote, branch, token, workdir, interval=300, author="ofsi-coordinator <ofsi-coordinator@users.noreply.github.com>"):
         self.s, self.remote, self.branch, self.token, self.dir, self.interval = store, remote, branch, token, pathlib.Path(workdir), interval
-        self.author = author
+        self.author = author; self.gate = privacy.Gate(); self.visibility_fn = None      # injectable (tests) ; None = deduit de l'URL GitHub
+        self.last_visibility = None
+
+    def _slug(self):
+        m = re.match(r"https://(?:[^@/]+@)?github\.com/([^/]+/[^/.]+)", self.remote or ""); return m.group(1) if m else None
+
+    def check_visibility(self):
+        """GitHub : 'public' | 'private' | 'unknown'. Un depot non GitHub (staging) n'est pas verifie. 'unknown' BLOQUE : jamais d'hypothese favorable."""
+        fn = self.visibility_fn
+        if fn is None:
+            slug = self._slug()
+            if not slug: return "n/a"
+            fn = lambda: privacy.visibility(slug, self.token)
+        self.last_visibility = fn(); return self.last_visibility
 
     def _git(self, *args, check=True):
         cfg = []
@@ -41,6 +55,19 @@ class Publisher:
     def flush(self):
         rows = self.s.q("SELECT id,path,content FROM publish WHERE status='pending' ORDER BY id LIMIT 500")
         if not rows: return {"published": 0}
+        vis = self.check_visibility()
+        if vis == "unknown":
+            with self.s.tx() as db: self.s.event(db, "publish_blocked", "error", attention=True, why="visibilite du depot GitHub inconnue : aucune publication (aucune hypothese favorable)")
+            return {"blocked": "visibilite inconnue"}
+        clean = []
+        for r in rows:       # porte de publication : tout ce qui ressemble a un secret / chemin local / adresse privee est mis en QUARANTAINE, jamais pousse
+            g = self.gate.check(r["path"], r["content"])
+            if g["verdict"] == "ok": clean.append(r); continue
+            with self.s.tx() as db:
+                db.execute("UPDATE publish SET status='quarantined', verdict=?, error=? WHERE id=?", (json.dumps(g["findings"], ensure_ascii=False), "contenu sensible detecte : non publie", r["id"]))
+                self.s.event(db, "publish_quarantined", "error", attention=True, path=r["path"], rules=sorted({f["rule"] for f in g["findings"]}), where=[f["where"] for f in g["findings"]][:5])
+        rows = clean
+        if not rows: return {"published": 0, "quarantined": True}
         try:
             self._ensure_repo(); written, conflicts = [], []
             for r in rows:

@@ -13,7 +13,7 @@ from .store import Store, J, L, hash_token
 from .planner import Planner
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B
-from . import realtime as RT
+from . import realtime as RT, pilot
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
@@ -36,7 +36,7 @@ class App:
     def __init__(self, data, admin_token, read_token="", pubkey="", quota_gb=5.0, max_artifact_mb=512, publisher=None):
         self.store = Store(data, quota_gb, max_artifact_mb); self.planner = Planner(self.store)
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
-        self.pubkey = pubkey; self.publisher = publisher; self.stop = threading.Event(); self.broker = RT.Broker(self)
+        self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.stop = threading.Event(); self.broker = RT.Broker(self)
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -54,6 +54,13 @@ class App:
         while not self.stop.wait(every):
             try: self.planner.sweep()
             except Exception: traceback.print_exc()
+            if time.time() - self._pilot_t > 30:
+                self._pilot_t = time.time()
+                try: pilot.tick(self)
+                except Exception: traceback.print_exc()
+                if self.private: 
+                    try: self.private.sync()
+                    except Exception: traceback.print_exc()
             if time.time() - last > maintenance_every:
                 last = time.time()
                 try: self.store.maintenance()
@@ -290,6 +297,12 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._send(200, app.planner.placement_options(m.group(1), retry=qs.get("retry") == ["1"], copy=qs.get("copy") == ["1"]))
             if p == "/api/v1/status": return self._send(200, app.status())
+            if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
+            if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
+            if p == "/api/v1/private-store":
+                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement"})
+                return self._send(200, {"configured": True, **app.private.quota_state(int(qs.get("planned", ["0"])[0])),
+                                        "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")}})
             if p == "/api/v1/workers": return self._send(200, app.status()["workers"])
             if p == "/api/v1/tasks": return self._send(200, app.tasks(qs))
             m = re.fullmatch(r"/api/v1/tasks/([\w.-]+)/metrics", p)
@@ -422,6 +435,13 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/promote" and method == "POST":
             from .promotion import promote
             return self._send(200, promote(app, b["experiment"], b["compare_key"], float(b.get("alpha", 0.05)), b.get("why", "")))
+        if p == "/api/v1/pilot/control" and method == "POST":
+            return self._send(200, pilot.set_config(s, b.get("mode"), b.get("paused"), b.get("budget_per_h")))
+        if p == "/api/v1/pilot/tick" and method == "POST": return self._send(200, pilot.tick(app))
+        m = re.fullmatch(r"/api/v1/pilot/decisions/(\d+)/undo", p)
+        if m and method == "POST": return self._send(200, pilot.undo(app, int(m.group(1))))
+        if p == "/api/v1/private-store/sync" and method == "POST":
+            return self._send(200, app.private.sync() if app.private else {"error": "stockage prive non configure"})
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
         if p == "/api/v1/publish/flush" and method == "POST":
             return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
@@ -453,6 +473,12 @@ def main():
         pub = Publisher(app.store, os.environ["OFSI_GITHUB_REMOTE"], os.environ.get("OFSI_GITHUB_BRANCH", "ofsi-distributed-results"), os.environ.get("OFSI_GITHUB_TOKEN", ""),
                         pathlib.Path(a.data) / "publish-repo", interval=float(os.environ.get("OFSI_PUBLISH_INTERVAL_S", "300")))
         app.publisher = pub; threading.Thread(target=pub.loop, args=(app.stop,), daemon=True).start()
+    spec = os.environ.get("OFSI_PRIVATE_BACKEND", "")          # « hf:<owner>/<depot-prive> » ou « dir:<dossier-prive> » ; jeton HF : OFSI_HF_TOKEN (cote serveur uniquement)
+    if spec:
+        from .privstore import PrivateStore, HFBackend, LocalDirBackend
+        quota = float(os.environ.get("OFSI_PRIVATE_QUOTA_GB", "100")) * 2**30
+        backend = HFBackend(spec[3:], quota_bytes=quota) if spec.startswith("hf:") else LocalDirBackend(spec[4:], quota_bytes=quota)
+        app.private = PrivateStore(app.store, backend)
     threading.Thread(target=app.sweeper, daemon=True).start()
     srv = make_server(app, a.host, a.port, a.tls_cert, a.tls_key)
     print(f"coordinateur OpenFront SI sur {'https' if a.tls_cert else 'http'}://{a.host}:{a.port} (donnees : {a.data})", flush=True)

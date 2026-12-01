@@ -1,0 +1,189 @@
+"""Superviseur deterministe du coordinateur (CTRL-01 / CTRL-05 / CTRL-10). AUCUN modele de langage dans la boucle des baux : ce module n'utilise que l'etat
+de la base et des regles ecrites ici ; Claude lit ses sorties (API) et peut ajouter des RECOMMANDATIONS, jamais des actions cachees.
+
+Trois modes (stockes durablement, `kv`) :
+  off  : aucune observation enregistree ;
+  dry  : (defaut) observe, propose, journalise « ce que j'aurais fait » ; n'applique RIEN ;
+  auto : applique SEULEMENT la liste fermee d'actions bornees ci-dessous, avec budget horaire, pause globale et annulation (undo).
+Actions automatiques possibles (liste fermee) : `retarget_version` (re-pointer une tache en attente dont la version est revoquee/obsolete vers `latest`, jamais pendant
+l'execution) et `retry_transient` (une seule relance automatique d'une tache echouee pour cause reseau/timeout). Tout le reste = proposition ou intervention humaine.
+Le controle local et le retrait de consentement priment toujours : une machine en pause ou en quarantaine n'est jamais forcee."""
+import json, time
+from .store import J, L
+from . import incidents
+
+STALE_S = 60                    # telemetrie plus vieille que 60 s : machine « perimee », jamais comptee comme capacite libre
+COOLDOWN_S = 900                # une meme decision (genre, sujet) n'est enregistree qu'une fois par 15 min : pas de tempete
+STUCK_S = 600                   # une tache prete sans machine eligible depuis 10 min est signalee
+BACKLOG_PUBLISH_N = 50; BACKLOG_PUBLISH_AGE_S = 3600
+AUTO_BUDGET_PER_H = 6; DEFAULT_MODE = "dry"
+ACTIONS_AUTO = ("retarget_version", "retry_transient")
+
+
+def get_config(s):
+    c = s.kv_get("pilot.config", {}) or {}
+    return {"mode": c.get("mode", DEFAULT_MODE), "paused": bool(c.get("paused", False)), "budget_per_h": int(c.get("budget_per_h", AUTO_BUDGET_PER_H))}
+
+
+def set_config(s, mode=None, paused=None, budget_per_h=None, actor="admin"):
+    c = get_config(s)
+    if mode is not None:
+        if mode not in ("off", "dry", "auto"): raise ValueError("mode inconnu (off | dry | auto)")
+        c["mode"] = mode
+    if paused is not None: c["paused"] = bool(paused)
+    if budget_per_h is not None: c["budget_per_h"] = max(0, min(60, int(budget_per_h)))
+    s.kv_set("pilot.config", c)
+    with s.tx() as db: s.event(db, "pilot_config", "warning" if c["mode"] == "auto" else "info", actor=actor, **c)
+    return c
+
+
+def worker_state(w, running, now):
+    """offline | stale | paused | quarantined | stopping | busy | free | incompatible. Une telemetrie perimee n'est JAMAIS « libre »."""
+    if w["command"] == "stop": return "stopping", "arret demande"
+    if not w["online"]: return "offline", "pas de nouvelles depuis " + (f"{int(now - (w['last_seen'] or now))} s" if w["last_seen"] else "toujours")
+    if (w["last_seen"] or 0) < now - STALE_S: return "stale", f"telemetrie perimee ({int(now - w['last_seen'])} s) : capacite libre inconnue"
+    if (w["quarantine_until"] or 0) > now: return "quarantined", f"disjoncteur : encore {int(w['quarantine_until'] - now)} s"
+    if w["paused"]: return "paused", "pause locale ou distante (respectee)"
+    if w["id"] in running: return "busy", f"tache {running[w['id']]}"
+    return "free", w["idle_reason"] or "libre"
+
+
+def inspect(s, now=None):
+    now = now or time.time()
+    running = {r["lease_worker"]: r["id"] for r in s.q("SELECT id, lease_worker FROM tasks WHERE status IN ('leased','running','suspending')")}
+    ws = []
+    for w in s.q("SELECT * FROM workers WHERE revoked=0"):
+        st, why = worker_state(w, running, now); live = L(w["live"], {}) or {}; limits = L(w["limits"], {}) or {}
+        ws.append({"id": w["id"], "name": w["name"], "state": st, "why": why, "task": running.get(w["id"]), "last_seen_s": int(now - w["last_seen"]) if w["last_seen"] else None,
+                   "cpu": live.get("cpu_pct"), "ram_free_gb": live.get("ram_free_gb"), "gpu": bool((L(w["hw"], {}) or {}).get("gpus")), "limits": limits, "trips": w["trips"]})
+    counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
+    ready = s.q("SELECT id,name,kind,experiment_id,waiting_since,updated,not_before,error_class,version,est_cost,unit,req FROM tasks WHERE status='ready'")
+    stuck = [{"id": t["id"], "name": t["name"], "since_s": int(now - (t["updated"] or now)), "backoff_s": max(0, int((t["not_before"] or 0) - now)), "error_class": t["error_class"]}
+             for t in ready if now - (t["updated"] or now) > STUCK_S and (t["not_before"] or 0) <= now]
+    done1h = s.q("SELECT kind, COUNT(*) n FROM tasks WHERE status='succeeded' AND finished>? GROUP BY kind", (now - 3600,))
+    pub = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM publish GROUP BY status")}
+    oldest = s.q1("SELECT MIN(created) c FROM publish WHERE status='pending'")
+    priv = {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")}
+    return {"t": now, "workers": ws, "tasks": counts, "ready": len(ready), "stuck": stuck, "throughput_1h": {r["kind"]: r["n"] for r in done1h},
+            "publish": {**pub, "oldest_pending_s": int(now - oldest["c"]) if oldest and oldest["c"] else 0}, "private": priv, "eta": eta(s, ws, now)}
+
+
+def eta(s, ws, now):
+    """Estimation du reste a calculer AVEC son incertitude, uniquement sur des debits MESURES (perf des machines). Sans mesure : inconnue, pas inventee."""
+    rows = s.q("SELECT kind, unit, est_cost FROM tasks WHERE status IN ('ready','waiting','leased','running')")
+    by = {}
+    for r in rows: by.setdefault((r["kind"], r["unit"]), 0.0); by[(r["kind"], r["unit"])] += float(r["est_cost"] or 0)
+    perf = {}
+    for w in s.q("SELECT id, perf FROM workers WHERE revoked=0 AND online=1"):
+        for k, v in (L(w["perf"], {}) or {}).items(): perf.setdefault(k, []).append(float(v))
+    out = []; total_lo = total_hi = 0.0; known = True
+    for (kind, unit), cost in by.items():
+        rates = perf.get(f"{kind}:{unit}") or []
+        if not rates or cost <= 0: out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": None, "basis": "inconnu : aucune mesure de debit"}); known = known and cost <= 0; continue
+        lo, hi = cost / sum(rates), cost / max(1e-9, min(rates)); total_lo += lo; total_hi += hi
+        out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": round((lo + hi) / 2), "range_s": [round(lo), round(hi)], "basis": f"{len(rates)} machine(s) mesuree(s)"})
+    return {"items": out, "total_range_s": [round(total_lo), round(total_hi)] if known and out else None,
+            "note": "fourchette = toutes les machines mesurees en parallele (borne basse) / la plus lente seule (borne haute)"}
+
+
+def observe(s, snap=None, now=None):
+    """Propositions deterministes (genre, sujet, raison, detail, action_possible). Pure : ne modifie rien."""
+    now = now or time.time(); snap = snap or inspect(s, now); out = []
+    free = [w for w in snap["workers"] if w["state"] == "free"]
+    for w in free:
+        if snap["ready"] and w["why"] not in ("libre", ""):         # une machine qui vient de s'annoncer n'est pas « en echec » : on attend sa raison d'inactivite reelle
+            out.append({"kind": "idle_with_backlog", "subject": w["id"], "reason": f"{w['name']} est libre alors que {snap['ready']} tache(s) sont pretes : {w['why']}", "detail": {"idle_reason": w["why"]}, "action": None})
+    for w in snap["workers"]:
+        if w["state"] == "stale": out.append({"kind": "stale_telemetry", "subject": w["id"], "reason": f"{w['name']} : {w['why']}", "detail": {}, "action": None})
+        if w["state"] == "quarantined": out.append({"kind": "quarantine", "subject": w["id"], "reason": f"{w['name']} en quarantaine : {w['why']}", "detail": {"trips": w["trips"]}, "action": None})
+    for t in snap["stuck"]: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prete depuis {t['since_s']} s sans machine eligible", "detail": t, "action": None})
+    # versions revoquees referencees par des taches non terminees -> proposition de re-pointage
+    for t in s.q("SELECT t.id, t.name, t.version, t.status FROM tasks t JOIN versions v ON v.id=t.version WHERE v.status='revoked' AND t.status IN ('ready','waiting','suspended','blocked')"):
+        out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']}", "detail": {"from": t["version"], "to": "latest"},
+                    "action": {"type": "retarget_version", "task": t["id"], "value": "latest"}})
+    for t in s.q("SELECT id, name, error_class, attempts, reason FROM tasks WHERE status='failed' AND error_class IN ('network','timeout')"):
+        done = s.q1("SELECT 1 FROM decisions WHERE kind='retry_transient' AND subject=? AND applied=1", (t["id"],))
+        if not done: out.append({"kind": "retry_transient", "subject": t["id"], "reason": f"{t['name']} a echoue pour cause {t['error_class']} (transitoire)", "detail": {"attempts": t["attempts"]},
+                                 "action": {"type": "retry_transient", "task": t["id"]}})
+    for t in s.q("SELECT id, name, error_class, reason FROM tasks WHERE status='failed' AND attention=1 AND error_class NOT IN ('network','timeout','')"):
+        pol = incidents.POLICY.get(t["error_class"], {})
+        out.append({"kind": "human_needed" if pol.get("human") else "failed", "subject": t["id"], "reason": f"{t['name']} : {t['error_class']} — {pol.get('note', '')}", "detail": {"reason": t["reason"][:200]}, "action": None})
+    p = snap["publish"]
+    if p.get("pending", 0) >= BACKLOG_PUBLISH_N or p.get("oldest_pending_s", 0) >= BACKLOG_PUBLISH_AGE_S:
+        out.append({"kind": "publish_backlog", "subject": "publish", "reason": f"{p.get('pending', 0)} publication(s) en attente (la plus ancienne : {p.get('oldest_pending_s', 0)} s)", "detail": p, "action": None})
+    for k in ("quarantined", "conflict"):
+        if p.get(k): out.append({"kind": "publish_" + k, "subject": "publish", "reason": f"{p[k]} publication(s) en {k} : verification humaine requise", "detail": {}, "action": None})
+    if snap["private"].get("error"): out.append({"kind": "private_store_errors", "subject": "private", "reason": f"{snap['private']['error']} artefact(s) non confirme(s) dans le stockage prive", "detail": snap["private"], "action": None})
+    return out
+
+
+def _record(s, kind, mode, subject, reason, detail, applied=False, before=None, after=None, actor="superviseur"):
+    with s.tx() as db:
+        db.execute("INSERT INTO decisions(t,kind,mode,actor,subject,reason,detail,applied,before,after) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   (time.time(), kind, mode, actor, subject, reason, J(detail, ensure_ascii=False), 1 if applied else 0, J(before), J(after)))
+        return db.execute("SELECT last_insert_rowid() i").fetchone()["i"]
+
+
+def tick(app, now=None):
+    """Un passage : observe -> journalise (anti-tempete) -> applique en mode auto (liste fermee, budget). Retourne le resume."""
+    s, planner = app.store, app.planner; now = now or time.time(); cfg = get_config(s)
+    if cfg["mode"] == "off": return {"mode": "off", "observations": 0}
+    snap = inspect(s, now); obs = observe(s, snap, now); recorded = applied = 0
+    budget = cfg["budget_per_h"] - s.q1("SELECT COUNT(*) n FROM decisions WHERE applied=1 AND mode='auto' AND t>?", (now - 3600,))["n"]
+    for o in obs:
+        recent = s.q1("SELECT 1 FROM decisions WHERE kind=? AND subject=? AND t>?", (o["kind"], o["subject"], now - COOLDOWN_S))
+        if recent: continue
+        act = o["action"]; can = bool(act) and cfg["mode"] == "auto" and not cfg["paused"] and act["type"] in ACTIONS_AUTO and budget > 0
+        before = after = None; did = False
+        if can:
+            try:
+                if act["type"] == "retarget_version":
+                    t = s.q1("SELECT version FROM tasks WHERE id=?", (act["task"],)); before = {"version": t["version"]}
+                    planner.control_task(act["task"], "version", "latest", why="superviseur : version revoquee"); after = {"version": "latest"}; did = True
+                elif act["type"] == "retry_transient":
+                    planner.control_task(act["task"], "resume", why="superviseur : relance unique apres panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
+            except Exception as e: o["detail"] = {**o["detail"], "auto_error": str(e)[:200]}
+            if did: budget -= 1; applied += 1
+        mode = "auto" if did else cfg["mode"]
+        _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non applique]" if cfg["mode"] != "auto" else " [auto en pause/budget epuise]")), o["detail"], did, before, after)
+        recorded += 1
+    return {"mode": cfg["mode"], "paused": cfg["paused"], "observations": len(obs), "recorded": recorded, "applied": applied}
+
+
+def undo(app, decision_id, actor="admin"):
+    s = app.store; d = s.q1("SELECT * FROM decisions WHERE id=?", (decision_id,))
+    if not d: raise ValueError("decision inconnue")
+    if not d["applied"] or d["undone"]: raise ValueError("decision non appliquee ou deja annulee")
+    before = L(d["before"], None)
+    if d["kind"] == "retarget_version" and before:
+        t = s.q1("SELECT status FROM tasks WHERE id=?", (d["subject"],))
+        if t and t["status"] in ("leased", "running", "suspending"): raise ValueError("tache deja en execution : impossible de restaurer l'ancienne version")
+        app.planner.control_task(d["subject"], "version", before["version"], why=f"annulation de la decision #{decision_id}")
+    elif d["kind"] == "retry_transient":
+        raise ValueError("une relance deja effectuee ne s'annule pas : annulez la tache depuis l'interface")
+    else: raise ValueError("cette decision n'est pas annulable")
+    with s.tx() as db:
+        db.execute("UPDATE decisions SET undone=1 WHERE id=?", (decision_id,)); s.event(db, "pilot_undo", "warning", actor=actor, decision=decision_id, kind=d["kind"])
+    return {"ok": True}
+
+
+def incident_list(s, limit=50, now=None):
+    """Incidents (CTRL-10) : chaque echec avec son diagnostic, et l'etat « repare verifie » SEULEMENT si une tache de meme genre a REUSSI ensuite sur la meme machine."""
+    now = now or time.time(); out = []
+    for e in s.q("SELECT seq,t,task_id,worker_id,experiment_id,data FROM events WHERE type='task_failed' ORDER BY seq DESC LIMIT ?", (limit,)):
+        d = L(e["data"], {}) or {}; t = s.q1("SELECT kind,status FROM tasks WHERE id=?", (e["task_id"],))
+        kind = t["kind"] if t else None
+        fixed = bool(kind and e["worker_id"] and s.q1("SELECT 1 FROM tasks WHERE kind=? AND lease_worker IS NOT NULL AND status='succeeded' AND finished>? AND id IN "
+                                                       "(SELECT task_id FROM events WHERE type='task_succeeded' AND worker_id=? AND t>?)", (kind, e["t"], e["worker_id"], e["t"])))
+        out.append({"seq": e["seq"], "t": e["t"], "task": e["task_id"], "worker": e["worker_id"], "class": d.get("error_class"), "scope": d.get("scope"), "attempt": d.get("attempt"),
+                    "retry": d.get("retry"), "retry_in_s": d.get("retry_in_s"), "human_needed": d.get("human_needed"), "advice": d.get("advice"), "error": (d.get("error") or "")[-400:],
+                    "task_status": t["status"] if t else None, "state": "repare verifie" if fixed else ("echec definitif" if t and t["status"] == "failed" else "en cours de reprise" if d.get("retry") else "ouvert")})
+    n = len(out); ok = sum(1 for i in out if i["state"] == "repare verifie")
+    return {"incidents": out, "stats": {"total": n, "repares_verifies": ok, "echecs_definitifs": sum(1 for i in out if i["state"] == "echec definitif"),
+                                        "note": "« repare verifie » = une tache de meme genre a reussi ensuite sur la meme machine ; jamais deduit d'un simple redemarrage"}}
+
+
+def snapshot(app, now=None):
+    s = app.store; snap = inspect(s, now)
+    return {"config": get_config(s), "state": snap, "proposals": observe(s, snap, now),
+            "decisions": s.q("SELECT id,t,kind,mode,actor,subject,reason,applied,undone,before,after FROM decisions ORDER BY id DESC LIMIT 100")}

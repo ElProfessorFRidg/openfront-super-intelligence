@@ -13,6 +13,7 @@ import json, time, secrets, math
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
 from .store import J, L
 from .manual import placement
+from . import incidents, privacy
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
 OFFLINE_S = 90           # sans nouvelles depuis 90 s -> machine hors ligne
@@ -168,6 +169,8 @@ class Planner:
         return policy
 
     def _candidate(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now, *, respect_placement=True):
+        nb = (t.get("not_before") if isinstance(t, dict) else t["not_before"]) or 0          # un brouillon de tache (apercu de placement) n'a pas ce champ
+        if nb > now: return None, None, f"reprise differee (backoff {int(nb - now)} s, derniere erreur : {(t.get('error_class') if isinstance(t, dict) else t['error_class']) or 'inconnue'})"
         targets = L(t["placement"], {}).get("workers", [])
         if respect_placement and targets and w["id"] not in targets:
             return None, None, "Tâche réservée à d’autres PC"
@@ -290,6 +293,9 @@ class Planner:
             if w["command"] == "stop":      # arret demande depuis l'interface : aucune tache n'est attribuee, la commande est livree une seule fois
                 db.execute("UPDATE workers SET command='', idle_reason='arret demande' WHERE id=?", (worker_id,)); return {"task": None, "reason": "arret demande", "command": "stop"}
             if w["paused"]: db.execute("UPDATE workers SET idle_reason=? WHERE id=?", ("en pause", worker_id)); return {"task": None, "reason": "machine en pause"}
+            if (w["quarantine_until"] or 0) > time.time():     # disjoncteur : la machine reste visible, mais ne recoit rien (cause affichee)
+                why = f"quarantaine temporaire ({int(w['quarantine_until'] - time.time())} s) apres echecs repetes"
+                db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (why, worker_id)); return {"task": None, "reason": why}
             busy = db.execute("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchone()
             if busy: return {"task": None, "reason": f"tache {busy['id']} deja en cours sur cette machine"}
             self._refresh(db); cap = self._capacity(w)
@@ -375,7 +381,10 @@ class Planner:
                 db.execute("UPDATE tasks SET status='running', started=COALESCE(started, ?) WHERE id=?", (time.time(), tid))
                 self.s.event(db, "task_started", task=tid, worker=worker_id, experiment=t["experiment_id"], version=L(t["resolved"], {}).get("version"), attempt=t["attempts"] + 1)
             prog = body.get("progress") or {}
-            if body.get("checkpoint_sha"): db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (body["checkpoint_sha"], tid))
+            if body.get("checkpoint_sha"):
+                if self.s.artifact_confirmed(body["checkpoint_sha"]): db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (body["checkpoint_sha"], tid))
+                else: self.s.event(db, "checkpoint_unconfirmed", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], sha=str(body["checkpoint_sha"])[:64],
+                                   why="checkpoint declare mais absent/incomplet cote coordinateur : non retenu comme point de reprise")
             if prog: self._watch(db, t, prog, worker_id)
             for row in (body.get("metrics") or [])[-200:]:
                 db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, row.get("update", row.get("step")), time.time(), J(row)))
@@ -421,6 +430,8 @@ class Planner:
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w)
             tid, outcome = body["task_id"], body["outcome"]; t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
             if t is None: raise ValueError("tache inconnue")
+            if outcome not in ("succeeded", "failed", "suspended", "cancelled"): raise ValueError(f"issue inconnue : {outcome!r}")
+            body = self._validate_result(db, t, worker_id, body)
             if not ok:
                 if t["status"] in TERMINAL or t["fenced"] or outcome != "succeeded":
                     resp = {"accepted": False, "reason": f"resultat tardif ignore (tache {t['status']})"}
@@ -442,6 +453,26 @@ class Planner:
             db.execute("INSERT INTO results VALUES(?,?,?,?,?,?,?,?)", (rid, tid, body.get("lease_id"), worker_id, time.time(), outcome, J(resp.get("accepted")), J(resp)))
             self._refresh(db)
             return resp
+
+    MAX_RESULT_BYTES = 512 * 1024
+
+    def _validate_result(self, db, t, worker_id, body):
+        """Contrat de fin : un checkpoint n'est retenu que s'il est CONFIRME (present et complet sur le coordinateur) ; les artefacts sont marques confirmes ou non ;
+        le resultat ne contient ni NaN/Infini (JSON invalide pour les lecteurs stricts) ni plus de 512 Ko."""
+        body = dict(body); ck = body.get("checkpoint_sha")
+        if ck and not self.s.artifact_confirmed(ck):
+            self.s.event(db, "checkpoint_unconfirmed", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], sha=str(ck)[:64],
+                         why="checkpoint declare a la fin mais non confirme : conserve l'ancien point de reprise"); body["checkpoint_sha"] = ""
+        if isinstance(body.get("artifacts"), list):
+            body["artifacts"] = [{**a, "confirmed": self.s.artifact_confirmed(a.get("sha"))} if isinstance(a, dict) else a for a in body["artifacts"]][:200]
+        res = body.get("result")
+        if res is not None:
+            try: raw = json.dumps(res, allow_nan=False)
+            except (TypeError, ValueError): body["result"] = {"invalid_result": "resultat non serialisable ou contenant NaN/Infini", "summary": str(res)[:200]}; raw = ""
+            if len(raw) > self.MAX_RESULT_BYTES:
+                body["result"] = {"truncated": True, "bytes": len(raw), "summary": (res.get("summary", "") if isinstance(res, dict) else "")[:300]}
+                self.s.event(db, "result_truncated", "warning", task=t["id"], worker=worker_id, bytes=len(raw))
+        return body
 
     def _account(self, db, t, body):
         el = float(body.get("elapsed_s", 0)); col = "gpu_seconds" if body.get("used_gpu") else "cpu_seconds"
@@ -470,20 +501,35 @@ class Planner:
 
     def _finish_failure(self, db, t, worker_id, body):
         tid = t["id"]; err = (body.get("error") or "")[-4000:]; code = body.get("exit_code"); attempts = t["attempts"] + 1
-        oom = code in (137, -9, 3221225477) or "MemoryError" in err or "out of memory" in err.lower()
-        cls = "oom" if oom else ("env" if body.get("error_class") == "env" else "crash")
+        cls, scope = incidents.classify(err, code, body.get("error_class")); pol = incidents.POLICY[cls]
         excluded = L(t["excluded"], []); req = L(t["req"], {})
-        if cls in ("oom", "env"): excluded.append(worker_id)                       # probleme propre a la machine : ne pas y retourner
-        if oom: req["ram_gb"] = round(max(req.get("ram_gb", 2), 2) * 1.5, 1)
-        retry = attempts < t["max_attempts"]
-        db.execute("UPDATE tasks SET status=?, attempts=?, excluded=?, req=?, reason=?, lease_id=NULL, lease_worker=NULL, control='', updated=?, finished=CASE WHEN ? THEN NULL ELSE ? END, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), attention=? WHERE id=?",
-                   ("ready" if retry else "failed", attempts, J(excluded), J(req), f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""), 0 if retry else 1, tid))
+        if pol["exclude"] and worker_id not in excluded: excluded.append(worker_id)                       # probleme propre a la machine : ne pas y retourner
+        if cls == "oom": req["ram_gb"] = round(max(req.get("ram_gb", 2), 2) * 1.5, 1)
+        retry = pol["retry"] and attempts < t["max_attempts"]
+        delay = incidents.backoff_s(cls, attempts) if retry else 0.0
+        db.execute("UPDATE tasks SET status=?, attempts=?, excluded=?, req=?, reason=?, lease_id=NULL, lease_worker=NULL, control='', updated=?, finished=CASE WHEN ? THEN NULL ELSE ? END, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), attention=?, not_before=?, error_class=? WHERE id=?",
+                   ("ready" if retry else "failed", attempts, J(excluded), J(req), f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""),
+                    0 if retry else 1, time.time() + delay if retry else 0, cls, tid))
         self._account(db, t, body)
         self.s.event(db, "task_failed", "warning" if retry else "error", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=not retry,
-                     error_class=cls, exit_code=code, attempt=attempts, retry=retry, error=err[-1500:], checkpoint_kept=body.get("checkpoint_sha") or t["checkpoint_sha"])
+                     error_class=cls, scope=scope, exit_code=code, attempt=attempts, retry=retry, retry_in_s=round(delay), human_needed=pol["human"] and not retry, advice=pol["note"],
+                     error=err[-1500:], checkpoint_kept=body.get("checkpoint_sha") or t["checkpoint_sha"])
+        self._breaker(db, worker_id)
         if not retry:
             self._publish_task(db, {**t, "attempts": attempts}, worker_id, body, "failed"); self._rules(db, t["experiment_id"], tid, "task_failed", {"error_class": cls})
-        return {"accepted": True, "retry": retry}
+        return {"accepted": True, "retry": retry, "error_class": cls}
+
+    def _breaker(self, db, worker_id):
+        """Disjoncteur par machine (CTRL-09) : trop d'echecs de classe machine dans l'heure -> quarantaine temporaire, evenement visible, jamais de blocage definitif."""
+        since = time.time() - incidents.BREAKER_WINDOW_S; recent = []
+        for r in db.execute("SELECT data FROM events WHERE type='task_failed' AND worker_id=? AND t>? ORDER BY seq DESC LIMIT 20", (worker_id, since)).fetchall():
+            recent.append((L(r["data"], {}) or {}).get("error_class", "crash"))
+        w = db.execute("SELECT trips, quarantine_until FROM workers WHERE id=?", (worker_id,)).fetchone()
+        if not w or (w["quarantine_until"] or 0) > time.time(): return
+        dur = incidents.breaker_quarantine(recent, w["trips"] or 0)
+        if dur:
+            db.execute("UPDATE workers SET quarantine_until=?, trips=trips+1 WHERE id=?", (time.time() + dur, worker_id))
+            self.s.event(db, "worker_quarantined", "warning", worker=worker_id, attention=True, seconds=dur, recent=recent[:6], why="echecs repetes de classe machine ; la machine reste visible et se reessaie seule")
 
     def _publish_task(self, db, t, worker_id, body, outcome):
         """Resultat positif OU negatif publie sur GitHub (chemin unique : experience / tache / resultat)."""
@@ -499,7 +545,8 @@ class Planner:
                "result": body.get("result"), "error": (body.get("error") or "")[-3000:] or None, "elapsed_s": body.get("elapsed_s"),
                "checkpoint": {"sha256": body.get("checkpoint_sha") or t["checkpoint_sha"] or None, "stored_on": "coordinateur (adresse par contenu)"},
                "artifacts": body.get("artifacts", []), "metrics_tail": (body.get("metrics_tail") or [])[-20:], "published": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        self.s.enqueue_publish(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", doc)
+        self.s.enqueue_publish(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", privacy.public_view(doc))   # GitHub PUBLIC : projection allowlist
+        self.s.enqueue_private(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", doc)
 
     # =====================================================================  regles pilotees par les resultats
     def _rules(self, db, eid, tid, on, result):

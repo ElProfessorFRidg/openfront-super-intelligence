@@ -31,13 +31,22 @@ CREATE TABLE IF NOT EXISTS metrics(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id
 CREATE INDEX IF NOT EXISTS metrics_task ON metrics(task_id, id);
 CREATE TABLE IF NOT EXISTS champions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REAL, sha TEXT, experiment TEXT, compare_key TEXT, evidence TEXT, why TEXT);
 CREATE TABLE IF NOT EXISTS publish(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, content TEXT, created REAL, status TEXT DEFAULT 'pending', commit_sha TEXT, error TEXT);
+CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, t REAL, kind TEXT, mode TEXT, actor TEXT, subject TEXT, reason TEXT, detail TEXT,
+  applied INTEGER DEFAULT 0, undone INTEGER DEFAULT 0, before TEXT DEFAULT 'null', after TEXT DEFAULT 'null');
+CREATE INDEX IF NOT EXISTS decisions_t ON decisions(t);
+CREATE TABLE IF NOT EXISTS private_refs(sha TEXT NOT NULL, backend TEXT NOT NULL, locator TEXT, state TEXT NOT NULL DEFAULT 'local', size INTEGER, t REAL, verified_t REAL,
+  manifest TEXT DEFAULT '{}', error TEXT, PRIMARY KEY(sha, backend));
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 """
 MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("tasks", "placement", "TEXT NOT NULL DEFAULT '{}'"),
               ("tasks", "description", "TEXT NOT NULL DEFAULT ''"),
               ("tasks", "fenced", "INTEGER NOT NULL DEFAULT 0"),
               ("enroll", "token", "TEXT"), ("enroll", "revoked", "INTEGER DEFAULT 0"), ("enroll", "uses_total", "INTEGER DEFAULT 0"), ("enroll", "last_used", "REAL"),
-              ("workers", "enroll_hash", "TEXT")]
+              ("workers", "enroll_hash", "TEXT"),
+              ("tasks", "not_before", "REAL NOT NULL DEFAULT 0"), ("tasks", "error_class", "TEXT NOT NULL DEFAULT ''"),
+              ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
+              ("publish", "verdict", "TEXT NOT NULL DEFAULT ''")]
 J = json.dumps
 def L(s, default=None):
     if s is None: return default
@@ -66,6 +75,12 @@ class Store:
                 try: store.db.execute("COMMIT" if et is None else "ROLLBACK")
                 finally: store.lock.release()
         return _Tx()
+
+    def kv_get(self, k, default=None):
+        r = self.q1("SELECT v FROM kv WHERE k=?", (k,)); return L(r["v"], default) if r else default
+
+    def kv_set(self, k, v):
+        with self.tx() as db: db.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, J(v)))
 
     def q(self, sql, args=()):
         with self.lock: return [dict(r) for r in self.db.execute(sql, args).fetchall()]
@@ -182,6 +197,13 @@ class Store:
             elif kind == "dataset": self.event(db, "new_dataset", task=task_id, worker=worker, sha=sha, size=n, name=name)
         return 201, "ok"
 
+    def artifact_confirmed(self, sha):
+        """Un artefact est CONFIRME seulement si la ligne existe ET que le fichier est present avec la taille enregistree (jamais sur simple declaration du worker)."""
+        if not isinstance(sha, str) or len(sha) != 64: return False
+        a = self.q1("SELECT size FROM artifacts WHERE sha=?", (sha,)); p = self.artifact_path(sha)
+        try: return bool(a) and p.is_file() and p.stat().st_size == a["size"]
+        except OSError: return False
+
     def used_bytes(self):
         r = self.q1("SELECT COALESCE(SUM(size),0) s FROM artifacts"); return int(r["s"])
 
@@ -220,6 +242,17 @@ class Store:
             with self.tx() as db: db.execute("DELETE FROM artifacts WHERE sha=?", (a["sha"],)); self.event(db, "artifact_gc", sha=a["sha"], size=a["size"])
             freed += a["size"]
         return freed
+
+    # ---------- rapports PRIVES (version complete, non expurgee, jamais envoyee a GitHub) ----------
+    def enqueue_private(self, db, path, obj):
+        """Rapport complet (machine, parametres, erreur brute...) : ecrit comme artefact `report` adresse par contenu, EPINGLE tant que le stockage prive ne l'a pas
+        confirme (verifie par re-telechargement). Appele dans la transaction de fin de tache : tout ou rien avec le resultat canonique."""
+        data = J(obj, indent=1, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"); sha = hashlib.sha256(data).hexdigest(); p = self.artifact_path(sha)
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_suffix(".part." + secrets.token_hex(3)); tmp.write_bytes(data); os.replace(tmp, p)
+        now = time.time()
+        db.execute("INSERT OR IGNORE INTO artifacts VALUES(?,?,?,?,?,?,?,1,?,?,?)", (sha, len(data), "report", path.split("/")[-1], now, None, obj.get("task") if isinstance(obj, dict) else None, now, "{}", J({"path": path})))
+        db.execute("INSERT OR IGNORE INTO private_refs(sha,backend,state,size,t) VALUES(?,?,?,?,?)", (sha, "primary", "local", len(data), now)); return sha
 
     # ---------- publication GitHub (file persistante) ----------
     def enqueue_publish(self, db, path, obj):
