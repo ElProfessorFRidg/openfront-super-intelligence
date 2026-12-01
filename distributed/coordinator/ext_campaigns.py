@@ -22,15 +22,14 @@ CAPS = {"games": 50000, "decisions": 2_000_000_000, "seconds": 7200}      # plaf
 MAX_SHARDS = 64; MAX_SHARD_RETRIES = 2; MAX_PARALLEL = 16; EVAL_PRIORITY_BONUS = 5; AGING_MAX = 10; SEED_MAX = 99_999_999
 MAPS_N = {"train": 8, "heldout": 4, "train+heldout": 12}
 TERMINAL = ("succeeded", "failed", "cancelled")
-_READY = set()
 
 
 def _ensure(s):
-    if id(s) in _READY: return
+    if getattr(s, "_ext_campaigns_ready", False): return      # marque SUR l'objet : un id() peut etre reutilise par un autre store apres sa destruction
     with s.lock:
         s.db.execute("""CREATE TABLE IF NOT EXISTS campaigns(id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE, title TEXT, created REAL, updated REAL,
                         status TEXT, spec TEXT, plan TEXT, state TEXT DEFAULT '{}')""")
-    _READY.add(id(s))
+    s._ext_campaigns_ready = True
 
 
 # =====================================================================  validation + plan (pur : ne cree rien)

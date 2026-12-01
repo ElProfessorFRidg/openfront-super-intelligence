@@ -24,13 +24,12 @@ MAP_GROUPS = {"train": 8, "heldout": 4, "train+heldout": 12}
 ALL_DIFFS = ["Easy", "Medium", "Hard", "Impossible"]
 TRANSFORM_VERSION = "subsample_lines@1"
 MAX_TRANSFORM_BYTES = 64 << 20
-_ready = set()
 
 
 def _db(app):
-    if id(app.store) not in _ready:
+    if not getattr(app.store, "_ext_registry_ready", False):      # marque sur l'objet (un id() peut etre reutilise apres destruction)
         with app.store.lock: app.store.db.executescript(SCHEMA)
-        _ready.add(id(app.store))
+        app.store._ext_registry_ready = True
     return app.store
 
 
