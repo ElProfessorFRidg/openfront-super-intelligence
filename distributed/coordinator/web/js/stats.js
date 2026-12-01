@@ -33,3 +33,27 @@ export function toCsv(rows, cols) {
   const q = v => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s };
   return [cols.join(',')].concat(rows.map(r => cols.map(c => q(r[c])).join(','))).join('\n') + '\n';
 }
+/** Cle de protocole -> objet (inverse de protocolKey). */
+export function parseProtocol(k) { return Object.fromEntries(String(k).split('|').map(x => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)] })) }
+/** Filtre de protocoles par graine (seed0), cartes, difficultes ; critere vide = pas de filtre. Ne melange JAMAIS des protocoles : il ne fait que restreindre la liste. */
+export function filterProtocols(keys, { seed0 = '', maps = '', difficulties = '' } = {}) {
+  return keys.filter(k => { const o = parseProtocol(k); return (!seed0 || o.seed0 === String(seed0)) && (!maps || o.maps === maps) && (!difficulties || o.difficulties === difficulties) });
+}
+/** Front de Pareto qualite/cout : un point est domine si un autre a cout <= et taux >= (une inegalite stricte). cost ou p nul : exclu du front (jamais traite comme 0). */
+export function paretoFront(points) {
+  const ok = points.filter(q => q.cost != null && q.p != null);
+  return points.map(q => ({ ...q, pareto: q.cost != null && q.p != null && !ok.some(r => r !== q && r.cost <= q.cost && r.p >= q.p && (r.cost < q.cost || r.p > q.p)) }));
+}
+/** Remplace var(--nom[, repli]) par la valeur resolue (getVar) : un SVG exporte n'a plus acces aux variables CSS de la console. */
+export function inlineVars(text, getVar) {
+  return text.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)/g, (m, n, fb) => { const v = getVar(n); return v ? v : (fb ? fb.trim() : '#888') });
+}
+/** SVG autonome : espace de noms XML, dimensions explicites, fond opaque, police inline (aucune reference externe). */
+export function svgStandalone(svgText, { w, h, bg = '#ffffff', font = 'system-ui, sans-serif' } = {}) {
+  const s = svgText.replace(/<svg\b([^>]*)>/, (m, a) => {
+    a = a.replace(/\s(width|height)="[^"]*"/g, '');
+    if (!/xmlns=/.test(a)) a += ' xmlns="http://www.w3.org/2000/svg"';
+    return `<svg${a} width="${w}" height="${h}" font-family="${font}"><rect width="100%" height="100%" fill="${bg}"/>`;
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + s;
+}

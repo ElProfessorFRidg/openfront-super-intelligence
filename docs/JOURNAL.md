@@ -781,3 +781,6 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 ## 2026-12-01 — Catégorie 05 : registre immuable, actions de recherche, Data Lab (extension `ext_registry`)
 
 Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, exposition réelle, « inconnu » explicite), cinq actions distinctes (retry, reproduction, prolongation, warm-start, extension d'évaluation avec dédup des graines) via `planner.submit`, contrôles qualité de dataset, transformation versionnée, export/import vérifié ; page Studio. Tests : `distributed/tests/test_registry.py`. Reste : pipeline visuel/campagnes, import GitHub/VPS, contenu des datasets (voir roadmap 05).
+## 2026-12-01 — Categorie 06 : ligue, Pareto, strates, rapports
+- `ext_reports.py` (routes `/api/v1/x/reports/{league,pareto,checkpoints,strata,comparison}`) : Bradley-Terry/Elo sur paires discordantes appariees, bootstrap deterministe, Pareto cpu/gpu reels, stratification carte x difficulte appariee, rapports MD/HTML. Page Comparateur : onglets Ligue et Qualite/cout, filtre de graine, export SVG/PNG, boutons de rapport.
+- Tests : `test_reports` (Python, application factice) et fonctions JS de `stats.js` via Node. Non valide sur des donnees reelles de production (aucune ligue reelle disponible) ; export PNG non teste en navigateur.

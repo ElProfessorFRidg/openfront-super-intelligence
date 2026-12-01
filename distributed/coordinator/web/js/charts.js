@@ -1,5 +1,6 @@
 /* Graphiques SVG sans dependance : mini-courbe, courbe interactive (curseur + infobulle exacte), jauge. Couleurs via les variables CSS de la console. */
 import { esc, num } from './util.js';
+import { inlineVars, svgStandalone } from './stats.js';
 const sig = (v, n = 4) => new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: n }).format(v);
 export function spark(vals, { w = 120, h = 34, color = 'var(--acc)', fill = true } = {}) {
   const v = vals.filter(x => typeof x === 'number');
@@ -58,4 +59,31 @@ export function multiLine(el, series, { xLabel = 'pas', height = 280 } = {}) {
     tip.hidden = false; tip.innerHTML = `<div class="dim">${esc(xLabel)} ${esc(sg(bx, 6))}</div>${rows}`; tip.style.left = Math.min(88, Math.max(12, X(bx) / W * 100)) + '%'; tip.style.top = '20%'; tip.style.transform = 'translate(-50%,0)';
   });
   svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); tip.hidden = true });
+}
+/** Export d'un graphique SVG de la console : SVG autonome (variables CSS resolues) ou PNG (canvas x2). Retourne Promise<{name, blob}|null>. */
+export function chartSvgText(el) {
+  const svg = el.querySelector('svg'); if (!svg) return null;
+  const cs = getComputedStyle(el), r = svg.viewBox.baseVal, w = r?.width || svg.clientWidth, h = r?.height || svg.clientHeight, clone = svg.cloneNode(true);
+  clone.querySelectorAll('.cur,.pt').forEach(n => n.remove());
+  return svgStandalone(inlineVars(new XMLSerializer().serializeToString(clone), n => cs.getPropertyValue(n).trim()), { w, h, bg: cs.getPropertyValue('--card').trim() || '#ffffff' });
+}
+export function exportChart(el, fmt, name) {
+  const txt = chartSvgText(el); if (!txt) return Promise.resolve(null);
+  if (fmt === 'svg') return Promise.resolve({ name: name + '.svg', blob: new Blob([txt], { type: 'image/svg+xml' }) });
+  return new Promise(res => {
+    const m = txt.match(/ width="([\d.]+)" height="([\d.]+)"/), w = +m[1], h = +m[2], img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.scale(2, 2); g.drawImage(img, 0, 0, w, h); c.toBlob(b => res(b ? { name: name + '.png', blob: b } : null), 'image/png') };
+    img.onerror = () => res(null); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+  });
+}
+/** Nuage qualite/cout : taux (IC de Wilson en barre) contre cout reel, front de Pareto relie. pts : [{label,cost,p,ci:[lo,hi],pareto,n}] ; cout absent = point non trace. */
+export function scatter(el, pts, { xLabel = 'coût (s)', height = 280 } = {}) {
+  const P = pts.filter(q => q.cost != null && q.p != null); if (!P.length) { el.innerHTML = '<div class="empty"><span>Aucun point avec un coût réel disponible.</span></div>'; return }
+  const W = Math.max(360, el.clientWidth || 700), H = height, L = 50, R = 16, T = 12, B = 34, x1 = Math.max(...P.map(q => q.cost)) * 1.08 || 1;
+  const X = x => L + x / x1 * (W - L - R), Y = y => T + (1 - y) * (H - T - B), fs = [0, .25, .5, .75, 1];
+  const grid = fs.map(f => `<line x1="${L}" x2="${W - R}" y1="${Y(f)}" y2="${Y(f)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(f) + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${Math.round(f * 100)} %</text>`).join('')
+    + fs.map(f => `<text x="${L + f * (W - L - R)}" y="${H - 18}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}" font-size="11" fill="var(--fg3)">${sig(f * x1, 3)}</text>`).join('') + `<text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--fg3)">${esc(xLabel)}</text>`;
+  const fr = P.filter(q => q.pareto).sort((a, b) => a.cost - b.cost), line = fr.length > 1 ? `<polyline points="${fr.map(q => X(q.cost).toFixed(1) + ',' + Y(q.p).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="4 3"/>` : '';
+  const dots = P.map(q => `<g><title>${esc(`${q.label} : ${(q.p * 100).toFixed(1)} % (n=${q.n}), coût ${sig(q.cost)}${q.pareto ? ' · front de Pareto' : ''}`)}</title>${q.ci?.[0] != null ? `<line x1="${X(q.cost)}" x2="${X(q.cost)}" y1="${Y(q.ci[0])}" y2="${Y(q.ci[1])}" stroke="var(--fg3)"/>` : ''}<circle cx="${X(q.cost)}" cy="${Y(q.p)}" r="${q.pareto ? 5.5 : 4}" fill="${q.pareto ? 'var(--acc)' : 'var(--fg3)'}" stroke="var(--card)" stroke-width="1.5"/></g>`).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Qualité contre coût : ${P.length} points, ${fr.length} sur le front de Pareto.`)}">${grid}${line}${dots}</svg>`;
 }
