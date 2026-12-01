@@ -191,7 +191,7 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
 def start_background(home):
     """Lance un superviseur detache (aucune fenetre) ; visible via `status` et dans la liste des processus."""
     if status(home)["supervised"]: return {"ok": False, "error": "deja en cours", "pid": status(home)["supervisor_pid"]}
-    exe = [sys.executable, "supervise"] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe", "supervise"]
+    exe = [core.self_exe(home), "supervise"] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe", "supervise"]
     cmd = exe + ["--home", str(home.root)]
     kw = {"cwd": str(home.root), "env": worker_env(home), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if core.IS_WINDOWS: kw.update(hidden_kwargs(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP))

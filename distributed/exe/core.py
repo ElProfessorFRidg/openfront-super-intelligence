@@ -33,6 +33,25 @@ def default_home(env=None):
     return pathlib.Path(env.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local" / "share") / "ofsi"
 
 
+def self_exe(home=None):
+    """Executable a utiliser pour se relancer (demarrage automatique, superviseur). Si une COPIE stable a ete installee dans le dossier (`bin/OFSI-Setup`),
+    on l'utilise : l'EXE telecharge peut etre supprime ou deplace sans casser le demarrage automatique. Sinon : l'executable courant."""
+    if FROZEN and home is not None:
+        p = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup")
+        if p.is_file(): return str(p)
+    return sys.executable
+
+
+def install_self(home):
+    """Copie l'EXE en cours d'execution vers `<dossier>/bin/OFSI-Setup(.exe)` (nom stable, sans le code de connexion). Sans effet hors EXE compile."""
+    if not FROZEN: return None
+    import shutil
+    dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(parents=True, exist_ok=True)
+    src = pathlib.Path(sys.executable).resolve()
+    if src == dst.resolve(): return str(dst)
+    tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp); os.replace(tmp, dst); return str(dst)
+
+
 class Home:
     """Disposition d'une installation : config, donnees du worker, versions A/B, sauvegardes. Les checkpoints/jetons ne sont jamais ecrases."""
     def __init__(self, root):

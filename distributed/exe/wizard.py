@@ -81,7 +81,8 @@ def run(home_arg=None, io=None, components=True):
         say(f"Code de connexion reconnu : serveur {core.redact_url(code['url'])}, jeton fourni" + (", cle de signature fournie" if code["public_key"] else "") + ".")
         io.answers = {**{"url": code["url"], "token": code["token"], "public_key": code["public_key"], "update_url": code["releases"]}, **io.answers}
         if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage a l'ouverture de session, runtime complet) ?", True):
-            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **io.answers}
+            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32],
+                          "install_exes": bool(code["releases"]), **io.answers}       # sans adresse de releases : cet EXE suffit (il est copie dans le dossier ci-dessous)
     home = core.Home(io.ask("home", "1/8  Dossier d'installation", home_arg or str(core.default_home()))); home.ensure(); cfg = core.read_json(home.config, {}) or {}
     legacy = setupx.detect_v14(home)
     if legacy["present"]: say(f"  Installation existante detectee (identite et {legacy['checkpoints']} checkpoint(s) conserves, configuration sauvegardee avant modification).")
@@ -129,6 +130,11 @@ def run(home_arg=None, io=None, components=True):
         say("     Installation (peut durer plusieurs minutes ; telechargements reprenables)...")
         rc = lite.run(ns)
         if rc != core.EXIT_OK: say("     ! Installation incomplete : voir le message ci-dessus ; relancer l'assistant reprend ou elle s'est arretee.")
+    if not (ns and do_exes):
+        try:
+            me = core.install_self(home)
+            if me: say(f"     Programme installe : {me} (vous pouvez supprimer le fichier telecharge).")
+        except OSError as e: say(f"     ! Copie du programme impossible ({e}) : gardez le fichier telecharge a sa place.")
     if mode != "manual":
         a = autostart.apply(home, mode, False, True); say("     Demarrage automatique : " + ("OK (" + mode + ")" if a["ok"] else "NON applique - " + a["error"]))
     # ---- demarrage + verification
