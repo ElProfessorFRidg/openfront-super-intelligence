@@ -36,5 +36,19 @@ class StatsJs(unittest.TestCase):
         self.assertNotEqual(node("S.protocolKey({maps:'a',per:8})"), node("S.protocolKey({maps:'a',per:9})"))                 # protocoles differents ne se melangent pas
 
 
+    def test_pareto_filters_and_svg_export(self):
+        f = node("S.paretoFront([{cost:10,p:.5},{cost:20,p:.4},{cost:30,p:.7},{cost:null,p:.99},{cost:10,p:.5}]).map(q=>q.pareto)")
+        self.assertEqual(f, [True, False, True, False, True])                                                                  # meme resultat que ext_reports.pareto_front
+        k = "maps=World|difficulties=Easy|per=8|bots=10|seed0=1|max_steps=500|sample=true"; k2 = k.replace("seed0=1", "seed0=2")
+        self.assertEqual(node(f"S.parseProtocol('{k}').seed0"), "1")
+        self.assertEqual(node(f"S.filterProtocols(['{k}','{k2}'],{{seed0:'2'}})"), [k2]); self.assertEqual(len(node(f"S.filterProtocols(['{k}','{k2}'],{{}})")), 2)
+        self.assertEqual(node(f"S.filterProtocols(['{k}','{k2}'],{{seed0:'9'}})"), [])                                           # filtre vide : liste vide, pas de repli silencieux
+        t = node("S.inlineVars('<g fill=\"var(--acc)\" stroke=\"var(--zz, #123)\" a=\"var(--no)\"/>', n => ({'--acc': '#4fd1c5'})[n] || '')")
+        self.assertEqual(t, '<g fill="#4fd1c5" stroke="#123" a="#888"/>')
+        s = node("S.svgStandalone('<svg viewBox=\"0 0 10 5\" width=\"3\"><g/></svg>', {w: 10, h: 5, bg: '#fff'})")
+        self.assertTrue(s.startswith('<?xml')); self.assertIn('xmlns="http://www.w3.org/2000/svg"', s); self.assertIn('width="10" height="5"', s); self.assertIn('<rect width="100%" height="100%" fill="#fff"/>', s)
+        self.assertNotIn("var(", s); self.assertEqual(s.count("width=\"3\""), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -769,3 +769,7 @@ Action : nouvelle collecte avec le BON professeur (`ally_mode=threats`) a horizo
 - Résultat tardif (WM-ADR-01) : si un autre worker détient un bail valide, le résultat tardif est écarté (`stale_attempt`) et l'exécution saine n'est plus annulée ; sinon il est gardé (aucun doublon). Test d'infra adapté en conséquence (comportement volontairement changé).
 - Limitation des échecs d'authentification/enrôlement : 10 échecs/min par client (réglable `OFSI_AUTH_FAIL_LIMIT`), 429 + Retry-After, mémoire bornée, X-Forwarded-For seulement depuis le proxy local.
 - Migration : instantané VACUUM INTO avant de modifier une base existante, alerte `schema_migrated`. Testé sur une vraie base « ancienne » (données conservées, instantané à l'ancien schéma).
+
+## 2026-12-01 — Categorie 06 : ligue, Pareto, strates, rapports
+- `ext_reports.py` (routes `/api/v1/x/reports/{league,pareto,checkpoints,strata,comparison}`) : Bradley-Terry/Elo sur paires discordantes appariees, bootstrap deterministe, Pareto cpu/gpu reels, stratification carte x difficulte appariee, rapports MD/HTML. Page Comparateur : onglets Ligue et Qualite/cout, filtre de graine, export SVG/PNG, boutons de rapport.
+- Tests : `test_reports` (Python, application factice) et fonctions JS de `stats.js` via Node. Non valide sur des donnees reelles de production (aucune ligue reelle disponible) ; export PNG non teste en navigateur.
