@@ -45,7 +45,10 @@ class Ledger:
         if "self" not in after or "self" not in before: return {}
         cr = {"attack": max(0, len(after["outgoingAttacks"]) - len(before["outgoingAttacks"])), "boat": max(0, self._units(after).get("Transport", 0) - self._units(before).get("Transport", 0)),
               "gold": max(0.0, before["self"]["gold"] - after["self"]["gold"])}
+        cr["boat_gone"] = max(0, self._units(before).get("Transport", 0) - self._units(after).get("Transport", 0)); cr["troops"] = max(0.0, before["self"]["troops"] - after["self"]["troops"])
         for k in set(BUILDS.values()) | {"Warship"}: cr["u_" + k] = max(0, self._units(after).get(k, 0) - self._units(before).get(k, 0))
+        for k in NUKES.values():                                   # bombes : unites en vol, comptees dans la liste globale des unites (hausse du nombre d'unites de ce type)
+            cnt = lambda st: sum(1 for u in st.get("units", []) if u.get("type") == k); cr["n_" + k] = max(0, cnt(after) - cnt(before))
         return cr
 
     def _take(self, key, n=1):
@@ -60,14 +63,16 @@ class Ledger:
         b, name, it = p["before"], p["name"], p["it"]; sb, sa = b["self"], after["self"]
         if name in BUILDS or name in NUKES or name == "BUILD_Warship":
             k = BUILDS.get(name) or NUKES.get(name) or "Warship"; cost = p["costs"].get(k, 0)
-            if name in NUKES: return any(u["type"] == k for u in after["units"]) or sa["gold"] < sb["gold"]      # la bombe apparait comme unite (en vol ~1 decision) ; l'or ne baisse pas sous infiniteGold (scenario de test)
-            if self._take("u_" + k): return True
+            if name in NUKES: return self._take("n_" + k) or (cost > 0 and self._take("gold", 0.9 * cost))      # une bombe de plus en vol (un credit par bombe) ; sinon l'or ne baisse pas sous infiniteGold
+            if self._take("u_" + k):
+                self.credit["gold"] = max(0.0, self.credit.get("gold", 0.0) - cost)      # l'achat confirme par l'unite consomme aussi son debit : il ne peut pas valider un 2e ordre sans unite
+                return True
             return self._take("gold", 0.9 * cost) if cost > 0 else False
         if name in ("ATTACK_NEUTRAL", "ATTACK_PLAYER"): return self._take("attack")      # seul critere : une attaque sortante de plus (la baisse de troupes seule n'est pas attribuable : attaques adverses, regeneration)
         if name == "BOAT": return self._take("boat")
         if name == "UPGRADE": uid = it.get("unitId"); return any(u["id"] == uid and u["level"] > next((x["level"] for x in b["units"] if x["id"] == uid), 99) for u in after["units"])
         if name == "CANCEL_ATTACK": aid = it.get("attackID"); return any(a["id"] == aid and a["retreating"] for a in after["outgoingAttacks"]) or all(a["id"] != aid for a in after["outgoingAttacks"])
-        if name == "CANCEL_BOAT": return self._units(after).get("Transport", 0) < self._units(b).get("Transport", 0)
+        if name == "CANCEL_BOAT": return self._take("boat_gone")
         if name == "DELETE_UNIT": return all(u["id"] != it.get("unitId") for u in after["units"])
         if name == "MOVE_WARSHIPS": ids = set(it.get("unitIds", [])); mv = lambda st: {u["id"]: (u["x"], u["y"]) for u in st["units"] if u["id"] in ids}; return mv(b) != mv(after)
         pid = it.get("recipient") or it.get("targetID") or it.get("requestor") or it.get("target"); q = next((x for x in after["players"] if x["id"] == pid), None); q0 = next((x for x in b["players"] if x["id"] == pid), None)
@@ -76,8 +81,8 @@ class Ledger:
         if name in ("ALLY_REQUEST",): return None            # acceptation par l'autre partie : suivie par le professeur (events), pas ici
         if name == "ALLY_BREAK": return None if q is None else (not q["allied"])
         if name == "ALLY_EXTEND": return None
-        if name == "DONATE_GOLD": return sa["gold"] < sb["gold"]
-        if name == "DONATE_TROOPS": return sa["troops"] < sb["troops"]
+        if name == "DONATE_GOLD": return self._take("gold", 1e-9)          # baisse d'or non deja attribuee a un achat/une bombe ; PROXY (depense concurrente indiscernable)
+        if name == "DONATE_TROOPS": return self._take("troops", 1e-9)
         return None                                          # TARGET_PLAYER, EMOJI, ALLY_REJECT, EMBARGO_ALL : aucun effet observable individuel
 
     def _effective(self, p, after):
