@@ -19,6 +19,33 @@ WEB = pathlib.Path(__file__).with_name("web")                       # interface 
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
 
 
+class Throttle:
+    """Limitation de debit des ECHECS d'authentification/enrolement par client (anti force brute) : fenetre glissante, memoire bornee. Les requetes valides ne sont
+    jamais comptees ; un client bloque recoit 429 + Retry-After. Derriere un proxy local (Caddy), l'adresse client vient de X-Forwarded-For (premier saut) SEULEMENT si
+    la connexion directe est locale : un client distant ne peut pas usurper cet en-tete."""
+    def __init__(self, limit=10, window=60.0, max_keys=4096): self.limit, self.window, self.max_keys = limit, window, max_keys; self.hits = {}; self.lock = threading.Lock()
+    def _prune(self, now):
+        if len(self.hits) > self.max_keys:
+            for k in [k for k, v in self.hits.items() if not v or v[-1] < now - self.window]: self.hits.pop(k, None)
+            while len(self.hits) > self.max_keys: self.hits.pop(next(iter(self.hits)))
+    def blocked(self, key, now=None):
+        now = now or time.time()
+        with self.lock:
+            v = [t for t in self.hits.get(key, []) if t > now - self.window]; self.hits[key] = v
+            return (max(1, int(v[0] + self.window - now)) if len(v) >= self.limit else 0)
+    def fail(self, key, now=None):
+        now = now or time.time()
+        with self.lock: self.hits.setdefault(key, []).append(now); self._prune(now)
+
+
+def client_key(handler):
+    ip = handler.client_address[0]
+    if ip in ("127.0.0.1", "::1"):
+        xf = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", xf): return xf
+    return ip
+
+
 def web_files():
     return sorted(f.relative_to(WEB).as_posix() for f in WEB.rglob("*") if f.is_file() and f.suffix in STATIC_TYPES)
 MAX_JSON = 4 * 2**20
@@ -35,8 +62,10 @@ def mcnemar_exact(b, c):
 class App:
     def __init__(self, data, admin_token, read_token="", pubkey="", quota_gb=5.0, max_artifact_mb=512, publisher=None):
         self.store = Store(data, quota_gb, max_artifact_mb); self.planner = Planner(self.store)
+        if self.store.migration_snapshot:
+            with self.store.tx() as db: self.store.event(db, "schema_migrated", "warning", attention=True, **self.store.migration_snapshot, rollback="restaurer ce fichier avec l'ancienne version du coordinateur")
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
-        self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.stop = threading.Event(); self.broker = RT.Broker(self)
+        self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.throttle = Throttle(int(os.environ.get('OFSI_AUTH_FAIL_LIMIT', '10')), 60.0); self.stop = threading.Event(); self.broker = RT.Broker(self)
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -184,12 +213,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200); b = RT.sw_js(["/"] + ["/web/" + x for x in web_files()]).encode(); self.send_header("Content-Type", "text/javascript; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
                 self.send_header("Service-Worker-Allowed", "/"); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return self.wfile.write(b)
             if p == "/api/v1/stream" and method == "GET": return self._stream()
+            ck = client_key(self)
             if p == "/api/v1/enroll" and method == "POST":
+                wait = app.throttle.blocked("enroll:" + ck)
+                if wait: self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d essais"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
+                if not r: app.throttle.fail("enroll:" + ck)
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
-            role, w = app.role(self.headers)
+            wait = app.throttle.blocked("auth:" + ck)
+            role, w = app.role(self.headers) if not wait else (None, None)
             if role is None:
-                time.sleep(0.5)                       # ralentit les essais de jetons (force brute)
+                if wait:
+                    self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+                app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
                 return self._send(401, {"error": "non authentifie"})
             m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
             if m and method == "PUT":

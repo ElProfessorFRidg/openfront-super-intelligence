@@ -308,3 +308,71 @@ class HttpApi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LateAndThrottle(unittest.TestCase):
+    def setUp(self): self.app, self.tmp = mk(); self.a = enroll(self.app, "A"); self.b = enroll(self.app, "B")
+    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_late_result_kept_only_when_nobody_holds_the_task(self):
+        self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.a, "t1")
+        with self.app.store.tx() as db: db.execute("UPDATE tasks SET status='ready', lease_id=NULL, lease_worker=NULL WHERE id='t1'")        # bail expire, personne ne l'a reprise
+        r = self.app.planner.complete(self.a, {"task_id": "t1", "lease_id": t["lease_id"], "result_id": "r1", "outcome": "succeeded", "result": {"summary": "tardif"}}); self.assertTrue(r["accepted"] and r["late"])
+        self.assertEqual(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], "succeeded")
+
+    def test_late_result_ignored_when_another_worker_holds_lease_and_is_not_cancelled(self):
+        self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t1 = claim_one(self.app, self.a, "t1")
+        with self.app.store.tx() as db: db.execute("UPDATE tasks SET status='ready', lease_id=NULL, lease_worker=NULL WHERE id='t1'")
+        t2 = claim_one(self.app, self.b, "t1")
+        r = self.app.planner.complete(self.a, {"task_id": "t1", "lease_id": t1["lease_id"], "result_id": "r1", "outcome": "succeeded", "result": {"summary": "tardif"}}); self.assertFalse(r["accepted"]); self.assertTrue(r["stale_attempt"])
+        row = self.app.store.q1("SELECT status, control, lease_worker FROM tasks WHERE id='t1'"); self.assertEqual((row["status"], row["control"], row["lease_worker"]), ("leased", "", self.b))
+        self.assertTrue(finish(self.app, self.b, t2, result={"summary": "ok"})["accepted"])
+
+    def test_throttle_window_and_forwarded_for_trust(self):
+        from distributed.coordinator.server import Throttle, client_key
+        th = Throttle(limit=3, window=10); now = 1000.0
+        for i in range(3): self.assertEqual(th.blocked("k", now), 0); th.fail("k", now)
+        self.assertGreater(th.blocked("k", now + 1), 0); self.assertEqual(th.blocked("k", now + 11), 0); self.assertEqual(th.blocked("autre", now), 0)
+        small = Throttle(limit=1, window=10, max_keys=5)
+        for i in range(50): small.fail(f"k{i}", now)
+        self.assertLessEqual(len(small.hits), 5)
+        class H:
+            def __init__(s, ip, xf=""): s.client_address = (ip, 1); s.headers = {"X-Forwarded-For": xf} if xf else {}
+        self.assertEqual(client_key(H("127.0.0.1", "203.0.113.9, 10.0.0.1")), "203.0.113.9"); self.assertEqual(client_key(H("198.51.100.4", "1.2.3.4")), "198.51.100.4")
+        self.assertEqual(client_key(H("127.0.0.1", "pas une ip!")), "127.0.0.1")
+
+    def test_http_bruteforce_gets_429_and_valid_token_still_works_for_others(self):
+        os.environ["OFSI_AUTH_FAIL_LIMIT"] = "3"
+        try: app, tmp = mk()
+        finally: os.environ.pop("OFSI_AUTH_FAIL_LIMIT")
+        srv = make_server(app, "127.0.0.1", 0); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            import urllib.request, urllib.error
+            def call(tok, hdr=None):
+                rq = urllib.request.Request(url + "/api/v1/status", headers={"Authorization": "Bearer " + tok, **(hdr or {})})
+                try: return urllib.request.urlopen(rq, timeout=10).status
+                except urllib.error.HTTPError as e: return e.code
+            self.assertEqual([call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}) for _ in range(3)], [401, 401, 401])
+            self.assertEqual(call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}), 429)
+            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 429)          # meme client bloque, meme avec le bon jeton, jusqu'a la fin de la fenetre
+            self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.77"}), 200)          # un autre client n'est pas affecte
+        finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+
+
+class Migration(unittest.TestCase):
+    def test_old_database_is_snapshotted_then_migrated_without_data_loss(self):
+        import sqlite3
+        from distributed.coordinator.store import Store
+        tmp = tempfile.mkdtemp(prefix="ofsi_mig_"); d = pathlib.Path(tmp)
+        try:
+            db = sqlite3.connect(d / "coordinator.sqlite3")      # schema « ancien » : sans les colonnes de la categorie 03 ni les nouvelles tables
+            db.executescript("CREATE TABLE tasks(id TEXT PRIMARY KEY, status TEXT, name TEXT); CREATE TABLE workers(id TEXT PRIMARY KEY, name TEXT); INSERT INTO tasks VALUES('t1','succeeded','ancienne tache'); INSERT INTO workers VALUES('w1','vieux PC');")
+            db.commit(); db.close()
+            s = Store(d); snap = s.migration_snapshot
+            self.assertIsNotNone(snap); self.assertIn("tasks.not_before", snap["pending"]); self.assertTrue(pathlib.Path(snap["file"]).exists())
+            self.assertEqual(s.q1("SELECT name, not_before FROM tasks WHERE id='t1'"), {"name": "ancienne tache", "not_before": 0})
+            old = sqlite3.connect(snap["file"]); cols = {r[1] for r in old.execute("PRAGMA table_info(tasks)")}; self.assertNotIn("not_before", cols)      # l'instantane garde l'ancien schema
+            self.assertEqual(old.execute("SELECT name FROM tasks").fetchone()[0], "ancienne tache"); old.close(); s.db.close()
+            s2 = Store(d); self.assertIsNone(s2.migration_snapshot); s2.db.close()                       # base a jour : aucun nouvel instantane
+            fresh = Store(pathlib.Path(tmp) / "neuve"); self.assertIsNone(fresh.migration_snapshot); fresh.db.close()
+        finally: shutil.rmtree(tmp, ignore_errors=True)

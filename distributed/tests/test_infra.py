@@ -155,9 +155,10 @@ class Infra(unittest.TestCase):
             self.c.wait(lambda: self.c.task("idem_T")["status"] == "ready", 30, what="bail expire")       # w1 se tait -> bail expire
             r2 = w2.post("/api/v1/worker/claim", {}); self.assertEqual(r2["task"]["id"], "idem_T")
             late = {"task_id": "idem_T", "lease_id": r1["task"]["lease_id"], "result_id": "r_late1", "outcome": "succeeded", "result": {"summary": "tardif"}}
-            a = w1.post("/api/v1/worker/complete", late); self.assertTrue(a["accepted"]) ; self.assertTrue(a.get("late"))
-            again = w1.post("/api/v1/worker/complete", late); self.assertTrue(again.get("idempotent_replay"))
-            hb = w2.post("/api/v1/worker/heartbeat", {"task_id": "idem_T", "lease_id": r2["task"]["lease_id"]}); self.assertEqual(hb["task_command"], "abort")
+            a = w1.post("/api/v1/worker/complete", late); self.assertFalse(a["accepted"]); self.assertTrue(a.get("stale_attempt"))      # w2 detient le bail : le resultat tardif de w1 n'est PAS canonique
+            again = w1.post("/api/v1/worker/complete", late); self.assertTrue(again.get("idempotent_replay")); self.assertFalse(again["accepted"])
+            hb = w2.post("/api/v1/worker/heartbeat", {"task_id": "idem_T", "lease_id": r2["task"]["lease_id"]}); self.assertNotEqual(hb.get("task_command"), "abort")   # l'execution saine de w2 n'est pas annulee
+            ok = w2.post("/api/v1/worker/complete", {**late, "lease_id": r2["task"]["lease_id"], "result_id": "r_ok2"}); self.assertTrue(ok["accepted"])
             dup = w2.post("/api/v1/worker/complete", {**late, "lease_id": r2["task"]["lease_id"], "result_id": "r_dup"}); self.assertFalse(dup["accepted"])
             self.assertEqual(sum(1 for e in self.c.events(type="task_succeeded") if e["task_id"] == "idem_T"), 1)
         finally:

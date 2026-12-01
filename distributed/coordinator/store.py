@@ -62,9 +62,27 @@ class Store:
         self.lock = threading.RLock(); self.quota = int(artifact_quota_gb * 2**30); self.max_artifact = int(max_artifact_mb * 2**20)
         self.min_free = float(os.environ.get("OFSI_MIN_FREE_DISK_GB", "8") if min_free_disk_gb is None else min_free_disk_gb) * 2**30
         with self.lock:
+            self.migration_snapshot = self._snapshot_before_migration()
             self.db.executescript(SCHEMA); self.db.execute("PRAGMA synchronous=NORMAL")
             for table, col, decl in MIGRATIONS:                       # bases creees par une version anterieure : ajout des colonnes manquantes
                 if col not in {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}: self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+    def _pending_migrations(self):
+        have = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "tasks" not in have: return []                     # base neuve : rien a migrer
+        pend = []
+        for table, col, _ in MIGRATIONS:
+            if table in have and col not in {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}: pend.append(f"{table}.{col}")
+        return pend + [f"table:{t}" for t in ("decisions", "private_refs", "kv") if t not in have]
+
+    def _snapshot_before_migration(self):
+        """Base existante dont le schema doit evoluer : copie coherente (VACUUM INTO) AVANT toute modification. Les migrations n'ajoutent que des colonnes/tables
+        (compatibles avec les anciens workers 1.x) ; le retour arriere = restaurer ce fichier avec l'ancienne version du coordinateur."""
+        pend = self._pending_migrations()
+        if not pend: return None
+        snap = self.dir / "snapshots"; snap.mkdir(exist_ok=True); dst = snap / time.strftime("pre_migration_%Y%m%d_%H%M%S.sqlite3")
+        if dst.exists(): dst = snap / (dst.stem + "_" + secrets.token_hex(2) + ".sqlite3")
+        self.db.execute(f"VACUUM INTO '{dst}'"); return {"file": str(dst), "pending": pend}
 
     # ---------- transactions ----------
     def tx(self):

@@ -456,10 +456,14 @@ class Planner:
                 if t["status"] in TERMINAL or t["fenced"] or outcome != "succeeded":
                     resp = {"accepted": False, "reason": f"resultat tardif ignore (tache {t['status']})"}
                     self.s.event(db, "late_result_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"])
-                else:   # premiere fin reussie, meme si le bail a ete perdu : on l'accepte et on annule l'execution en double
-                    if t["lease_worker"] and t["lease_worker"] != worker_id: db.execute("UPDATE tasks SET control='cancel' WHERE id=?", (tid,))
+                elif t["status"] in ("leased", "running", "suspending") and t["lease_worker"] and t["lease_worker"] != worker_id:
+                    # un AUTRE worker detient un bail valide : un seul resultat canonique. Le resultat tardif est ecarte (ses artefacts restent stockes, jamais lies a la tache) ;
+                    # on n'annule PAS l'execution saine en cours.
+                    resp = {"accepted": False, "reason": "resultat tardif ecarte : la tache a ete reattribuee et un autre worker l'execute", "stale_attempt": True}
+                    self.s.event(db, "late_result_ignored", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"], current_holder=t["lease_worker"], stale_attempt=True)
+                else:   # personne ne detient la tache (bail expire, remise en file) : le resultat tardif ne duplique rien, on le garde (calcul deja paye)
                     self._finish_success(db, t, worker_id, body); resp = {"accepted": True, "late": True}
-                    self.s.event(db, "late_result_accepted", task=tid, worker=worker_id, experiment=t["experiment_id"], other_holder=t["lease_worker"])
+                    self.s.event(db, "late_result_accepted", task=tid, worker=worker_id, experiment=t["experiment_id"], other_holder=None)
             elif outcome == "succeeded": self._finish_success(db, t, worker_id, body); resp = {"accepted": True}
             elif outcome == "suspended":
                 db.execute("UPDATE tasks SET status=?, control='', lease_id=NULL, lease_worker=NULL, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), progress=?, updated=? WHERE id=?",
