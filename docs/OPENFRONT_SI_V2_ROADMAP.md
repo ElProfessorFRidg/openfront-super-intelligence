@@ -25,12 +25,14 @@ Spécifications : [Worker Manager, sections 1–4 et 7](WORKER_MANAGER_V2_PLAN.m
 
 **Produit :** console VPS utilisable depuis PC et téléphone. Responsable proposé : équipe frontend/API.
 
-- [ ] Navigation par pages (machines, tâches, entraînements, modèles, comparateur, replays, données, versions, diagnostics).
-- [ ] WSS navigateur ↔ VPS ; WSS sortant worker ↔ VPS si compatible ; fallback HTTPS/SSE/polling limité, snapshots + deltas, reprise curseur, freshness.
-- [ ] Logs live structurés, recherche/filtres, causes et solutions, export expurgé, alertes et timeline.
-- [ ] Gestion machines et tâches : créer, relancer, suspendre, migrer, maintenance, mise à jour, profils et limites locales.
-- [ ] UI responsive, thème clair/sombre, navigation clavier, favoris, commandes rapides, vues sauvegardées, PWA optionnelle.
-- [ ] Tests UI/API, permissions et charge réelle VPS ; aucune commande arbitraire.
+> **Implémentation (lot Dashboard, partie 1)** : `distributed/coordinator/realtime.py` + `realtime.js`, `ui.html`, tests `test_realtime.py` (14) et `test_ui_browser.py` (Chromium réel). `[x]` = livré et testé ; `[~]` = livré en partie (limites ci-dessous). Les pages scientifiques (modèles, comparateur, replays, données) dépendent des catégories 05–07 et ne sont **pas** créées vides.
+
+- [~] Navigation par pages : Accueil, Tâches, Machines, Journaux, Diagnostics, Administration (routes `#/page?filtres`, liens partageables, clavier `g`+lettre). Modèles, comparateur, replays, données, versions : à venir avec 05–07.
+- [~] WebSocket navigateur ↔ VPS sur le même port (WSS derrière Caddy) : snapshot + deltas par clé, reprise par curseur avec détection de trou (`gap`), fraîcheur affichée, repli sondage automatique. **Non fait** : WSS sortant worker ↔ VPS (catégorie 03).
+- [x] Journaux en direct structurés : filtres (niveau, type, tâche, machine, période, texte), pagination, pause, lien de vue, export JSONL expurgé, cause probable et conseil par type d'événement ; alertes groupées/dédupliquées (cooldown 30 min, report 1 h/24 h) et notifications navigateur.
+- [~] Gestion machines et tâches : celle de la console existante (créer, pause, arrêt propre, limites, révocation, attribution). Migrer / mise à jour depuis l'interface : non fait (dépend de 03/04).
+- [~] UI responsive (barre d'onglets mobile, sans défilement horizontal), thème clair/sombre/système, navigation clavier, palette de commandes (Ctrl+K), vues enregistrées, PWA installable (manifeste + service worker qui ne met jamais l'API en cache) avec bandeau hors ligne. **Non fait** : favoris de tâches/machines, notifications push serveur (Web Push) — seules les notifications locales du navigateur ouvert existent.
+- [~] Tests : API/WebSocket sur coordinateur réel, navigateur réel (Chromium). **Non fait** : test de charge sur un vrai VPS et permissions multi-rôles avancées ; aucune commande arbitraire n'est exposée (inchangé).
 
 Spécifications : [Dashboard scientifique, sections 1–3, 6, 8–9](DASHBOARD_SCIENTIFIC_V2_PLAN.md) ; [backlog UX](RESEARCH_CENTER_FEATURE_BACKLOG.md) ; [Worker Manager, section 8](WORKER_MANAGER_V2_PLAN.md). Dépendances : API cohérente, états et événements canoniques (03), provenance (05). Une interface lecture seule peut être prototypée plus tôt ; ne pas donner des commandes fictives.
 

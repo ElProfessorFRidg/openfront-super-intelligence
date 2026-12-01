@@ -1,0 +1,22 @@
+const { chromium } = require('playwright'); const fs = require('fs'); const U = process.env.OFSI_URL; const T = process.env.OFSI_TOKEN;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push('PAGEERR ' + e.message)); page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()) });
+  await page.goto(U); await page.fill('#tok', T); await page.click('#loginForm button'); await page.waitForSelector('#app:not([hidden])');
+  await page.waitForFunction(() => document.getElementById('fresh').textContent.includes('En direct'), null, { timeout: 10000 }); console.log('fresh:', await page.innerText('#fresh'));
+  await page.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/accueil.png' });
+  await page.keyboard.press('g'); await page.keyboard.press('j'); await page.waitForSelector('#logs:not([hidden])'); console.log('hash:', await page.evaluate(() => location.hash));
+  await sleep(1000); fs.writeFileSync(process.env.OFSI_TRIGGER, '1');
+  await page.waitForFunction(() => document.getElementById('lrows').innerText.includes('task_failed'), null, { timeout: 8000 });
+  console.log('live row:', (await page.innerText('#lrows')).replace(/\n/g, ' | ').slice(0, 220)); await page.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/journaux.png' });
+  await page.fill('#lq', 'boom'); await page.click('#logForm button[type=submit]'); await sleep(1000); console.log('filtered:', await page.innerText('#lcount'), await page.evaluate(() => location.hash));
+  await page.keyboard.press('Control+k'); await page.fill('#palQ', 'diagn'); await page.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/palette.png' }); await page.keyboard.press('Enter'); await page.waitForSelector('#diag:not([hidden])');
+  await page.waitForSelector('#diagList .diag-item', { timeout: 8000 }); console.log('diag items:', await page.locator('#diagList .diag-item').count()); await page.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/diag.png' });
+  await page.keyboard.press('g'); await page.keyboard.press('a'); await page.waitForSelector('#alerts:not([hidden])'); await sleep(1500); console.log('bell:', await page.innerText('#bellN'), '| alerts:', await page.locator('.alert-card').count());
+  console.log('manifest:', await page.evaluate(() => document.querySelector('link[rel=manifest]').href)); console.log('sw:', await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r)));
+  await ctx.setOffline(true); await sleep(1500); console.log('offline banner:', await page.locator('#offlineBanner').count(), '|', await page.innerText('#fresh')); await page.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/offline.png' }); await ctx.setOffline(false);
+  const m = await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, deviceScaleFactor: 2 }); const mp = await m.newPage(); await mp.goto(U); await mp.fill('#tok', T); await mp.click('#loginForm button'); await mp.waitForSelector('#app:not([hidden])'); await sleep(2000); await mp.screenshot({ path: (process.env.OFSI_SHOTS||'.') + '/mobile.png' });
+  console.log('hscroll:', await mp.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth));
+  console.log('js errors:', JSON.stringify(errs)); await b.close(); if (errs.length) process.exit(2);
+})().catch(e => { console.error('FAIL', e.message); process.exit(1) });

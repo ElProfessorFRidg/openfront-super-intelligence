@@ -6,16 +6,18 @@ Roles et jetons (en-tete Authorization: Bearer ...) :
   worker  jeton propre a chaque machine (obtenu par enrolement, revocable individuellement) -> ses baux, ses artefacts, telechargements
 TLS : assure par Caddy (docker-compose) ou directement (--tls-cert/--tls-key). Ne jamais exposer ce port en clair sur Internet.
 Usage : python -m distributed.coordinator.server --data ./coord-data --port 8787"""
-import argparse, base64, hmac, json, os, re, ssl, sys, threading, time, traceback, pathlib, math
+import argparse, base64, hmac, json, os, re, select, ssl, sys, threading, time, traceback, pathlib, math
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
 from .planner import Planner
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B
+from . import realtime as RT
 
 UI = pathlib.Path(__file__).with_name("ui.html")
 CONSOLE_JS = pathlib.Path(__file__).with_name("console.js")
+REALTIME_JS = pathlib.Path(__file__).with_name("realtime.js")
 MAX_JSON = 4 * 2**20
 
 
@@ -31,7 +33,7 @@ class App:
     def __init__(self, data, admin_token, read_token="", pubkey="", quota_gb=5.0, max_artifact_mb=512, publisher=None):
         self.store = Store(data, quota_gb, max_artifact_mb); self.planner = Planner(self.store)
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
-        self.pubkey = pubkey; self.publisher = publisher; self.stop = threading.Event()
+        self.pubkey = pubkey; self.publisher = publisher; self.stop = threading.Event(); self.broker = RT.Broker(self)
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -127,6 +129,10 @@ class Handler(BaseHTTPRequestHandler):
     app: App = None
     protocol_version = "HTTP/1.1"
 
+    def handle(self):
+        try: super().handle()
+        except (ConnectionResetError, BrokenPipeError, TimeoutError): pass          # client parti en cours d'echange : sans trace d'erreur dans les journaux
+
     def log_message(self, fmt, *a):
         if os.environ.get("OFSI_COORD_VERBOSE"): sys.stderr.write("%s %s\n" % (self.address_string(), fmt % a))
 
@@ -156,6 +162,13 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/" and method == "GET": return self._send(200, raw=UI.read_bytes(), ctype="text/html; charset=utf-8")
             if p == "/console.js" and method == "GET":
                 return self._send(200, raw=CONSOLE_JS.read_bytes(), ctype="text/javascript; charset=utf-8")
+            if method == "GET" and p in ("/realtime.js", "/manifest.webmanifest", "/sw.js", "/icon.svg"):          # coquille statique publique (aucune donnee)
+                if p == "/realtime.js": return self._send(200, raw=REALTIME_JS.read_bytes(), ctype="text/javascript; charset=utf-8")
+                if p == "/manifest.webmanifest": return self._send(200, raw=J(RT.MANIFEST).encode(), ctype="application/manifest+json")
+                if p == "/icon.svg": return self._send(200, raw=RT.ICON_SVG.encode(), ctype="image/svg+xml")
+                self.send_response(200); b = RT.SW_JS.encode(); self.send_header("Content-Type", "text/javascript; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
+                self.send_header("Service-Worker-Allowed", "/"); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return self.wfile.write(b)
+            if p == "/api/v1/stream" and method == "GET": return self._stream()
             if p == "/api/v1/enroll" and method == "POST":
                 b = self._json(); r = app.store.enroll(b.get("enroll_token", ""), b.get("name", ""), b.get("hw", {}))
                 return self._send(200, {"worker_id": r[0], "token": r[1]}) if r else self._send(403, {"error": "jeton d'enrolement invalide, expire ou epuise"})
@@ -186,6 +199,44 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError) as e: return self._send(400, {"error": str(e)})
         except Exception as e:
             traceback.print_exc(); return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _stream(self):
+        """WebSocket (RFC 6455) : instantanes + deltas. Auth par sous-protocole `bearer.<jeton>` ; origine verifiee (anti CSWSH) ; roles admin/lecture seulement."""
+        app = self.app; h = self.headers
+        if "websocket" not in h.get("Upgrade", "").lower() or not h.get("Sec-WebSocket-Key"): return self._send(426, {"error": "WebSocket requis"})
+        origin = h.get("Origin", "")
+        if origin and urlparse(origin).netloc != h.get("Host", ""): return self._send(403, {"error": "origine refusee"})
+        tok = RT.token_from_protocols(RT.client_protocols(h)); role, _ = app.role({"Authorization": "Bearer " + tok}) if tok else (None, None)
+        if role is None: return self._send(401, {"error": "non authentifie"})
+        if role not in ("admin", "read"): return self._send(403, {"error": "interdit"})
+        with app.broker.lock:
+            if len(app.broker.conns) >= RT.MAX_CONN: return self._send(503, {"error": "trop de connexions temps reel"})
+        self.send_response(101, "Switching Protocols"); self.send_header("Upgrade", "websocket"); self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", RT.accept_key(h["Sec-WebSocket-Key"]))
+        if RT.PROTO in RT.client_protocols(h): self.send_header("Sec-WebSocket-Protocol", RT.PROTO)
+        self.end_headers(); self.wfile.flush(); self.close_connection = True
+        sock = self.connection; sock.settimeout(15); reader = RT.SockReader(sock); conn = RT.Conn(sock, reader, role)
+        try:
+            app.broker.hello(conn); app.broker.add(conn)
+            while conn.alive and not app.stop.is_set():
+                if not reader.buffered():
+                    r, _, _ = select.select([sock], [], [], RT.PING_EVERY)
+                    if not r:
+                        if time.time() - conn.last_pong > RT.PING_EVERY * 3: break
+                        conn.send_frame(9, b""); continue
+                op, data = RT.read_frame(reader)
+                if op == 8: conn.close(); break
+                if op == 9: conn.send_frame(10, data); continue
+                if op == 10: conn.last_pong = time.time(); continue
+                if op != 1: continue
+                try: m = json.loads(data.decode("utf-8"))
+                except ValueError: continue
+                conn.last_pong = time.time()
+                if m.get("op") == "resume": app.broker.hello(conn, int(m.get("after", 0)))
+                elif m.get("op") == "refresh": conn.sent = {}; conn.last_status = 0
+                elif m.get("op") == "ping": conn.send({"type": "pong", "t": time.time(), "n": m.get("n")})
+        except (RT.WSClosed, OSError, ValueError): pass
+        finally: conn.alive = False; app.broker.remove(conn)
 
     def _worker(self, method, p, w):
         app = self.app
@@ -243,6 +294,12 @@ class Handler(BaseHTTPRequestHandler):
                 t = app.tasks({"id": [m.group(1)], "limit": ["1"]})
                 return self._send(200, {**t[0], "events": app.events({"task": [m.group(1)], "limit": ["300"], "latest": ["1"]})}) if t else self._send(404, {"error": "inconnue"})
             if p == "/api/v1/events": return self._send(200, app.events(qs))
+            if p == "/api/v1/logs": return self._send(200, RT.query_logs(s, qs))
+            if p == "/api/v1/logs/export":
+                body = RT.export_jsonl(s, qs).encode(); self.send_response(200); self.send_header("Content-Type", "application/x-ndjson; charset=utf-8"); self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", 'attachment; filename="ofsi-journal-expurge.jsonl"'); self.send_header("Cache-Control", "no-store"); self.end_headers(); return self.wfile.write(body)
+            if p == "/api/v1/alerts": return self._send(200, RT.alerts(app))
+            if p == "/api/v1/diagnostics": return self._send(200, RT.diagnostics(app, app.broker))
             if p == "/api/v1/experiments": return self._send(200, app.status()["experiments"])
             if p == "/api/v1/versions":
                 rows = s.q("SELECT * FROM versions ORDER BY created DESC")

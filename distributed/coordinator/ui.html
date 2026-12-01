@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenFront SI · Supervision</title><meta name="theme-color" content="#10151d">
+<title>OpenFront SI · Supervision</title><meta name="theme-color" content="#10151d"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg">
 <script>
 try { document.documentElement.dataset.theme = localStorage.getItem('ofsi-theme') || 'dark'; } catch {}
 </script>
@@ -86,6 +86,16 @@ dialog::backdrop{background:#080c13bc}
 .operator-dialog details{margin:9px 0}
 .operation-summary{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 @media(max-width:780px){.header-actions{justify-content:flex-start}.header-actions label{white-space:nowrap}.brand h1{width:auto}.kpis{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
+#pages{display:flex;gap:6px;flex-wrap:wrap}#pages a{color:var(--fg);text-decoration:none;padding:6px 12px;border-radius:6px;min-height:34px}#pages a[aria-current=page]{background:var(--card);color:var(--acc);font-weight:700;box-shadow:inset 0 -2px var(--acc)}
+#bell{position:relative}#bellN{font-variant-numeric:tabular-nums}#bell.has{border-color:var(--warn);color:var(--warn)}
+#fresh.live{color:var(--ok)}#fresh.stale{color:var(--warn)}#fresh.off{color:var(--err)}
+.alert-card{border:1px solid var(--line);border-left:4px solid var(--edge);border-radius:8px;padding:10px 12px;margin:8px 0;background:var(--chip)}.alert-card.error{border-left-color:var(--err)}.alert-card.warning{border-left-color:var(--warn)}.alert-card.info{border-left-color:var(--acc)}
+.alert-card .why{color:var(--mut);font-size:13px}.diag-item{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.diag-item b{min-width:170px}
+#palette,#helpDlg{max-width:min(620px,94vw);width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:14px}#palette::backdrop,#helpDlg::backdrop{background:#0008}
+#palList li{padding:8px 10px;border-radius:6px;cursor:pointer}#palList li[aria-selected=true]{background:var(--chip);outline:1px solid var(--acc)}kbd{background:var(--chip);border:1px solid var(--edge);border-radius:4px;padding:0 5px;font-size:12px}
+#offlineBanner{position:sticky;top:0;z-index:5;background:var(--warn);color:#000;padding:6px 12px;text-align:center;font-weight:600}
+@media(max-width:780px){#pages{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--card);border-top:1px solid var(--line);justify-content:space-around;flex-wrap:nowrap;overflow-x:auto;padding:4px}#pages a{padding:10px 8px;font-size:12px;white-space:nowrap}body{padding-bottom:64px}#lview{max-height:50vh!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="login" hidden><h1>Coordinateur OpenFront SI</h1><p class="mut">Jeton d'administration (ou de lecture). Il reste dans cet onglet uniquement (sessionStorage).</p>
 <form id="loginForm"><label for="tok">Jeton d’accès</label><input id="tok" type="password" style="width:100%" autocomplete="off" required><p><button type="submit">Se connecter</button></p></form><p id="loginError" class="err" role="status"></p></div>
@@ -97,19 +107,19 @@ dialog::backdrop{background:#080c13bc}
 <a id="skip" href="#main">Aller au contenu</a>
 <header class="app-header">
 <div class="brand"><span class="brand-mark" aria-hidden="true">OF</span><div><h1>OpenFront SI</h1><span class="mut">Coordinateur distribué</span></div></div>
-<div class="header-actions"><span class="connection" id="sync">Connexion…</span><label>Thème <select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="system">Système</option></select></label><button onclick="logout()">Déconnexion</button></div>
+<div class="header-actions"><span class="chip" id="fresh" role="status" aria-live="polite" title="Fraîcheur des données">Connexion…</span><button type="button" id="bell" aria-label="Alertes" title="Alertes (g puis a)">🔔 <span id="bellN">0</span></button><button type="button" id="palBtn" aria-label="Commandes rapides" title="Commandes rapides (Ctrl+K)">⌘K</button><span class="connection" id="sync">Connexion…</span><label>Thème <select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="system">Système</option></select></label><button onclick="logout()">Déconnexion</button></div>
 </header>
 <main id="main">
 <div class="console-navigation wide">
-<nav aria-label="Sections du coordinateur"><a href="#queue">Tâches</a><a href="#fleet">Machines</a><a href="#metrics">Métriques</a><a href="#journalTitle">Journal</a><a href="#settings">Administration</a></nav>
+<nav id="pages" aria-label="Pages de la console"><a href="#/accueil" data-nav="accueil">Accueil</a><a href="#/taches" data-nav="taches">Tâches</a><a href="#/machines" data-nav="machines">Machines</a><a href="#/journaux" data-nav="journaux">Journaux</a><a href="#/diagnostics" data-nav="diagnostics">Diagnostics</a><a href="#/admin" data-nav="admin">Administration</a></nav>
 <label class="mut"><input type="checkbox" id="auto" checked> Actualisation automatique</label>
 </div>
-<section class="wide overview">
+<section class="wide overview" data-page="accueil taches machines" id="overview">
 <div class="section-heading"><div><h2>Vue d’ensemble</h2><p class="mut">Supervisez la file de calcul et les PC qui exécutent vos expériences.</p></div><span class="chip" id="roleLabel"></span></div>
 <div id="kp" class="kpis"></div>
 <p id="consoleNotice" role="status" class="mut" hidden></p>
 </section>
-<section class="wide" id="queue">
+<section class="wide" id="queue" data-page="taches">
 <div class="section-heading"><div><h2>File de tâches</h2><p class="mut">Sélectionnez une tâche pour voir son objectif, son état et ses paramètres.</p></div><button class="primary admin-only" id="newTask">Créer une tâche</button></div>
 <div class="toolbar queue-filters">
 <label>État <select id="fst"><option value="running,leased,suspending,ready,waiting,blocked,suspended,held">À suivre</option><option value="">Tous les états</option><option value="running,leased,suspending">En cours</option><option value="ready,waiting">En file</option><option value="blocked">Bloquées</option><option value="suspended,held">Suspendues</option><option value="failed">Échouées</option><option value="succeeded">Réussies</option><option value="cancelled">Annulées</option></select></label>
@@ -117,15 +127,15 @@ dialog::backdrop{background:#080c13bc}
 </div>
 <div class="scroll table-wrap"><table id="tasks"></table></div>
 </section>
-<section class="wide" id="fleet">
+<section class="wide" id="fleet" data-page="machines accueil">
 <div class="section-heading"><div><h2>Machines</h2><p class="mut">État, disponibilité et tâche en cours par PC.</p></div><button class="admin-only" onclick="newMachine()">Ajouter un ordinateur</button></div>
 <div id="workers" class="fleet-grid"></div>
 </section>
-<section id="metrics"><h2>Métriques de la tâche <span id="mt" class="mut"></span></h2><p id="taskProgress" class="mut">Sélectionnez une tâche.</p><select id="mkey" aria-label="Métrique"></select><svg id="chart" role="img" aria-label="Courbe de la métrique choisie"></svg></section>
-<section><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button class="admin-only" onclick="ackAll()">Tout acquitter</button></p></section>
-<section><h2>Expériences</h2><div class="scroll"><table id="exps"></table></div></section>
-<section><h2>Dépendances et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
-<section class="wide"><h2 id="journalTitle">Journal du coordinateur</h2>
+<section id="metrics" data-page="taches"><h2>Métriques de la tâche <span id="mt" class="mut"></span></h2><p id="taskProgress" class="mut">Sélectionnez une tâche.</p><select id="mkey" aria-label="Métrique"></select><svg id="chart" role="img" aria-label="Courbe de la métrique choisie"></svg></section>
+<section data-page="accueil"><h2>Interventions requises</h2><div class="scroll"><table id="att"></table></div><p><button class="admin-only" onclick="ackAll()">Tout acquitter</button></p></section>
+<section data-page="accueil taches"><h2>Expériences</h2><div class="scroll"><table id="exps"></table></div></section>
+<section data-page="taches"><h2>Dépendances et attentes</h2><div class="scroll"><table id="blk"></table></div></section>
+<section class="wide" data-page="" hidden id="legacyJournal"><h2 id="journalTitle">Journal du coordinateur (ancien)</h2>
 <div class="toolbar">
 <label>Niveau <select id="logFilter"><option value="all">Tous</option><option value="error">Erreurs et échecs</option><option value="warning">Alertes</option><option value="info">Informations</option><option value="success">Réussites</option></select></label>
 <button id="logPause" type="button">Mettre en pause</button>
@@ -136,7 +146,16 @@ dialog::backdrop{background:#080c13bc}
 <div id="journalView" class="scroll" tabindex="0" aria-label="Événements du coordinateur"><table><thead><tr><th>Heure</th><th>Événement</th><th>Tâche</th><th>Machine</th><th>Détails</th></tr></thead><tbody id="ev"></tbody></table></div>
 <p id="journalNote" class="mut" role="status">Les 500 derniers événements sont conservés dans cette vue.</p>
 </section>
-<section class="wide" id="settings"><h2>Administration</h2>
+<section class="wide" id="alerts" data-page="accueil" aria-labelledby="alertsTitle"><div class="section-heading"><div><h2 id="alertsTitle">Alertes</h2><p class="mut">Regroupées et dédupliquées : une alerte par cause, pas une par ligne de journal.</p></div><button type="button" id="notifBtn">Activer les notifications</button></div><div id="alertList" aria-live="polite"></div></section>
+<section class="wide" id="logs" data-page="journaux" aria-labelledby="logsTitle"><div class="section-heading"><div><h2 id="logsTitle">Journaux en direct</h2><p class="mut">Événements structurés avec cause probable et conseil. Les secrets sont masqués côté serveur.</p></div><span id="logLive" class="chip">…</span></div>
+<form class="toolbar" id="logForm" role="search"><label>Niveau <select id="lvl"><option value="">Tous</option><option value="error">Erreurs</option><option value="warning">Alertes</option><option value="info">Infos</option><option value="success">Réussites</option></select></label>
+<label>Période <select id="lper"><option value="3600">1 h</option><option value="86400" selected>24 h</option><option value="604800">7 jours</option><option value="0">Tout</option></select></label>
+<label>Type <input id="ltype" placeholder="task_failed…" autocomplete="off" size="14"></label><label>Tâche <input id="ltask" autocomplete="off" size="12"></label><label>Machine <input id="lworker" autocomplete="off" size="12"></label>
+<label>Recherche <input id="lq" type="search" placeholder="texte libre ( / )" autocomplete="off"></label><button type="submit">Filtrer</button></form>
+<div class="toolbar"><button type="button" id="lpause">Mettre en pause</button><button type="button" id="lolder">Charger plus ancien</button><button type="button" id="lexport">Exporter (JSONL expurgé)</button><button type="button" id="llink">Copier le lien de cette vue</button><span id="lcount" class="mut"></span></div>
+<div id="lview" class="scroll" tabindex="0" aria-label="Journaux" style="max-height:60vh"><table><thead><tr><th>Heure</th><th>Niveau · type</th><th>Tâche</th><th>Machine</th><th>Détails</th></tr></thead><tbody id="lrows"></tbody></table></div></section>
+<section class="wide" id="diag" data-page="diagnostics" aria-labelledby="diagTitle"><div class="section-heading"><div><h2 id="diagTitle">Diagnostics</h2><p class="mut">Tests du serveur et de cette session, avec le conseil adapté.</p></div><div class="toolbar"><button type="button" id="diagRun">Relancer les tests</button><button type="button" id="diagCopy">Copier le rapport</button></div></div><div id="diagList"></div></section>
+<section class="wide" id="settings" data-page="admin"><h2>Administration</h2>
 <div class="admin-grid">
 <div><h3>Jetons d’enrôlement</h3><div class="scroll"><table id="enr"></table></div></div>
 <div><h3>Machines révoquées</h3><div class="scroll"><table id="rev"></table></div></div>
@@ -144,6 +163,8 @@ dialog::backdrop{background:#080c13bc}
 <div><h3>Décisions d’attribution</h3><div class="scroll"><table id="dec"></table></div></div>
 </div></section>
 </main></div>
+<dialog id="palette" aria-label="Commandes rapides"><input id="palQ" type="search" placeholder="Aller à… / commande (Échap pour fermer)" aria-label="Commande" autocomplete="off" style="width:100%"><ul id="palList" role="listbox" style="list-style:none;margin:8px 0 0;padding:0;max-height:50vh;overflow:auto"></ul></dialog>
+<dialog id="helpDlg" aria-label="Raccourcis"><h2>Raccourcis clavier</h2><ul><li><kbd>Ctrl</kbd>+<kbd>K</kbd> : commandes rapides</li><li><kbd>g</kbd> puis <kbd>a</kbd> accueil · <kbd>t</kbd> tâches · <kbd>m</kbd> machines · <kbd>j</kbd> journaux · <kbd>d</kbd> diagnostics · <kbd>x</kbd> administration</li><li><kbd>/</kbd> : rechercher dans les journaux</li><li><kbd>?</kbd> : cette aide</li></ul><p><button onclick="document.getElementById('helpDlg').close()">Fermer</button></p></dialog>
 <dialog class="operator-dialog" id="operatorDialog" aria-labelledby="operatorTitle">
 <header><h2 id="operatorTitle"></h2><button type="button" id="operatorClose">Fermer</button></header>
 <div id="operatorBody"></div>
@@ -277,7 +298,7 @@ function renderEvents(){
  $('logErrors').disabled=!events.some(isError);
 }
 async function pollEvents(){
- if(!TOK || eventPaused || eventRequest)return;
+ if(!TOK || eventPaused || eventRequest || window.WSLIVE)return;
  const request=Symbol();
  eventRequest=request;
  try{
@@ -325,5 +346,6 @@ $('logCopy').onclick=()=>copyEvents($('logFilter').value);
 $('logErrors').onclick=()=>copyEvents('error');
 setupConsole();
 setInterval(pollEvents,2000);
-setInterval(()=>{if(TOK&&$('auto').checked)refresh()},5000);boot();
-</script></body></html>
+setInterval(()=>{if(TOK&&$('auto').checked&&!window.WSLIVE)refresh()},5000);boot();
+</script>
+<script src="/realtime.js"></script></body></html>
