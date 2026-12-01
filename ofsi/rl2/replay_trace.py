@@ -10,9 +10,10 @@ Inspecteur : pour chaque action decidee, on distingue
      erreur moteur), "inconnu" (non observable avec ce que le moteur expose : pas de retour par intent ; ex. emoji, don, attaque deja resolue).
 Le moteur ne renvoie AUCUN accuse de reception par intent : « accepte » signifie « effet attendu observe », jamais une confirmation interne.
 """
-import base64, struct, time, zlib
+import base64, json, os, struct, time, zlib
 
-FORMAT = 2                                     # format du fichier de trace (absent = 1 : decisions seules)
+LIVE_FLAG, LIVE_FILE, LIVE_MAX_BYTES = "LIVE", "live.json", 16384    # direct : demande (fichier depose par le worker), derniere image, borne par envoi
+FORMAT = 2                                    # format du fichier de trace (absent = 1 : decisions seules)
 REPLAY_V = 1
 UNIT_TYPES = ["City", "Port", "Defense Post", "Factory", "SAM Launcher", "Missile Silo", "Warship", "Transport", "Trade Ship", "Train",
               "Atom Bomb", "Hydrogen Bomb", "MIRV", "MIRV Warhead", "SAMMissile", "Shell"]
@@ -52,13 +53,13 @@ def decode_owners(own, gw, gh):
 class Recorder:
     """Une instance par partie tracee. `capture(sess, decision)` interroge le demon (lecture seule) et ajoute une image."""
 
-    def __init__(self, every=5, max_frames=40, size=120):
-        self.every, self.max_frames, self.size = max(1, every), max(2, max_frames), size
+    def __init__(self, every=5, max_frames=40, size=120, live=None):
+        self.every, self.max_frames, self.size = max(1, every), max(2, max_frames), size; self.live = live      # live : dossier du run (fichier LIVE = demande, live.json = derniere image)
         self.frames = []; self.names = {}; self.self_code = None; self.dims = None; self.ms = 0.0; self.bytes = 0; self.dropped = 0
 
     def due(self, decision): return decision % self.every == 0
 
-    def capture(self, sess, decision, final=False):
+    def capture(self, sess, decision, final=False, gid=None):
         t0 = time.perf_counter()
         try: r = sess.e.call("replay_view", size=self.size, agent=0)
         except Exception: return None
@@ -77,8 +78,22 @@ class Recorder:
         self.frames.append(f); self.bytes += len(own) + 12 * len(p) + 14 * len(u)
         if len(self.frames) > self.max_frames and not final:                # quota : on garde une image sur deux, l'intervalle double
             self.frames = self.frames[::2]; self.every *= 2; self.dropped += 1
+        if self.live: self.write_live(f, gid)
         self.ms += (time.perf_counter() - t0) * 1000
         return f
+
+    def write_live(self, f, gid=None):
+        """Spectateur en direct : SEULEMENT si le worker a depose le fichier LIVE (demande active) ; ecrit la derniere image (deja compacte) de facon atomique, sans historique."""
+        try:
+            if not os.path.exists(os.path.join(self.live, LIVE_FLAG)): return
+            t = round(time.time(), 1)
+            data = json.dumps({"v": 1, "t": t, "game": gid, "gw": self.dims["gw"], "gh": self.dims["gh"], "W": self.dims["W"], "H": self.dims["H"], "self": self.self_code,
+                               "names": {str(k): v for k, v in sorted(self.names.items())}, "unit_types": UNIT_TYPES, "frame": f}, separators=(",", ":"))
+            if len(data) > LIVE_MAX_BYTES: data = json.dumps({"v": 1, "t": t, "game": gid, "too_big": len(data)}, separators=(",", ":"))     # trop volumineuse : on le dit, on ne l'envoie pas
+            tmp = os.path.join(self.live, LIVE_FILE + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as fh: fh.write(data)
+            os.replace(tmp, os.path.join(self.live, LIVE_FILE))
+        except OSError: pass
 
     def to_json(self):
         return {"v": REPLAY_V, **(self.dims or {}), "self": self.self_code, "every_final": self.every, "names": {str(k): v for k, v in sorted(self.names.items())}, "frames": self.frames}

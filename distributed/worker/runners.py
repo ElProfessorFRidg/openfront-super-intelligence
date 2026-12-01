@@ -122,6 +122,25 @@ class Run:
         if not snap.exists(): tmp = snap.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, snap)
         self.last_ck = sha; return snap, sha
 
+    # --- spectateur en direct : fichier LIVE = demande active (lue par eval2 --live-dir), live.json = derniere image ; jamais dans le heartbeat ---
+    LIVE_MAX = 16384
+
+    def live_set(self, on):
+        f = self.rd / "LIVE"
+        try:
+            if on: f.touch()
+            else: f.unlink(missing_ok=True)
+        except OSError: pass
+
+    def live_read(self):
+        """Derniere image si elle est NOUVELLE depuis la derniere lecture, bornee a LIVE_MAX octets ; sinon None."""
+        f = self.rd / "live.json"
+        try:
+            st = f.stat()
+            if st.st_mtime_ns == getattr(self, "_live_m", None) or st.st_size > self.LIVE_MAX: return None
+            data = json.loads(f.read_text(encoding="utf-8")); self._live_m = st.st_mtime_ns; return data
+        except (OSError, ValueError): return None
+
     def progress(self, rows): return rows[-1] if rows else {}
     def result(self): return {"summary": f"code {self.rc}"}
     def artifacts(self): return []
@@ -192,7 +211,7 @@ class Eval(Run):
             base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
             out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/dist_{self.t['id']}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
-            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout] if int(p.get("trace") or 0) > 0 else []))
+            self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/dist_{self.t['id']}"] if int(p.get("trace") or 0) > 0 else []))
 
     def result(self):
         if self.t["kind"] == "eval":

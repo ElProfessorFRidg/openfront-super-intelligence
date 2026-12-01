@@ -57,7 +57,7 @@ def evaluate(agent, specs, envs=12, max_steps=1500, device=None, agent_params=""
     if trace is not None and trace_ids and replay:
         def _end(i, sess, info):
             gid = info["cfg"].get("_id")
-            if gid in recs: recs[gid].capture(sess, info["steps"], final=True)
+            if gid in recs: recs[gid].capture(sess, info["steps"], final=True, gid=gid)
         env.end_hook = _end
     done_ids = {}; usage = collections.Counter(); todo = {s["_id"] for s in specs}; t0 = time.time()
     try:
@@ -94,7 +94,7 @@ def evaluate(agent, specs, envs=12, max_steps=1500, device=None, agent_params=""
                         trace.setdefault(gid, {"cfg": {k: v for k, v in g.items()}, "steps": []})["steps"].append([int(env.steps[i]), round(float(env.pot[i]), 4), [[int(t), int(pt), int(x)] for t, pt, x in acts[i]]])
                         if replay:
                             rec = recs.setdefault(gid, RT.Recorder(**replay))
-                            if rec.due(env.steps[i]): rec.capture(env.sess[i], env.steps[i])
+                            if rec.due(env.steps[i]): rec.capture(env.sess[i], env.steps[i], gid=gid)
                             pre[i] = (gid, env.sess[i], env.sess[i].cur[0])
             rew, done, info = env.step(acts)
             for i, (gid, sess, st0) in pre.items():
@@ -129,14 +129,14 @@ def summarize(res):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--per", type=int, default=2, help="parties par (carte, difficulte)")
     ap.add_argument("--difficulties", default="Easy,Medium"); ap.add_argument("--maps", default="train+heldout", help="train | heldout | train+heldout | liste explicite de cartes separees par des virgules"); ap.add_argument("--nations", default="", help="'' (defaut du moteur) | disabled"); ap.add_argument("--bots", default="8,12"); ap.add_argument("--envs", type=int, default=12)
-    ap.add_argument("--seed0", type=int, default=1000000); ap.add_argument("--out", default=""); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--agent-params", default=""); ap.add_argument("--trace", type=int, default=0, help="enregistre les decisions de N parties reparties sur le lot (0 = aucune)"); ap.add_argument("--trace-out", default=""); ap.add_argument("--frame-every", type=int, default=5, help="image de replay toutes les K decisions des parties tracees (0 = aucune image)"); ap.add_argument("--frames-max", type=int, default=40, help="quota d'images par partie (au-dela : decimation 1/2)"); ap.add_argument("--frame-size", type=int, default=120, help="resolution max (blocs) du grand cote de la carte"); ap.add_argument("--sample", action="store_true", help="politique ECHANTILLONNEE (graine torch fixe) au lieu de gloutonne"); ap.add_argument("--only", default="", help="ne jouer que cette difficulte, EN CONSERVANT les memes identifiants/seeds de parties")
+    ap.add_argument("--seed0", type=int, default=1000000); ap.add_argument("--out", default=""); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--agent-params", default=""); ap.add_argument("--trace", type=int, default=0, help="enregistre les decisions de N parties reparties sur le lot (0 = aucune)"); ap.add_argument("--trace-out", default=""); ap.add_argument("--frame-every", type=int, default=5, help="image de replay toutes les K decisions des parties tracees (0 = aucune image)"); ap.add_argument("--frames-max", type=int, default=40, help="quota d'images par partie (au-dela : decimation 1/2)"); ap.add_argument("--frame-size", type=int, default=120, help="resolution max (blocs) du grand cote de la carte"); ap.add_argument("--live-dir", default="", help="dossier du run : si le fichier LIVE y existe, la derniere image de replay est ecrite dans live.json (spectateur en direct)"); ap.add_argument("--sample", action="store_true", help="politique ECHANTILLONNEE (graine torch fixe) au lieu de gloutonne"); ap.add_argument("--only", default="", help="ne jouer que cette difficulte, EN CONSERVANT les memes identifiants/seeds de parties")
     a = ap.parse_args(); maps = (TRAIN_MAPS if "train" in a.maps else []) + (HELDOUT_MAPS if "heldout" in a.maps else []) if a.maps in ("train", "heldout", "train+heldout") else [m for m in a.maps.split(",") if m]
     specs = make_specs(maps, a.difficulties.split(","), [int(x) for x in a.bots.split(",")], a.per, a.seed0, nations=a.nations or None)
     if a.only: specs = [x for x in specs if x["difficulty"] == a.only]
     tids = None
     if a.trace > 0 and specs: step = max(1, len(specs) // a.trace); tids = {sp["_id"] for sp in specs[::step][:a.trace]}
     tr = {} if tids else None
-    res, usage, secs = evaluate(a.agent, specs, a.envs, a.max_steps, agent_params=a.agent_params, sample=a.sample, trace_ids=tids, trace=tr, replay={"every": a.frame_every, "max_frames": a.frames_max, "size": a.frame_size} if a.frame_every > 0 else None); summ = summarize(res)
+    res, usage, secs = evaluate(a.agent, specs, a.envs, a.max_steps, agent_params=a.agent_params, sample=a.sample, trace_ids=tids, trace=tr, replay={"every": a.frame_every, "max_frames": a.frames_max, "size": a.frame_size, **({"live": a.live_dir} if a.live_dir else {})} if a.frame_every > 0 else None); summ = summarize(res)
     if tr is not None and a.trace_out:
         by = {r["cfg"]["_id"]: r for r in res}; ovh = tr.pop("_overhead", None)
         games = {str(g): {**v, "end": by[g]["end"] if g in by else None, "win": bool(by[g]["win"]) if g in by else None, "progress": by[g]["progress"] if g in by else None} for g, v in sorted(tr.items())}
