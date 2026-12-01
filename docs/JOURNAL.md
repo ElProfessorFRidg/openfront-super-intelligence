@@ -887,3 +887,12 @@ Non-confusion : collecte != evaluation ; le pilote ne consomme aucune graine de 
 ## STR-037 — Signal positif DAgger2 et rendement marginal des epoques — **ACCEPTEE PARTIELLEMENT (mesure du rendement marginal) ; reprise exacte DIFFEREE**
 Faits verifies dans `runs/bc_v5_dagger2/pretrain_report.json` : val 5,83 → 2,05 (monotone sur 12 epoques). La loss n'est pas la force : rendement STRATEGIQUE mesure sur graines de selection appariees : e05 6/30 → e08 16/30 → e11 18/30 survivants (victoires 0 → 2 → 3) ; e08 → e11 non significatif (p=0,80) alors que la loss baisse encore de 2,35 → 2,05 : **rendement strategique marginal decroissant** deja observable, sans extrapoler. La « remontee en partie » evoquee pour e08 n'est pas confirmee par mes chiffres (e08 16/30 est inferieur a e11 18/30 mais l'ecart n'est pas significatif).
 Limite technique : `pretrain.py` ne sauvegarde ni l'etat de l'optimiseur ni le RNG → pas de « reprise exacte » possible aujourd'hui ; a ajouter avant toute prolongation (differe, a faire si le plateau n'est pas atteint par dagger3). Mesure du cout : dagger2 = 10 055 s CPU pour 12 epoques ; courbe force/heure a documenter avec dagger3 (e08/e11). Aucun nombre d'epoques n'est impose ; arret sur plateau strategique, pas sur la loss.
+
+## Pilote World Medium (STR-038, 6 parties par agent, graines de developpement 73 000 001+, horizon 1000 pas = tick ≈ 20 182) — DESCRIPTIF, n=6
+Population reelle : 91 joueurs au depart (20 bots) et 171 (100 bots) ; duree moyenne par partie : v5 197 s, dagger3 136 s, dagger2-e11 97 s (parties de dagger2 plus courtes car morts plus precoces).
+| agent | survivants | victoires | part de territoire moyenne |
+|---|---|---|---|
+| teacher v5 | 6/6 | 0 | 0,260 |
+| dagger2 e11 | 4/6 | 0 | 0,114 |
+| dagger3 final (e11, val 1,80) | 6/6 | 0 | 0,223 |
+Lecture prudente : a l'horizon utilise (1000 decisions) AUCUNE victoire n'est possible pour personne sur World a cette population (pas de vainqueur avant ≈ 20 000 ticks) : le critere « victoire » est donc non informatif ici et un horizon plus long est necessaire pour une victoire officielle (a prevoir avec le budget CPU). n=6 : aucune conclusion de force ; l'ecart dagger3 (0,223) vs v5 (0,260) en territoire est descriptif, non teste. Traces STR-002 non extraites a ce stade. Prochaine etape : evaluation de selection dagger3 (30 parties, en cours) puis horizon long sur World pour v5 et le meilleur modele.
