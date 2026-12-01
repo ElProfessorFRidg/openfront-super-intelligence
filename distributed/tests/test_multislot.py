@@ -119,7 +119,8 @@ class MultiSlotInfra(unittest.TestCase):
         c.submit({"experiment": {"id": "e_ms"}, "tasks": [{"id": i, "name": i, "kind": "synthetic", "params": {"steps": 40, "step_s": 0.25, "ckpt_every": 2, "tag": i},
                                                            "est_cost": 10, "unit": "seconds"} for i in ids]})
         both = lambda: (lambda ts: ts if all(t["status"] == "running" and t["progress"].get("step", 0) >= 4 and t["checkpoint_sha"] for t in ts) else None)([c.task(i) for i in ids])
-        ts = c.wait(both, 90, what=lambda: {i: (c.task(i)["status"], c.task(i)["progress"]) for i in ids})
+        ts = c.wait(both, 90, what=lambda: {**{i: (c.task(i)["status"], c.task(i)["progress"]) for i in ids}, "worker": [w.get("idle_reason") for w in c.admin.get("/api/v1/workers")],
+                                            "log": (c.workers["M"]["dir"] / "worker.log").read_text(encoding="utf-8", errors="replace")[-3000:]})
         self.assertEqual(len({t["lease_worker"] for t in ts}), 1, "les deux taches doivent tourner sur LE MEME worker")
         self.assertNotEqual(ts[0]["lease_id"], ts[1]["lease_id"])
         runs = list((c.workers["M"]["dir"] / "data" / "versions").glob("*/runs/dist_ms_*_*"))
