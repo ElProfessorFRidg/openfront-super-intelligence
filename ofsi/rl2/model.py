@@ -70,7 +70,7 @@ class PolicyV2(nn.Module):
         used = torch.zeros(B, S.NT, dtype=torch.bool, device=dev); alive = torch.ones(B, dtype=torch.bool, device=dev)
         prev = torch.zeros(B, self.d, device=dev, dtype=ctx.dtype)
         bank_k = self.ptr_k(bank)                                                                             # [B,NB,d]
-        types, ptrs, params, par_logits = [], [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
+        types, ptrs, params, par_logits, ptr_scores = [], [], [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
         for k in range(M):
             q = self.q_in(ctx + prev)
             tl = self.type_head(q).float()
@@ -92,7 +92,7 @@ class PolicyV2(nn.Module):
             pm = o["ptr_mask"][torch.arange(B, device=dev), t]                                                # [B,NB]
             sc = sc.masked_fill(~pm, NEG); pm_any = pm.any(-1)
             sc = torch.where(pm_any.unsqueeze(-1), sc, torch.zeros_like(sc))                                  # evite NaN si aucun candidat
-            pd = torch.distributions.Categorical(logits=sc)
+            pd = torch.distributions.Categorical(logits=sc); ptr_scores.append(sc)
             if actions is None: p = sc.argmax(-1) if greedy else pd.sample()
             else: p = actions["ptrs"][:, k]
             p = torch.where(has_ptr, p, torch.zeros_like(p))        # sans pointeur : indice 0 FORCE avant tout usage (sinon echantillonnage != reevaluation)
@@ -108,7 +108,7 @@ class PolicyV2(nn.Module):
             used = used | F.one_hot(t, S.NT).bool(); used[:, S.T["STOP"]] = False
             prev = prev + temb * alive.unsqueeze(-1)
             alive = alive & (t != S.T["STOP"])
-        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0, "param_logits": torch.stack(par_logits, 1)}
+        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0, "param_logits": torch.stack(par_logits, 1), "ptr_scores": torch.stack(ptr_scores, 1)}
 
 
 def collate(obs_list, device):
