@@ -784,3 +784,8 @@ Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, expos
 ## 2026-12-01 — Categorie 06 : ligue, Pareto, strates, rapports
 - `ext_reports.py` (routes `/api/v1/x/reports/{league,pareto,checkpoints,strata,comparison}`) : Bradley-Terry/Elo sur paires discordantes appariees, bootstrap deterministe, Pareto cpu/gpu reels, stratification carte x difficulte appariee, rapports MD/HTML. Page Comparateur : onglets Ligue et Qualite/cout, filtre de graine, export SVG/PNG, boutons de rapport.
 - Tests : `test_reports` (Python, application factice) et fonctions JS de `stats.js` via Node. Non valide sur des donnees reelles de production (aucune ligue reelle disponible) ; export PNG non teste en navigateur.
+## 2026-12-01 — Catégorie 09 : gouvernance, suivi de livraison, suggestions append-only (agent)
+- Ajout : `docs/governance/` (ADR, REVIEWS, TEST_PLAN, delivery.json), `distributed/coordinator/ext_governance.py` (GET suivi, POST suggestions), page « Suivi », `distributed/tests/test_governance.py`.
+- Mesuré : `python3 -W ignore -m unittest distributed.tests.test_governance` : 17 tests OK. Syntaxe du module JS vérifiée avec `node --check`.
+- Constat : la roadmap et `distributed/` n'existent pas sur la branche de départ `worktree-agent-afa302a8bf24c6b54` ; le travail est posé sur `governance/cat09-suivi`, issu de `plan/worker-manager-v2` (e3d61a4).
+- Aucun lot validé. Non vérifié : Hugging Face réel, Windows réel, GPU, VPS, accessibilité. Les suggestions sont stockées mais aucune interface de validation humaine n'existe encore.

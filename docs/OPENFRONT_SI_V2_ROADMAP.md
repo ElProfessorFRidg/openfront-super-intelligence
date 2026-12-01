@@ -165,10 +165,10 @@ Spécifications : [Strategy Lab, sections 4–6 et 8–10](STRATEGY_LAB_V2_PLAN.
 
 ## 09 — Collaboration IA, validation et gouvernance
 
-- [ ] Revue contradictoire par catégorie, décisions ADR, questions ouvertes et risques ; contributions attribuées, append-only.
-- [ ] Suggestions d'IA, brouillons de tâches, notes, rapports et décisions humaines ; permissions explicites, aucune exécution arbitraire.
-- [ ] Plan de tests transversal : sécurité, compatibilité, intégration Windows/Linux, vraie simulation moteur, tests scientifiques, charge VPS, accessibilité et rollback.
-- [ ] Suivi de livraison par lot et PR : responsable, dépendances, critères d'acceptation, liens tests, état (proposé → validé), résultats négatifs conservés.
+- [~] Revue contradictoire par catégorie, décisions ADR, questions ouvertes et risques ; contributions attribuées, append-only. **Fait** : `docs/governance/ADR.md` (13 entrées : décisions réelles, statuts honnêtes), `docs/governance/REVIEWS.md` (registre append-only, couverture par catégorie). **Reste** : revues dédiées pour les catégories 04, 05, 07 et 08 ; arbitrage des WM-ADR-02 à 07.
+- [~] Suggestions d'IA, brouillons de tâches, notes, rapports et décisions humaines ; permissions explicites, aucune exécution arbitraire. **Fait** : `POST /api/v1/x/governance/suggestions` (admin, append-only en base par triggers, statut proposé, jamais exécutée, testé). **Reste** : interface de validation humaine, brouillons de tâches et notes.
+- [~] Plan de tests transversal : sécurité, compatibilité, intégration Windows/Linux, vraie simulation moteur, tests scientifiques, charge VPS, accessibilité et rollback. **Fait** : `docs/governance/TEST_PLAN.md` relie chaque catégorie aux tests réels. **Trous connus, non couverts** : matériel Windows réel, GPU CUDA, VPS réel, Hugging Face réel, accessibilité WCAG, rollback en production.
+- [~] Suivi de livraison par lot et PR : responsable, dépendances, critères d'acceptation, liens tests, état (proposé → validé), résultats négatifs conservés. **Fait** : `docs/governance/delivery.json` (13 lots) et page « Suivi » (`distributed/coordinator/web/js/pages/governance.js`). **Aucun lot validé** : aucun responsable n'est assigné et aucune validation indépendante n'existe. Tests : `distributed/tests/test_governance.py`.
 
 Spécifications : [Revue collaborative](WORKER_MANAGER_V2_REVIEW.md), [backlog créatif](RESEARCH_CENTER_FEATURE_BACKLOG.md). Les critiques existantes et maquettes sont conservées.
 
