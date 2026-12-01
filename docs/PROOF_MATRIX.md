@@ -55,3 +55,24 @@ Règle : un statut ne monte que sur une MESURE reproductible citée ; « le code
 3. §35 : câbler l'ordonnanceur (utile surtout avec plus de cœurs/GPU) ; §43 : exécuter de vrais cycles d'orchestration ; §33 : évolution/découverte stratégique (aucun code).
 4. §45 : (fait en partie) ajouter la détection de nouveau champion et tester le toast Windows.
 5. §7 : audit de performance du plan.
+
+## Mise à jour 2026-11-30 — représentativité (§47–50) : état réel, sans embellissement
+| Exigence | Statut | Preuve / limite |
+|---|---|---|
+| Cartes officielles réelles (World, Europe, continents, ...) | **FAIT (jeux de développement)** | `registry/maps_official.json` (148 cartes) ; `ofsi/rl2/eval_big.py`, `realistic.py` ; collectes sur 10 cartes d'entraînement, évaluations sur Europe/NorthAmerica/Asia/SouthAmerica (développement). **Non fait** : cartes de confirmation réservées (GiantWorldMap, Australia, MiddleEast) |
+| 20 → 400 joueurs, bots vs nations distingués | **PARTIEL** | populations de départ vérifiées (`benchmarks/big_teacher_v1.json`, `types_depart`) ; observation v3 (64 joueurs + agrégat) ; entraînement/évaluation surtout 20 et 100 bots ; 200/300+ très peu |
+| Limite 24 joueurs levée | **FAIT (observation)** | `OFSI_OBS=v3`, `test_obs_v3.py` 6/6 ; 5 modèles v3 entraînés seulement par imitation |
+| Données massives | **PARTIEL** | 265 k décisions (mauvais professeur) + 60 k (professeur de référence) ; loin du million ; couverture mesurée : 11/32 types (`benchmarks/coverage_teacher.json`) |
+| Couverture des 32 mécaniques | **TECHNIQUE seulement** | `docs/AUDIT_ACTIONS.md` : 30/30 types jouables exécutables et masques vrais ; **maîtrise tactique non établie ; aucune mécanique ajoutée n'améliore le professeur** (`t4prof_*`, 18 parties appariées) |
+| Auto-jeu, RL, population, recherche, adaptation (intégrés + contribution) | **NON DÉMONTRÉ** | PPO ancré : aucun gain à 34 k décisions (p = 1) ; planificateur sur parties réelles : sans effet (8 changements d'action / 321 recherches) ; ligue/évolution non rebranchées sur v3 |
+| Dépasser le professeur | **NON ATTEINT** | meilleur modèle imité 2/18 survie contre 14/18 (horizon 1000) ; **erreur découverte : les démonstrations venaient d'un professeur plus faible (5/18)** ; imitation du bon professeur en cours |
+| Validation représentative (carte/difficulté/nb joueurs/adversaire, puissance suffisante) | **PARTIEL** | protocole apparié, McNemar, IC bootstrap ; n = 16–48 (puissance faible : ±15–20 pts) ; `docs/PLAN_EXPERIENCES.md` §3 (tailles d'échantillon par effet) |
+| Optimisation grandes parties (débit, parallélisme) | **PARTIEL** | 10–20 déc./s sur 4 cœurs cloud ; goulot moteur (§6) ; PC 16 cœurs en ligne via coordinateur, **bloqué par une erreur moteur Windows (cause racine trouvée, correctif non déployé)** |
+| Tableau de bord HTML branché sur le vrai moteur | **FAIT, PARTIELLEMENT VÉRIFIÉ** | `ofsi/viewer/` : tests de cohérence 21 vérifications / profils 10/10 rejoués ; Playwright/rendu non rejoués ; non testé sous Windows/GPU |
+| Données du tableau de bord → entraînement (séparées de l'évaluation) | **FAIT (protocole), non utilisé à grande échelle** | `ofsi/viewer/record.py`, manifeste ; `test_record.py` 22/22 (annoncé par le sous-agent) |
+| Méthodologie / intégrité | **FAIT et AUDITÉ** | 12 bots (bug), perte de validation non comparable (corrigé), cache d'évaluation versionné, NaN n'écrase plus un checkpoint, reprise sans rejeu, promotion avec puissance minimale (`docs/JOURNAL.md`) |
+| Calcul distribué (coordinateur VPS) | **EN LIGNE, non exploité** | coordinateur sur Coolify, 2 machines ; premières tâches : bug d'évaluation silencieux corrigé ; version signée à publier par le propriétaire de la clé |
+**Bannière honnête : VALIDATION PARTIELLE.** **Un résultat démontré** : le professeur v5 (troupes dynamiques déduites des règles exactes du moteur, réserve de défense) survit **59/66 contre 39/66** pour v2 (McNemar exact p = 8,8e-5, victoires non inférieures 22/20, territoire +0,133 [+0,038 ; +0,218]), protocole pré-enregistré, graines neuves, cartes de DÉVELOPPEMENT. **Non démontré** : confirmation sur cartes réservées, 200–400 bots, un modèle NEURONAL qui bat une référence (le meilleur reste très en dessous), la supériorité face aux humains (aucune donnée).
+
+**2026-12-01 — modèle neuronal** : imitation de v5 avec grille de fractions fine (24 niveaux) : survie 43/66 contre v2 39/66 (p = 0,56, **parité**), contre v5 59/66 (p = 0,001, inférieur) ; victoires 5/66 contre 20 (v2) et 22 (v5) ; territoire −0,117 vs v2. **Aucune référence battue** ; première parité de survie d'un réseau avec le professeur v2 sur graines neuves (cartes de développement).
+**Correctif 2026-12-01** : la parité de survie du réseau (43/66 contre 39/66) n'est **pas reproduite** par le checkpoint suivant, retenu par la validation (26/66, p = 0,015 contre v2). Résultat non fiable tant que la sélection de checkpoints n'est pas faite sur la force de jeu.

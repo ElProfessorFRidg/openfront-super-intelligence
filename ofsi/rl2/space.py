@@ -9,7 +9,8 @@ OBS_PROFILE = os.environ.get("OFSI_OBS", "v2")
 N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if OBS_PROFILE == "v3" else 24)); AGG = OBS_PROFILE == "v3" or os.environ.get("OFSI_AGG") == "1"
 
 M_SUB = 3                                   # actions par decision (autoregressif, doublons de type interdits)
-FRACS = np.array([0.05, 0.15, 0.30, 0.50, 0.80], dtype=np.float32)
+FRAC_PROFILE = os.environ.get("OFSI_FRACS", "v1")      # "v1" : 5 fractions historiques (5, 15, 30, 50, 80 %) ; "fine" : 24 niveaux GEOMETRIQUES de 0,05 % a 95 % (mesure sur le professeur v5 : fraction mediane d'expansion neutre 0,4 %, bateaux 0,2 %, attaque de joueur 11 % ; la grille v1 sur-envoie jusqu'a ×12)
+FRACS = (np.geomspace(0.0005, 0.95, 24) if FRAC_PROFILE == "fine" else np.array([0.05, 0.15, 0.30, 0.50, 0.80])).astype(np.float32)
 TYPES = ["STOP", "ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT", "BUILD_City", "BUILD_Port", "BUILD_Defense Post", "BUILD_Factory", "BUILD_SAM Launcher", "BUILD_Missile Silo",
          "UPGRADE", "NUKE_Atom Bomb", "NUKE_Hydrogen Bomb", "NUKE_MIRV", "BUILD_Warship", "MOVE_WARSHIPS", "CANCEL_ATTACK", "CANCEL_BOAT", "DELETE_UNIT",
          "ALLY_REQUEST", "ALLY_REJECT", "ALLY_EXTEND", "ALLY_BREAK", "TARGET_PLAYER", "DONATE_GOLD", "DONATE_TROOPS", "EMBARGO_ON", "EMBARGO_OFF",

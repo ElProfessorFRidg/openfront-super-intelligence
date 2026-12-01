@@ -9,10 +9,11 @@ NEG = -1e9
 
 
 class PolicyV2(nn.Module):
-    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None):
+    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None):
+        assert n_fracs in (None, len(S.FRACS)), f"grille de fractions du checkpoint ({n_fracs} niveaux) != processus ({len(S.FRACS)} : OFSI_FRACS={S.FRAC_PROFILE}) : lancer avec OFSI_FRACS={'fine' if n_fracs == 24 else 'v1'}"
         assert n_players in (None, S.N_PLAYERS) and agg in (None, bool(S.AGG)), f"profil d'observation du checkpoint (n_players={n_players}, agg={agg}) != profil du processus (n_players={S.N_PLAYERS}, agg={S.AGG}) : lancer avec OFSI_OBS={'v3' if (n_players or 0) > 24 else 'v2'}"
         super().__init__()
-        self.d = d; self.arch = {"d": d, "layers": layers, "heads": heads, "ff": ff, "n_players": S.N_PLAYERS, "agg": bool(S.AGG)}      # recopie dans chaque checkpoint (portabilite : un reseau plus gros doit se recharger partout)
+        self.d = d; self.arch = {"d": d, "layers": layers, "heads": heads, "ff": ff, "n_players": S.N_PLAYERS, "agg": bool(S.AGG), "n_fracs": len(S.FRACS)}      # recopie dans chaque checkpoint (portabilite : un reseau plus gros doit se recharger partout)
         mlp = lambda i: nn.Sequential(nn.Linear(i, d), nn.GELU(), nn.Linear(d, d))
         self.e_self, self.e_pl, self.e_un, self.e_at = mlp(S.S_DIM), mlp(S.FP), mlp(S.FU), mlp(S.FA)
         self.kind = nn.Embedding(5, d)                                  # self / joueur / unite / attaque / grille
@@ -61,7 +62,7 @@ class PolicyV2(nn.Module):
         return self.value(ctx).squeeze(-1).float()
 
     # ---------- decodage autoregressif ----------
-    def act(self, o, actions=None, greedy=False):
+    def act(self, o, actions=None, greedy=False, greedy_params=False):
         """o : dict de tenseurs (batch). actions=None -> echantillonne ; sinon teacher forcing sur (types, ptrs, params) [B,M].
         Retourne dict : types, ptrs, params [B,M], logp [B] (somme), entropy [B], value [B]."""
         ctx, bank, _ = self.encode(o)
@@ -69,13 +70,14 @@ class PolicyV2(nn.Module):
         used = torch.zeros(B, S.NT, dtype=torch.bool, device=dev); alive = torch.ones(B, dtype=torch.bool, device=dev)
         prev = torch.zeros(B, self.d, device=dev, dtype=ctx.dtype)
         bank_k = self.ptr_k(bank)                                                                             # [B,NB,d]
-        types, ptrs, params = [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
+        types, ptrs, params, par_logits = [], [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
         for k in range(M):
             q = self.q_in(ctx + prev)
             tl = self.type_head(q).float()
             m = o["type_mask"] & ~used
             m[:, S.T["STOP"]] = m[:, S.T["STOP"]] | (o["type_mask"][:, S.T["STOP"]])
             tl = tl.masked_fill(~m, NEG)
+            if k == 0: tp0 = torch.softmax(tl, -1)                                  # distribution des TYPES au premier pas (diagnostic : confiance/hesitation ; gratuit)
             if actions is None:
                 dist = torch.distributions.Categorical(logits=tl); t = tl.argmax(-1) if greedy else dist.sample()
             else:
@@ -97,16 +99,16 @@ class PolicyV2(nn.Module):
             lpp = pd.log_prob(p); enp = pd.entropy()
             sel = bank[torch.arange(B, device=dev), p]
             par_l = self.param_head(torch.cat([q + temb, sel], -1)).float(); prd = torch.distributions.Categorical(logits=par_l)
-            if actions is None: pr = par_l.argmax(-1) if greedy else prd.sample()
+            if actions is None: pr = par_l.argmax(-1) if (greedy or greedy_params) else prd.sample()
             else: pr = actions["params"][:, k]
             lpr = prd.log_prob(pr); enr = prd.entropy(); has_par = alive & self.uses_param[t]
             logp = logp + torch.where(alive, lp, 0 * lp) + torch.where(has_ptr, lpp, 0 * lpp) + torch.where(has_par, lpr, 0 * lpr)
             ent = ent + torch.where(alive, en, 0 * en) + torch.where(has_ptr, enp, 0 * enp) + torch.where(has_par, enr, 0 * enr)
-            types.append(t); ptrs.append(p); params.append(torch.where(has_par, pr, torch.zeros_like(pr)))
+            types.append(t); ptrs.append(p); params.append(torch.where(has_par, pr, torch.zeros_like(pr))); par_logits.append(par_l)
             used = used | F.one_hot(t, S.NT).bool(); used[:, S.T["STOP"]] = False
             prev = prev + temb * alive.unsqueeze(-1)
             alive = alive & (t != S.T["STOP"])
-        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float()}
+        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0, "param_logits": torch.stack(par_logits, 1)}
 
 
 def collate(obs_list, device):
