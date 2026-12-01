@@ -502,7 +502,7 @@ class ConnectCodeTests(TmpHome):
         fn = src[src.index("const CRC = "):src.index("export function showEnroll")].replace("export function", "function")
         cases = [("https://ofsi.exemple.fr", "enr_x", "", ""), ("http://127.0.0.1:8787/", "enr_" + "Z9_-" * 10, "cd" * 32, "https://r.fr/")]
         js = fn + "\nconst C=" + json.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>connectCode(...c))))"
-        out = json.loads(subprocess.run([node, "--input-type=module"], input=js, capture_output=True, text=True, check=True).stdout)
+        out = json.loads(subprocess.run([node, "--input-type=module"], input=js, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         self.assertEqual(out, [CC.encode(*c) for c in cases])
 
     def test_express_wizard_with_only_the_code_configures_everything(self):

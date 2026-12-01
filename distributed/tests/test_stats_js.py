@@ -10,7 +10,7 @@ STATS = pathlib.Path(__file__).resolve().parents[1] / "coordinator" / "web" / "j
 
 def node(expr):
     code = f"import * as S from '{STATS.as_uri()}'; console.log(JSON.stringify({expr}))"
-    r = subprocess.run(["node", "--input-type=module", "-"], input=code, capture_output=True, text=True, timeout=60)         # par stdin : la ligne de commande Windows est limitee (WinError 206)
+    r = subprocess.run(["node", "--input-type=module", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=60)         # par stdin : la ligne de commande Windows est limitee (WinError 206)
     if r.returncode: raise AssertionError(r.stderr)
     return json.loads(r.stdout)
 
