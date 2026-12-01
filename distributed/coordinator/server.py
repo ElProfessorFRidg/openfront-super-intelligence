@@ -426,6 +426,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif act == "allow": db.execute("UPDATE workers SET revoked=0 WHERE id=?", (wid,))          # reautorisation : le worker reprend tout seul
                 elif act == "limits": db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["value"]), wid))
                 elif act == "canary": db.execute("UPDATE workers SET canary=? WHERE id=?", (1 if b.get("value", True) else 0, wid))
+                elif act == "rename":                                  # nom affiche seulement (l'identifiant et le jeton ne changent pas)
+                    name = re.sub(r"[\x00-\x1f<>]", "", str(b.get("value") or "")).strip()[:60]
+                    if not name: raise ValueError("nom vide")
+                    db.execute("UPDATE workers SET name=? WHERE id=?", (name, wid))
                 elif act in ("stop", "update", "restart"): db.execute("UPDATE workers SET command=? WHERE id=?", (act, wid))
                 elif act in ("autostart_on", "autostart_off"):     # etat voulu, durable : applique par le worker des qu'il est joignable, puis rapporte
                     db.execute("UPDATE workers SET autostart_want=? WHERE id=?", ("on" if act == "autostart_on" else "off", wid))

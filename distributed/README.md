@@ -193,7 +193,9 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    **Pilotage depuis l'interface (agent ≥ 1.5)** — chaque carte de machine affiche l'état du démarrage automatique (activé tous utilisateurs / ce compte / désactivé / erreur) et propose :
    *Mettre en pause / Reprendre* (le worker reste vivant et joignable : réversible à distance, c'est le bon « interrupteur »), *Redémarrer le worker* (arrêt propre puis relance par le lanceur après ~30 s),
    *Arrêter le worker*, *Activer / Désactiver le démarrage auto*, *Annuler la demande*, *Limites*, *Révoquer / Réautoriser*. API : `POST /api/v1/workers/<id>/control`
-   `{"action": "pause|resume|restart|stop|autostart_on|autostart_off|autostart_cancel|revoke|allow|limits"}`.
+   `{"action": "pause|resume|restart|stop|autostart_on|autostart_off|autostart_cancel|revoke|allow|limits|canary|rename"}` (`rename` : `value` = nouveau nom affiché, 60 caractères max ; l'identifiant et le jeton ne changent pas).
+   Tableau de bord unique (`coordinator/web/`, l'ancienne console `console.js`/`ui.html` est retirée) : menu « ⋯ » de chaque machine (pause, redémarrage, arrêt, démarrage auto, limites, **renommer**, **mode canari**, révocation) ;
+   Administration → **Interventions** (liste des alertes avec acquittement unitaire ou global), **Expériences** (pause, **priorité**, **annulation**) ; tiroir d'une tâche → **Version du code…** (re-pointer une tâche non en cours après un correctif, ou « dernière approuvée »).
    Le démarrage automatique est un **état voulu durable** : le coordinateur le redemande à chaque appel du worker tant que l'état rapporté diffère (PC hors ligne = appliqué à sa reconnexion) ;
    le worker l'applique via `autostart.ps1` (`-NoStart` / `-Remove -KeepRunning`, il ne se tue pas lui-même), relit l'état et le rapporte ; un échec (typiquement : droits administrateur
    absents pour la tâche SYSTEM) annule la demande et lève une alerte dans l'interface. **Limite assumée** : un worker *arrêté* (processus terminé) ne peut pas être relancé à distance — rien n'écoute

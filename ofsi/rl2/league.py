@@ -28,11 +28,27 @@ class TeacherAgent:
     def act(self, obs, st, costs, cands): return self.t.act(obs, st, costs, cands)
 
 
+class IsolatedRNG:
+    """Flux RNG PRIVE d'un agent (STR-010/015) : le RNG global de torch est partage ; plusieurs agents dans un processus (ligue) ou la construction/mise en cache du modele modifiaient le flux. Ici l'etat est sauvegarde/restaure
+    autour de chaque decision : independant de l'ordre de creation, du cache chaud/froid et des autres agents."""
+    def __init__(self, seed):
+        import torch
+        self.torch = torch; cur = torch.get_rng_state(); torch.manual_seed(seed); self.state = torch.get_rng_state(); torch.set_rng_state(cur)
+    def __enter__(self): self._cur = self.torch.get_rng_state(); self.torch.set_rng_state(self.state); return self
+    def __exit__(self, *a): self.state = self.torch.get_rng_state(); self.torch.set_rng_state(self._cur)
+
+
+CAPS = {"ATTACK_NEUTRAL": 0.26, "BOAT": 0.30}      # maxima observes dans data/demos_v5 (0,259 et 0,85 pour le bateau mais 98,3 % <= 0,30) : voir docs/JOURNAL.md (STR-004)
+
+
 class NeuralAgent:
     _cache = {}
-    def __init__(self, ckpt, device=None, sample=True, seed=0):
+    def __init__(self, ckpt, device=None, sample=True, seed=0, param_mode="sample", isolate_rng=False):
+        self.param_mode = param_mode      # "sample" (defaut) | "greedy" (fraction = mode, type/cible echantillonnes) | "cap" (fraction ECRETEE au support des demonstrations du professeur v5 : neutre <= 0,26, bateau <= 0,30)
         import torch
-        torch.manual_seed(seed); self.sample = sample          # ECHANTILLONNE par defaut : le decodage glouton fausse les politiques PPO (cf. journal 2026-11-26)
+        self.isolate = IsolatedRNG(seed) if isolate_rng else None      # defaut False : comportement historique (RNG global) conserve pour reproduire les benchmarks/traces existants
+        if not isolate_rng: torch.manual_seed(seed)
+        self.sample = sample          # ECHANTILLONNE par defaut : le decodage glouton fausse les politiques PPO (cf. journal 2026-11-26)
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         from ofsi.rl2.model import PolicyV2, collate
         from ofsi.rl2 import ckpt as C
@@ -44,27 +60,40 @@ class NeuralAgent:
         self.m = NeuralAgent._cache[key]
     def act(self, obs, st, costs, cands):
         T = self.torch
-        with T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample)
+        import contextlib
+        with (self.isolate if self.isolate is not None else contextlib.nullcontext()), T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample, greedy_params=(self.param_mode == "greedy"))
+        self.last_diag = {"type_probs0": out["type_probs0"][0].float().cpu().numpy(), "entropy": float(out["entropy"][0]), "value": float(out["value"][0])}      # diagnostic (trace_game)
         A = []
         for k in range(S.M_SUB):
             t = int(out["types"][0, k])
             if t == S.T["STOP"]: break
-            A.append((t, int(out["ptrs"][0, k]), int(out["params"][0, k])))
+            par = int(out["params"][0, k])
+            if self.param_mode == "cap" and S.TYPES[t] in CAPS:                          # decodage a support restreint : jamais plus que le maximum OBSERVE chez le professeur v5 pour ce type
+                ok = np.flatnonzero(S.FRACS <= CAPS[S.TYPES[t]]); par = min(par, int(ok.max()) if len(ok) else 0)
+            A.append((t, int(out["ptrs"][0, k]), par))
         return A
 
 
-def make_agent(spec, seed=0, *, device=None):
+def stable_seed(x):
+    """Graine STABLE entre processus (STR-010) : le hash() des chaines de Python est sale par processus (PYTHONHASHSEED), donc `hash(seed) % 1000` n'etait pas reproductible."""
+    import zlib
+    return zlib.crc32(str(x).encode("utf-8")) % 1000
+
+
+def make_agent(spec, seed=0, *, device=None, isolate=False):
     if spec == "random": return RandomAgent(seed)
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
     if spec == "teacher_threats": return TeacherAgent(TeacherV2, seed, ally_mode="threats")
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
-    if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False)           # decodage GLOUTON explicite (par defaut : echantillonne)
-    return NeuralAgent(spec, device=device)
+    if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy", seed=seed, isolate_rng=isolate)
+    if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap", seed=seed, isolate_rng=isolate)
+    if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False, seed=seed, isolate_rng=isolate)           # decodage GLOUTON explicite (par defaut : echantillonne)
+    return NeuralAgent(spec, device=device, seed=seed, isolate_rng=isolate)         # STR-014 : la graine est MAINTENANT propagee (defaut 0 : resultats d'eval_big inchanges)
 
 
 def play(specs, cfg, seed, max_steps=1500):
     """Joue UNE partie avec len(specs) agents ; retourne par agent : victoire, tuiles finales, progression, vivant."""
-    ms = MultiSession(len(specs), max_steps=max_steps); ag = [make_agent(s, seed=i + hash(seed) % 1000) for i, s in enumerate(specs)]
+    ms = MultiSession(len(specs), max_steps=max_steps); ag = [make_agent(s, seed=i + stable_seed(seed), isolate=True) for i, s in enumerate(specs)]
     try:
         obs = ms.start(cfg, seed); info = None
         while True:

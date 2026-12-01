@@ -31,6 +31,18 @@ const shots = process.env.OFSI_SHOTS || '.';
   console.log('arena timeline:', (await p.locator('#av svg').count()) >= 3 ? 'ok' : 'FEW'); console.log('arena rows:', (await p.locator('#av table.t tbody tr').count()) > 5 ? 'ok' : 'FEW');
   console.log('arena divergence:', (await p.innerText('#av')).includes('Première divergence à la décision 3') ? 'ok' : 'MISSING'); await p.screenshot({ path: shots + '/arena.png' });
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800); console.log('admin tabs:', await p.locator('#at button').count());
+  // fusion des tableaux de bord : interventions (acquittement unitaire), experiences (priorite/annulation), machine (renommer, canari), tache (version du code)
+  await p.waitForSelector('#av [data-do=ack1]', { timeout: 8000 }); const nAtt = await p.locator('#av [data-do=ack1]').count(); await p.click('#av [data-do=ack1] >> nth=0'); await sleep(1200);
+  console.log('attention ack1:', nAtt >= 1 && (await p.locator('#av [data-do=ack1]').count()) === nAtt - 1 ? 'ok' : 'KO ' + nAtt);
+  await p.click('#at [data-t=experiments]'); await p.waitForSelector('#av [data-do=eprio]'); await p.click('#av [data-do=eprio] >> nth=0'); await p.fill('#ep input[name=p]', '42'); await p.click('#ep button[type=submit]'); await sleep(1200);
+  console.log('experiment priority:', (await p.evaluate(() => fetch('/api/v1/status', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()))).experiments.some(e => e.priority === 42) ? 'ok' : 'KO');
+  await p.evaluate(() => location.hash = '#/machines'); await p.waitForSelector('.pc [data-act=pc-menu]'); await p.click('.pc [data-act=pc-menu] >> nth=0'); await p.click('text=Renommer…'); await p.fill('#rn input[name=name]', 'PC-renommé'); await p.click('#rn button[type=submit]'); await sleep(1200);
+  console.log('machine renamed:', (await p.innerText('#fl')).includes('PC-renommé') ? 'ok' : 'KO');
+  await p.click('.pc [data-act=pc-menu] >> nth=0'); await p.click('text=Activer le mode canari'); await p.click('.dlg button.pri, dialog button.pri, [role=dialog] button.pri >> nth=0').catch(() => { }); await sleep(1000);
+  console.log('machine canary:', (await p.evaluate(() => fetch('/api/v1/status', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()))).workers[0].canary ? 'ok' : 'KO');
+  await p.evaluate(() => location.hash = '#/taches?g=all'); await sleep(900); await p.click('tr.rw:has-text("Éval professeur")'); await p.waitForSelector('.drawer'); await sleep(600);
+  console.log('task version button on succeeded task:', await p.locator('.drawer [data-do=version]').count()); await p.keyboard.press('Escape'); await sleep(300);
+  await p.evaluate(() => location.hash = '#/admin'); await sleep(800);
   await p.click('#th'); console.log('theme:', await p.evaluate(() => document.documentElement.dataset.theme)); await p.screenshot({ path: shots + '/light.png' });
   console.log('sw:', await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r))); console.log('manifest:', await p.evaluate(() => !!document.querySelector('link[rel=manifest]')));
   await ctx.setOffline(true); await sleep(1500); console.log('offline:', await p.locator('#banner').isVisible(), '|', await p.innerText('#fresh')); await ctx.setOffline(false);

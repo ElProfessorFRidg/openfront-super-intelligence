@@ -18,7 +18,7 @@ class OFEnvProc:
     def __init__(self):
         engine = ENGINE.resolve(strict=True)
         env = dict(os.environ)
-        # Keep tsx on the engine's compiler options, including through a Windows junction.
+        # TOUJOURS la tsconfig du moteur (useDefineForClassFields=false ; sans elle le moteur plante sous Windows), chemin absolu resolu (jonction Windows) : une valeur relative heritee du lanceur ne suffit pas.
         env["TSX_TSCONFIG_PATH"] = str(engine / "tsconfig.json")
         self.p = subprocess.Popen([str(NODE), "--import", "tsx", "osi/daemon.mts"], cwd=engine, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
@@ -41,7 +41,7 @@ class OFEnvProc:
         """Lit la prochaine reponse JSON ; toute ligne parasite (bruit du moteur sur stdout) est ignoree et comptee, jamais fatale."""
         while True:
             line = self.p.stdout.readline()
-            if not line: raise RuntimeError("démon terminé")
+            if not line: raise RuntimeError("démon terminé (relancer avec OFSI_STDERR=1 ; cause connue : tsconfig du moteur non appliquee, voir adapter/fieldcheck.mts)")
             s = line.lstrip()
             if s.startswith("{"):
                 try: return json.loads(s)

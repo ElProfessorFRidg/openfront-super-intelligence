@@ -27,6 +27,7 @@ class Ledger:
             self.c[name]["selectionnees_ledger"] += 1
             if it is None: continue
             self.c[name]["executees"] += 1; self.pending.append({"i": self.i, "name": name, "before": st, "costs": costs, "it": it, "acc": None, "eff": None, "ptr": ptr})
+        self.credit = self._credits(st, st_after)           # effets observes ce pas : chaque effet n'est attribue qu'a UN ordre (pas de double attribution)
         for p in self.pending:
             age = self.i - p["i"]
             if p["acc"] is None and age <= WINDOW:
@@ -39,6 +40,18 @@ class Ledger:
                 if e is not None: p["eff"] = e; self.c[p["name"]]["efficaces" if e else "inefficaces"] += 1
         self.pending = [p for p in self.pending if self.i - p["i"] <= LATE]
 
+    def _credits(self, before, after):
+        """Credits d'attribution par pas : hausse du nombre d'attaques sortantes, de transports, d'unites par type, baisse d'or. Un ordre ne peut etre 'accepte' que s'il consomme un credit."""
+        if "self" not in after or "self" not in before: return {}
+        cr = {"attack": max(0, len(after["outgoingAttacks"]) - len(before["outgoingAttacks"])), "boat": max(0, self._units(after).get("Transport", 0) - self._units(before).get("Transport", 0)),
+              "gold": max(0.0, before["self"]["gold"] - after["self"]["gold"])}
+        for k in set(BUILDS.values()) | {"Warship"}: cr["u_" + k] = max(0, self._units(after).get(k, 0) - self._units(before).get(k, 0))
+        return cr
+
+    def _take(self, key, n=1):
+        if self.credit.get(key, 0) >= n: self.credit[key] -= n; return True
+        return False
+
     @staticmethod
     def _units(st): return st["self"]["units"] if "self" in st else {}
 
@@ -48,9 +61,10 @@ class Ledger:
         if name in BUILDS or name in NUKES or name == "BUILD_Warship":
             k = BUILDS.get(name) or NUKES.get(name) or "Warship"; cost = p["costs"].get(k, 0)
             if name in NUKES: return any(u["type"] == k for u in after["units"]) or sa["gold"] < sb["gold"]      # la bombe apparait comme unite (en vol ~1 decision) ; l'or ne baisse pas sous infiniteGold (scenario de test)
-            return self._units(after).get(k, 0) > self._units(b).get(k, 0) or sa["gold"] <= sb["gold"] - 0.9 * cost
-        if name in ("ATTACK_NEUTRAL", "ATTACK_PLAYER"): return len(after["outgoingAttacks"]) > len(b["outgoingAttacks"]) or sa["troops"] < 0.97 * sb["troops"]
-        if name == "BOAT": return self._units(after).get("Transport", 0) > self._units(b).get("Transport", 0)
+            if self._take("u_" + k): return True
+            return self._take("gold", 0.9 * cost) if cost > 0 else False
+        if name in ("ATTACK_NEUTRAL", "ATTACK_PLAYER"): return self._take("attack")      # seul critere : une attaque sortante de plus (la baisse de troupes seule n'est pas attribuable : attaques adverses, regeneration)
+        if name == "BOAT": return self._take("boat")
         if name == "UPGRADE": uid = it.get("unitId"); return any(u["id"] == uid and u["level"] > next((x["level"] for x in b["units"] if x["id"] == uid), 99) for u in after["units"])
         if name == "CANCEL_ATTACK": aid = it.get("attackID"); return any(a["id"] == aid and a["retreating"] for a in after["outgoingAttacks"]) or all(a["id"] != aid for a in after["outgoingAttacks"])
         if name == "CANCEL_BOAT": return self._units(after).get("Transport", 0) < self._units(b).get("Transport", 0)
