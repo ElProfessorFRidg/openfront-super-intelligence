@@ -136,7 +136,8 @@ def _engine():
     return (ROOT / "vendor/openfront-engine/node_modules").exists() and (ROOT / "adapter").exists()
 
 
-@unittest.skipUnless(_engine() and os.environ.get("OFSI_SKIP_REAL") != "1", "moteur OpenFront absent")
+@unittest.skipUnless(_engine() and os.environ.get("OFSI_SKIP_REAL") != "1" and __import__("importlib.util").util.find_spec("torch") is not None,
+                     "moteur OpenFront ou PyTorch absent de CET interpreteur (lancer avec .venv/bin/python)")
 class RealEngine(unittest.TestCase):
     def test_studio_base_identical_to_teacher_and_extras_run(self):
         """Partie courte reelle : StudioTeacher sans extras == TeacherV2 (memes resultats) ; une variante avec extras s'execute jusqu'au bout."""
