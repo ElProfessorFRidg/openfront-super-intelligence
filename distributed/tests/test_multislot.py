@@ -1,0 +1,149 @@
+"""Categorie 04 : multi-slots OPT-IN (plusieurs taches independantes sur un PC).
+- Unitaires (planificateur en processus, vraie base SQLite) : defaut 1 emplacement inchange, plafonds (profil/CPU/RAM/agent), admission (somme des ressources,
+  une seule tache GPU par GPU), baux par tentative (heartbeat/complete/sweep/redemarrage n'affectent que LEUR tentative / LEUR machine).
+- Infra reelle (coordinateur HTTP + worker = processus separe, taches SYNTHETIQUES) : 1 worker a 2 emplacements execute 2 taches en parallele, arret propre
+  (fichier STOP) -> les deux sont suspendues avec checkpoint et remises en file, puis redemarrage -> reprise des deux depuis leur checkpoint jusqu'au bout.
+Ce sont des tests SIMULES sur une seule machine : ils valident le mecanisme, pas un gain de debit (les taches synthetiques dorment)."""
+import json, os, pathlib, shutil, sys, time, unittest
+ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT))
+os.environ.setdefault("OFSI_MIN_FREE_DISK_GB", "0.1")
+from distributed.common import slots as SL
+from distributed.coordinator import planner as P
+from distributed.coordinator.store import J, L
+from distributed.tests.test_coordinator03 import mk, enroll, syn, finish
+
+
+def setw(app, wid, limits=None, agent="1.6", hw=None):
+    with app.store.tx() as db:
+        db.execute("UPDATE workers SET limits=?, agent=?, online=1, last_seen=? WHERE id=?", (J(limits or {}), agent, time.time(), wid))
+        if hw is not None: db.execute("UPDATE workers SET hw=? WHERE id=?", (J(hw), wid))
+
+
+class SlotCap(unittest.TestCase):
+    def test_pure_caps(self):
+        self.assertEqual(SL.slot_cap({}, 16, 64), 1)                                   # defaut : 1
+        self.assertEqual(SL.slot_cap({"slots": 1}, 16, 64), 1)
+        self.assertEqual(SL.slot_cap({"slots": 4}, 16, 64), 2)                         # sans extreme : 2 au plus
+        self.assertEqual(SL.slot_cap({"slots": 4, "profile": "extreme"}, 16, 64), 2)   # extreme sans opt-in = high
+        self.assertEqual(SL.slot_cap({"slots": 4, "profile": "extreme", "extreme_optin": True}, 16, 64), 4)
+        self.assertEqual(SL.slot_cap({"slots": 4, "profile": "eco"}, 16, 64), 1)
+        self.assertEqual(SL.slot_cap({"slots": 8, "profile": "extreme", "extreme_optin": True}, 3, 64), 3)   # CPU
+        self.assertEqual(SL.slot_cap({"slots": 2}, 8, 3), 1)                           # RAM : 2 Go par emplacement
+        self.assertEqual(SL.slot_cap({"slots": "x"}, 8, 16), 1)
+        self.assertFalse(SL.agent_ok("1.5")); self.assertTrue(SL.agent_ok("1.6")); self.assertFalse(SL.agent_ok(""))
+
+
+class PlannerSlots(unittest.TestCase):
+    def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app, cores=8); self.pl = self.app.planner
+    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def sub(self, *tasks): self.pl.submit({"experiment": {"id": "e"}, "tasks": list(tasks)})
+
+    def test_default_single_slot_unchanged(self):
+        setw(self.app, self.w, {})
+        self.sub(syn("a"), syn("b")); r = self.pl.claim(self.w)
+        self.assertNotIn("slots", r["task"]); self.assertNotIn("gpu_index", r["task"])          # reponse identique a l'historique
+        r2 = self.pl.claim(self.w); self.assertIsNone(r2["task"]); self.assertEqual(r2["reason"], f"tache {r['task']['id']} deja en cours sur cette machine")
+        self.assertNotIn("gpu_index", L(self.app.store.q1("SELECT resolved FROM tasks WHERE id=?", (r["task"]["id"],))["resolved"]))
+
+    def test_old_agent_ignores_slots(self):
+        setw(self.app, self.w, {"slots": 2}, agent="1.5"); self.sub(syn("a"), syn("b"))
+        self.assertTrue(self.pl.claim(self.w)["task"]); self.assertIn("deja en cours", self.pl.claim(self.w)["reason"])
+
+    def test_two_slots_then_full(self):
+        setw(self.app, self.w, {"slots": 2}); self.sub(syn("a"), syn("b"), syn("c"))
+        t1, t2 = self.pl.claim(self.w)["task"], self.pl.claim(self.w)["task"]
+        self.assertTrue(t1 and t2); self.assertNotEqual(t1["id"], t2["id"]); self.assertNotEqual(t1["lease_id"], t2["lease_id"])
+        self.assertEqual(t1["slots"], 2); self.assertIsNone(t1["gpu_index"])
+        r3 = self.pl.claim(self.w); self.assertIsNone(r3["task"]); self.assertIn("2/2 emplacements", r3["reason"])
+        st = {w["id"]: w for w in self.app.status()["workers"]}[self.w]
+        self.assertEqual(sorted(x["id"] for x in st["tasks"]), sorted([t1["id"], t2["id"]]))
+
+    def test_admission_sums_requested_resources(self):
+        setw(self.app, self.w, {"slots": 2}); self.sub(syn("big", req={"cores": 6, "ram_gb": 4}, priority=9), syn("mid", req={"cores": 4}, priority=5), syn("ram", req={"ram_gb": 14}, priority=4), syn("small", req={"cores": 2}))
+        self.assertEqual(self.pl.claim(self.w)["task"]["id"], "big")
+        r = self.pl.claim(self.w); self.assertEqual(r["task"]["id"], "small", r)                # mid (6+4>8) et ram (4+14>16) refusees
+        why = [e for e in self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")][0]
+        ne = json.dumps(L(why["data"], {}).get("not_eligible", {}))
+        self.assertIn("coeurs demandes au total", ne); self.assertIn("Go de RAM demandes au total", ne)
+
+    def test_single_gpu_task_per_gpu(self):
+        gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
+        setw(self.app, self.w, {"slots": 2}, hw=gpu)
+        self.sub(syn("g1", req={"gpu": True}, priority=9), syn("g2", req={"gpu": True}, priority=8), syn("cpu"))
+        t1 = self.pl.claim(self.w)["task"]; self.assertEqual((t1["id"], t1["gpu_index"]), ("g1", 0))
+        r = self.pl.claim(self.w); self.assertEqual(r["task"]["id"], "cpu", r); self.assertIsNone(r["task"]["gpu_index"])
+        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}))
+        self.assertIn("une seule tache GPU par GPU", ne)
+        finish(self.app, self.w, t1)                                                            # GPU libere -> g2 peut le prendre
+        t3 = self.pl.claim(self.w)["task"]; self.assertEqual((t3["id"], t3["gpu_index"]), ("g2", 0))
+
+    def test_two_gpus_two_gpu_tasks(self):
+        gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}, {"name": "G1", "vram_gb": 8}]}
+        setw(self.app, self.w, {"slots": 2}, hw=gpu); self.sub(syn("g1", req={"gpu": True}), syn("g2", req={"gpu": True}))
+        idx = sorted(self.pl.claim(self.w)["task"]["gpu_index"] for _ in range(2)); self.assertEqual(idx, [0, 1])
+
+    def test_leases_are_per_attempt(self):
+        other = enroll(self.app, "O"); setw(self.app, other, {}); setw(self.app, self.w, {"slots": 2})
+        self.sub(syn("a"), syn("b"), syn("c"))
+        t1, t2 = self.pl.claim(self.w)["task"], self.pl.claim(self.w)["task"]; t3 = self.pl.claim(other)["task"]
+        hb = self.pl.heartbeat(self.w, {"task_id": t1["id"], "lease_id": t1["lease_id"], "progress": {"step": 1}}); self.assertNotIn("task_command", hb)
+        bad = self.pl.heartbeat(self.w, {"task_id": t1["id"], "lease_id": t2["lease_id"]}); self.assertEqual(bad["task_command"], "abort")   # bail d'une AUTRE tentative
+        self.assertEqual(self.app.store.q1("SELECT status FROM tasks WHERE id=?", (t2["id"],))["status"], "leased")
+        self.assertTrue(finish(self.app, self.w, t1)["accepted"])
+        self.assertNotIn("task_command", self.pl.heartbeat(self.w, {"task_id": t2["id"], "lease_id": t2["lease_id"]}))
+        with self.app.store.tx() as db: db.execute("UPDATE tasks SET lease_expires=0 WHERE id=?", (t2["id"],))      # seul le bail de t2 expire
+        out = self.pl.sweep(); self.assertEqual(out["expired"], [t2["id"]])
+        t4 = self.pl.claim(self.w)["task"]; self.assertEqual(t4["id"], t2["id"])                 # remise en file, reprise sur un emplacement libre
+        self.pl.worker_restarted(self.w)                                                          # ne relache QUE les baux de cette machine
+        st = {r["id"]: r for r in self.app.store.q("SELECT id,status,lease_worker FROM tasks")}
+        self.assertEqual(st[t2["id"]]["status"], "ready"); self.assertEqual(st[t3["id"]]["lease_worker"], other)
+        self.assertEqual(st[t3["id"]]["status"], "leased")
+
+
+class MultiSlotInfra(unittest.TestCase):
+    """1 worker reel a 2 emplacements : 2 taches synthetiques en parallele, arret propre (STOP), reprise des deux depuis leur checkpoint."""
+
+    @classmethod
+    def setUpClass(cls):
+        from distributed.tests.harness import Cluster, make_code_repo
+        cls.c = Cluster(); cls.repo = make_code_repo(cls.c.tmp / "repo"); cls.c.release(cls.repo)
+        cls.c.add_worker("M", limits={"slots": 2})
+        cls.c.wait(lambda: any(w["online"] for w in cls.c.admin.get("/api/v1/workers")), 60, what="worker en ligne")
+
+    @classmethod
+    def tearDownClass(cls): cls.c.close()
+
+    def test_two_tasks_parallel_stop_and_resume(self):
+        c = self.c; ids = ["ms_a", "ms_b"]
+        c.submit({"experiment": {"id": "e_ms"}, "tasks": [{"id": i, "name": i, "kind": "synthetic", "params": {"steps": 40, "step_s": 0.25, "ckpt_every": 2, "tag": i},
+                                                           "est_cost": 10, "unit": "seconds"} for i in ids]})
+        both = lambda: (lambda ts: ts if all(t["status"] == "running" and t["progress"].get("step", 0) >= 4 and t["checkpoint_sha"] for t in ts) else None)([c.task(i) for i in ids])
+        ts = c.wait(both, 90, what=lambda: {i: (c.task(i)["status"], c.task(i)["progress"]) for i in ids})
+        self.assertEqual(len({t["lease_worker"] for t in ts}), 1, "les deux taches doivent tourner sur LE MEME worker")
+        self.assertNotEqual(ts[0]["lease_id"], ts[1]["lease_id"])
+        runs = list((c.workers["M"]["dir"] / "data" / "versions").glob("*/runs/dist_ms_*_*"))
+        self.assertEqual(len(runs), 2, f"un dossier de run par tentative attendu : {runs}")
+        # arret propre : fichier STOP -> les deux taches sont suspendues avec checkpoint et remises en file, le worker s'arrete
+        (c.workers["M"]["dir"] / "data" / "STOP").touch()
+        c.wait(lambda: all(any(e["task_id"] == i and e["data"].get("requeued") for e in c.events(type="task_suspended")) for i in ids), 60, what="suspension des deux taches")
+        c.workers["M"]["proc"].wait(timeout=60); c.workers["M"]["log"].close()
+        self.assertTrue((c.workers["M"]["dir"] / "data" / "STOPPED").exists())
+        mid = {i: c.task(i) for i in ids}
+        for i in ids:
+            self.assertIn(mid[i]["status"], ("ready",)); self.assertTrue(mid[i]["checkpoint_sha"]); self.assertLess(mid[i]["progress"].get("step", 0), 40)
+        self.assertFalse(c.events(type="task_requeued"), "un arret propre ne doit pas passer par le redemarrage brutal")
+        # reprise : meme machine, les deux taches reprennent depuis LEUR checkpoint et vont au bout
+        c.spawn("M"); c.wait_status(ids, timeout=120)
+        for i in ids:
+            t = c.task(i); self.assertEqual(t["progress"].get("step"), 40, t["progress"]); self.assertAlmostEqual(t["result"]["final_score"], 1.0, places=3)
+            log = "".join(p.read_text() for p in (c.workers["M"]["dir"] / "data" / "logs").glob(f"{i}_*.log"))
+            self.assertRegex(log, r"reprise au pas [1-9]")
+        starts = [e for e in c.events(type="task_started") if e["task_id"] in ids]
+        self.assertGreaterEqual(len(starts), 4)
+        wlog = (c.workers["M"]["dir"] / "worker.log").read_text(errors="replace")
+        self.assertIn("multi-slots : 2 emplacements", wlog)
+
+
+if __name__ == "__main__":
+    unittest.main()

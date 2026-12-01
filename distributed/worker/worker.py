@@ -12,12 +12,12 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
-from distributed.common import bundle as B
+from distributed.common import bundle as B, slots as SL
 from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP
 from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
-AGENT_VERSION = "1.5"
+AGENT_VERSION = "1.6"
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -59,6 +59,9 @@ class Worker:
         self.routes = self._build_routes(); self.route_i = 0
         self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
         self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self._diag_seen = []; self._diag_thread = None; self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
+        # multi-slots (opt-in) : verrous des ressources partagees entre boucles d'execution (etat, boite d'envoi, versions, cache d'artefacts)
+        self._slock = threading.RLock(); self._olock = threading.Lock(); self._vlock = threading.RLock(); self._flock = threading.Lock()
+        self.slots = 1; self.active = {}; self._done = 0; self._fatal = None
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -78,11 +81,30 @@ class Worker:
 
     def _route_ok(self):
         r = self.routes[self.route_i]
-        if r and r != "none" and self.state.get("proxy") != r: self.state["proxy"] = r; self.save_state()
-        elif not r and self.state.get("proxy"): self.state.pop("proxy", None); self.save_state()      # acces direct qui marche : l'ancien proxy n'a plus lieu d'etre
+        with self._slock:
+            if r and r != "none" and self.state.get("proxy") != r: self.state["proxy"] = r; self.save_state()
+            elif not r and self.state.get("proxy"): self.state.pop("proxy", None); self.save_state()      # acces direct qui marche : l'ancien proxy n'a plus lieu d'etre
 
     def save_state(self):
-        tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
+        with self._slock:
+            tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
+
+    # ------------------------------------------------------------------ tentatives en cours (etat persistant : redemarrage brutal detecte au prochain lancement)
+    def _mark(self, task, slot):
+        with self._slock:
+            if slot is None: self.state["current"] = {"task_id": task["id"], "lease_id": task["lease_id"]}      # mono-slot : format historique
+            else: self.state.setdefault("running", {})[task["lease_id"]] = {"task_id": task["id"], "slot": slot}
+            self.save_state()
+
+    def _unmark(self, task, slot):
+        with self._slock:
+            if slot is None: self.state.pop("current", None)
+            else:
+                (self.state.get("running") or {}).pop(task["lease_id"], None)
+                if not self.state.get("running"): self.state.pop("running", None)
+            self.save_state()
+
+    def busy(self): return "current" in self.state or bool(self.state.get("running"))
 
     # ------------------------------------------------------------------ reseau avec reprise
     def call(self, fn, *a, retries=None, **kw):
@@ -174,7 +196,7 @@ class Worker:
 
     def _diagnose(self, req):
         try:
-            ctx = DG.Ctx(self.base, self.runtime or "", self.python, self.node, self.client, busy=lambda: "current" in self.state)
+            ctx = DG.Ctx(self.base, self.runtime or "", self.python, self.node, self.client, busy=self.busy)
             out = DG.run_request(req, ctx); log(f"diagnostic {out['correlation_id']} : " + ", ".join(f"{x['diag']}={x['status']}" for x in out["results"]) + (f" | reparation {out['repair']['action']} : {'faite' if out['repair'].get('done') else 'non faite'}" if out.get("repair") else ""))
             self.call(self.client.post, "/api/v1/worker/diag/result", out, retries=2)
         except Exception as e: log(f"diagnostic {req.get('correlation_id')} en echec : {type(e).__name__}")
@@ -191,6 +213,9 @@ class Worker:
 
     # ------------------------------------------------------------------ artefacts et versions
     def fetch(self, sha):
+        with self._flock: return self._fetch(sha)            # multi-slots : deux tentatives ne telechargent jamais le meme .part en meme temps
+
+    def _fetch(self, sha):
         p = self.base / "cache" / sha
         if p.exists() and sha256_file(p) == sha: os.utime(p); return p
         tmp = p.with_suffix(".part"); self.call(self.client.download, f"/api/v1/artifacts/{sha}", str(tmp))
@@ -209,6 +234,9 @@ class Worker:
         return None
 
     def prepare_version(self, man):
+        with self._vlock: return self._prepare_version(man)  # multi-slots : une seule extraction d'une version a la fois
+
+    def _prepare_version(self, man):
         vid = man["version"]; vdir = self.base / "versions" / vid
         if (vdir / ".ready").exists(): os.utime(vdir / ".ready"); return vdir
         if self.cfg["public_key"]:
@@ -225,7 +253,12 @@ class Worker:
         return vdir
 
     def gc(self, keep_vid=None):
-        vs = sorted((p for p in (self.base / "versions").iterdir() if (p / ".ready").exists()), key=lambda p: (p / ".ready").stat().st_mtime, reverse=True)
+        with self._vlock:
+            if self.active: return                            # multi-slots : jamais de menage pendant qu'une autre tentative utilise une version
+            self._gc(keep_vid)
+
+    def _gc(self, keep_vid=None):
+        vs =sorted((p for p in (self.base / "versions").iterdir() if (p / ".ready").exists()), key=lambda p: (p / ".ready").stat().st_mtime, reverse=True)
         for p in vs[self.cfg["keep_versions"]:]:
             if p.name != keep_vid: shutil.rmtree(p, ignore_errors=True)       # le lien vers l'instance du moteur est supprime, pas sa cible
         used = {os.path.realpath(v / "vendor" / "openfront-engine") for v in (self.base / "versions").iterdir()}
@@ -240,6 +273,9 @@ class Worker:
 
     # ------------------------------------------------------------------ resultats (boite d'envoi persistante)
     def send_outbox(self):
+        with self._olock: return self._send_outbox()          # multi-slots : un seul envoi de la boite a la fois (pas de double unlink)
+
+    def _send_outbox(self):
         for f in sorted((self.base / "outbox").glob("*.json")):
             body = json.loads(f.read_text())
             try:
@@ -253,22 +289,38 @@ class Worker:
     # ------------------------------------------------------------------ execution d'une tache
     def task_env(self, task):
         lim = self.limits(); env = dict(os.environ); eff = self.effective(); cores = str(eff["cores"]); self.eff_profile = eff
+        multi = task.get("slots", 1) > 1
+        if multi:                                         # multi-slots : les coeurs du profil sont PARTAGES entre emplacements (au moins ceux demandes par la tache)
+            share = max(1, eff["cores"] // max(1, self.slots)); want = int((task.get("req") or {}).get("cores", 1) or 1)
+            cores = str(max(1, min(eff["cores"], max(share, want))))
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_TORCH_THREADS=cores, OFSI_DIST_TASK=task["id"])
         if eff["max_ram_gb"]: env["OFSI_MAX_RAM_GB"] = str(eff["max_ram_gb"])          # indicatif pour les taches ; le garde-fou applique reste min_free_ram_gb
         if self.node: env["OFSI_NODE"] = self.node
         for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
         env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
         use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
-        if not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
+        if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
+            gidx = task.get("gpu_index")
+            if not use_gpu or gidx is None: use_gpu = False; env["CUDA_VISIBLE_DEVICES"] = ""
+            else: env["CUDA_VISIBLE_DEVICES"] = str(int(gidx))
+        elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
         return env, use_gpu and bool(self.hw.get("cuda"))
 
-    def execute(self, task, man):
-        tid = task["id"]; log(f"tache {tid} ({task['kind']}, {task['name']}) essai {task['attempt']}")
-        self.state["current"] = {"task_id": tid, "lease_id": task["lease_id"]}; self.save_state()
+    def execute(self, task, man, slot=None):
+        """Execute UNE tentative. `slot` None = mode historique mono-slot ; sinon numero d'emplacement (multi-slots) : etat, journal, dossier de run et
+        heartbeat propres a CETTE tentative (cle = bail)."""
+        tid = task["id"]; tag = f"[emplacement {slot}] " if slot is not None else ""
+        log(f"{tag}tache {tid} ({task['kind']}, {task['name']}) essai {task['attempt']}")
+        self._mark(task, slot); self.active[task["lease_id"]] = tid
+        try: return self._execute(task, man, slot, tid, tag)
+        finally: self.active.pop(task["lease_id"], None)
+
+    def _execute(self, task, man, slot, tid, tag):
         t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False
+        logf = self.base / "logs" / (f"{tid}.log" if slot is None else f"{tid}_{str(task['lease_id'])[-8:]}.log")
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
-            run = KINDS[task["kind"]](task, vdir, self.python, env, self.base / "logs" / f"{tid}.log")
+            run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
             init_path = None; agent_paths = {}
             for i in task.get("inputs", []):                                   # donnees / modeles d'entree (verifies par SHA-256)
                 dst = (vdir / i["path"]).resolve()
@@ -327,7 +379,10 @@ class Worker:
                 if run.stopping and time.time() - getattr(run, "_stop_t", time.time()) > 600: run.kill()
                 if run.stopping and not hasattr(run, "_stop_t"): run._stop_t = time.time()
                 time.sleep(0.5)
-            if run.stopping == "abort": log(f"{tid} abandonnee (bail perdu ou machine revoquee)"); self.state.pop("current", None); self.save_state(); return
+            if run.stopping == "abort":
+                log(f"{tag}{tid} abandonnee (bail perdu ou machine revoquee)"); self._unmark(task, slot)
+                if slot is not None: shutil.rmtree(run.rd, ignore_errors=True)        # dossier propre a cette tentative perimee
+                return
             if rc == 0 and run.stopping in ("suspend", "requeue"): outcome = "suspended"; requeue = run.stopping == "requeue"
             elif run.stopping == "cancel": outcome = "cancelled"
             elif rc == 0: outcome = "succeeded"
@@ -351,9 +406,10 @@ class Worker:
         final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
         if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
         (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
-        self.state.pop("current", None); self.save_state(); self.send_outbox()
+        self._unmark(task, slot); self.send_outbox()
         if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur
-        log(f"tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
+        elif slot is not None and run and outcome in ("suspended", "cancelled"): shutil.rmtree(run.rd, ignore_errors=True)   # multi-slots : dossier PAR tentative ; la reprise part du checkpoint du coordinateur
+        log(f"{tag}tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
 
     def _watch_stop_file(self):
         while not self.stop_evt.is_set():
@@ -370,9 +426,13 @@ class Worker:
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
         self.stopped_on_request = False
         threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
-        self.enroll(); restarted = "current" in self.state; self.hello(restarted)
-        if restarted: log("redemarrage apres interruption : le coordinateur reattribue la tache depuis son dernier checkpoint"); self.state.pop("current", None); self.save_state()
+        self.enroll(); restarted = self.busy(); self.hello(restarted)
+        if restarted:
+            log("redemarrage apres interruption : le coordinateur reattribue la ou les taches depuis leur dernier checkpoint")
+            with self._slock: self.state.pop("current", None); self.state.pop("running", None); self.save_state()
         self.send_outbox(); done = 0; idle_logged = ""
+        self.slots = self.slot_limit()
+        if self.slots > 1: return self._run_multi(once, max_tasks)
         while not self.stop_evt.is_set():
             if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); self.stopped_on_request = True; log("fichier STOP : arret demande"); break
             why = self.locally_paused()
@@ -395,9 +455,76 @@ class Worker:
             idle_logged = ""; log(f"decision du coordinateur : {r.get('decision')}")
             self.execute(r["task"], r["version"]); done += 1; self.gc()
             if max_tasks and done >= max_tasks: break
+        self._stopped()
+
+    def _stopped(self):
         if self.restarting: log("worker arrete pour redemarrage")       # pas de STOPPED : le lanceur (.bat) relance
         elif self.stop_evt.is_set() or self.stopped_on_request: (self.base / "STOPPED").touch()      # dit au lanceur (.bat) de NE PAS redemarrer le worker
         log("worker arrete")
+
+    # ------------------------------------------------------------------ multi-slots (opt-in : limits.json "slots" > 1)
+    def slot_limit(self):
+        """Emplacements utilisables MAINTENANT : demande de limits.json plafonnee par le profil EFFECTIF (garde-fous batterie/temperature/charge compris),
+        les coeurs et la RAM (common/slots.py, meme regle que l'admission du coordinateur). 1 = mode historique."""
+        lim = self.limits()
+        if SL.requested(lim) <= 1: return 1
+        eff = self.effective(); ram = eff.get("max_ram_gb") or self.hw.get("ram_gb")
+        return SL.slot_cap(lim, eff["cores"], ram, profile=eff["profile"])
+
+    def _run_multi(self, once, max_tasks):
+        """N boucles d'execution independantes (un thread de controle par emplacement, chacun avec son bail, son heartbeat, son dossier de run) ; ce thread-ci
+        ne fait que surveiller STOP/pause et interroger le coordinateur quand plus aucune tache ne tourne. STOP, pause et arret suspendent TOUTES les taches
+        (checkpoint de chacune, remise en file)."""
+        log(f"multi-slots : {self.slots} emplacements (opt-in limits.json \"slots\")")
+        threads = [threading.Thread(target=self._slot_main, args=(i, once, max_tasks), daemon=True, name=f"slot{i}") for i in range(self.slots)]
+        for t in threads: t.start()
+        last_hb = 0.0; idle_logged = ""
+        while any(t.is_alive() for t in threads):
+            if not self.stop_evt.is_set():
+                if (self.base / "STOP").exists(): self.stopped_on_request = True; log("fichier STOP : arret demande (toutes les taches sont suspendues)"); self.stop_evt.set()
+                why = self.locally_paused()
+                if (why or self.server_paused) and not self.active:
+                    if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
+                    if time.time() - last_hb >= self.cfg["poll_s"]:
+                        last_hb = time.time()
+                        try:
+                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
+                            self.server_paused = r.get("command") == "pause"; self.on_command(r)
+                        except (OSError, HTTPError, Fatal): pass
+                else: idle_logged = ""
+            for t in threads: t.join(0.25)
+        if (self.base / "STOP").exists(): (self.base / "STOP").unlink(missing_ok=True)
+        if self._fatal: raise self._fatal
+        self._stopped()
+
+    def _slot_main(self, i, once, max_tasks):
+        try: self._slot_loop(i, once, max_tasks)
+        except Fatal as e:
+            if str(e) != "arret": self._fatal = e; self.stop_evt.set()
+        except Exception:
+            log(f"[emplacement {i}] erreur inattendue :\n" + traceback.format_exc()); self.stop_evt.set()
+
+    def _slot_loop(self, i, once, max_tasks):
+        idle_logged = ""; tag = f"[emplacement {i}] "
+        if i: self.stop_evt.wait(0.3 * i)                                       # decale les premieres demandes (journal lisible)
+        while not self.stop_evt.is_set():
+            if max_tasks and self._done >= max_tasks: break
+            if self.locally_paused() or self.server_paused or (self.base / "STOP").exists() or i >= self.slot_limit():
+                self.stop_evt.wait(min(self.cfg["poll_s"], 2)); continue
+            self.send_outbox()
+            r = self.call(self.client.post, "/api/v1/worker/claim", {"live": HW.live(self.base), "autostart": self.check_autostart()})
+            if not r.get("task"):
+                if r.get("reason") == "machine en pause": self.server_paused = True
+                if self.on_command(r): break
+                if idle_logged != r.get("reason"): log(f"{tag}aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
+                if once: break
+                self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
+            idle_logged = ""; log(f"{tag}decision du coordinateur : {r.get('decision')}")
+            task = r["task"]
+            task["_isolate"] = True                                           # dossier de run par tentative meme si le coordinateur ne gere qu'un emplacement
+            self.execute(task, r["version"], slot=i)
+            with self._slock: self._done += 1
+            self.gc()
 
 
 def acquire_lock(path):
