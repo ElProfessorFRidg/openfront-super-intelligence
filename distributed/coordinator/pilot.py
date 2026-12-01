@@ -5,19 +5,22 @@ Trois modes (stockes durablement, `kv`) :
   off  : aucune observation enregistree ;
   dry  : (defaut) observe, propose, journalise « ce que j'aurais fait » ; n'applique RIEN ;
   auto : applique SEULEMENT la liste fermee d'actions bornees ci-dessous, avec budget horaire, pause globale et annulation (undo).
-Actions automatiques possibles (liste fermee) : `retarget_version` (re-pointer une tache en attente dont la version est revoquee/obsolete vers `latest`, jamais pendant
-l'execution) et `retry_transient` (une seule relance automatique d'une tache echouee pour cause reseau/timeout). Tout le reste = proposition ou intervention humaine.
+Actions automatiques possibles (liste fermee) : `retarget_version` (re-pointer une tache en attente dont la version est revoquee vers une version APPROUVEE de cles de
+compatibilite EGALES, preuve = manifestes ; sans preuve : proposition seulement ; jamais pendant l'execution ; ancienne/nouvelle version tracees),
+`retry_transient` (une seule relance automatique d'une tache echouee pour cause reseau/timeout), `diag_chain` / `diag_repair` (CTRL-07 : lancer la chaine de diagnostic
+de ext_diag sur un incident de classe machine, puis sa reparation bornee ; jamais deux chaines sur une meme machine). Tout le reste = proposition ou intervention humaine.
 Le controle local et le retrait de consentement priment toujours : une machine en pause ou en quarantaine n'est jamais forcee."""
-import json, time
+import json, time, traceback
 from .store import J, L
 from . import incidents
+from ..common.protocol import COMPAT_FOR
 
 STALE_S = 60                    # telemetrie plus vieille que 60 s : machine « perimee », jamais comptee comme capacite libre
 COOLDOWN_S = 900                # une meme decision (genre, sujet) n'est enregistree qu'une fois par 15 min : pas de tempete
 STUCK_S = 600                   # une tache prete sans machine eligible depuis 10 min est signalee
 BACKLOG_PUBLISH_N = 50; BACKLOG_PUBLISH_AGE_S = 3600
 AUTO_BUDGET_PER_H = 6; DEFAULT_MODE = "dry"
-ACTIONS_AUTO = ("retarget_version", "retry_transient")
+ACTIONS_AUTO = ("retarget_version", "retry_transient", "diag_chain", "diag_repair")
 
 
 def get_config(s):
@@ -35,6 +38,25 @@ def set_config(s, mode=None, paused=None, budget_per_h=None, actor="admin"):
     s.kv_set("pilot.config", c)
     with s.tx() as db: s.event(db, "pilot_config", "warning" if c["mode"] == "auto" else "info", actor=actor, **c)
     return c
+
+
+def _compat(manifest):
+    m = L(manifest, {}) if manifest else {}; c = m.get("compat") if isinstance(m, dict) else None
+    return {k: v for k, v in c.items() if isinstance(k, str) and not k.startswith("_")} if isinstance(c, dict) else {}
+
+
+def retarget_proof(s, from_vid, need=""):
+    """CTRL-08 : version APPROUVEE (la plus recente) dont les cles de compatibilite sont EGALES a celles de la version revoquee, preuve tiree des manifestes.
+    Cles comparees : celles de `COMPAT_FOR[need]` si la tache en declare, sinon toutes celles du manifeste revoque ; toutes doivent etre presentes des deux cotes.
+    Retourne {"to": id, "keys": {cle: valeur}} ou None (pas de preuve -> aucune action automatique)."""
+    old = s.q1("SELECT manifest FROM versions WHERE id=?", (from_vid,))
+    if not old: return None
+    oc = _compat(old["manifest"]); keys = COMPAT_FOR.get(need) or sorted(oc)
+    if not keys or any(oc.get(k) is None for k in keys): return None
+    for v in s.q("SELECT id, manifest FROM versions WHERE status='approved' AND id<>? ORDER BY created DESC", (from_vid,)):
+        nc = _compat(v["manifest"])
+        if all(nc.get(k) is not None and nc.get(k) == oc[k] for k in keys): return {"to": v["id"], "keys": {k: oc[k] for k in keys}}
+    return None
 
 
 def worker_state(w, running, now):
@@ -97,10 +119,13 @@ def observe(s, snap=None, now=None):
         if w["state"] == "stale": out.append({"kind": "stale_telemetry", "subject": w["id"], "reason": f"{w['name']} : {w['why']}", "detail": {}, "action": None})
         if w["state"] == "quarantined": out.append({"kind": "quarantine", "subject": w["id"], "reason": f"{w['name']} en quarantaine : {w['why']}", "detail": {"trips": w["trips"]}, "action": None})
     for t in snap["stuck"]: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prete depuis {t['since_s']} s sans machine eligible", "detail": t, "action": None})
-    # versions revoquees referencees par des taches non terminees -> proposition de re-pointage
-    for t in s.q("SELECT t.id, t.name, t.version, t.status FROM tasks t JOIN versions v ON v.id=t.version WHERE v.status='revoked' AND t.status IN ('ready','waiting','suspended','blocked')"):
-        out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']}", "detail": {"from": t["version"], "to": "latest"},
-                    "action": {"type": "retarget_version", "task": t["id"], "value": "latest"}})
+    # versions revoquees referencees par des taches non terminees -> re-pointage vers une version approuvee de compatibilite EGALE prouvee (jamais pendant une execution)
+    for t in s.q("SELECT t.id, t.name, t.version, t.status, t.compat_need FROM tasks t JOIN versions v ON v.id=t.version WHERE v.status='revoked' AND t.status IN ('ready','waiting','suspended','blocked')"):
+        pr = retarget_proof(s, t["version"], t["compat_need"] or "")
+        if pr: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']} : {pr['to']} a des cles de compatibilite egales (preuve : manifestes)",
+                           "detail": {"from": t["version"], "to": pr["to"], "proof": pr["keys"]}, "action": {"type": "retarget_version", "task": t["id"], "value": pr["to"], "from": t["version"], "proof": pr["keys"]}})
+        else: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']} : aucune version approuvee de compatibilite egale prouvee (decision humaine)",
+                          "detail": {"from": t["version"], "to": None}, "action": None})
     for t in s.q("SELECT id, name, error_class, attempts, reason FROM tasks WHERE status='failed' AND error_class IN ('network','timeout')"):
         done = s.q1("SELECT 1 FROM decisions WHERE kind='retry_transient' AND subject=? AND applied=1", (t["id"],))
         if not done: out.append({"kind": "retry_transient", "subject": t["id"], "reason": f"{t['name']} a echoue pour cause {t['error_class']} (transitoire)", "detail": {"attempts": t["attempts"]},
@@ -108,6 +133,10 @@ def observe(s, snap=None, now=None):
     for t in s.q("SELECT id, name, error_class, reason FROM tasks WHERE status='failed' AND attention=1 AND error_class NOT IN ('network','timeout','')"):
         pol = incidents.POLICY.get(t["error_class"], {})
         out.append({"kind": "human_needed" if pol.get("human") else "failed", "subject": t["id"], "reason": f"{t['name']} : {t['error_class']} — {pol.get('note', '')}", "detail": {"reason": t["reason"][:200]}, "action": None})
+    try:                                                       # CTRL-07 : chaines de diagnostic/reparation sur incidents de classe machine (lecture seule ici)
+        from . import ext_diag
+        out += ext_diag.observe_chains(s, now)
+    except Exception: traceback.print_exc()
     p = snap["publish"]
     if p.get("pending", 0) >= BACKLOG_PUBLISH_N or p.get("oldest_pending_s", 0) >= BACKLOG_PUBLISH_AGE_S:
         out.append({"kind": "publish_backlog", "subject": "publish", "reason": f"{p.get('pending', 0)} publication(s) en attente (la plus ancienne : {p.get('oldest_pending_s', 0)} s)", "detail": p, "action": None})
@@ -139,7 +168,13 @@ def tick(app, now=None):
             try:
                 if act["type"] == "retarget_version":
                     t = s.q1("SELECT version FROM tasks WHERE id=?", (act["task"],)); before = {"version": t["version"]}
-                    planner.control_task(act["task"], "version", "latest", why="superviseur : version revoquee"); after = {"version": "latest"}; did = True
+                    if t["version"] != act.get("from", t["version"]): raise ValueError("la version de la tache a change depuis l'observation")
+                    planner.control_task(act["task"], "version", act["value"], why=f"superviseur : version revoquee {t['version']} -> {act['value']} (cles de compatibilite egales : {', '.join(sorted(act.get('proof', {})))})")
+                    after = {"version": act["value"], "proof": act.get("proof")}; did = True
+                elif act["type"] in ("diag_chain", "diag_repair"):
+                    from . import ext_diag
+                    v = ext_diag.chain_start(app, act["seq"], actor="superviseur") if act["type"] == "diag_chain" else ext_diag.chain_repair(app, act["seq"], actor="superviseur")
+                    after = {"seq": act["seq"], "state": v["state"], "requests": [r["cid"] for r in v["requests"]]}; did = True
                 elif act["type"] == "retry_transient":
                     planner.control_task(act["task"], "resume", why="superviseur : relance unique apres panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
             except Exception as e: o["detail"] = {**o["detail"], "auto_error": str(e)[:200]}
@@ -159,6 +194,9 @@ def undo(app, decision_id, actor="admin"):
         t = s.q1("SELECT status FROM tasks WHERE id=?", (d["subject"],))
         if t and t["status"] in ("leased", "running", "suspending"): raise ValueError("tache deja en execution : impossible de restaurer l'ancienne version")
         app.planner.control_task(d["subject"], "version", before["version"], why=f"annulation de la decision #{decision_id}")
+    elif d["kind"] in ("diag_chain", "diag_repair"):
+        from . import ext_diag
+        ext_diag.cancel(app, (L(d["after"], {}) or {}).get("seq"), "repair" if d["kind"] == "diag_repair" else "all", actor=actor)
     elif d["kind"] == "retry_transient":
         raise ValueError("une relance deja effectuee ne s'annule pas : annulez la tache depuis l'interface")
     else: raise ValueError("cette decision n'est pas annulable")

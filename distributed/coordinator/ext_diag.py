@@ -5,8 +5,11 @@ reponse de claim/heartbeat (`diagnose`), le worker l'execute hors de son thread 
 d'extension ouverte aux workers : voir extensions.worker_dispatch). Aucun shell, aucun code, aucun chemin fourni.
 Chaine : classe d'incident -> diagnostics a lancer -> verdict -> action bornee proposee (une seule : purge d'une version en cache corrompue, sur demande de l'admin)
 ou escalade minimale avec instruction. Un incident n'est JAMAIS « repare » par un diagnostic ni par une reparation : seulement quand une tache de meme genre a
-reussi ensuite sur la meme machine (etat `repare verifie` de pilot.incident_list). Machine hors ligne : intervention distante impossible, rien n'est force."""
-import json, secrets, threading, time
+reussi ensuite sur la meme machine (etat `repare verifie` de pilot.incident_list). Machine hors ligne : intervention distante impossible, rien n'est force.
+Superviseur (CTRL-07) : `observe_chains` (pure) propose, pour un incident de classe MACHINE recent, de lancer la chaine (`diag_chain`), puis sa reparation bornee (`diag_repair`)
+ou signale l'escalade ; pilot.tick les journalise en mode dry (PROPOSEES seulement) et les execute en mode auto dans le budget horaire, annulables (`cancel`). Jamais deux chaines
+actives sur la meme machine."""
+import json, secrets, threading, time, types
 
 from . import pilot, privacy
 from .store import L
@@ -14,6 +17,7 @@ from distributed.worker import diagnostics as D
 
 LOCK = threading.Lock()
 MAX_OPEN_PER_WORKER = 3; REDELIVER_S = 90; MAX_SENDS = 3; EXPIRE_S = 900; INDEX_MAX = 300; REPAIR_COOLDOWN_S = 3600; MAX_BODY = 40000
+INCIDENT_MAX_AGE_S = 6 * 3600; CHAINS_MAX = 200; ACTIVE_STATES = ("diagnostic_en_attente", "reparation_demandee")
 STATUSES = ("ok", "warn", "fail", "timeout", "error", "refused")
 # classe d'incident -> diagnostics utiles (ordre). Les classes scientifiques ne sont PAS diagnostiquables a distance : on ne cherche pas de panne la ou il n'y en a pas.
 CHAINS = {"oom": ["resources"], "gpu": ["resources", "python"], "disk": ["disk"], "network": ["network"], "env": ["python", "engine", "cache"], "engine": ["engine", "python", "cache"],
@@ -57,7 +61,7 @@ def request(app, worker, ids, repair=None, repair_args=None, chain=None, actor="
         if repair not in D.REPAIRS: raise ValueError("reparation hors liste fermee : " + ", ".join(D.REPAIRS))
         v = (repair_args or {}).get("version")
         if not isinstance(v, str) or not D.VID_RX.fullmatch(v): raise ValueError("repair_args.version invalide")
-        recent = [d for d in list_requests(s, worker=worker, limit=60) if d.get("repair") and d["created"] > now - REPAIR_COOLDOWN_S]
+        recent = [d for d in list_requests(s, worker=worker, limit=60) if d.get("repair") and d["status"] != "cancelled" and d["created"] > now - REPAIR_COOLDOWN_S]
         if recent: raise ValueError("une reparation a deja ete demandee pour cette machine il y a moins d'une heure : verifier d'abord qu'une tache reussit")
     opened = [d for d in list_requests(s, worker=worker, limit=30) if d["status"] in ("pending", "sent")]
     if len(opened) >= MAX_OPEN_PER_WORKER: raise ValueError("trop de demandes ouvertes pour cette machine")
@@ -157,16 +161,18 @@ def chain_start(app, seq, actor="admin"):
     if not inc: raise ValueError("incident inconnu")
     ck = f"diag.chain.{inc['seq']}"; ch = s.kv_get(ck)
     if ch: return chain_view(app, inc["seq"])
+    other = active_chain(s, inc["worker"], exclude=inc["seq"], now=time.time()) if inc["worker"] else None
+    if other is not None: raise ValueError(f"une chaine est deja active sur cette machine (incident {other}) : attendre sa fin ou l'annuler")
     cls = inc.get("class") or "crash"; ids = CHAINS.get(cls, CHAINS["crash"]); ch = {"seq": inc["seq"], "task": inc["task"], "worker": inc["worker"], "class": cls, "ids": ids, "t": time.time(), "requests": [], "actor": actor}
     if ids and inc["worker"]: ch["requests"].append(request(app, inc["worker"], ids, chain=inc["seq"], actor=actor)["cid"])
-    s.kv_set(ck, ch); return chain_view(app, inc["seq"])
+    s.kv_set(ck, ch); s.kv_set("diag.chains", (s.kv_get("diag.chains", []) + [inc["seq"]])[-CHAINS_MAX:]); return chain_view(app, inc["seq"])
 
 
 def chain_repair(app, seq, actor="admin"):
     """Execute l'action bornee proposee par le verdict (une seule par chaine). Refus si pas de verdict, machine hors ligne ou action deja demandee."""
     s = app.store; v = chain_view(app, int(seq))
     if v["verdict"].get("action") is None: raise ValueError("aucune reparation proposee par le verdict de cette chaine")
-    if any(r.get("repair") for r in v["requests"]): raise ValueError("reparation deja demandee pour cette chaine : verifier qu'une tache reussit")
+    if any(r.get("repair") and r["status"] != "cancelled" for r in v["requests"]): raise ValueError("reparation deja demandee pour cette chaine : verifier qu'une tache reussit")
     w = _worker(s, v["worker"])
     if not w or not w["online"]: raise ValueError("machine hors ligne : intervention distante impossible jusqu'au retour du canal")
     a = v["verdict"]["action"]; d = request(app, v["worker"], ["cache"], repair=a["type"], repair_args={"version": a["version"]}, chain=int(seq), actor=actor)
@@ -187,16 +193,76 @@ def chain_view(app, seq):
     if not ch["ids"] and ch["class"] not in ("data", "diverge"): state = "sans_diagnostic"
     elif inc and inc["state"] == "repare verifie": state = "repare verifie"
     elif rep: state = "reparation_faite_a_verifier" if (rep["result"].get("repair") or {}).get("done") else "reparation_sans_effet"
-    elif any(r.get("repair") for r in reqs): state = "reparation_demandee"
+    elif any(r.get("repair") and r["status"] in ("pending", "sent") for r in reqs): state = "reparation_demandee"
     elif diag_results or v["verdict"] == "non_diagnostiquable": state = "diagnostique"
     elif reqs and all(r["status"] == "expired" for r in reqs): state = "injoignable"
+    elif reqs and all(r["status"] == "cancelled" for r in reqs): state = "annulee"
     else: state = "diagnostic_en_attente"
     note = {"repare verifie": "une tache de meme genre a reussi ensuite sur cette machine",
             "reparation_faite_a_verifier": "reparation executee, PAS ENCORE verifiee : attendre qu'une tache de meme genre reussisse sur cette machine",
+            "annulee": "chaine annulee (decision du superviseur annulee) : aucune nouvelle demande automatique pour cet incident",
             "injoignable": "machine hors ligne ou muette : intervention distante impossible tant que le canal n'est pas revenu"}.get(state, "")
     return {"seq": ch["seq"], "task": ch["task"], "worker": ch["worker"], "worker_online": bool(w and w["online"]), "class": ch["class"], "planned": ch["ids"], "state": state, "note": note,
             "verdict": v, "requests": [{k: r[k] for k in ("cid", "ids", "repair", "status", "created", "sends", "note", "result") if k in r} for r in reqs],
             "incident_state": inc["state"] if inc else None}
+
+
+# ---------------------------------------------------------------- supervision (CTRL-07)
+def _app(s): return types.SimpleNamespace(store=s)
+
+
+def _busy(s, wid): return bool(s.q1("SELECT 1 FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (wid,)))
+
+
+def active_chain(s, worker, exclude=None, now=None):
+    """Seq d'une chaine encore ACTIVE sur cette machine (diagnostic ou reparation en vol, ou reparation proposee < 1 h non encore demandee), sinon None."""
+    now = now or time.time(); app = _app(s)
+    for seq in reversed(s.kv_get("diag.chains", [])[-30:]):
+        if seq == exclude: continue
+        ch = s.kv_get(f"diag.chain.{seq}")
+        if not ch or ch["worker"] != worker: continue
+        v = chain_view(app, seq)
+        if v["state"] in ACTIVE_STATES or (v["state"] == "diagnostique" and v["verdict"].get("action") and now - ch["t"] < REPAIR_COOLDOWN_S): return seq
+    return None
+
+
+def observe_chains(s, now=None):
+    """Propositions PURES du superviseur : une par machine au plus, incidents de classe machine recents non verifies, machine en ligne et libre."""
+    now = now or time.time(); app = _app(s); out = []; seen = set()
+    for inc in pilot.incident_list(s, 50, now)["incidents"]:
+        w = inc["worker"]; cls = inc.get("class") or "crash"; seq = inc["seq"]
+        if not w or inc.get("scope") != "machine" or not CHAINS.get(cls) or inc["state"] == "repare verifie" or now - inc["t"] > INCIDENT_MAX_AGE_S: continue
+        wk = _worker(s, w)
+        if not wk or wk["revoked"] or not wk["online"]: continue                        # machine hors ligne : intervention distante impossible, rien n'est force
+        ch = s.kv_get(f"diag.chain.{seq}")
+        if not ch:
+            if w not in seen and active_chain(s, w, now=now) is None:
+                seen.add(w)
+                out.append({"kind": "diag_chain", "subject": f"incident:{seq}", "reason": f"incident {seq} (classe {cls}) sur {wk['name']} : lancer la chaine de diagnostic {CHAINS[cls]}",
+                            "detail": {"seq": seq, "worker": w, "class": cls, "plan": CHAINS[cls]}, "action": {"type": "diag_chain", "seq": seq}})
+            continue
+        v = chain_view(app, seq); a = v["verdict"].get("action")
+        if v["state"] == "diagnostique" and a and not _busy(s, w):
+            out.append({"kind": "diag_repair", "subject": f"chain:{seq}", "reason": f"chaine {seq} : {v['verdict']['cause']} -> reparation bornee {a['type']} ({a['version']})",
+                        "detail": {"seq": seq, "worker": w, "action": a}, "action": {"type": "diag_repair", "seq": seq}})
+        elif v["state"] in ("diagnostique", "reparation_sans_effet", "injoignable") and (v["verdict"].get("escalate") or v["state"] != "diagnostique"):
+            out.append({"kind": "diag_escalation", "subject": f"chain:{seq}", "reason": f"chaine {seq} ({v['state']}) : {v['verdict'].get('cause') or v['note']} — {v['verdict'].get('instruction') or v['note']}",
+                        "detail": {"seq": seq, "worker": w, "state": v["state"]}, "action": None})
+    return out
+
+
+def cancel(app, seq, what="all", actor="admin"):
+    """Annule les demandes de la chaine pas encore executees (pending/sent) : `all` ou seulement `repair`. Refus si rien d'annulable (deja terminee)."""
+    s = app.store; ch = s.kv_get(f"diag.chain.{int(seq)}")
+    if not ch: raise ValueError("pas de chaine pour cet incident")
+    n = 0
+    for cid in ch["requests"]:
+        d = _get(s, cid)
+        if d and d["status"] in ("pending", "sent") and (what == "all" or d.get("repair")):
+            d["status"] = "cancelled"; d["note"] = f"annulee par {actor}"; _put(s, d); _index(s, opened=(cid, None)); n += 1
+            with s.tx() as db: s.event(db, "diag_cancelled", "warning", worker=d["worker"], correlation_id=cid, actor=actor)
+    if not n: raise ValueError("aucune demande annulable : deja executee ou expiree")
+    return n
 
 
 # ---------------------------------------------------------------- routes admin

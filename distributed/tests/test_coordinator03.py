@@ -239,7 +239,7 @@ class Pilot(unittest.TestCase):
     def test_default_is_dry_run_and_applies_nothing(self):
         self.assertEqual(pilot.get_config(self.app.store)["mode"], "dry")
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old")]})
-        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked','{}','z')")
+        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked',?,'z')", (J({"compat": VER["compat"]}),))
         r = pilot.tick(self.app); self.assertEqual(r["applied"], 0); self.assertGreaterEqual(r["recorded"], 1)
         self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id='t1'")["version"], "v_old")
         d = self.app.store.q1("SELECT * FROM decisions WHERE kind='retarget_version'"); self.assertEqual(d["applied"], 0); self.assertIn("dry-run", d["reason"])
@@ -247,12 +247,12 @@ class Pilot(unittest.TestCase):
 
     def test_auto_retargets_then_undo_and_budget_and_pause(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old"), syn("t2", version="v_old")]})
-        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked','{}','z')")
+        with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked',?,'z')", (J({"compat": VER["compat"]}),))
         pilot.set_config(self.app.store, mode="auto", paused=True); r = pilot.tick(self.app); self.assertEqual(r["applied"], 0)
         self.assertIn("pause", self.app.store.q1("SELECT reason FROM decisions WHERE kind='retarget_version' ORDER BY id LIMIT 1")["reason"])
         with self.app.store.tx() as db: db.execute("DELETE FROM decisions")
         pilot.set_config(self.app.store, paused=False, budget_per_h=1); r = pilot.tick(self.app); self.assertEqual(r["applied"], 1)       # budget horaire = 1
-        done = self.app.store.q1("SELECT id, subject FROM decisions WHERE applied=1"); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "latest")
+        done = self.app.store.q1("SELECT id, subject FROM decisions WHERE applied=1"); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "v_test1")
         pilot.undo(self.app, done["id"]); self.assertEqual(self.app.store.q1("SELECT version FROM tasks WHERE id=?", (done["subject"],))["version"], "v_old")
         with self.assertRaises(ValueError): pilot.undo(self.app, done["id"])
         pilot.set_config(self.app.store, mode="off"); self.assertEqual(pilot.tick(self.app)["observations"], 0)
@@ -261,7 +261,7 @@ class Pilot(unittest.TestCase):
     def test_retry_transient_once_only(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", max_attempts=1)]}); t = claim_one(self.app, self.w, "t1")
         finish(self.app, self.w, t, outcome="failed", error="getaddrinfo failed", exit_code=1); self.assertEqual(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], "failed")
-        pilot.set_config(self.app.store, mode="auto"); r = pilot.tick(self.app); self.assertEqual(r["applied"], 1); self.assertIn(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], ("waiting", "ready"))
+        pilot.set_config(self.app.store, mode="auto"); r = pilot.tick(self.app); self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM decisions WHERE kind='retry_transient' AND applied=1")["n"], 1); self.assertIn(self.app.store.q1("SELECT status FROM tasks WHERE id='t1'")["status"], ("waiting", "ready"))
         with self.app.store.tx() as db: db.execute("UPDATE tasks SET status='failed', attention=1 WHERE id='t1'")
         self.assertEqual(pilot.tick(self.app, now=time.time() + 5000)["applied"], 0)               # deja relancee une fois : plus de relance automatique
 
