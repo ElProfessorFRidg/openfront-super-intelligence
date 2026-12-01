@@ -1044,3 +1044,9 @@ Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, expos
 - Admission VRAM : somme des `vram_gb` demandés par GPU, refus au-delà de la VRAM détectée ; sans `vram_gb` déclaré, exclusivité du GPU comme avant.
 - Worker : `limits.json` `slots` relu sans redémarrage (boucles ajoutées, bascule mono -> multi entre deux tâches, boucle en trop arrêtée après sa tâche, jamais pendant) ; limites changées renvoyées au claim suivant.
 - MESURÉ : tests unitaires + infra `MultiSlotDynamic` (tâches synthétiques). Aucun gain de débit revendiqué ; aucun vrai PC.
+
+## 2026-12-01 — Catégories 05/06 : presets de pipeline, carnet de recherche, protocole séquentiel
+- `ext_registry.py` : presets `prolonger_evaluer_confirmer` et `reproduire_nouvelles_seeds` (routes `registry/presets`, `preset/preview`, `preset/submit`) construisant un modèle de campagne puis passant par `ext_campaigns.validate`/`create` ; budget = coût estimé × 1,2 plafonné ; l'aperçu ne crée rien ; la soumission refuse les doublons (`seed_base` repris de l'aperçu). DAG SVG par étapes (`dagSvg`). Studio : onglet « Pipelines ».
+- `ext_notebook.py` : carnet en ajout seul (SQLite, déclencheurs), `privacy.scan` avant écriture. `sequential.py` : SPRT de Wald unilatéral sur paires discordantes, protocole préenregistré et non remplaçable ; JS équivalent (`sprt`) comparé à Python sur 3 protocoles × 121 couples (b, c), les 4 issues exercées. Comparateur : onglet « Carnet » et bloc « Protocole séquentiel » par comparaison appariée.
+- Tests : `test_notebook` (4), `test_stats_js` (+1), `test_registry` (+1), navigateur réel étendu (onglet Carnet, bloc séquentiel, onglet Pipelines ; correction d'une course de fin de page dans Studio).
+- Limites honnêtes : coûts = estimations ; aucun gain supposé ; l'horodatage du protocole ne prouve pas l'absence de coup d'œil préalable ; aucune campagne réelle lancée par ces presets sur des machines (testé sur base SQLite en processus).

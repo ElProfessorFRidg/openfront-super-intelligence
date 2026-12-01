@@ -3,6 +3,7 @@
 Lancer : python -m unittest distributed.tests.test_stats_js -v"""
 import json, math, pathlib, shutil, subprocess, unittest
 from distributed.coordinator.server import mcnemar_exact
+from distributed.coordinator import sequential as Q
 
 STATS = pathlib.Path(__file__).resolve().parents[1] / "coordinator" / "web" / "js" / "stats.js"
 
@@ -49,6 +50,21 @@ class StatsJs(unittest.TestCase):
         self.assertTrue(s.startswith('<?xml')); self.assertIn('xmlns="http://www.w3.org/2000/svg"', s); self.assertIn('width="10" height="5"', s); self.assertIn('<rect width="100%" height="100%" fill="#fff"/>', s)
         self.assertNotIn("var(", s); self.assertEqual(s.count("width=\"3\""), 0)
 
+
+    def test_sprt_identical_to_python_on_grid_and_dag_svg(self):
+        protos = [(0.05, 0.2, 0.7, 40), (0.01, 0.1, 0.6, 200), (0.1, 0.3, 0.9, 12)]
+        grid = [(b, c) for b in range(0, 31, 3) for c in range(0, 31, 3)]
+        seen = set()
+        for a, be, p1, mx in protos:
+            js = node("[" + ",".join(f"S.sprt({b},{c},{{alpha:{a},beta:{be},p1:{p1},max_discordant:{mx}}})" for b, c in grid) + "]")
+            for (b, c), v in zip(grid, js):
+                py = Q.sprt(b, c, a, be, p1, mx); self.assertEqual(v["decision"], py["decision"], (b, c, a, be, p1, mx)); self.assertAlmostEqual(v["llr"], py["llr"], places=9)
+                self.assertAlmostEqual(v["upper"], py["upper"], places=12); self.assertAlmostEqual(v["lower"], py["lower"], places=12); self.assertEqual(v["n_discordantes"], py["n_discordantes"]); seen.add(v["decision"])
+        self.assertEqual(seen, {"B_meilleur", "pas_d_avantage", "continuer", "tronque_non_concluant"})                # les 4 issues sont exercees
+        x = node("S.dagSvg([{id:'c.smoke',stage:'smoke',deps:[]},{id:'c.train',stage:'train',deps:['c.smoke','sha:abc123'],unit:'decisions',est_cost:100},{id:'c.paired.00',stage:'paired',deps:['c.smoke','c.train'],unit:'games',est_cost:4},{id:'c.paired.01',stage:'paired',deps:['c.smoke','c.train'],unit:'games',est_cost:4},{id:'c.aggregate.paired',stage:'aggregate',deps:['c.paired.00','c.paired.01']}])")
+        self.assertTrue(x.startswith("<svg ")); self.assertNotIn("var(", x); self.assertIn("paired × 2", x); self.assertIn("entrée sha:abc123", x); self.assertIn("8 games", x)
+        self.assertEqual(x.count("<rect"), 5); self.assertEqual(x.count("<path d=\"M"), 6)                      # 5 etapes/entrees ; aretes : smoke->train, sha->train, smoke->paired, train->paired, paired->agregation (+ fleche dans defs)
+        self.assertNotIn("<script", node("S.dagSvg([{id:'a',stage:'<script>',deps:[]}])")); self.assertTrue(node("S.dagSvg([])").startswith("<svg "))
 
     def test_table_svg_and_heat_fill_for_heatmap_export(self):
         self.assertEqual(node("[S.heatFill(0),S.heatFill(1),S.heatFill(null),S.heatFill(7)]"), ["#f1f5f9", "#2dd4bf", "#e5e7eb", "#2dd4bf"])      # borne a [0,1], null = neutre

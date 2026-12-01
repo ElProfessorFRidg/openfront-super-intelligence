@@ -4,9 +4,10 @@ import { api, session } from '../api.js';
 import { h, raw, esc, ago, bytes, toast, paint, copy } from '../util.js';
 import { confirmDialog } from '../ui.js';
 import { empty } from './shared.js';
+import { dagSvg } from '../stats.js';
 
 const R = '/api/v1/x/registry';
-const TABS = [['registre', 'Registre'], ['lignage', 'Lignage'], ['actions', 'Actions'], ['donnees', 'Qualité des données'], ['export', 'Export / import']];
+const TABS = [['registre', 'Registre'], ['lignage', 'Lignage'], ['actions', 'Actions'], ['pipelines', 'Pipelines'], ['donnees', 'Qualité des données'], ['export', 'Export / import']];
 const ACTIONS = {
   retry: ['Retry', 'Même configuration, mêmes graines, pour une tâche en échec ou annulée.'],
   reproduction: ['Reproduction', 'Même configuration, NOUVELLES graines, avec comparaison à la source.'],
@@ -17,7 +18,7 @@ const ACTIONS = {
 const ST = { candidat: 'info', valide: 'ok', archive: '', rejete: 'err' };
 const sh = s => (s || '').slice(0, 12);
 const pill = (k, l) => `<span class="badge ${k}">${esc(l)}</span>`;
-const state = { tab: 'registre', kind: '', sel: '', q: '' };
+const state = { tab: 'registre', kind: '', sel: '', q: '', preset: '', pv: null };
 
 export function mount(root) {
   root.innerHTML = `<div class="bar-tools"><div class="seg" id="st" role="group" aria-label="Sections"></div><span class="sp"></span><span class="sub" id="sc"></span></div><div id="sb"></div>`;
@@ -25,15 +26,16 @@ export function mount(root) {
   const body = () => q('#sb');
   paint(q('#st'), TABS.map(([k, l]) => `<button class="btn sm ${state.tab === k ? 'primary' : ''}" data-tab="${k}">${esc(l)}</button>`).join(''));
   async function load() {
-    try { const r = await api(`${R}?kind=${encodeURIComponent(state.kind)}&q=${encodeURIComponent(state.q)}`); entries = r.entries; q('#sc').textContent = `${r.n} entrée(s) · registre en ajout seul` }
-    catch (e) { body().innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
+    try { const r = await api(`${R}?kind=${encodeURIComponent(state.kind)}&q=${encodeURIComponent(state.q)}`); entries = r.entries; if (!q('#sc')) return; q('#sc').textContent = `${r.n} entrée(s) · registre en ajout seul` }
+    catch (e) { if (body()) body().innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
     draw();
   }
   async function pick(sha) { state.sel = sha; detail = null; try { detail = await api(`${R}/entry?sha=${sha}`) } catch (e) { toast(e.message, 'err') } draw() }
   const need = () => state.sel ? '' : String(empty('Choisissez une entrée dans le registre.', 'box'));
   function draw() {
+    if (!q('#sb')) return;                                                                        // page quittee pendant une requete
     paint(q('#st'), TABS.map(([k, l]) => `<button class="btn sm ${state.tab === k ? 'primary' : ''}" data-tab="${k}">${esc(l)}</button>`).join(''));
-    ({ registre: drawRegistry, lignage: drawLineage, actions: drawActions, donnees: drawData, export: drawExport })[state.tab]();
+    ({ registre: drawRegistry, lignage: drawLineage, actions: drawActions, pipelines: drawPipelines, donnees: drawData, export: drawExport })[state.tab]();
     if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
   }
   function drawRegistry() {
@@ -66,6 +68,30 @@ export function mount(root) {
       <p class="sub" id="ad">${esc(ACTIONS.retry[1])}</p><div id="ar"></div></section><section class="card"><div class="card-h"><h2>Journal des actions</h2></div><div id="al"></div></section>`);
     api(`${R}/actions`).then(r => paint(q('#al'), r.actions.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Quand</th><th>Action</th><th>Source</th><th>Tâches créées</th><th>Provenance</th></tr></thead><tbody>${r.actions.map(a => `<tr><td class="sub">${esc(ago(a.t))}</td><td>${esc((ACTIONS[a.action] || [a.action])[0])}</td><td class="mono">${esc(a.source_task)}</td><td class="mono">${esc(a.created_tasks.join(', ') || 'doublon')}</td><td class="sub">${esc(JSON.stringify(a.provenance.note || a.provenance.seed0 || a.provenance.seed || a.provenance.updates || ''))}</td></tr>`).join('')}</tbody></table></div>` : String(empty('Aucune action enregistrée.', 'logs')))).catch(() => { });
   }
+  /* Pipelines : presets reutilisables -> apercu (validation + budget + DAG) -> soumission validee par ext_campaigns. Aucun cout n'est une mesure. */
+  async function drawPipelines() {
+    let pr; try { pr = await api(`${R}/presets`) } catch (e) { return paint(body(), `<span class="err">${esc(e.message)}</span>`) }
+    if (!root.isConnected || state.tab !== 'pipelines' || !q('#sb')) return;                      // page quittee ou onglet change pendant l'attente
+    if (!state.preset) state.preset = pr.presets[0].key;
+    const cur = pr.presets.find(p => p.key === state.preset) || pr.presets[0], ck = entries.filter(e => e.kind === 'checkpoint');
+    if (!state.sel && ck[0]) state.sel = ck[0].sha;
+    paint(body(), `<section class="card"><div class="card-h"><h2>Presets de pipeline</h2><span class="sub">réutilisent les campagnes : aperçu validé, puis soumission ; rien n'est lancé sans confirmation</span></div>
+      <div class="ff"><label class="f">Preset<select id="pp">${pr.presets.map(p => `<option value="${esc(p.key)}" ${p.key === cur.key ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
+      <label class="f">Checkpoint source<select id="ps">${ck.map(e => `<option value="${esc(e.sha)}" ${e.sha === state.sel ? 'selected' : ''}>${esc(e.name || '—')} · ${esc(sh(e.sha))}</option>`).join('') || '<option value="">aucun checkpoint</option>'}</select></label>
+      ${cur.key === 'prolonger_evaluer_confirmer' ? '<label class="f">MAJ PPO en plus<input id="pu" type="number" value="20" min="1"></label>' : ''}
+      <label class="f">Parties par carte<input id="pe" type="number" value="2" min="1"></label><label class="f">Shards appariés<input id="pn" type="number" value="2" min="1" max="16"></label></div>
+      <p class="sub">${esc(cur.about)}</p><div class="row" style="gap:8px"><button class="btn sm" id="pvw">Aperçu et budget</button><button class="btn sm primary admin-only" id="psub" ${state.pv && state.pv.ok ? '' : 'disabled'}>Soumettre la campagne</button></div></section><div id="pvo"></div>`);
+    if (state.pv && state.pv.preset === cur.key) showPreview(state.pv);
+  }
+  function showPreview(v) {
+    const cost = v.cost || {}, rows = Object.keys(v.budget).map(u => `<tr><td>${esc(u)}</td><td>${cost[u] != null ? esc(cost[u]) : '—'}</td><td><b>${esc(v.budget[u])}</b></td></tr>`).join('');
+    paint(q('#pvo'), `<section class="card"><div class="card-h"><h2>Aperçu : ${esc(v.source.name || sh(v.source.sha))}</h2>${pill(v.ok ? 'ok' : 'err', v.ok ? 'valide' : 'refusé')}</div>
+      ${v.errors.length ? `<ul class="err">${v.errors.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${v.needs_implementation.length ? `<ul class="err">${v.needs_implementation.map(x => `<li>${esc(x.why)}</li>`).join('')}</ul>` : ''}${v.warnings.length ? `<ul class="sub">${v.warnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <h3 style="margin:10px 0 4px">DAG (étapes ; × n = shards)</h3><div style="overflow:auto">${v.nodes.length ? dagSvg(v.nodes) : '<p class="sub">Plan indisponible.</p>'}</div>
+      <h3 style="margin:10px 0 4px">Budget</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Unité</th><th>Coût estimé</th><th>Budget (×${esc(v.margin)})</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="sub">${esc(v.estimation)} Graines : ${v.seed_ranges.map(r => `${esc(r.stage)} #${r.shard} ${r.lo}–${r.hi}`).join(' · ') || 'indisponible'}.</p></section>`);
+    if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
+  }
   async function drawData() {
     if (!state.sel) return paint(body(), need());
     let r; try { r = await api(`${R}/quality?sha=${state.sel}`) } catch (e) { return paint(body(), `<span class="err">${esc(e.message)}</span>`) }
@@ -84,6 +110,13 @@ export function mount(root) {
     const k = e.target.closest('[data-kind]'); if (k) { state.kind = k.dataset.kind; return load() }
     const s = e.target.closest('[data-sel]'); if (s) return pick(s.dataset.sel);
     try {
+      if (e.target.closest('#pvw') || e.target.closest('#psub')) {
+        const sub = !!e.target.closest('#psub'), b = { preset: q('#pp').value, sha: q('#ps').value, per: +q('#pe').value, shards: +q('#pn').value };
+        if (q('#pu')) b.updates = +q('#pu').value;
+        if (sub) { b.seed_base = state.pv.seed_ranges[0].seed0; if (!await confirmDialog({ title: 'Soumettre la campagne ?', text: 'Crée de vraies tâches dans le budget affiché (' + JSON.stringify(state.pv.budget) + ').', ok: 'Soumettre' })) return;
+          const r = await api(`${R}/preset/submit`, b); toast(`Campagne ${r.campaign} créée (${r.created.length} tâche(s)).`, 'ok'); state.pv = null; return draw() }
+        state.pv = await api(`${R}/preset/preview`, b); showPreview(state.pv); q('#psub').disabled = !state.pv.ok; return
+      }
       if (e.target.closest('#nset')) { await api(`${R}/status`, { sha: state.sel, status: q('#ns').value, why: q('#nw').value }); toast('Statut ajouté.', 'ok'); await load(); pick(state.sel) }
       else if (e.target.closest('#ago')) {
         const a = q('#aa').value, v = q('#ap').value.trim(), b = { action: a, task: q('#at').value.trim() };
@@ -97,6 +130,6 @@ export function mount(root) {
     } catch (x) { toast(x.message, 'err') }
   });
   root.addEventListener('input', e => { if (e.target.id === 'rq') { state.q = e.target.value; clearTimeout(root._t); root._t = setTimeout(load, 300) } });
-  root.addEventListener('change', e => { if (e.target.id === 'aa') q('#ad').textContent = ACTIONS[e.target.value][1] });
+  root.addEventListener('change', e => { if (e.target.id === 'pp') { state.preset = e.target.value; state.pv = null; draw() } if (e.target.id === 'ps') { state.sel = e.target.value; state.pv = null } if (e.target.id === 'aa') q('#ad').textContent = ACTIONS[e.target.value][1] });
   load(); return { update(w) { if (w === 'refresh' && state.tab === 'registre') { clearTimeout(root._r); root._r = setTimeout(load, 1500) } }, destroy() { clearTimeout(root._t); clearTimeout(root._r) } };
 }

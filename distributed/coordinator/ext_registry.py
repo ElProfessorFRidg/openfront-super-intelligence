@@ -3,7 +3,7 @@
 Immuabilite : tables en ajout seul (declencheurs SQLite qui refusent UPDATE/DELETE). Le noyau d'une entree (hash, parents, tache, version, materiel) est fige a
 l'insertion ; ce qui evolue (statut, exposition reelle, evaluations) est soit ajoute en journal (reg_status), soit recalcule en lecture depuis les taches reelles.
 Tout ce qui est inconnu est dit « inconnu » (jamais devine). Les actions creent de vraies taches via planner.submit, avec provenance enregistree."""
-import base64, hashlib, io, json, pathlib, re, time
+import base64, hashlib, io, json, math, pathlib, re, time
 from ..common.protocol import TERMINAL, COMPAT_FOR
 from .store import J, L
 from . import manual
@@ -480,6 +480,66 @@ def import_published(app, body):
             "note": "Les entrees importees portent « " + PARTIAL + " » : lignage, code et materiel sont ceux DECLARES par le fichier public, sans fichier de checkpoint le contenu n'est pas verifie."}
 
 
+# ------------------------------------------------------------------ presets de pipeline (reutilisent ext_campaigns : apercu valide, puis soumission validee)
+PRESETS = {
+    "prolonger_evaluer_confirmer": {"label": "Prolonger + évaluer apparié + confirmer", "needs": "checkpoint",
+        "stages": ["smoke", "pilot", "train", "paired", "confirm"],
+        "about": "Reprend le checkpoint EXACT, ajoute des mises à jour PPO, compare le résultat à l'original sur des graines neuves, puis confirme sur des graines disjointes (seulement si les critères préenregistrés sont atteints)."},
+    "reproduire_nouvelles_seeds": {"label": "Reproduire sur de nouvelles seeds", "needs": "checkpoint",
+        "stages": ["smoke", "paired", "confirm"],
+        "about": "Rejoue le checkpoint candidat contre une référence (teacher par défaut) sur des graines jamais utilisées, puis confirmation indépendante. Aucun entraînement."},
+}
+BUDGET_MARGIN = 1.2
+
+
+def preset_spec(s, body):
+    """Construit le modele de campagne d'un preset (pur : ne cree rien) ; leve ValueError si la source est inconnue. Le budget = cout estime x 1,2 (arrondi), calcule apres un premier plan."""
+    from . import ext_campaigns as C
+    body = body or {}; name = body.get("preset"); p = PRESETS.get(name)
+    if not p: raise ValueError("preset inconnu : " + ", ".join(PRESETS))
+    sha = body.get("sha")
+    e = s.q1("SELECT sha, kind, name FROM reg_entries WHERE sha=?", (sha,)) if isinstance(sha, str) else None
+    if not e or e["kind"] != "checkpoint": raise ValueError("source : un checkpoint du registre est requis")
+    def num(k, d, lo, hi):
+        v = body.get(k, d)
+        if type(v) is not int or not lo <= v <= hi: raise ValueError(f"{k} : entier entre {lo} et {hi}")
+        return v
+    shards, confirm = num("shards", 2, 1, 16), num("confirm_shards", 1, 1, 8); per = num("per", 2, 1, 50)
+    seeds = {"base": num("seed_base", C.next_free_seed(s), 0, 99_000_000), "paired": shards, "confirm": confirm}
+    base = body.get("baseline", "teacher" if name == "reproduire_nouvelles_seeds" else {"sha": sha})
+    spec = {"title": f"{p['label']} · {e['name'] or sha[:12]}"[:120], "hypothesis": f"Preenregistre ({name}) : le checkpoint {sha[:12]} depasse la reference sur des graines neuves ; sinon l'ecart n'est pas etabli.",
+            "baseline": base, "stages": p["stages"], "eval": {"maps": "heldout", "difficulties": "Medium", "per": per, "bots": "12", "envs": 2}, "seeds": seeds,
+            "stop": {"max_failed_shards": 1, "max_hours": 48}, "promotion": {"alpha": 0.05, "min_net_wins": num("min_net_wins", 3, 1, 1000)}, "max_parallel": 4}
+    if "train" in p["stages"]: spec["train"] = {"init": {"sha": sha}, "updates": num("updates", 20, 1, 100000), "envs": 2, "T": 64, "pilot_updates": 1}
+    else: spec["candidate"] = {"sha": sha}
+    probe = C.validate(s, {**spec, "budget": dict(C.CAPS)})                       # 1er plan : cout estime (le budget declare est requis par la validation)
+    cost = (probe.get("plan") or {}).get("cost")
+    if cost: spec["budget"] = {u: min(C.CAPS[u], math.ceil(c * BUDGET_MARGIN)) for u, c in cost.items()}
+    else: spec["budget"] = dict(C.CAPS)
+    return spec, e
+
+
+def preset_preview(app, body):
+    from . import ext_campaigns as C
+    s = _db(app); sync(app); spec, e = preset_spec(s, body); v = C.validate(s, spec)
+    plan = v.get("plan"); nodes = plan["nodes"] if plan else []
+    if not plan:                                                                  # plan absent (erreurs) : DAG tout de meme calcule pour la lecture, a partir du plan de sondage
+        probe = C.validate(s, {**spec, "budget": dict(C.CAPS)}); nodes = (probe.get("plan") or {}).get("nodes", [])
+    return {"preset": body.get("preset"), "source": e, "ok": v["ok"], "errors": v["errors"], "warnings": v["warnings"], "needs_implementation": v["needs_implementation"],
+            "duplicate": v.get("duplicate"), "budget": spec["budget"], "cost": plan["cost"] if plan else None, "margin": BUDGET_MARGIN, "seed_ranges": plan["seed_ranges"] if plan else [],
+            "nodes": nodes, "spec": spec, "estimation": "Couts = ESTIMATIONS declaratives du planificateur (jeux, decisions, secondes), jamais des mesures ; budget = estimation x " + str(BUDGET_MARGIN) + "."}
+
+
+def preset_submit(app, body):
+    from . import ext_campaigns as C
+    s = _db(app); sync(app); spec, e = preset_spec(s, body); v = C.create(app, spec)
+    if not v["ok"]: raise ValueError("campagne refusee : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
+    with s.tx() as db:
+        db.execute("INSERT INTO reg_actions(t,action,source_task,source_sha,created_tasks,provenance) VALUES(?,?,?,?,?,?)",
+                   (time.time(), "preset:" + body["preset"], e and (s.q1("SELECT task_id FROM reg_entries WHERE sha=?", (e["sha"],)) or {}).get("task_id") or "", e["sha"], J(v["created"]), J({"campaign": v["id"], "preset": body["preset"], "budget": spec["budget"], "seeds": spec["seeds"]})))
+    return {"ok": True, "campaign": v["id"], "created": v["created"], "duplicates": v["duplicates"], "warnings": v["warnings"], "budget": spec["budget"]}
+
+
 # ------------------------------------------------------------------ routes
 def _q(req, k, d=""): return (req["qs"].get(k) or [d])[0]
 def _list(app, req):
@@ -506,6 +566,9 @@ ROUTES = [("GET", r"/api/v1/x/registry", _list), ("GET", r"/api/v1/x/registry/en
           ("GET", r"/api/v1/x/registry/export", lambda app, req: (200, export_manifest(app, _q(req, "sha")))),
           ("POST", r"/api/v1/x/registry/action", lambda app, req: (200, act(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/status", _status_set),
+          ("GET", r"/api/v1/x/registry/presets", lambda app, req: (200, {"presets": [{"key": k, **v} for k, v in PRESETS.items()], "budget_margin": BUDGET_MARGIN})),
+          ("POST", r"/api/v1/x/registry/preset/preview", lambda app, req: (200, preset_preview(app, req["body"]))),
+          ("POST", r"/api/v1/x/registry/preset/submit", lambda app, req: (200, preset_submit(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/transform", lambda app, req: (200, transform(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/import", lambda app, req: (200, import_manifest(app, req["body"]))),
           ("POST", r"/api/v1/x/registry/import-published", lambda app, req: (200, import_published(app, req["body"])))]

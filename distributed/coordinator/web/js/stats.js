@@ -86,3 +86,34 @@ export function tableSvg({ title = '', cols = [], rows = [], note = '' } = {}) {
   if (note) o += `<text x="8" y="${H - 9}" font-size="10.5" fill="#6b7280">${xmlEsc(note.slice(0, 160))}</text>`;
   return o + '</svg>';
 }
+
+/** Bornes de Wald du SPRT : arret « B meilleur » si LLR >= upper, arret « pas d'avantage » si LLR <= lower. Equivalent exact de coordinator/sequential.py. */
+export function sprtBounds(alpha, beta) { return { upper: Math.log((1 - beta) / alpha), lower: Math.log(beta / (1 - alpha)) } }
+/** Test sequentiel sur les paires discordantes (b = B seul gagne, c = A seul gagne), selon un protocole PREENREGISTRE {alpha, beta, p1, max_discordant}.
+ *  decision : continuer | B_meilleur | pas_d_avantage | tronque_non_concluant. Test unilateral ; la troncature n'est jamais une victoire. */
+export function sprt(b, c, { alpha, beta, p1, max_discordant }) {
+  const llr = b * Math.log(2 * p1) + c * Math.log(2 * (1 - p1)), { upper, lower } = sprtBounds(alpha, beta), n = b + c;
+  const decision = llr >= upper ? 'B_meilleur' : llr <= lower ? 'pas_d_avantage' : n >= max_discordant ? 'tronque_non_concluant' : 'continuer';
+  return { llr, lower, upper, n_discordantes: n, decision };
+}
+/** DAG de campagne au niveau des ETAPES (shards regroupes, « x n »), en SVG pur sans dependance : nodes = [{id, stage, deps, unit?, est_cost?}].
+ *  Les dependances « sha:... » (entrees exactes) sont dessinees comme entrees externes. Rang = plus long chemin ; aucune donnee inventee. */
+export function dagSvg(nodes = []) {
+  const stageOf = new Map(nodes.map(n => [n.id, n.stage])), st = new Map(), ext = new Set();
+  for (const n of nodes) {
+    const g = st.get(n.stage) || st.set(n.stage, { name: n.stage, n: 0, deps: new Set(), cost: {} }).get(n.stage); g.n++;
+    if (n.est_cost != null) g.cost[n.unit] = (g.cost[n.unit] || 0) + n.est_cost;
+    for (const d of n.deps || []) { if (String(d).startsWith('sha:')) { ext.add(d); g.deps.add(d) } else if (stageOf.has(d) && stageOf.get(d) !== n.stage) g.deps.add('@' + stageOf.get(d)) }
+  }
+  const items = [...ext].map(d => ({ key: d, label: 'entrée ' + d, ext: true, deps: [] })).concat([...st.values()].map(g => ({ key: '@' + g.name, label: g.name + (g.n > 1 ? ' × ' + g.n : ''), sub: Object.entries(g.cost).map(([u, c]) => c + ' ' + u).join(' · '), deps: [...g.deps] })));
+  const rank = new Map(), r = k => { if (rank.has(k)) return rank.get(k); rank.set(k, 0); const it = items.find(x => x.key === k); const v = it && it.deps.length ? 1 + Math.max(...it.deps.map(r)) : 0; rank.set(k, v); return v };
+  items.forEach(it => r(it.key));
+  const cols = []; items.forEach(it => (cols[rank.get(it.key)] = cols[rank.get(it.key)] || []).push(it));
+  const bw = 150, bh = 44, gx = 46, gy = 16, pos = new Map(); let H = 0;
+  cols.forEach((c, i) => c && c.forEach((it, j) => { pos.set(it.key, { x: 8 + i * (bw + gx), y: 8 + j * (bh + gy) }); H = Math.max(H, 8 + (j + 1) * (bh + gy)) }));
+  const W = 8 + cols.length * (bw + gx), e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let o = `<svg viewBox="0 0 ${W} ${H || 60}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DAG de la campagne"><defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7280"/></marker></defs>`;
+  for (const it of items) for (const d of it.deps) { const a = pos.get(d), b = pos.get(it.key); if (a && b) o += `<path d="M${a.x + bw},${a.y + bh / 2} C${a.x + bw + gx / 2},${a.y + bh / 2} ${b.x - gx / 2},${b.y + bh / 2} ${b.x},${b.y + bh / 2}" fill="none" stroke="#6b7280" stroke-width="1.4" marker-end="url(#ar)"/>` }
+  for (const it of items) { const p = pos.get(it.key); o += `<rect x="${p.x}" y="${p.y}" width="${bw}" height="${bh}" rx="6" fill="${it.ext ? '#f1f5f9' : '#ccfbf1'}" stroke="#94a3b8"/><text x="${p.x + bw / 2}" y="${p.y + (it.sub ? 19 : 26)}" font-size="12.5" font-weight="700" text-anchor="middle" fill="#111827">${e(it.label)}</text>${it.sub ? `<text x="${p.x + bw / 2}" y="${p.y + 35}" font-size="10" text-anchor="middle" fill="#4b5563">${e(it.sub)}</text>` : ''}` }
+  return o + '</svg>';
+}

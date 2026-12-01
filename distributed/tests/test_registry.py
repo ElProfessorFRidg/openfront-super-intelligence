@@ -102,6 +102,26 @@ class Registry(unittest.TestCase):
         q = call(self.app, "GET", "/api/v1/x/registry/quality", qs={"sha": [d2]})[1]
         self.assertEqual(next(c for c in q["checks"] if c["check"] == "fuite_hash_splits")["state"], "alerte"); self.assertEqual(q["leaks"][0]["n"], 1)
 
+    def test_pipeline_presets_preview_then_validated_submit_with_budget(self):
+        _, lst = call(self.app, "GET", "/api/v1/x/registry/presets"); self.assertEqual({x["key"] for x in lst["presets"]}, {"prolonger_evaluer_confirmer", "reproduire_nouvelles_seeds"})
+        before = self.s.q1("SELECT COUNT(*) n FROM tasks")["n"]
+        _, pv = call(self.app, "POST", "/api/v1/x/registry/preset/preview", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6})
+        self.assertTrue(pv["ok"], pv["errors"]); self.assertEqual(self.s.q1("SELECT COUNT(*) n FROM tasks")["n"], before)                    # apercu : rien cree
+        self.assertEqual(pv["margin"], 1.2)
+        for u, c in pv["cost"].items(): self.assertGreaterEqual(pv["budget"][u], c); self.assertLessEqual(pv["budget"][u], c * 1.2 + 1)         # budget affiche = estimation x 1,2
+        stages = {n["stage"] for n in pv["nodes"]}; self.assertTrue({"smoke", "pilot", "train", "paired", "confirm", "aggregate"} <= stages)
+        self.assertIn("ESTIMATIONS", pv["estimation"]); self.assertTrue(any(str(d).startswith("sha:") for n in pv["nodes"] for d in n["deps"]))      # entree exacte visible dans le DAG
+        _, ok = call(self.app, "POST", "/api/v1/x/registry/preset/submit", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6})
+        self.assertTrue(ok["ok"]); self.assertEqual(ok["budget"], pv["budget"]); self.assertGreater(self.s.q1("SELECT COUNT(*) n FROM tasks")["n"], before)
+        self.assertEqual(self.s.q1("SELECT init_from FROM tasks WHERE id=?", (ok["campaign"] + ".train",))["init_from"], json.dumps({"sha": self.c2}))
+        act = self.s.q1("SELECT * FROM reg_actions WHERE action='preset:prolonger_evaluer_confirmer'"); self.assertEqual(json.loads(act["provenance"])["campaign"], ok["campaign"])
+        with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/preset/submit", {"preset": "prolonger_evaluer_confirmer", "sha": self.c2, "updates": 6, "seed_base": pv["seed_ranges"][0]["seed0"]})   # meme apercu soumis deux fois : doublon refuse
+        r = call(self.app, "POST", "/api/v1/x/registry/preset/preview", {"preset": "reproduire_nouvelles_seeds", "sha": self.c2})[1]; self.assertTrue(r["ok"], r["errors"])
+        self.assertNotIn("train", {n["stage"] for n in r["nodes"]})                                                                       # reproduction : aucun entrainement
+        lo = [x["lo"] for x in r["seed_ranges"]]; used = [x["hi"] for x in pv["seed_ranges"]]; self.assertGreater(min(lo), max(used))      # graines neuves, disjointes de la campagne precedente
+        for bad in ({"preset": "x", "sha": self.c2}, {"preset": "reproduire_nouvelles_seeds", "sha": "0" * 64}, {"preset": "reproduire_nouvelles_seeds", "sha": self.c2, "per": 0}):
+            with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/registry/preset/preview", bad)
+
     def test_page_declared(self):
         self.assertEqual(R.PAGE["module"], "pages/studio.js"); self.assertTrue(any(p["key"] == "studio" for p in EXT.pages()))
 
