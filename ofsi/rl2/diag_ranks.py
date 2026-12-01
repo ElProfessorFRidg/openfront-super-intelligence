@@ -7,14 +7,14 @@ import numpy as np, torch
 from ofsi.rl2 import ckpt as CK, space as S
 from ofsi.rl2.pretrain import Data
 
-ap = argparse.ArgumentParser(); ap.add_argument("--data", required=True); ap.add_argument("--ckpt", required=True); ap.add_argument("--out"); ap.add_argument("--max", type=int, default=4000); ap.add_argument("--seed", type=int, default=0); a = ap.parse_args()
-d = Data(a.data); model = CK.build_model(CK.load(a.ckpt, "cpu"), "cpu"); model.eval(); idx = d.va[:a.max]; torch.manual_seed(a.seed); ST = []
+ap = argparse.ArgumentParser(); ap.add_argument("--data", required=True); ap.add_argument("--ckpt", required=True); ap.add_argument("--out"); ap.add_argument("--max", type=int, default=4000); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--ep-min", type=int, default=0); ap.add_argument("--ep-max", type=int, default=10**12); a = ap.parse_args()
+d = Data(a.data); model = CK.build_model(CK.load(a.ckpt, "cpu"), "cpu"); model.eval(); vv = d.va[(d.D["ep"][d.va] >= a.ep_min) & (d.D["ep"][d.va] <= a.ep_max)]; idx = vv[:a.max]; torch.manual_seed(a.seed); ST = []
 with torch.no_grad():
     for i in range(0, len(idx), 256):
         o, act, _ = d.batch(idx[i:i + 256], "cpu"); ST.append(model.act(o)["types"].cpu().numpy())
 ST = np.concatenate(ST); TT = d.D["types"][idx]; stop = S.T["STOP"]
 def n_act(x): return ((x != stop).cumprod(1)).sum(1)          # actions avant le premier STOP
-res = {"n_decisions": int(len(idx)), "actions_par_decision": {"prof": round(float(n_act(TT).mean()), 3), "modele": round(float(n_act(ST).mean()), 3)}, "par_type": {}, "par_rang": {}}
+res = {"n_decisions": int(len(idx)), "n_episodes": int(len(np.unique(d.D["ep"][idx]))), "ep_range": [a.ep_min, a.ep_max], "actions_par_decision": {"prof": round(float(n_act(TT).mean()), 3), "modele": round(float(n_act(ST).mean()), 3)}, "par_type": {}, "par_rang": {}}
 def present(x, t): return ((x[:, :] == t) & ((x != stop).cumprod(1) > 0)).any(1)
 for t in range(len(S.TYPES)):
     if t == stop: continue
