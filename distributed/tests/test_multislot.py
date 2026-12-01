@@ -119,7 +119,7 @@ class MultiSlotInfra(unittest.TestCase):
         c.submit({"experiment": {"id": "e_ms"}, "tasks": [{"id": i, "name": i, "kind": "synthetic", "params": {"steps": 40, "step_s": 0.25, "ckpt_every": 2, "tag": i},
                                                            "est_cost": 10, "unit": "seconds"} for i in ids]})
         both = lambda: (lambda ts: ts if all(t["status"] == "running" and t["progress"].get("step", 0) >= 4 and t["checkpoint_sha"] for t in ts) else None)([c.task(i) for i in ids])
-        ts = c.wait(both, 90, what=lambda: {**{i: (c.task(i)["status"], c.task(i)["progress"]) for i in ids}, "worker": [w.get("idle_reason") for w in c.admin.get("/api/v1/workers")],
+        ts = c.wait(both, 90, what=lambda: {**{i: (c.task(i)["status"], c.task(i)["progress"], c.task(i).get("reason", "")[-600:]) for i in ids}, "worker": [w.get("idle_reason") for w in c.admin.get("/api/v1/workers")],
                                             "log": (c.workers["M"]["dir"] / "worker.log").read_text(encoding="utf-8", errors="replace")[-3000:]})
         self.assertEqual(len({t["lease_worker"] for t in ts}), 1, "les deux taches doivent tourner sur LE MEME worker")
         self.assertNotEqual(ts[0]["lease_id"], ts[1]["lease_id"])
@@ -148,3 +148,25 @@ class MultiSlotInfra(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckpointRace(unittest.TestCase):
+    """Regression : deux emplacements produisent au MEME instant un checkpoint identique (meme SHA) -> un `.part` commun faisait echouer l'un d'eux."""
+    def test_identical_checkpoints_from_two_slots_never_fail(self):
+        import hashlib, tempfile, threading, shutil
+        from distributed.worker import runners
+        root = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_race_")); self.addCleanup(shutil.rmtree, root, True)
+        data = b"checkpoint identique"; sha = hashlib.sha256(data).hexdigest(); errors = []
+        for rnd in range(60):
+            cache = root / f"cache{rnd}"; cache.mkdir(); runs = []
+            for k in range(2):
+                r = runners.Run.__new__(runners.Run); r.rd = root / f"r{rnd}_{k}"; r.rd.mkdir(); r.last_ck = ""
+                (r.rd / "ckpt_latest.pt").write_bytes(data); (r.rd / "ckpt_latest.pt.sha256").write_text(sha); runs.append(r)
+            bar = threading.Barrier(2)
+            def go(r):
+                bar.wait()
+                try: out = r.checkpoint(cache); assert out and out[1] == sha
+                except Exception as e: errors.append(repr(e))
+            ts = [threading.Thread(target=go, args=(r,)) for r in runs]; [t.start() for t in ts]; [t.join() for t in ts]
+            self.assertEqual(sorted(p.name for p in cache.iterdir()), [sha])            # un seul fichier final, aucun .part residuel
+        self.assertEqual(errors, [])

@@ -3,7 +3,7 @@ par LISTE BLANCHE vers les scripts du projet (dans le bundle signe). Aucun chemi
 
 Contrat commun (celui de ofsi/rl2/ppo2.py) : dossier de run <version>/runs/dist_<tache>/ ; metrics.jsonl (progression) ; ckpt_latest.pt + .sha256 ;
 STOP = sauvegarde puis arret propre ; PAUSE = attente. La reprise sur une autre machine part du dernier checkpoint remonte au coordinateur."""
-import json, math, os, pathlib, re, signal, subprocess, sys, time, glob
+import json, math, os, pathlib, re, signal, subprocess, sys, threading, time, glob
 
 SAFE = re.compile(r"^[\w.,:+=@/ -]{0,200}$")
 
@@ -132,7 +132,14 @@ class Run:
         except OSError: return None                                  # remplacement en cours : on reessaiera au prochain heartbeat
         if hashlib.sha256(data).hexdigest() != sha: return None      # ecriture en cours
         snap = pathlib.Path(snap_dir) / sha
-        if not snap.exists(): tmp = snap.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, snap)
+        if not snap.exists():
+            # nom temporaire UNIQUE : en multi-slots, deux taches peuvent produire au meme moment un checkpoint IDENTIQUE (meme SHA) ;
+            # un `.part` commun faisait echouer le renommage du second (FileNotFoundError classe a tort « panne d'environnement »).
+            tmp = snap.with_name(f"{sha}.{os.getpid()}.{threading.get_ident()}.part"); tmp.write_bytes(data)
+            try: os.replace(tmp, snap)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+                if not snap.exists(): raise                          # vrai probleme ; sinon l'autre ecrivain a deja depose le meme contenu (adresse par contenu)
         self.last_ck = sha; return snap, sha
 
     # --- spectateur en direct : fichier LIVE = demande active (lue par eval2 --live-dir), live.json = derniere image ; jamais dans le heartbeat ---
