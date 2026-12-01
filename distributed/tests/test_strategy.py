@@ -12,6 +12,11 @@ V = lambda **kw: {"id": "essai", "version": "1.0.0", "statut": "hypothese", "tit
 SC = lambda **kw: {"cartes": ["Europe", "Pangaea"], "difficultes": ["Easy"], "bots": [8], **kw}
 
 
+def _importable(mod):
+    try: __import__(mod); return True
+    except Exception: return False
+
+
 class Variants(unittest.TestCase):
     def test_file_valid_and_versioned(self):
         vs = SD.load_variants(); ids = [v["id"] for v in vs]
@@ -97,6 +102,7 @@ class Compat(unittest.TestCase):
         self.assertEqual([c[c.index("--agent-params") + 1] for c in s], ['{"ally_mode":"threats"}'] * 2)
         with self.assertRaises(ValueError): self._eval({"agent_a": "teacher", "agent_b": "teacher", "agent_b_params": {"x": "../etc"}})
 
+    @unittest.skipUnless(_importable("numpy"), "eval2 (code d'entrainement) exige numpy : verifie la ou il est installe")
     def test_eval2_specs(self):
         from ofsi.rl2.eval2 import make_specs
         s = make_specs(["Europe"], ["Easy"], [8], 2, 3_000_000, nations="disabled")
@@ -137,7 +143,7 @@ def _engine():
 
 
 class FrozenDefaults(unittest.TestCase):
-    @unittest.skipUnless(__import__("importlib.util").util.find_spec("numpy") is not None, "numpy absent : verification faite la ou le professeur est importable")
+    @unittest.skipUnless(_importable("numpy"), "numpy absent : verification faite la ou le professeur est importable")
     def test_frozen_defaults_equal_real_teacher_signature(self):
         import inspect
         from ofsi.rl2.teacher_v2 import TeacherV2
@@ -146,7 +152,7 @@ class FrozenDefaults(unittest.TestCase):
         self.assertEqual(SD.V2_DEFAULTS, real); self.assertEqual(SD.N_FRACS, len(S.FRACS))
 
 
-@unittest.skipUnless(_engine() and os.environ.get("OFSI_SKIP_REAL") != "1" and __import__("importlib.util").util.find_spec("torch") is not None,
+@unittest.skipUnless(_engine() and os.environ.get("OFSI_SKIP_REAL") != "1" and _importable("torch"),
                      "moteur OpenFront ou PyTorch absent de CET interpreteur (lancer avec .venv/bin/python)")
 class RealEngine(unittest.TestCase):
     def test_studio_base_identical_to_teacher_and_extras_run(self):
