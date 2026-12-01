@@ -95,6 +95,8 @@ def run(a):
         elif a.select == "dyn": vtot = float(np.mean(vacc["wm_fut"])) + float(np.mean(vacc["wm_ret"]))                  # dynamique (hors tete victoire)
         else: vtot = sum(float(np.mean(v)) for v in vacc.values())
         if vtot < best["val"]: best.update(val=vtot, epoch=ep, state={k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
+        if vtot <= best["val"] and best["epoch"] == ep:                              # SAUVEGARDE a chaque amelioration (un redemarrage de la session ne perd plus la meilleure epoque)
+            _o = pathlib.Path(a.out); _o.mkdir(parents=True, exist_ok=True); ckpt.save(str(_o / "ckpt_latest.pt"), {"model": model.state_dict(), "arch": model.arch, "update": 0, "env_steps": 0, "t_total": time.time() - t0, "stage": 0, "cur_log": [], "pretrain": {"partial": True, "best_epoch": ep, "val": vtot}}, keep=0)
         rec = {"epoch": ep, "steps": steps_done, "val_total": vtot, **{"train_" + k: float(np.mean(v)) for k, v in acc.items()}, **{"val_" + k: float(np.mean(v)) for k, v in vacc.items()}}; hist.append(rec); print({k: round(v, 4) for k, v in rec.items()}, flush=True)
         if a.steps and steps_done >= a.steps: break
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
