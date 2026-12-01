@@ -70,7 +70,7 @@ class PolicyV2(nn.Module):
         used = torch.zeros(B, S.NT, dtype=torch.bool, device=dev); alive = torch.ones(B, dtype=torch.bool, device=dev)
         prev = torch.zeros(B, self.d, device=dev, dtype=ctx.dtype)
         bank_k = self.ptr_k(bank)                                                                             # [B,NB,d]
-        types, ptrs, params = [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
+        types, ptrs, params, par_logits = [], [], [], []; logp = torch.zeros(B, device=dev); ent = torch.zeros(B, device=dev)
         for k in range(M):
             q = self.q_in(ctx + prev)
             tl = self.type_head(q).float()
@@ -104,11 +104,11 @@ class PolicyV2(nn.Module):
             lpr = prd.log_prob(pr); enr = prd.entropy(); has_par = alive & self.uses_param[t]
             logp = logp + torch.where(alive, lp, 0 * lp) + torch.where(has_ptr, lpp, 0 * lpp) + torch.where(has_par, lpr, 0 * lpr)
             ent = ent + torch.where(alive, en, 0 * en) + torch.where(has_ptr, enp, 0 * enp) + torch.where(has_par, enr, 0 * enr)
-            types.append(t); ptrs.append(p); params.append(torch.where(has_par, pr, torch.zeros_like(pr)))
+            types.append(t); ptrs.append(p); params.append(torch.where(has_par, pr, torch.zeros_like(pr))); par_logits.append(par_l)
             used = used | F.one_hot(t, S.NT).bool(); used[:, S.T["STOP"]] = False
             prev = prev + temb * alive.unsqueeze(-1)
             alive = alive & (t != S.T["STOP"])
-        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0}
+        return {"types": torch.stack(types, 1), "ptrs": torch.stack(ptrs, 1), "params": torch.stack(params, 1), "logp": logp, "entropy": ent, "value": self.value(ctx).squeeze(-1).float(), "type_probs0": tp0, "param_logits": torch.stack(par_logits, 1)}
 
 
 def collate(obs_list, device):

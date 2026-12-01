@@ -7,9 +7,11 @@ REPO, BR, FILE = "ElProfessorFRidg/openfront-super-intelligence", "review/strate
 
 def main():
     st = json.loads(ST.read_text(encoding="utf-8"))
-    r = subprocess.run(["gh", "api", "-X", "GET", f"repos/{REPO}/contents/{FILE}", "-f", f"ref={BR}"], capture_output=True, text=True)
-    if r.returncode: print("ERREUR gh :", r.stderr[:200]); return 2
-    m = json.loads(r.stdout); txt = base64.b64decode(m["content"]).decode("utf-8")
+    # git fetch (lecture seule, SANS fusion) : l'API contents peut servir une version en retard
+    f = subprocess.run(["git", "fetch", "-q", "origin", BR], cwd=ROOT, capture_output=True, text=True)
+    if f.returncode: print("ERREUR git fetch :", f.stderr[:200]); return 2
+    txt = subprocess.run(["git", "show", f"FETCH_HEAD:{FILE}"], cwd=ROOT, capture_output=True, text=True).stdout
+    m = {"sha": subprocess.run(["git", "rev-parse", f"FETCH_HEAD:{FILE}"], cwd=ROOT, capture_output=True, text=True).stdout.strip()}
     if m["sha"] == st["dernier_sha_fichier_consulte"]: print(f"inchange (SHA fichier {m['sha'][:8]}, {len(txt)} caracteres)"); return 0
     old = CACHE.read_text(encoding="utf-8") if CACHE.exists() else ""
     print(f"NOUVEAU contenu : SHA {st['dernier_sha_fichier_consulte'][:8]} -> {m['sha'][:8]}")

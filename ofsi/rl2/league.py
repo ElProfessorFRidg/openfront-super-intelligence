@@ -72,10 +72,10 @@ def make_agent(spec, seed=0, *, device=None):
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
     if spec == "teacher_threats": return TeacherAgent(TeacherV2, seed, ally_mode="threats")
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
-    if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy")
-    if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap")
+    if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy", seed=seed)
+    if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap", seed=seed)
     if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False)           # decodage GLOUTON explicite (par defaut : echantillonne)
-    return NeuralAgent(spec, device=device)
+    return NeuralAgent(spec, device=device, seed=seed)         # STR-014 : la graine est MAINTENANT propagee (defaut 0 : resultats d'eval_big inchanges)
 
 
 def play(specs, cfg, seed, max_steps=1500):
