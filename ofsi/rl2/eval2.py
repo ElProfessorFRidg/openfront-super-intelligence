@@ -19,7 +19,7 @@ def wilson(k, n, z=1.96):
     p = k / n; d = 1 + z * z / n; c = p + z * z / (2 * n); r = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [round((c - r) / d, 3), round((c + r) / d, 3)]
 
 
-def make_specs(maps, diffs, bots, per, seed0, bots_mode="mix"):
+def make_specs(maps, diffs, bots, per, seed0, bots_mode="mix", nations=None):
     """Parties d'evaluation. `bots_mode="mix"` : le nombre de bots alterne REELLEMENT (selon l'indice de carte, de difficulte et de partie).
     `bots_mode="legacy"` : formule historique `bots[(g + k) % len(bots)]`, DEFECTUEUSE : k s'incremente avec g, donc la parite de g + k ne depend que de l'indice de carte et le resultat est CONSTANT (toujours bots[1]) des que `per` est pair
     -> TOUS les benchmarks d'evaluation produits avant le 2026-12-01 ont utilise 12 bots exclusivement (2 512 parties verifiees), pas « 8 et 12 ». Conserve uniquement pour reproduire ces fichiers."""
@@ -28,7 +28,7 @@ def make_specs(maps, diffs, bots, per, seed0, bots_mode="mix"):
         for di, d in enumerate(diffs):
             for g in range(per):
                 k += 1; b = bots[(g + k) % len(bots)] if bots_mode == "legacy" else bots[(mi + di + g) % len(bots)]
-                specs.append({"map": m, "difficulty": d, "bots": b, "_seed": f"e{seed0 + k:08d}", "_id": k})
+                specs.append({"map": m, "difficulty": d, "bots": b, "_seed": f"e{seed0 + k:08d}", "_id": k, **({"nations": nations} if nations else {})})
     return specs
 
 
@@ -49,7 +49,10 @@ def evaluate(agent, specs, envs=12, max_steps=1500, device=None, agent_params=""
         model = ckpt.build_model(ckpt.load(agent, device), device); model.eval()
     wait_ram(0.45 * envs + 2.0, tag=" eval2")
     bf16 = device == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
-    env = VecEnv2(envs, cfg, max_steps=max_steps); tparams = json.loads(agent_params) if agent_params else {}; TCls = TeacherV3 if agent == "teacher3" else TeacherV2; tea = [TCls(seed=i, **tparams) for i in range(envs)]; rng = random.Random(0)
+    env = VecEnv2(envs, cfg, max_steps=max_steps); tparams = json.loads(agent_params) if agent_params else {}; TCls = TeacherV3 if agent == "teacher3" else TeacherV2
+    if "studio" in tparams:                                    # variante declarative du Strategy Studio (ofsi/rl2/studio.py) ; absent = comportement historique
+        from ofsi.rl2.studio import StudioTeacher as TCls
+    tea = [TCls(seed=i, **tparams) for i in range(envs)]; rng = random.Random(0)
     recs = {}; ins_ms = [0.0]
     if trace is not None and trace_ids and replay:
         def _end(i, sess, info):
@@ -125,9 +128,10 @@ def summarize(res):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--per", type=int, default=2, help="parties par (carte, difficulte)")
-    ap.add_argument("--difficulties", default="Easy,Medium"); ap.add_argument("--maps", default="train+heldout"); ap.add_argument("--bots", default="8,12"); ap.add_argument("--envs", type=int, default=12)
+    ap.add_argument("--difficulties", default="Easy,Medium"); ap.add_argument("--maps", default="train+heldout", help="train | heldout | train+heldout | liste explicite de cartes separees par des virgules"); ap.add_argument("--nations", default="", help="'' (defaut du moteur) | disabled"); ap.add_argument("--bots", default="8,12"); ap.add_argument("--envs", type=int, default=12)
     ap.add_argument("--seed0", type=int, default=1000000); ap.add_argument("--out", default=""); ap.add_argument("--max-steps", type=int, default=1500); ap.add_argument("--agent-params", default=""); ap.add_argument("--trace", type=int, default=0, help="enregistre les decisions de N parties reparties sur le lot (0 = aucune)"); ap.add_argument("--trace-out", default=""); ap.add_argument("--frame-every", type=int, default=5, help="image de replay toutes les K decisions des parties tracees (0 = aucune image)"); ap.add_argument("--frames-max", type=int, default=40, help="quota d'images par partie (au-dela : decimation 1/2)"); ap.add_argument("--frame-size", type=int, default=120, help="resolution max (blocs) du grand cote de la carte"); ap.add_argument("--sample", action="store_true", help="politique ECHANTILLONNEE (graine torch fixe) au lieu de gloutonne"); ap.add_argument("--only", default="", help="ne jouer que cette difficulte, EN CONSERVANT les memes identifiants/seeds de parties")
-    a = ap.parse_args(); maps = (TRAIN_MAPS if "train" in a.maps else []) + (HELDOUT_MAPS if "heldout" in a.maps else []); specs = make_specs(maps, a.difficulties.split(","), [int(x) for x in a.bots.split(",")], a.per, a.seed0)
+    a = ap.parse_args(); maps = (TRAIN_MAPS if "train" in a.maps else []) + (HELDOUT_MAPS if "heldout" in a.maps else []) if a.maps in ("train", "heldout", "train+heldout") else [m for m in a.maps.split(",") if m]
+    specs = make_specs(maps, a.difficulties.split(","), [int(x) for x in a.bots.split(",")], a.per, a.seed0, nations=a.nations or None)
     if a.only: specs = [x for x in specs if x["difficulty"] == a.only]
     tids = None
     if a.trace > 0 and specs: step = max(1, len(specs) // a.trace); tids = {sp["_id"] for sp in specs[::step][:a.trace]}
@@ -138,7 +142,7 @@ if __name__ == "__main__":
         games = {str(g): {**v, "end": by[g]["end"] if g in by else None, "win": bool(by[g]["win"]) if g in by else None, "progress": by[g]["progress"] if g in by else None} for g, v in sorted(tr.items())}
         pathlib.Path(a.trace_out).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(a.trace_out).write_text(json.dumps({"agent": a.agent, "types": list(S.TYPES), "fracs": [float(x) for x in S.FRACS], "fraction_types": [S.TYPES[i] for i in sorted(S.PARAM_TYPES) if S.TYPES[i] != "EMOJI"], "decide_every": 20, "format": RT.FORMAT, "inspect_meta": RT.inspect_meta(), **({"replay_meta": {**RT.meta(a.frame_every, a.frames_max, a.frame_size), "surcout": ovh}} if ovh else {}), "games": games}, separators=(",", ":")), encoding="utf-8")
-    rep = {"agent": a.agent, "specs": len(specs), "secondes": secs, "resume": summ, "usage_types": dict(usage.most_common()), "parties": res}
+    rep = {"agent": a.agent, "agent_params": json.loads(a.agent_params) if a.agent_params else {}, "max_steps": a.max_steps, "specs": len(specs), "secondes": secs, "resume": summ, "usage_types": dict(usage.most_common()), "parties": res}
     out = a.out or f"benchmarks/eval2_{pathlib.Path(a.agent).parent.name if a.agent not in ('teacher', 'random') else a.agent}.json"; pathlib.Path(out).write_text(json.dumps(rep, indent=1), encoding="utf-8")
     for grp, g in summ.items():
         print(f"== {grp}")

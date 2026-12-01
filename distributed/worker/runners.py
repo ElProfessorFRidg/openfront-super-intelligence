@@ -14,7 +14,7 @@ def _safe(v):
     return s
 
 
-JSON_PARAMS = {"agent_params"}          # parametres dont la valeur est un OBJET JSON plat (ex. {"ally_mode":"threats"}) passe tel quel comme UN argument (jamais par un shell)
+JSON_PARAMS = {"agent_params", "agent_a_params", "agent_b_params"}          # parametres dont la valeur est un OBJET JSON plat (ex. {"ally_mode":"threats"}) passe tel quel comme UN argument (jamais par un shell)
 
 
 def _json_arg(v):
@@ -169,7 +169,7 @@ class PPOTrain(Run):
 
 
 EVAL_ALLOWED = {"per": "--per", "difficulties": "--difficulties", "maps": "--maps", "bots": "--bots", "seed0": "--seed0", "max_steps": "--max-steps",
-                "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace"}
+                "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace", "nations": "--nations"}
 
 
 def _summ(out):
@@ -185,9 +185,11 @@ class Eval(Run):
         return a
 
     def build(self, init_path=None, resume=False, agent_paths=None):
-        p = self.t["params"]; base = _args(p, EVAL_ALLOWED, [("sample", "--sample")])
-        self.outs = []; self.traces = []
+        p = self.t["params"]; self.outs = []; self.traces = []
         for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
+            # Strategy Studio : parametres PROPRES a chaque agent (`agent_a_params`/`agent_b_params`, JSON plat) ; absents = `agent_params` commun (comportement historique)
+            own = p.get(which + "_params") if which != "agent" else None
+            base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
             out = f"runs/dist_{self.t['id']}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/dist_{self.t['id']}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
             self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout] if int(p.get("trace") or 0) > 0 else []))
@@ -201,7 +203,8 @@ class Eval(Run):
         return {"summary": f"A {sum(A[i] for i in ids)}/{len(ids)} vs B {sum(B[i] for i in ids)}/{len(ids)} (B seul {b}, A seul {c}, p={mcnemar_exact(b, c):.3g})",
                 "n": len(ids), "a_wins": sum(A[i] for i in ids), "b_wins": sum(B[i] for i in ids), "b_only": b, "a_only": c, "p": mcnemar_exact(b, c),
                 "game_ids_hash": __import__("hashlib").sha256(",".join(map(str, ids)).encode()).hexdigest()[:16], "units_done": 2 * len(ids),
-                "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")}}
+                "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")},
+                "agent_params": {"A": da.get("agent_params"), "B": db.get("agent_params")}}        # preuve que chaque agent a recu SES parametres (absent = worker ancien)
 
     def artifacts(self): return [(p, "eval") for _, p in self.outs if p.exists()] + [(p, "trace") for _, p in getattr(self, "traces", []) if p.exists()]
 
