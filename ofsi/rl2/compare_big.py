@@ -17,4 +17,9 @@ if __name__ == "__main__":
     for key, lab in (("survit", "survie"), ("win", "victoire")):
         cand = sum(1 for i in ids if C[i][key] and not R[i][key]); ref = sum(1 for i in ids if R[i][key] and not C[i][key])
         print(f"{lab}: ref {sum(R[i][key] for i in ids)}/{len(ids)}  cand {sum(C[i][key] for i in ids)}/{len(ids)}  cand-seul {cand} ref-seul {ref}  McNemar p={mc(cand, ref):.4f}")
+    import collections
+    for nm, D in (("ref", R), ("cand", C)):
+        c = collections.Counter(D[i]["end"] for i in ids); t = collections.defaultdict(list)
+        for i in ids: t[D[i]["end"]].append(D[i]["tick"])
+        print(f"issues {nm}: " + ", ".join(f"{k} {v} (tick moyen {sum(t[k]) / len(t[k]):.0f})" for k, v in sorted(c.items())) + "  [horizon = CENSURE ; loss_winner_other = joueur vivant mais un autre gagne ; survie inclut loss_winner_other]")
     d = [C[i]["part_territoire"] - R[i]["part_territoire"] for i in ids]; print(f"part de territoire cand-ref moyenne {sum(d)/len(d):+.4f}")
