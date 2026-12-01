@@ -83,7 +83,61 @@ class Ablations(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(b)): X.plan(b)
 
 
+SHA = "ab" * 32
+MB = lambda **kw: {"init": SHA, "scenario": SC(budget_decisions=300), "train": {"updates": 4, "envs": 2, "T": 16}, **kw}
+
+
+class Micro(unittest.TestCase):
+    def test_plan_exact_start_scenario_and_two_paired_phases(self):
+        r = X.micro(MB(obs="v2")); tr, cible, oubli = r["tasks"]
+        self.assertEqual(tr["kind"], "ppo_train"); self.assertEqual(tr["init_from"], {"sha": SHA}); self.assertEqual(tr["compat_need"], "checkpoint")
+        self.assertEqual({k: tr["params"][k] for k in ("maps", "difficulties", "bots", "max_steps", "updates", "envs", "T")},
+                         {"maps": "Europe,Pangaea", "difficulties": "Easy", "bots": "8", "max_steps": 300, "updates": 4, "envs": 2, "T": 16})
+        self.assertNotIn("real", tr["params"]); self.assertEqual(tr["est_cost"], 4 * 2 * 16); self.assertEqual(tr["env"], {"OFSI_OBS": "v2"})
+        for t, ph in ((cible, "cible"), (oubli, "oubli")):
+            p = t["params"]; self.assertEqual(t["kind"], "paired_eval"); self.assertEqual(t["deps"], [tr["id"]]); self.assertEqual(t["env"], {"OFSI_OBS": "v2"})
+            self.assertEqual(p["agent_a"], {"sha": SHA}); self.assertEqual(p["agent_b"], {"from_task": tr["id"]})
+            self.assertEqual(p["role"], "micro"); self.assertNotEqual(p["role"], "confirmation"); self.assertEqual(p["seed0"], X.MICRO_SEEDS[ph])
+        self.assertEqual(cible["params"]["maps"], "Europe,Pangaea"); self.assertEqual(oubli["params"]["maps"], "train+heldout"); self.assertEqual(oubli["params"]["max_steps"], 1500)
+        m = r["experiment"]["meta"]["strategy"]; self.assertEqual((m["design"], m["statut"], m["promotion"]), ("micro", "hypothese", "jamais automatique"))
+        self.assertEqual(r["tasks"][0]["id"], X.micro(MB(obs="v2"))["tasks"][0]["id"])                   # identifiant deterministe (deduplication)
+
+    def test_heldout_leak_warned_and_options(self):
+        r = X.micro(MB(scenario=SC(cartes=["Africa"], nations="disabled"), train={"updates": 3, "max_decisions": 50, "device": "prefer", "kl_ref": 0}))
+        tr = r["tasks"][0]["params"]; self.assertEqual(tr["nations"], "disabled"); self.assertEqual(tr["max_decisions"], 50); self.assertNotIn("kl_ref", tr); self.assertNotIn("device", tr)
+        self.assertTrue(any("JAMAIS VUES" in w for w in r["resume"]["avertissements"])); self.assertEqual(r["tasks"][0]["env"], {})
+
+    def test_refusals(self):
+        for b in (MB(init="random"), MB(init=None), MB(scenario=None), MB(scenario=SC(handicap={"spawn": "smallest"})), MB(train={"updates": 500}),
+                  MB(train={"updates": 2, "value_warmup": 2}), MB(train={"bc_coef": 1}), MB(train={"device": "tpu"}), MB(train={"updates": 1, "envs": 1, "T": 8, "max_decisions": 9}),
+                  MB(seeds={"cible": 11_000_000, "oubli": 11_000_001}), MB(obs="v9"), MB(envs=0)):
+            with self.assertRaises(ValueError, msg=str(b)): X.micro(b)
+
+
 class Compat(unittest.TestCase):
+    def _ppo(self, params):
+        from distributed.worker import runners
+        with tempfile.TemporaryDirectory() as d:
+            r = runners.PPOTrain({"id": "t1", "kind": "ppo_train", "params": params}, d, "python", {}, os.path.join(d, "log")); r.build(); return r.steps[0]
+
+    def test_ppo_train_scenario_args_and_default_unchanged(self):
+        base = {"updates": 3, "envs": 2, "T": 8, "real": True}
+        self.assertEqual(self._ppo(base), ["python", "-u", "ofsi/rl2/ppo2.py", "--name", "dist_t1", "--envs", "2", "--T", "8", "--updates", "3", "--real"])
+        c = self._ppo({"updates": 3, "maps": "Europe,Pangaea", "difficulties": "Easy,Medium", "bots": "8,12", "nations": "disabled", "max_steps": 300})
+        for flag, v in (("--maps", "Europe,Pangaea"), ("--difficulties", "Easy,Medium"), ("--bots", "8,12"), ("--nations", "disabled"), ("--max-steps", "300")): self.assertEqual(c[c.index(flag) + 1], v)
+        for bad in ({"maps": "Europe", "real": True}, {"maps": "../x"}, {"maps": "Europe", "bots": "500"}, {"maps": "Europe", "difficulties": "Easy,Nightmare"},
+                    {"maps": "Europe", "nations": "all"}, {"bots": "8"}, {"maps": "A,B,C,D,E,F,G"}, {"maps": "Europe;rm"}):
+            with self.assertRaises(ValueError, msg=str(bad)): self._ppo(bad)
+
+    def test_micro_plan_runs_through_worker_builders(self):
+        from distributed.worker import runners
+        r = X.micro(MB()); cmd = self._ppo(r["tasks"][0]["params"]); self.assertIn("--maps", cmd); self.assertNotIn("--real", cmd)
+        with tempfile.TemporaryDirectory() as d:
+            for t in r["tasks"][1:]:
+                e = runners.Eval({"id": "t2", **t}, d, "python", {}, os.path.join(d, "log")); e.build(agent_paths={"agent_a": pathlib.Path(d) / "a.pt", "agent_b": pathlib.Path(d) / "b.pt"})
+                self.assertEqual([s[s.index("--agent") + 1] for s in e.steps], ["a.pt", "b.pt"]); self.assertIn("--sample", e.steps[0]); self.assertNotIn("--agent-params", e.steps[0])
+
+
     def _eval(self, params):
         from distributed.worker import runners
         with tempfile.TemporaryDirectory() as d:
@@ -132,6 +186,42 @@ class Routes(unittest.TestCase):
             code, v = extensions.dispatch(app, "POST", "/api/v1/x/strategy/validate", {}, {"params": {"studio": "v2", "spawn": "smallest"}}, "admin"); self.assertEqual(v["artificiel"], ["spawn impose : smallest"])
 
 
+    def test_micro_route_checks_checkpoint_and_never_promotes(self):
+        from distributed.coordinator.server import App
+        from distributed.coordinator import extensions, promotion
+        with tempfile.TemporaryDirectory() as d:
+            app = App(d, "admin-token-0123456789abcdef"); self.addCleanup(app.store.db.close); self.addCleanup(app.stop.set)
+            with self.assertRaises(ValueError): extensions.dispatch(app, "POST", "/api/v1/x/strategy/micro", {}, MB(), "admin")       # checkpoint inconnu du coordinateur
+            with app.store.tx() as db: db.execute("INSERT INTO artifacts(sha,size,kind,name,created) VALUES(?,?,?,?,?)", (SHA, 1, "checkpoint", "ckpt_latest.pt", 0.0))
+            code, out = extensions.dispatch(app, "POST", "/api/v1/x/strategy/micro", {}, {**MB(), "submit": True, "held": True}, "admin")
+            self.assertEqual(code, 201); self.assertEqual(len(out["created"]), 3); self.assertTrue(out["created"][0].endswith(".train"))
+            row = app.store.q1("SELECT init_from,deps FROM tasks WHERE id=?", (out["created"][1],)); self.assertEqual(json.loads(row["deps"]), [out["created"][0]])
+            ok, det = promotion.evaluate_promotion(app, out["experiment"], "micro_cible"); self.assertFalse(ok)
+            self.assertTrue(any("role=confirmation" in x for x in det["reasons"]))
+            _, st = extensions.dispatch(app, "GET", "/api/v1/x/strategy", {}, {}, "read"); self.assertEqual(st["experiments"][0]["meta"]["design"], "micro")
+
+
+_TORCH = __import__("importlib.util").util.find_spec("torch") is not None
+
+
+@unittest.skipUnless(_TORCH, "PyTorch absent de CET interpreteur (ppo2.py l'importe)")
+class PPOScenario(unittest.TestCase):
+    def _a(self, **kw):
+        import argparse
+        return argparse.Namespace(**{"maps": "", "difficulties": "", "bots": "", "nations": "", "real": False, **kw})
+
+    def test_default_unchanged_and_fixed_distribution(self):
+        import random
+        from ofsi.rl2 import ppo2
+        self.assertIsNone(ppo2.scenario_from_args(self._a()))
+        c = ppo2.scenario_from_args(self._a(maps="Europe,Pangaea", bots="8,12", nations="disabled")); rng = random.Random(0); S = [c.sample(rng) for _ in range(40)]
+        self.assertEqual({s["map"] for s in S}, {"Europe", "Pangaea"}); self.assertEqual({s["difficulty"] for s in S}, {"Easy"}); self.assertEqual({s["bots"] for s in S}, {8, 12})
+        self.assertTrue(all(s["nations"] == "disabled" and s["_stage"] == 0 and len(s["_seed"]) == 10 and s["_seed"][0] == "t" and s["_seed"][1:].isdigit() for s in S))   # 8-10 alphanum, jamais 'e...'
+        c.report({"cfg": S[0], "win": True}, 1); self.assertEqual((c.stage, c.log), (0, []))
+        for bad in (dict(maps="Europe", real=True), dict(bots="8"), dict(maps="Europe", difficulties="Nightmare"), dict(maps="Europe", bots="900"), dict(maps="Europe", nations="x")) + ((dict(maps="Atlantide"),) if SD.engine_maps()[1] == "moteur" else ()):
+            with self.assertRaises(SystemExit, msg=str(bad)): ppo2.scenario_from_args(self._a(**bad))
+
+
 def _engine():
     return (ROOT / "vendor/openfront-engine/node_modules").exists() and (ROOT / "adapter").exists()
 
@@ -148,6 +238,23 @@ class RealEngine(unittest.TestCase):
         self.assertEqual([(r["progress"], r["steps"], r["end"]) for r in a], [(r["progress"], r["steps"], r["end"]) for r in b])
         c = evaluate("teacher", [dict(x) for x in specs], envs=1, max_steps=60, device="cpu", agent_params='{"studio":"v2","finish_small_tiles":0.5,"boat_target":"largest_landmass","spawn":"smallest"}')[0]
         self.assertEqual(len(c), 1)
+
+    def test_micro_training_from_checkpoint_real_engine(self):
+        """Micro-entrainement minuscule (1 MAJ, 1 moteur, 8 decisions, CPU) construit par ext_strategy.micro -> runners.PPOTrain (chemin d'un worker) :
+        depart d'un checkpoint de runs/ s'il en existe un (sinon aleatoire), termine et produit un checkpoint verifie. Mecanisme seulement : aucun effet mesure."""
+        import shutil, subprocess, hashlib
+        from distributed.worker import runners
+        src = next((p for p in sorted(ROOT.glob("runs/arm_B_anchor/ckpt_latest.pt")) + sorted(ROOT.glob("runs/*/ckpt_latest.pt")) if p.with_name("ckpt_latest.pt.sha256").exists()), None)
+        sha = src.with_name("ckpt_latest.pt.sha256").read_text().strip() if src else "0" * 64
+        spec = X.micro({"init": sha, "scenario": SC(cartes=["Pangaea"], budget_decisions=50), "train": {"updates": 1, "envs": 1, "T": 8, "device": "cpu"}})
+        tid = "test_micro_" + hashlib.sha256(os.urandom(8)).hexdigest()[:8]; t = {**spec["tasks"][0], "id": tid}
+        r = runners.PPOTrain(t, ROOT, sys.executable, {**os.environ, "PYTHONWARNINGS": "ignore"}, str(ROOT / "runs" / f"{tid}.log")); self.addCleanup(shutil.rmtree, r.rd, True)
+        self.addCleanup(lambda: (ROOT / "runs" / f"{tid}.log").unlink(missing_ok=True))
+        ip = r.place_ckpt(src, "init.pt", sha) if src else None; r.build(init_path=ip)
+        p = subprocess.run(r.steps[0], cwd=ROOT, env=r.env, capture_output=True, text=True, timeout=600)       # sans checkpoint dans runs/ : initialisation ALEATOIRE (pas de --init)
+        self.assertEqual(p.returncode, 0, p.stdout[-2000:] + p.stderr[-2000:]); self.assertIn("initialise depuis" if src else "architecture", p.stdout)
+        ck = r.rd / "ckpt_latest.pt"; self.assertTrue(ck.exists()); self.assertEqual(hashlib.sha256(ck.read_bytes()).hexdigest(), (r.rd / "ckpt_latest.pt.sha256").read_text().strip())
+        self.assertEqual(json.loads((r.rd / "config.json").read_text())["args"]["maps"], "Pangaea"); self.assertEqual(r.result()["last"]["env_steps"], 8)
 
 
 if __name__ == "__main__":
