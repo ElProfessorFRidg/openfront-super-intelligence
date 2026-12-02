@@ -1,5 +1,7 @@
-"""Comparaison APPARIEE de deux sorties eval_big.py (memes specs) : survie, victoires, part de territoire ; McNemar exact bilateral. Usage : compare_big.py REF.json CAND.json"""
-import sys, json
+"""Comparaison APPARIEE de deux sorties eval_big.py (memes specs) : survie, victoires, part de territoire ; McNemar exact bilateral. Usage : compare_big.py REF.json CAND.json [--allow-profile-mismatch]
+Garde d'integrite : REFUS (code 5) si les profils (`obs_profile`, `spawnfeat`) des deux JSON different ; un ancien JSON sans `spawnfeat` est traite comme `legacy`. `--allow-profile-mismatch` force la comparaison
+(a reserver aux comparaisons VOULUES entre profils, ex. bras hybride share vs dagger3 legacy) ; les autres differences d'identite (fractions, horizon, code, moteur) sont signalees sans refus."""
+import sys, json, argparse
 from math import comb
 
 
@@ -11,8 +13,46 @@ def mc(b, c):
 def load(f): return {json.dumps(p["spec"], sort_keys=True): p for p in json.load(open(f))["parties"]}
 
 
-if __name__ == "__main__":
-    R, C = load(sys.argv[1]), load(sys.argv[2]); ids = sorted(set(R) & set(C))
+def profile(d):
+    """Profil d'evaluation d'un rapport eval_big : obs_profile (sinon celui des parties, sinon « inconnu ») et spawnfeat (absent = « legacy », defaut historique de space.py)."""
+    obs = d.get("obs_profile") or next((p.get("obs_profile") for p in d.get("parties", []) if isinstance(p, dict) and p.get("obs_profile")), None) or "inconnu"
+    return {"obs_profile": obs, "spawnfeat": d.get("spawnfeat") or "legacy"}
+
+
+def identity_warnings(dr, dc):
+    """Differences d'identite NON bloquantes (signalees) : fractions, horizon, code, moteur/adaptateur, mode compact."""
+    w = []
+    for k in ("fracs", "horizon"):
+        if dr.get(k) != dc.get(k): w.append(f"{k} : ref {dr.get(k)!r} / cand {dc.get(k)!r}")
+    for k in ("git_head", "engine_commit", "adapter_sha256"):
+        a, b = (dr.get("code") or {}).get(k), (dc.get("code") or {}).get(k)
+        if a != b: w.append(f"code.{k} : ref {a!r} / cand {b!r}" + (" (absent d'un ancien JSON)" if a is None or b is None else ""))
+    for k in ("n_players", "agg", "env_ofsi"):
+        a, b = (dr.get("profil") or {}).get(k), (dc.get("profil") or {}).get(k)
+        if a is not None and b is not None and a != b: w.append(f"profil.{k} : ref {a!r} / cand {b!r}")
+    cp = lambda d: sorted({bool(p["spec"].get("compact")) for p in d.get("parties", []) if isinstance(p, dict) and "spec" in p})
+    if cp(dr) != cp(dc): w.append(f"compact : ref {cp(dr)} / cand {cp(dc)}")
+    return w
+
+
+def check_profiles(dr, dc, allow=False):
+    """Retourne la liste des differences de profil ; leve SystemExit(5) si elles existent et que allow est faux."""
+    pr, pc = profile(dr), profile(dc); diff = [k for k in pr if pr[k] != pc[k]]
+    if diff:
+        msg = "PROFILS DIFFERENTS : " + ", ".join(f"{k} ref={pr[k]!r} cand={pc[k]!r}" for k in diff)
+        if not allow:
+            print("COMPARAISON REFUSEE — " + msg + " ; les deux evaluations n'utilisent pas le meme contrat d'observation. Relancer avec --allow-profile-mismatch si la comparaison entre profils est VOULUE.", flush=True)
+            raise SystemExit(5)
+        print("ATTENTION (forcee par --allow-profile-mismatch) — " + msg, flush=True)
+    return diff
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true"); a = ap.parse_args(argv)
+    dr, dc = json.load(open(a.ref)), json.load(open(a.cand)); check_profiles(dr, dc, a.allow_profile_mismatch)
+    for w in identity_warnings(dr, dc): print("identite differente (non bloquant) : " + w)
+    R, C = load(a.ref), load(a.cand); ids = sorted(set(R) & set(C))
+    if len(ids) != len(R) or len(ids) != len(C): print(f"identite differente (non bloquant) : parties non appariees ignorees : ref {len(R) - len(ids)}, cand {len(C) - len(ids)} (specs differentes ou parties manquantes)")
     print(f"{len(ids)} parties appariees")
     for key, lab in (("survit", "survie"), ("win", "victoire")):
         cand = sum(1 for i in ids if C[i][key] and not R[i][key]); ref = sum(1 for i in ids if R[i][key] and not C[i][key])
@@ -23,3 +63,7 @@ if __name__ == "__main__":
         for i in ids: t[D[i]["end"]].append(D[i]["tick"])
         print(f"issues {nm}: " + ", ".join(f"{k} {v} (tick moyen {sum(t[k]) / len(t[k]):.0f})" for k, v in sorted(c.items())) + "  [horizon = CENSURE ; loss_winner_other = joueur vivant mais un autre gagne ; survie inclut loss_winner_other]")
     d = [C[i]["part_territoire"] - R[i]["part_territoire"] for i in ids]; print(f"part de territoire cand-ref moyenne {sum(d)/len(d):+.4f}")
+
+
+if __name__ == "__main__":
+    main()

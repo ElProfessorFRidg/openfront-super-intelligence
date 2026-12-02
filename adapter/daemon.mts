@@ -18,7 +18,7 @@ const out = (o: unknown) => PROTO_WRITE(JSON.stringify(o) + "\n");
 
 function result() {
   const g = env.game;
-  const players = g.players().map((p) => ({ id: p.id(), clientID: p.clientID(), type: p.type(), alive: p.isAlive(), tiles: p.numTilesOwned(), troops: Math.round(p.troops()), gold: Number(p.gold()) }));
+  const players = g.players().map((p) => ({ id: p.id(), clientID: p.clientID(), type: p.type(), alive: p.isAlive(), tiles: p.numTilesOwned(), troops: Math.round(p.troops()), gold: Number(p.gold()), spawnTile: (p as any).spawnTile?.() ?? null }));   // spawnTile : tuile d'apparition ACCEPTEE par le moteur (journalisation STR-049, champ additif)
   const winner = (g as any).getWinner?.() ?? null;
   return { tick: env.tick, hash: env.lastHash ? String(env.lastHash.hash) : null, winner: winner && typeof winner === "object" ? (winner.id?.() ?? String(winner)) : winner, players, error: env.error ?? null };
 }

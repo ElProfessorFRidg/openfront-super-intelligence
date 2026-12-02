@@ -5,6 +5,84 @@ Usage : OFSI_OBS=v3 python ofsi/rl2/eval_big.py --agent teacher --maps World,Eur
 import sys, os, json, time, pathlib, argparse, random
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import multiprocessing as mp
+import functools, hashlib, subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def classify_step(r, after_spawn=False):
+    """Classification PURE de fin de partie (STR-041), extraite de `play` a comportement INCHANGE. `r` = resultat de step_state ({"state", "winner"}).
+    after_spawn=True : verification juste apres spawn_wait (seul « spawn_failed » y est decide). Retourne (fin | None, victoire).
+    Ordre : spawn_failed (apres apparition, agent absent) > vainqueur declare (win / loss_winner_other) > agent mort hors phase d'apparition (dead) > None (la partie continue ; « horizon » = censure si la boucle s'epuise ; « dead » aussi si l'observation est None)."""
+    st = r["state"]
+    if after_spawn: return ("spawn_failed", False) if "self" not in st else (None, False)
+    me = st.get("self"); wid = r.get("winner")
+    if wid is not None: win = bool(me and wid == me["id"]); return ("win" if win else "loss_winner_other"), win
+    if me is not None and not me["alive"] and not st.get("spawnPhase"): return "dead", False
+    return None, False
+
+
+@functools.lru_cache(maxsize=None)
+def code_identity():
+    """Identite du CODE qui produit la mesure (journalisation, sans effet sur le jeu) : HEAD git du depot + modifications non commitees des fichiers suivis (ofsi/, adapter/), commit du moteur vendored, SHA-256 de l'adaptateur effectivement charge (vendor/openfront-engine/osi)."""
+    out = {"git_head": None, "git_dirty": None, "engine_commit": None, "adapter_sha256": None}
+    try:
+        out["git_head"] = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=20).stdout.strip() or None
+        st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", "ofsi", "adapter"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        out["git_dirty"] = bool(st.stdout.strip()) if st.returncode == 0 else None
+    except Exception: pass
+    try:
+        g = ROOT / "vendor/openfront-engine/.git"; h = (g / "HEAD").read_text().strip()
+        if h.startswith("ref:"):
+            ref = h[4:].strip(); p = g / ref
+            h = p.read_text().strip() if p.exists() else next((l.split()[0] for l in (g / "packed-refs").read_text().splitlines() if l.endswith(" " + ref)), None)
+        out["engine_commit"] = h
+    except Exception: pass
+    try:
+        hh = hashlib.sha256(); osi = ROOT / "vendor/openfront-engine/osi"
+        for f in sorted(osi.glob("*.mts")): hh.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        out["adapter_sha256"] = hh.hexdigest() if osi.is_dir() else None
+    except Exception: pass
+    return out
+
+
+def profile_identity(spec=None):
+    """Profil d'observation/actions effectif dans CE processus (space.py) + toutes les variables OFSI_* (drapeaux moteur/perf futurs inclus) + mode compact de la partie."""
+    from ofsi.rl2 import space as S
+    return {"obs": S.OBS_PROFILE, "fracs": S.FRAC_PROFILE, "spawnfeat": S.SPAWNFEAT, "n_players": S.N_PLAYERS, "agg": bool(S.AGG), "compact": bool((spec or {}).get("compact")),
+            "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}}
+
+
+def _trace_record(S, steps, obs, st, cands, acts, inv_before, inv_after):
+    """Une ligne de trace de decision (STR-002/051) : lecture seule (aucun appel a un generateur aleatoire ; S.decode est pur)."""
+    tm = obs.get("type_mask") if isinstance(obs, dict) else None; pm = obs.get("ptr_mask") if isinstance(obs, dict) else None
+    ids = [int(i) for i in range(len(tm)) if tm[i]] if tm is not None else None
+    out = []
+    for j, a in enumerate(acts):
+        t, ptr, par = a; name = S.TYPES[t]; dom = None
+        if ptr is not None and t not in S.NO_PTR:
+            dom = next((n for n, (o, sz) in S.OFF.items() if o <= int(ptr) < o + sz), None)
+        frac = float(par) if isinstance(par, float) else (float(S.FRACS[par]) if (par is not None and S.USES_PARAM[t] and name != "EMOJI" and 0 <= int(par) < len(S.FRACS)) else None)
+        e = {"type": name, "ptr": (int(ptr) if ptr is not None else None), "domaine": dom, "indice": (int(ptr) - S.OFF[dom][0] if dom else None), "param": (None if par is None else (float(par) if isinstance(par, float) else int(par))), "fraction": frac,
+             "ptr_disponibles": (int(pm[t].sum()) if pm is not None else None), "type_disponible": (bool(tm[t]) if tm is not None else None)}
+        if j >= S.M_SUB: e["statut"] = "tronque"          # Session.apply n'execute que les M_SUB premiers
+        else:
+            try: it = S.decode(t, ptr, par, st, cands, st["units"]); e["statut"] = "aucun_intent" if it is None else "execute"; e["intent"] = it
+            except Exception as ex: e["statut"] = "invalide"; e["erreur"] = type(ex).__name__
+        out.append(e)
+    return {"decision": steps, "spawnPhase": bool(st.get("spawnPhase")), "tick": st.get("tick"), "types_disponibles_n": (len(ids) if ids is not None else None), "types_disponibles": ids,
+            "actions": out, "invalid_exec_delta": inv_after - inv_before}
+
+
+def integrity_block(spec, agent, horizon, cfg, sess, tile_chosen, tile_accepted, exposed, end, tick, steps):
+    """Bloc ADDITIF « integrite » par partie : graine moteur, configuration complete transmise au moteur, identite du code et du profil, tuile d'apparition CHOISIE (avant apply)
+    et ACCEPTEE (spawnTile du moteur apres l'apparition ; None + « non_expose » si l'adaptateur ne la fournit pas), tick et decision de fin."""
+    W = getattr(sess, "W", None); xy = lambda t: ({"tile": t, "x": t % W, "y": t // W} if (t is not None and W) else ({"tile": t} if t is not None else None))
+    return {"schema": 1, "graine_moteur": spec.get("_seed"), "spec_id": spec.get("_id"), "agent": agent, "horizon": horizon,
+            "cfg_moteur": {**cfg, "agents": 1, "nations": cfg.get("nations", "default")}, "session": {"decide_every": getattr(sess, "de", None), "max_steps": getattr(sess, "max_steps", None)},
+            "code": code_identity(), "profil": profile_identity(spec), "spawn_choisie": xy(tile_chosen), "spawn_acceptee": xy(tile_accepted) if exposed else None,
+            "spawn_acceptee_source": "moteur:player.spawnTile()" if exposed else "non_expose", "spawn_identique": (tile_chosen == tile_accepted) if (exposed and tile_chosen is not None) else None,
+            "fin": end, "tick_fin": tick, "decisions": steps}
 
 
 def play(job):
@@ -12,7 +90,8 @@ def play(job):
     from ofsi.rl2.env2 import Session
     from ofsi.rl2.league import make_agent
     from ofsi.rl2 import space as S
-    spec, agent, horizon = job; t0 = time.time(); sess = Session(20, horizon + 50)
+    spec, agent, horizon = job[:3]; opts = job[3] if len(job) > 3 else {}; n_trace = int(opts.get("trace_decisions") or 0); dtrace = []      # 4e element optionnel (additif) : {"trace_decisions": N}
+    t0 = time.time(); sess = Session(20, horizon + 50)
     try:
         def _mk(agent):
             planner = None
@@ -53,6 +132,7 @@ def play(job):
         else: ag, planner = _mk(agent)
         cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact") if k in spec})
         import collections; from ofsi.rl2.action_ledger import Ledger; ledger = Ledger(); trace = collections.deque(maxlen=14); obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; spawn_info = None; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
+        spawn_tile_chosen = spawn_tile_accepted = None; spawn_tile_exposed = False
         while steps < horizon:
             if obs is None: end = "dead"; break
             st, costs, cands = sess.cur; was = bool(st.get("spawnPhase")); acts = ag.act(obs, st, costs, cands)
@@ -60,33 +140,38 @@ def play(job):
                 try:
                     _sp = cands["spawn"]; _o = S.OFF["spawn"][0]; _c = [(x[2], _i) for _i, x in enumerate(_sp)]
                     for _t in acts:
-                        if _t[0] == S.T["SPAWN"]: _ch = _sp[int(_t[1]) - _o]; spawn_info = {"x": _ch[0], "y": _ch[1], "masse": _ch[2], "masse_max": max(c[0] for c in _c), "n_cand": len(_sp)}; break
+                        if _t[0] == S.T["SPAWN"]: _ch = _sp[int(_t[1]) - _o]; spawn_info = {"x": _ch[0], "y": _ch[1], "masse": _ch[2], "masse_max": max(c[0] for c in _c), "n_cand": len(_sp)}; spawn_tile_chosen = _ch[3] if len(_ch) > 3 else None; break
                 except Exception: spawn_info = {"erreur": "non journalise"}
             if planner is not None: acts = planner.choose(sess, obs, acts, steps)
+            _inv0 = sess.invalid_exec
             if "self" in st and not was:
                 me_ = st["self"]; byid = {q["id"]: q for q in st["players"]}; inc = [a for a in st["incomingAttacks"] if not a["retreating"]]
                 trace.append({"step": steps, "tiles": me_["tiles"], "troops": me_["troops"], "maxTroops": me_["maxTroops"], "gold": me_["gold"], "units": dict(me_["units"]),
                               "inc_troops": sum(a["troops"] for a in inc), "inc_n": len(inc), "inc_from": [{"id": a["from"], "troops": a["troops"], "type": str((byid.get(a["from"]) or {}).get("type")), "their_troops": (byid.get(a["from"]) or {}).get("troops")} for a in sorted(inc, key=lambda a: -a["troops"])[:3]],
                               "out_n": len(st["outgoingAttacks"]), "acts": [S.TYPES[a[0]] for a in acts], "nalive": st.get("nOthersAlive")})
             r = sess.apply(acts); steps += 1
+            if steps <= n_trace: dtrace.append(_trace_record(S, steps - 1, obs, st, cands, acts, _inv0, sess.invalid_exec))      # STR-002/051 : trace optionnelle, lecture seule
             if "self" in st and not was and "self" in r["state"]: ledger.step(st, costs, cands, acts, r["state"])
             if was:
                 sess.spawn_wait(); r = sess.last
-                if "self" not in r["state"]: end = "spawn_failed"; break
+                if classify_step(r, after_spawn=True)[0] == "spawn_failed": end = "spawn_failed"; break
                 if start_pop is None:                                    # POPULATION REELLE de depart (apres l'apparition de tous les joueurs), types inclus
                     _pl = sess.e.result()["players"]; start_pop = {"total": len(_pl), "types": {}}
                     for _p in _pl: start_pop["types"][_p["type"]] = start_pop["types"].get(_p["type"], 0) + 1
-            me = r["state"].get("self"); wid = r.get("winner")
+                    _mine0 = next((p for p in _pl if p.get("clientID") == sess.cid), None)
+                    if _mine0 is not None and "spawnTile" in _mine0: spawn_tile_accepted = _mine0["spawnTile"]; spawn_tile_exposed = True      # STR-049 : tuile ACCEPTEE par le moteur (adaptateur recent)
+            me = r["state"].get("self")
             if me is not None and steps % 25 == 0: tiles_hist.append(me["tiles"])
-            if wid is not None: win = bool(me and wid == me["id"]); end = "win" if win else "loss_winner_other"; break
-            if me is not None and not me["alive"] and not r["state"].get("spawnPhase"): end = "dead"; break
+            _end, _win = classify_step(r)
+            if _end is not None: end, win = _end, _win; break
             obs = sess.observe()
         res = sess.e.result(); pl = res["players"]; me_id = sess.cid; mine = next((p for p in pl if p.get("clientID") == me_id), None)
         tot_tiles = sum(p["tiles"] for p in pl) or 1; ranked = sorted(pl, key=lambda p: -p["tiles"]); rank = (ranked.index(mine) + 1) if mine else None
         types = {}
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "spawn": spawn_info, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
-                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "tuiles_hist": tiles_hist, "tuiles_hist_pas": 25, "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE}
+                "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "tuiles_hist": tiles_hist, "tuiles_hist_pas": 25, "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE,
+                "integrite": integrity_block(spec, agent, horizon, cfg, sess, spawn_tile_chosen, spawn_tile_accepted, spawn_tile_exposed, end, res["tick"], steps), **({"_trace_decisions": dtrace} if n_trace else {})}
     except Exception as e:
         import traceback; return {"spec": spec, "error": (str(e) + "\n" + traceback.format_exc())[:4000]}      # traceback COMPLETE (la troncature a 300 caracteres cachait la cause de l'erreur Windows)
     finally:
@@ -117,13 +202,19 @@ def summarize(R):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--maps", default="World"); ap.add_argument("--bots", default="50"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=4)
-    ap.add_argument("--horizon", type=int, default=600); ap.add_argument("--seed0", type=int, default=20000000); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--out", required=True); ap.add_argument("--adopt-unmanifested-partial", action="store_true", help="STR-044 : adopter un .partial.jsonl sans manifeste (ancien format) ; a n'utiliser que si les parametres sont EXACTEMENT identiques"); a = ap.parse_args()
+    ap.add_argument("--horizon", type=int, default=600); ap.add_argument("--seed0", type=int, default=20000000); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--out", required=True); ap.add_argument("--adopt-unmanifested-partial", action="store_true", help="STR-044 : adopter un .partial.jsonl sans manifeste (ancien format) ; a n'utiliser que si les parametres sont EXACTEMENT identiques")
+    ap.add_argument("--trace-decisions", type=int, default=0, help="STR-002/051 : journaliser les N premieres decisions de chaque partie dans <out>.decisions.jsonl (types decodes, cibles, fractions, masques, execute/invalide) ; 0 = desactive (defaut) ; sans effet sur les resultats ni sur les generateurs aleatoires"); a = ap.parse_args()
     S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0); part = pathlib.Path(a.out + ".partial.jsonl"); from ofsi.rl2.eval_resume import load_partial, make_manifest; R = load_partial(part, a.out + ".partial.meta.json", make_manifest(a, S_), adopt=a.adopt_unmanifested_partial)
     done = {r["spec"]["_id"] for r in R if "spec" in r}; todo = [s for s in S_ if s["_id"] not in done]; print(f"deja {len(done)} ; a jouer {len(todo)}", flush=True); t0 = time.time()
     with mp.Pool(a.workers) as pool:
-        for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) for s in todo], chunksize=1):
+        _opt = ({"trace_decisions": a.trace_decisions},) if a.trace_decisions > 0 else ()
+        for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) + _opt for s in todo], chunksize=1):
+            _tr = r.pop("_trace_decisions", None)
+            if _tr is not None:                                    # fichier ANNEXE (format additif) ; le JSON de resultats n'en contient pas
+                with open(a.out + ".decisions.jsonl", "a") as _f:
+                    for _d in _tr: _f.write(json.dumps({"spec_id": r["spec"]["_id"], "graine_moteur": r["spec"]["_seed"], **_d}) + "\n")
             R.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "depart", r.get("joueurs_depart"), "fin", r.get("joueurs_vivants_fin"), "rang", r.get("rang"), "part", round(r.get("part_territoire", 0), 4), flush=True)
-    rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "spawnfeat": os.environ.get("OFSI_SPAWNFEAT", "legacy"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
+    rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "spawnfeat": os.environ.get("OFSI_SPAWNFEAT", "legacy"), "fracs": os.environ.get("OFSI_FRACS", "v1"), "code": code_identity(), "profil": profile_identity(), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
     _tmp = pathlib.Path(a.out + ".tmp"); _tmp.write_text(json.dumps(rep, indent=1), encoding="utf-8"); os.replace(_tmp, a.out); n_err = sum(1 for r in R if "error" in r)
     if n_err: print(f"ATTENTION : {n_err}/{len(R)} parties en ERREUR (premiere : {next(r['error'] for r in R if 'error' in r)[:160]!r})", flush=True)
     print(f"{'carte':13s}{'bots':>5s}{'diff':>8s}{'n':>4s}{'depart':>8s}{'fin':>6s}{'survie':>8s}{'victoires':>10s}{'part terr.':>11s}{'rang med.':>10s}")

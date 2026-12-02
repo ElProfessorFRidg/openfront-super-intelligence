@@ -15,6 +15,30 @@ def test_manifest_hashes_nested_agents_and_spawnfeat():
     assert R.agent_files("teacher5") == []
 
 
+def test_resume_refused_when_checkpoint_replaced_behind_prefixes():
+    """STR-044/047 (integration manifeste + reprise) : un checkpoint REMPLACE au meme chemin derriere `spawngreedy:` puis derriere `switch:` (agent A et agent B)
+    change le hash du manifeste et la reprise du .partial.jsonl est REFUSEE (code 4) ; sans remplacement, la reprise est acceptee."""
+    import json
+    from ofsi.rl2 import eval_resume as R
+    os.environ["OFSI_SPAWNFEAT"] = "share"
+    d = tempfile.mkdtemp(); f1 = os.path.join(d, "spawn.pt"); f2 = os.path.join(d, "gen.pt"); open(f1, "wb").write(b"S1"); open(f2, "wb").write(b"G1")
+    for agent, victims in ((f"spawngreedy:{f1}", [f1]), (f"switch:1:spawngreedy:{f1}|{f2}", [f1, f2]), (f"switch:3:teacher5|greedy:{f2}", [f2])):
+        for victim in victims:
+            open(f1, "wb").write(b"S1"); open(f2, "wb").write(b"G1")
+            a = types.SimpleNamespace(agent=agent, horizon=4, seed0=1, maps="Europe", bots="20", difficulties="Medium", games=1)
+            out = os.path.join(d, f"o{abs(hash((agent, victim)))}"); part, meta = out + ".partial.jsonl", out + ".partial.meta.json"
+            for p in (part, meta):
+                if os.path.exists(p): os.remove(p)
+            m0 = R.make_manifest(a, [{"_id": 1}]); assert R.load_partial(part, meta, m0) == []
+            open(part, "w").write(json.dumps({"spec": {"_id": 1}, "end": "horizon"}) + "\n")
+            assert len(R.load_partial(part, meta, R.make_manifest(a, [{"_id": 1}]))) == 1, "reprise identique : doit etre acceptee"
+            open(victim, "wb").write(b"REMPLACE")
+            m1 = R.make_manifest(a, [{"_id": 1}]); assert m1["agent_files_sha256"][victim] != m0["agent_files_sha256"][victim], (agent, victim)
+            assert m1["agent_sha256"] is None and m0["agent_sha256"] is None      # le hash « historique » (agent = fichier) ne voit PAS les prefixes : seul agent_files_sha256 protege
+            try: R.load_partial(part, meta, m1); raise AssertionError(f"reprise acceptee malgre {victim} remplace derriere {agent}")
+            except SystemExit as e: assert e.code == 4, e.code
+
+
 def test_start_resets_grid():
     import inspect
     from ofsi.rl2 import env2
