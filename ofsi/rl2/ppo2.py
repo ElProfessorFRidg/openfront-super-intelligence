@@ -14,7 +14,7 @@ from ofsi.rl2.vecenv2_proc import VecEnv2Proc
 from ofsi.rl2 import ckpt
 from ofsi.rl2.memguard import wait_ram
 
-INFER_THREADS = int(os.environ.get("OFSI_INFER_THREADS", "0"))      # >0 : threads torch PENDANT LA COLLECTE seulement (inference sans gradient : sorties identiques bit a bit entre 1/2/4 threads, mesure test_fastinf.test_infer_threads) ; 0 = historique
+INFER_THREADS = int(os.environ.get("OFSI_INFER_THREADS", "0"))      # EXPERIMENTAL, NON IDENTIQUE, garder 0 : threads torch pendant la collecte seulement. L'inference est identique bit a bit a 1/2/4 threads, MAIS basculer 4->1->4 change les gradients de l'apprentissage suivant (~1e-8 sur les pertes : perf/run_ppo_ab.sh, A != B) ; aucun gain de debit mesure (collecte 7,2 s vs 7,2 s)
 MAPS_TRAIN = ["Onion", "Pangaea", "Caucasus", "BosphorusStraits", "Iceland", "BeringStrait", "DanishStraits", "BlackSea"]     # cartes d'ENTRAINEMENT
 MAPS_HELDOUT = ["Africa", "Oceania", "MississippiRiver", "AmazonRiver"]                                                        # jamais vues a l'entrainement (validation/test)
 STAGES = [dict(difficulty="Easy", bots=(4, 8)), dict(difficulty="Easy", bots=(8, 14)), dict(difficulty="Medium", bots=(6, 10)), dict(difficulty="Medium", bots=(10, 14)),
