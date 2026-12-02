@@ -1113,3 +1113,9 @@ Verifie par moi : `test_str048_spawn.py` 12/12 PASS (invariance de la perte de g
 - Vérification personnelle : `diff_engine.py --selftest --snaphash` 8/8 injections détectées ; identité exacte (snapshot moteur complet à chaque décision) sur Britannia:100 (383 déc., victoire) et Africa:20:compact (400 déc.), graine professeur 77.
 - Débit annoncé par le sous-agent (paires entrelacées, sous flock, 2 parties/cas) : ×1,2 à ×1,7 selon carte ; entraînement 4 processus 147 → 254 dec/s. Non encore remesuré par moi. Reste non couvert : MIRV, terrain modifié, restauration de snapshot ; visualiseur incompatible avec `view`.
 - Les ticks du moteur restent 75–86 % du temps : plafond adaptateur ≈ ×1,2 de plus.
+
+## 2026-12-02 — Perf Python/inférence (OFSI_FASTINF, OFSI_PACKENC) : importée et vérifiée
+- Sous-agent : inférence réseau 12,8 → 8,3 ms/appel (batch 1), résultats bit à bit identiques. Importée derrière drapeaux (défaut OFF) ; la proposition « défaut ON » (64f36ab) n'est PAS importée.
+- Vérification personnelle : `test_fastinf.py` 10/10 PASS (450 appels bit à bit, PACKENC écart 0, identité 1/2/4 threads, trajectoires réelles identiques sur World/Europe/Britannia).
+- Gain de bout en bout mesuré par le sous-agent (non remesuré par moi) : +13–22 % déc/s sur petite carte (Onion:8), +1–2 % (bruit) sur World:100, ~0 sur PPO --real : le moteur domine (≈85 %). PACKENC=2 et OFSI_INFER_THREADS non identiques → OFF.
+- Bilan perf global : le levier utile reste OFSI_FAST (moteur, ×1,2–1,7) ; le Python n'apporte presque rien sur grandes cartes. Prochaine décision : activer OFSI_FAST=1 + FASTINF/PACKENC pour les nouveaux runs après remesure sous flock, déclaré comme changement de configuration.
