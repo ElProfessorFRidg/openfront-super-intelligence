@@ -1,6 +1,6 @@
 """Collecte de trajectoires du professeur v2 (observations v2 completes + actions + recompenses + issue d'episode), en fragments compresses.
 Stockage compact : float16 + masques empaquetes (quota disque : ~10 Ko/decision compresse). Les trajectoires PERDANTES sont conservees (WorldModel, analyse d'erreurs)."""
-import sys, time, json, pathlib, argparse, random
+import os, sys, time, json, pathlib, argparse, random
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
 from ofsi.rl2.vecenv2 import VecEnv2
