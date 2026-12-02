@@ -1,0 +1,48 @@
+"""Reprise SURE des evaluations longues (STR-044). Le fichier `<out>.partial.jsonl` n'est reutilise que si le manifeste d'identite `<out>.partial.meta.json` (agent, SHA-256 du checkpoint, horizon, graines, cartes, profil d'observation/fractions, hash des specs) est IDENTIQUE ; sinon refus explicite (code 4), jamais de reetiquetage de lignes anciennes.
+Les lignes tronquees sont ignorees (et comptees), les doublons dedoubles, les lignes en ERREUR sont ecartees vers `<out>.errors.jsonl` et REJOUEES ; le fichier partiel est reecrit atomiquement."""
+import json, hashlib, os, pathlib
+
+
+class ResumeRefused(SystemExit):
+    def __init__(self, msg): print("REPRISE REFUSEE : " + msg, flush=True); super().__init__(4)
+
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
+
+def make_manifest(a, specs):
+    return {"schema": 1, "agent": a.agent, "agent_sha256": sha256_file(a.agent) if os.path.isfile(a.agent) else None, "horizon": a.horizon, "seed0": a.seed0, "maps": a.maps, "bots": a.bots, "difficulties": a.difficulties, "games": a.games,
+            "obs": os.environ.get("OFSI_OBS", "v2"), "fracs": os.environ.get("OFSI_FRACS", ""), "specs_sha256": hashlib.sha256(json.dumps(specs, sort_keys=True).encode()).hexdigest()}
+
+
+def _atomic_write(path, text):
+    tmp = pathlib.Path(str(path) + ".tmp"); tmp.write_text(text, encoding="utf-8"); os.replace(tmp, path)
+
+
+def load_partial(part, meta_path, meta, adopt=False):
+    """Retourne la liste des lignes VALIDES deja jouees (sans erreur) ; ecrit/valide le manifeste ; leve ResumeRefused en cas d'incompatibilite."""
+    part, meta_path = pathlib.Path(part), pathlib.Path(meta_path)
+    if not part.exists() or not part.read_text().strip():
+        _atomic_write(meta_path, json.dumps(meta, indent=1)); return []
+    if not meta_path.exists():
+        if not adopt: raise ResumeRefused(f"{part} existe sans manifeste d'identite ; relancer avec --adopt-unmanifested-partial si, et seulement si, il provient exactement des memes parametres, ou changer --out")
+        _atomic_write(meta_path, json.dumps(meta, indent=1))
+    old = json.loads(meta_path.read_text()); diff = sorted(k for k in set(old) | set(meta) if old.get(k) != meta.get(k))
+    if diff: raise ResumeRefused("manifeste different sur " + ", ".join(f"{k} ({old.get(k)!r} -> {meta.get(k)!r})" for k in diff) + " ; utiliser un autre --out")
+    rows, errs, bad = {}, [], 0
+    for l in part.read_text().splitlines():
+        if not l.strip(): continue
+        try: r = json.loads(l)
+        except Exception: bad += 1; continue
+        if "spec" not in r: bad += 1; continue
+        if "error" in r: errs.append(r); continue
+        rows[r["spec"]["_id"]] = r
+    if errs:
+        with open(str(part).replace(".partial.jsonl", "") + ".errors.jsonl", "a") as f:
+            for r in errs: f.write(json.dumps(r) + "\n")
+    if bad or errs: print(f"reprise : {bad} ligne(s) tronquee(s)/invalide(s) ignoree(s), {len(errs)} partie(s) en erreur rejouee(s)", flush=True)
+    _atomic_write(part, "".join(json.dumps(r) + "\n" for r in rows.values())); return list(rows.values())
