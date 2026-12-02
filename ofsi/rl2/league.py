@@ -43,7 +43,8 @@ CAPS = {"ATTACK_NEUTRAL": 0.26, "BOAT": 0.30}      # maxima observes dans data/d
 
 class NeuralAgent:
     _cache = {}
-    def __init__(self, ckpt, device=None, sample=True, seed=0, param_mode="sample", isolate_rng=False):
+    def __init__(self, ckpt, device=None, sample=True, seed=0, param_mode="sample", isolate_rng=False, spawn_greedy=False):
+        self.spawn_greedy = spawn_greedy      # apparition : argmax du pointeur (le reste reste echantillonne) ; decision NEURONALE, sans professeur
         self.param_mode = param_mode      # "sample" (defaut) | "greedy" (fraction = mode, type/cible echantillonnes) | "cap" (fraction ECRETEE au support des demonstrations du professeur v5 : neutre <= 0,26, bateau <= 0,30)
         import torch
         self.isolate = IsolatedRNG(seed) if isolate_rng else None      # defaut False : comportement historique (RNG global) conserve pour reproduire les benchmarks/traces existants
@@ -70,7 +71,10 @@ class NeuralAgent:
             par = int(out["params"][0, k])
             if self.param_mode == "cap" and S.TYPES[t] in CAPS:                          # decodage a support restreint : jamais plus que le maximum OBSERVE chez le professeur v5 pour ce type
                 ok = np.flatnonzero(S.FRACS <= CAPS[S.TYPES[t]]); par = min(par, int(ok.max()) if len(ok) else 0)
-            A.append((t, int(out["ptrs"][0, k]), par))
+            ptr = int(out["ptrs"][0, k])
+            if self.spawn_greedy and t == S.T["SPAWN"] and "ptr_scores" in out:
+                sc = out["ptr_scores"][0, k].float().cpu().numpy(); o0, sz = S.OFF["spawn"]; ptr = o0 + int(np.argmax(sc[o0:o0 + sz]))
+            A.append((t, ptr, par))
         return A
 
 
@@ -87,6 +91,7 @@ def make_agent(spec, seed=0, *, device=None, isolate=False):
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
     if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy", seed=seed, isolate_rng=isolate)
     if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap", seed=seed, isolate_rng=isolate)
+    if spec.startswith("spawngreedy:"): return NeuralAgent(spec[12:], device=device, seed=seed, isolate_rng=isolate, spawn_greedy=True)
     if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False, seed=seed, isolate_rng=isolate)           # decodage GLOUTON explicite (par defaut : echantillonne)
     return NeuralAgent(spec, device=device, seed=seed, isolate_rng=isolate)         # STR-014 : la graine est MAINTENANT propagee (defaut 0 : resultats d'eval_big inchanges)
 

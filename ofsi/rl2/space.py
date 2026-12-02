@@ -29,6 +29,8 @@ NUKE_T = ["Atom Bomb", "Hydrogen Bomb", "MIRV"]
 
 # --- banque de candidats : un seul tenseur [NB, FC], domaines a offsets fixes ---
 FC = 24
+import os as _os
+SPAWNFEAT = _os.environ.get("OFSI_SPAWNFEAT", "legacy")     # "legacy" : masse/land (~1e-7, quasi invisible : DEFAUT, reproduit les benchmarks existants) ; "share" : part de masse terrestre c[2] (in [0,1]) -> a utiliser pour les modeles entraines apres le diagnostic d'apparition (journal 2026-12-02)
 DOM = [("players", N_PLAYERS), ("boat", 24)] + [("tiles_" + k, 16) for k in BUILD_KINDS] + [("upgrade", 16), ("nuke", 16), ("warship", 8), ("myatt", 8), ("myboat", 8), ("myunit", 48), ("spawn", 64)]
 OFF, o = {}, 0
 for n, sz in DOM:
@@ -104,7 +106,7 @@ def build_obs(st, costs, cands, ctx):
     boats = [x for x in myu if x["type"] == "Transport"][:8]
     for i, b in enumerate(boats): put("myboat", i, np.array([b["x"] / W, b["y"] / H], np.float32))
     for i, x in enumerate(myu): put("myunit", i, units[i, :len(UNIT_T) + 4])
-    for i, c in enumerate(cands.get("spawn", [])[:64]): put("spawn", i, np.array([c[0] / W, c[1] / H, c[2] / land], np.float32))
+    for i, c in enumerate(cands.get("spawn", [])[:64]): put("spawn", i, np.array([c[0] / W, c[1] / H, (c[2] if SPAWNFEAT == "share" else c[2] / land)], np.float32))
     # ---- masques de types et de pointeurs (exacts : fournis par le moteur) ----
     tm = np.zeros(NT, bool); pm = np.zeros((NT, NB), bool); spawn_phase = bool(st.get("spawnPhase", False))
     def ptr(t, dom, sel=None):

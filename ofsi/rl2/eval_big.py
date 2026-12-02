@@ -123,7 +123,7 @@ if __name__ == "__main__":
     with mp.Pool(a.workers) as pool:
         for r in pool.imap_unordered(play, [(s, a.agent, a.horizon) for s in todo], chunksize=1):
             R.append(r); part.open("a").write(json.dumps(r) + "\n"); print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "depart", r.get("joueurs_depart"), "fin", r.get("joueurs_vivants_fin"), "rang", r.get("rang"), "part", round(r.get("part_territoire", 0), 4), flush=True)
-    rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
+    rows = summarize(R); rep = {"agent": a.agent, "horizon": a.horizon, "obs_profile": os.environ.get("OFSI_OBS", "v2"), "spawnfeat": os.environ.get("OFSI_SPAWNFEAT", "legacy"), "secondes": round(time.time() - t0), "resume": rows, "parties": R}
     _tmp = pathlib.Path(a.out + ".tmp"); _tmp.write_text(json.dumps(rep, indent=1), encoding="utf-8"); os.replace(_tmp, a.out); n_err = sum(1 for r in R if "error" in r)
     if n_err: print(f"ATTENTION : {n_err}/{len(R)} parties en ERREUR (premiere : {next(r['error'] for r in R if 'error' in r)[:160]!r})", flush=True)
     print(f"{'carte':13s}{'bots':>5s}{'diff':>8s}{'n':>4s}{'depart':>8s}{'fin':>6s}{'survie':>8s}{'victoires':>10s}{'part terr.':>11s}{'rang med.':>10s}")
