@@ -50,6 +50,18 @@ def check_profiles(dr, dc, allow=False):
     return diff
 
 
+def check_horizon(dr, dc, allow=False):
+    """STR-073 : victoire/survie dependent de l'HORIZON (censure) ; deux evaluations a horizons differents ne sont pas comparables. REFUS (code 6) sauf --allow-horizon-mismatch (comparaison etiquetee NON COMPARABLE)."""
+    hr, hc = dr.get("horizon"), dc.get("horizon")
+    if hr is None or hc is None or hr == hc: return None
+    msg = f"HORIZONS DIFFERENTS : ref={hr} cand={hc}"
+    if not allow:
+        print("COMPARAISON REFUSEE — " + msg + " ; victoires et survie dependent de l'horizon (censure). Comparer des evaluations de MEME horizon, ou relancer avec --allow-horizon-mismatch (resultat a etiqueter NON COMPARABLE).", flush=True)
+        raise SystemExit(6)
+    print("ATTENTION NON COMPARABLE (force par --allow-horizon-mismatch) — " + msg, flush=True)
+    return msg
+
+
 def mde_line(b, c, n, mde, alpha=0.05, target=0.8):
     """Ligne de diagnostic de puissance (--mde) ; import paresseux : le chemin sans --mde n'importe rien de plus."""
     import pathlib
@@ -63,11 +75,11 @@ def mde_line(b, c, n, mde, alpha=0.05, target=0.8):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true")
+    ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true"); ap.add_argument("--allow-horizon-mismatch", action="store_true", help="force une comparaison a horizons differents (a etiqueter NON COMPARABLE)")
     ap.add_argument("--mde", type=float, default=None, help="gain absolu minimal d'interet (fraction, 0 < G <= 1) : signale une puissance insuffisante (additif, sans effet sur le test)")
     ap.add_argument("--mde-power", type=float, default=0.8); ap.add_argument("--mde-alpha", type=float, default=0.05); a = ap.parse_args(argv)
     if a.mde is not None and not 0 < a.mde <= 1: ap.error("--mde est une FRACTION dans ]0, 1] (0.10 = 10 points)")
-    dr, dc = json.load(open(a.ref)), json.load(open(a.cand)); check_profiles(dr, dc, a.allow_profile_mismatch)
+    dr, dc = json.load(open(a.ref)), json.load(open(a.cand)); check_profiles(dr, dc, a.allow_profile_mismatch); check_horizon(dr, dc, a.allow_horizon_mismatch)
     for w in identity_warnings(dr, dc): print("identite differente (non bloquant) : " + w)
     R, C = load(a.ref), load(a.cand); ids = sorted(set(R) & set(C))
     if len(ids) != len(R) or len(ids) != len(C): print(f"identite differente (non bloquant) : parties non appariees ignorees : ref {len(R) - len(ids)}, cand {len(C) - len(ids)} (specs differentes ou parties manquantes)")
