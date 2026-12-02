@@ -50,7 +50,7 @@ def profile_identity(spec=None):
     """Profil d'observation/actions effectif dans CE processus (space.py) + toutes les variables OFSI_* (drapeaux moteur/perf futurs inclus) + mode compact de la partie."""
     from ofsi.rl2 import space as S
     return {"obs": S.OBS_PROFILE, "fracs": S.FRAC_PROFILE, "spawnfeat": S.SPAWNFEAT, "n_players": S.N_PLAYERS, "agg": bool(S.AGG), "compact": bool((spec or {}).get("compact")),
-            "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}}
+            "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}, "perf": __import__("ofsi.rl2.eval_resume", fromlist=["x"]).perf_provenance()["flags"]}
 
 
 def _trace_record(S, steps, obs, st, cands, acts, inv_before, inv_after):

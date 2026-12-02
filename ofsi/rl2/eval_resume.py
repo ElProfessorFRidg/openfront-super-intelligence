@@ -20,9 +20,26 @@ def agent_files(spec):
     return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
 
 
+PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": ""}
+
+
+def perf_provenance():
+    """STR-063 : voie d'execution EFFECTIVE (drapeaux normalises avec leurs defauts, empreinte de l'adaptateur, commit moteur, binaire natif) ; entre dans le manifeste -> reprise refusee si la voie change."""
+    import subprocess
+    root = pathlib.Path(__file__).resolve().parents[2]
+    h = hashlib.sha256()
+    for p in sorted((root / "adapter").rglob("*")):
+        if p.is_file() and "node_modules" not in p.parts: h.update(str(p.relative_to(root / "adapter")).encode()); h.update(p.read_bytes())
+    flags = {k: os.environ.get(k, d) for k, d in PERF_DEFAULTS.items()}
+    nat = flags["OFSI_NATIVE_PATH"]
+    try: eng = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception: eng = ""
+    return {"flags": flags, "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
+
+
 def make_manifest(a, specs):
     return {"schema": 2, "agent": a.agent, "agent_sha256": sha256_file(a.agent) if os.path.isfile(a.agent) else None, "agent_files_sha256": {f: sha256_file(f) for f in agent_files(a.agent)}, "spawnfeat": os.environ.get("OFSI_SPAWNFEAT", "legacy"), "n_players": os.environ.get("OFSI_N_PLAYERS", ""), "agg": os.environ.get("OFSI_AGG", ""), "horizon": a.horizon, "seed0": a.seed0, "maps": a.maps, "bots": a.bots, "difficulties": a.difficulties, "games": a.games,
-            "obs": os.environ.get("OFSI_OBS", "v2"), "fracs": os.environ.get("OFSI_FRACS", ""), "specs_sha256": hashlib.sha256(json.dumps(specs, sort_keys=True).encode()).hexdigest()}
+            "obs": os.environ.get("OFSI_OBS", "v2"), "fracs": os.environ.get("OFSI_FRACS", ""), "specs_sha256": hashlib.sha256(json.dumps(specs, sort_keys=True).encode()).hexdigest(), "perf": perf_provenance()}
 
 
 def _atomic_write(path, text):

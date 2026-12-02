@@ -27,7 +27,7 @@ def identity_warnings(dr, dc):
     for k in ("git_head", "engine_commit", "adapter_sha256"):
         a, b = (dr.get("code") or {}).get(k), (dc.get("code") or {}).get(k)
         if a != b: w.append(f"code.{k} : ref {a!r} / cand {b!r}" + (" (absent d'un ancien JSON)" if a is None or b is None else ""))
-    for k in ("n_players", "agg", "env_ofsi"):
+    for k in ("n_players", "agg", "env_ofsi", "perf"):
         a, b = (dr.get("profil") or {}).get(k), (dc.get("profil") or {}).get(k)
         if a is not None and b is not None and a != b: w.append(f"profil.{k} : ref {a!r} / cand {b!r}")
     cp = lambda d: sorted({bool(p["spec"].get("compact")) for p in d.get("parties", []) if isinstance(p, dict) and "spec" in p})

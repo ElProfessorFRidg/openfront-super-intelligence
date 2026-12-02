@@ -12,9 +12,9 @@ import os as _os, contextlib as _ctx
 #                  dans les chemins d'inference qui l'utilisent (infer_ctx). Identite bit a bit verifiee par ofsi/rl2/test_fastinf.py.
 # OFSI_PACKENC=1 : en inference sans gradient, l'encodeur ne calcule plus les jetons de remplissage presents dans TOUTES les lignes du batch (masques par src_key_padding_mask :
 #                  poids d'attention exactement nuls) ; mathematiquement identique, PAS bit a bit (ordre des sommes) : tolerance mesuree dans test_fastinf.py. NON active par defaut.
-FASTINF = _os.environ.get("OFSI_FASTINF", "0") == "1"
-PACKENC = _os.environ.get("OFSI_PACKENC", "0") in ("1", "2")
-PACKENC_TRAIN = _os.environ.get("OFSI_PACKENC", "0") == "2"      # OFSI_PACKENC=2 : aussi avec gradients (apprentissage BC/PPO) ; gradients mathematiquement identiques (jetons retires : poids d'attention nuls, sortie non utilisee)
+FASTINF = _os.environ.get("OFSI_FASTINF", "1") == "1"
+PACKENC = _os.environ.get("OFSI_PACKENC", "1") in ("1", "2")
+PACKENC_TRAIN = _os.environ.get("OFSI_PACKENC", "1") == "2"      # OFSI_PACKENC=2 : aussi avec gradients (apprentissage BC/PPO) ; gradients mathematiquement identiques (jetons retires : poids d'attention nuls, sortie non utilisee)
 
 
 def _cat(logits):

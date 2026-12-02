@@ -1,5 +1,5 @@
 // VOIE RAPIDE de l'adaptateur (jamais le moteur) : memes resultats que la voie de reference, verifies par perf/diff_engine.py.
-// Selection : OFSI_FAST vide / "0" = voie de REFERENCE (defaut) ; "1" = toutes les optimisations validees ; ou liste explicite, ex. "border,inter,land,grid,build".
+// Selection : OFSI_FAST non defini = "1" (DEFAUT) ; vide / "0" = voie de REFERENCE ; "1" = toutes les optimisations validees ; ou liste explicite, ex. "border,inter,land,grid,build".
 //   border : un seul parcours de ma frontiere -> ensemble des proprietaires voisins (remplace me.sharesBorderWith(p) par joueur, O(autres x frontiere))
 //   inter  : drapeaux d'interaction de state2 calcules par les MEMES methodes du joueur que GameRunner.playerActions, sans les calculs jetes (canAttack, sharesBorderWith, canEmbargoAll)
 //   land   : composantes connexes de terre en cache par carte (terrain intact : waterVersion()==0), etiquetage sur masque contigu ; noyau natif optionnel (OFSI_NATIVE)
@@ -15,7 +15,7 @@ import { SpatialQuery } from "@openfront/engine/pathfinding/spatial/SpatialQuery
 import { targetTransportTile } from "@openfront/engine/game/TransportShipUtils";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 
-const RAW = (process.env.OFSI_FAST ?? "").trim();
+const RAW = (process.env.OFSI_FAST ?? "1").trim();   // DEFAUT = "1" (toutes les optimisations validees) depuis 2026-12-02 ; OFSI_FAST=0 ou vide = voie de reference exacte
 export const FAST_ALL = ["border", "inter", "land", "grid", "build", "spawn", "view", "boat", "ghost"] as const;
 const SEL = RAW === "" || RAW === "0" ? [] : RAW === "1" || RAW === "all" ? [...FAST_ALL] : RAW.split(",").map((s) => s.trim()).filter(Boolean);
 for (const k of SEL) if (!(FAST_ALL as readonly string[]).includes(k)) throw new Error(`OFSI_FAST : optimisation inconnue « ${k} » (connues : ${FAST_ALL.join(",")})`);
