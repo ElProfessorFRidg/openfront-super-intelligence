@@ -27,7 +27,7 @@ class MultiSession:
 
     def start(self, cfg, seed):
         e = self.e; r = e.reset(map=cfg["map"], seed=seed, agents=self.k, difficulty=cfg["difficulty"], nations=cfg.get("nations", "default"), **{k2: cfg[k2] for k2 in ("bots", "profile", "compact", "overtime") if cfg.get(k2) is not None}); self.cids = r["agentIds"]
-        key = cfg["map"]
+        key = (cfg["map"], bool(cfg.get("compact")))
         if key not in _LAND_CACHE: sizes, _ = e.landmasses([]); _LAND_CACHE[key] = sum(sizes)
         land = _LAND_CACHE[key]; W = r["mapW"]; c = e.spawn_candidates(stride=10, min_tiles=40); sizes, of = e.landmasses(c)
         rng = random.Random(seed); idx = list(range(len(c))); rng.shuffle(idx); idx = sorted(idx[:64]); sp = [(c[i] % W, c[i] // W, sizes[of[i]] / land, c[i]) for i in idx]
