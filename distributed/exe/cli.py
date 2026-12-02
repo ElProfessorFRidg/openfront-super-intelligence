@@ -40,7 +40,7 @@ def build_parser():
     p.add_argument("--check", action="store_true", help="verifier seulement : une mise a jour est-elle disponible/autorisee ?")
     P("rollback", help="revenir a la version precedente saine")
     p = P("install", help="installer les EXE (A/B) dans le dossier d'installation"); p.add_argument("--source"); p.add_argument("--dry-run", action="store_true")
-    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build"])
+    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build", "upgrade"])
     p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
     p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--python-archive", help="bundle-build : archive Python autonome a inclure (machines sans Python)"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
     p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|refresh|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run", "refresh"])
@@ -97,6 +97,17 @@ def _runtime_ready(home, cfg):
     return False
 
 
+def _resume_gpu(home, cfg):
+    sx = _mod("setupx"); runtime = _mod("runtime")
+    rr = str(cfg.get("runtime_root") or "")
+    if not rr.replace("\\", "/").rstrip("/").endswith("/cpu"): return                       # deja en GPU (ou runtime unique) : rien a faire
+    if sx.gpu_upgrade_running(home): print("  GPU         : installation en cours en arriere-plan (voir logs/installation.log)"); return
+    try: v = runtime.choose_variant()["variant"]
+    except Exception: return
+    if runtime.is_cuda(v):
+        r = sx.start_gpu_upgrade(home, v); print(f"  GPU         : reprise de l'installation {v} en arriere-plan" + ("" if r.get("ok") else f" impossible : {r.get('error')}"))
+
+
 def _already_installed(home):
     """Relance d'OFSI-Setup sur un PC deja configure : aucune question. Demarre le worker s'il ne tourne pas, puis affiche l'etat.
     Reconfigurer reste possible explicitement : `OFSI-Setup wizard`."""
@@ -114,16 +125,24 @@ def _already_installed(home):
         def _upgrade(r):                                     # GPU pret et teste : redemarrage du worker sur le nouveau runtime
             sup.request_stop(home, 120); print("  Worker      : " + ("redemarre sur le GPU." if sup.start_background(home).get("ok") else "non redemarre"))
         try:
-            r = _mod("setupx").install_runtime(home, on_ready=_ready, on_upgrade=_upgrade)
+            r = _mod("setupx").install_runtime(home, on_ready=_ready, on_upgrade=_upgrade, detach_gpu=True)
             print("  Runtime     : " + ("installe (" + str(r.get("variant")) + ")" if r.get("ok") else "ECHEC des tests - " + str(r.get("smoke", {}))[:300]))
         except Exception as e:
             print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ
+    else: _resume_gpu(home, cfg)                            # CPU pret mais GPU attendu et absent (fenetre fermee pendant l'etape 2) : reprise en arriere-plan
     s = sup.status(home)
     if s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
     else:
         r = sup.start_background(home)
         print("  Worker      : " + ("demarre a l'instant." if r.get("ok") else "NON demarre - " + str(r.get("error", "?"))))
-    print("\nRien d'autre a faire : les taches arrivent toutes seules ; tout se pilote depuis le tableau de bord.")
+    au = _mod("autostart")
+    try:
+        mode = au.current(home)
+        if mode == "manual":                                    # garanti : le worker repart tout seul apres un redemarrage du PC
+            ap = au.apply(home, "login", False, True); mode = au.current(home) if ap.get("ok") else f"NON active ({ap.get('error')})"
+        print("  Demarrage auto : " + {"login": "active (a l'ouverture de session)", "boot": "active (au demarrage de Windows, avant session)"}.get(mode, str(mode)))
+    except Exception as e: print(f"  Demarrage auto : etat inconnu ({e})")
+    print("\nVous pouvez FERMER cette fenetre : le worker tourne en arriere-plan et se pilote depuis le tableau de bord.")
     print("Reconfigurer (autre serveur, autre code) : lancer `OFSI-Setup wizard` dans un terminal.")
     return core.EXIT_OK
 
@@ -250,6 +269,9 @@ def dispatch(a, home, as_json):
 
 def _runtime_cmd(a, home, as_json):
     runtime = _mod("runtime"); cfg = _runtime_cfg(home)
+    if a.action == "upgrade":                                   # processus DETACHE lance par l'installation : runtime GPU puis bascule du worker
+        if not a.variant: core.emit({"ok": False, "error": "--variant requis"}, as_json, "--variant requis"); return core.EXIT_USAGE
+        r = _mod("setupx").gpu_upgrade(home, a.variant); return core.EXIT_OK if r.get("ok") else core.EXIT_PREREQ
     if a.action == "variant":
         v = runtime.choose_variant(None, a.variant); core.emit(v, as_json, f"Variante : {v['variant']} ({v['reason']})"); return core.EXIT_OK
     if a.action == "bundle-build":

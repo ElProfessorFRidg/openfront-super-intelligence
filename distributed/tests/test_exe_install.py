@@ -604,6 +604,15 @@ class DoubleClickTests(TmpHome):
 
 
 class RelaunchTests(TmpHome):
+    def setUp(self):
+        super().setUp()
+        from distributed.exe import autostart
+        self._au = (autostart.current, autostart.apply); self.au_applied = []
+        autostart.current = lambda h: "login" if self.au_applied else "manual"; autostart.apply = lambda h, m, d=False, c=False: self.au_applied.append(m) or {"ok": True}
+    def tearDown(self):
+        from distributed.exe import autostart
+        autostart.current, autostart.apply = self._au; super().tearDown()
+
     """Retour utilisateur : relancer OFSI-Setup sur un PC deja installe redemandait le code de connexion. Il doit seulement verifier et demarrer."""
     def _tty(self):
         class T:
@@ -629,6 +638,7 @@ class RelaunchTests(TmpHome):
             os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
         self.assertEqual(rc, 0); self.assertEqual(started, [str(self.home.root)]); txt = out.getvalue()
         self.assertIn("deja installe", txt); self.assertIn("PC-salon", txt); self.assertIn("enregistree (w_abc)", txt); self.assertNotIn("CODE DE CONNEXION", txt)
+        self.assertEqual(self.au_applied, ["login"], "le demarrage automatique doit etre garanti a chaque lancement"); self.assertIn("Demarrage auto : active", txt); self.assertIn("FERMER cette fenetre", txt)
 
     def test_relaunch_with_interrupted_runtime_finishes_install_first(self):
         from distributed.exe import cli, supervisor, setupx
@@ -636,7 +646,7 @@ class RelaunchTests(TmpHome):
         (self.home.root / "runtime" / "cu128" / ".venv").mkdir(parents=True)                 # installation interrompue pendant pip (cas reel)
         calls = []; rs, rb, ri = supervisor.status, supervisor.start_background, setupx.install_runtime
         supervisor.status = lambda h: {"running": False, "paused": False, "state": "stopped"}; supervisor.start_background = lambda h: calls.append("start") or {"ok": True}
-        setupx.install_runtime = lambda h, *a, **k: calls.append("runtime") or {"ok": True, "variant": "cu132"}
+        setupx.install_runtime = lambda h, *a, **k: calls.append("runtime" + ("+gpu-detache" if k.get("detach_gpu") else "")) or {"ok": True, "variant": "cu132"}
         old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.home.root); real_stdin = sys.stdin; sys.stdin = self._tty()
         import io, contextlib
         try:
@@ -644,7 +654,7 @@ class RelaunchTests(TmpHome):
         finally:
             supervisor.status, supervisor.start_background, setupx.install_runtime = rs, rb, ri; sys.stdin = real_stdin
             os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
-        self.assertEqual(rc, 0); self.assertEqual(calls, ["runtime", "start"], "le runtime doit etre termine AVANT de demarrer le worker")
+        self.assertEqual(rc, 0); self.assertEqual(calls, ["runtime+gpu-detache", "start"], "runtime termine AVANT le worker ; etape GPU detachee (la fenetre peut etre fermee)")
 
     def test_first_launch_still_runs_the_wizard(self):
         from distributed.exe import cli
@@ -708,6 +718,38 @@ class FullSetupTests(TmpHome):
         try: ins.step_venv()
         finally: runtime._pick_python = real; runtime._run = real_run
         self.assertEqual(picked, ["BUNDLED-PY"], "un Full Setup doit utiliser SON Python (les roues sont faites pour lui), pas celui du PC")
+
+
+class GpuDetachTests(TmpHome):
+    def test_gpu_stage_runs_in_a_detached_process_and_switches_worker(self):
+        from distributed.exe import setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr"})
+        spawned = []; rs = setupx.start_gpu_upgrade; setupx.start_gpu_upgrade = lambda h, v: spawned.append(v) or {"ok": True, "pid": 4242}
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): return {"ok": True, "variant": s.var, "root": str(s.p.root)}
+        real = (runtime.Installer, runtime.choose_variant); runtime.Installer = FI; runtime.choose_variant = lambda **k: {"variant": "cu132", "reason": "t"}
+        ready = []
+        try:
+            import io, contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): r = setupx.install_runtime(self.home, on_ready=lambda x: ready.append(x["variant"]), detach_gpu=True)
+        finally: runtime.Installer, runtime.choose_variant = real; setupx.start_gpu_upgrade = rs
+        self.assertEqual((ready, spawned), (["cpu"], ["cu132"])); self.assertIn("FERMER cette fenetre", out.getvalue()); self.assertTrue(r["gpu_background"]["ok"])
+
+    def test_detached_upgrade_switches_runtime_and_restarts_worker(self):
+        from distributed.exe import setupx, supervisor
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr", "runtime_root": str(self.home.root / "runtime" / "cpu")})
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): return {"ok": True, "variant": s.var, "root": str(s.p.root)}
+        ev = []; real = (runtime.Installer, supervisor.status, supervisor.request_stop, supervisor.start_background)
+        runtime.Installer = FI; supervisor.status = lambda h: {"running": True}; supervisor.request_stop = lambda h, w=60: ev.append("stop") or {"ok": True}; supervisor.start_background = lambda h: ev.append("start") or {"ok": True}
+        try:
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()): r = setupx.gpu_upgrade(self.home, "cu132")
+        finally: runtime.Installer, supervisor.status, supervisor.request_stop, supervisor.start_background = real
+        self.assertTrue(r["ok"]); self.assertEqual(ev, ["stop", "start"]); self.assertTrue(core.read_json(self.home.config, {})["runtime_root"].endswith("cu132"))
 
 
 class StagedRuntimeTests(TmpHome):

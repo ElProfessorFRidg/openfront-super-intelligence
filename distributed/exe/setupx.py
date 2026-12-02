@@ -200,7 +200,46 @@ def _running(home):
     return supervisor.status(home)["running"]
 
 
-def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None, staged=True, on_ready=None, on_upgrade=None):
+def gpu_upgrade_running(home):
+    """Une installation GPU detachee est-elle deja en cours ? (fichier pid + processus vivant)"""
+    f = home.root / "logs" / "gpu-upgrade.pid"
+    try: pid = int(f.read_text().strip())
+    except (OSError, ValueError): return None
+    try:
+        if core.IS_WINDOWS:
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, **hidden_kwargs()); alive = str(pid) in r.stdout
+        else: os.kill(pid, 0); alive = True
+    except (OSError, subprocess.SubprocessError): alive = False
+    return pid if alive else None
+
+
+def start_gpu_upgrade(home, variant):
+    """Lance `runtime upgrade --variant <cuda>` DETACHE (aucune fenetre, survit a la fermeture de la console) ; sortie ajoutee au journal d'installation."""
+    if gpu_upgrade_running(home): return {"ok": True, "pid": gpu_upgrade_running(home), "already": True}
+    (home.root / "logs").mkdir(parents=True, exist_ok=True)
+    base = [core.self_exe(home)] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe"]
+    cmd = base + ["--home", str(home.root), "runtime", "upgrade", "--variant", variant]
+    out = open(home.root / "logs" / "installation.log", "ab")
+    kw = {"cwd": str(home.root), "stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT, "env": {**os.environ, "PYTHONUNBUFFERED": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"}}
+    if core.IS_WINDOWS: kw.update(hidden_kwargs(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP))
+    else: kw["start_new_session"] = True
+    try: p = subprocess.Popen(cmd, **kw)
+    except OSError as e: return {"ok": False, "error": str(e)}
+    (home.root / "logs" / "gpu-upgrade.pid").write_text(str(p.pid)); return {"ok": True, "pid": p.pid}
+
+
+def gpu_upgrade(home, variant):
+    """Corps du processus detache : installe le runtime CUDA (reutilise moteur/Node/npm), et si son test GPU reel reussit, bascule worker.json puis redemarre
+    le worker. Sinon le worker reste en CPU. Tout est ecrit dans logs/installation.log."""
+    from distributed.exe import supervisor
+    def switch(_r):
+        if supervisor.status(home)["running"]: supervisor.request_stop(home, 120)
+        print("     Worker : " + ("redemarre sur le GPU." if supervisor.start_background(home).get("ok") else "redemarrage impossible (relancez OFSI-Setup)"), flush=True)
+    try: return install_runtime(home, variant=variant, staged=False, on_upgrade=switch, _gpu_switch=True)
+    finally: (home.root / "logs" / "gpu-upgrade.pid").unlink(missing_ok=True)
+
+
+def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None, staged=True, on_ready=None, on_upgrade=None, detach_gpu=False, _gpu_switch=False):
     """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py.
     `staged` (defaut, sans bundle) : si la variante cible est CUDA, on installe D'ABORD la variante CPU (PyTorch ~200 Mo) -> le PC est operationnel en
     quelques minutes (`on_ready`), PUIS la variante CUDA (plusieurs Go) en reutilisant Node / moteur / dependances deja installes ; si son test GPU reel
@@ -244,13 +283,26 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
             if c: c["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, c)
         else: say(f"     Test reel en echec pour {var} : " + "; ".join(f"{x['name']}={x['detail']}" for x in r.get("smoke", {}).get("checks", []) if not x["ok"])[:400])
         return r
-    if bundle or not staged or not runtime.is_cuda(v): return run_one(v, "Installation")
+    if bundle or not staged or not runtime.is_cuda(v):
+        r = run_one(v, "Installation GPU (arriere-plan)" if _gpu_switch else "Installation")
+        if _gpu_switch:
+            if r.get("ok") and on_upgrade: say(f"     GPU pret ({v}) : bascule du worker."); on_upgrade(r)
+            elif not r.get("ok"):
+                cpu_root = home.root / "runtime" / "cpu"; c = core.read_json(home.config, {}) or {}
+                if c and cpu_root.is_dir(): c["runtime_root"] = str(cpu_root); core.write_json_atomic(home.config, c)
+                say("     Le PC reste en CPU (test GPU en echec, voir ci-dessus).")
+        return r
     cpu = run_one("cpu", "Etape 1/2 - moteur + PyTorch CPU (rapide)")
     if not cpu.get("ok"): return cpu
     if on_ready:
         try: on_ready(cpu)
         except Exception as e: say(f"     (demarrage du worker : {e})")
-    say("     Le PC est OPERATIONNEL en CPU. Installation de la version GPU en arriere-plan de cette fenetre (ne la fermez pas ; sinon elle reprendra au prochain lancement).")
+    if detach_gpu:                                              # etape GPU dans un processus INDEPENDANT : la fenetre peut etre fermee, l'installation continue
+        r = start_gpu_upgrade(home, v)
+        say("     Le PC est OPERATIONNEL en CPU. " + (f"Installation GPU {v} lancee en ARRIERE-PLAN (processus {r.get('pid')}) : vous pouvez FERMER cette fenetre, "
+            f"le worker basculera tout seul sur le GPU a la fin. Suivi : {logf}" if r.get("ok") else f"Installation GPU non lancee : {r.get('error')} (relancez OFSI-Setup)"))
+        return {**cpu, "gpu_background": r}
+    say("     Le PC est OPERATIONNEL en CPU. Installation de la version GPU dans cette fenetre...")
     try: gpu = run_one(v, f"Etape 2/2 - PyTorch GPU {v} (plusieurs Go, reutilise le moteur deja installe)")
     except Exception as e:
         say(f"     Version GPU non installee ({e}) : le PC reste en CPU ; relancez OFSI-Setup pour reessayer."); return {**cpu, "gpu_error": str(e)[:400]}

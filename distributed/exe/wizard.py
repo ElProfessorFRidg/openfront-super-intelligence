@@ -166,7 +166,7 @@ def run(home_arg=None, io=None, components=True):
     if ns is not None and getattr(ns, "components", None) is not None and staged_rt_flag(ns, do_rt):
         def _upgrade(_r):
             if want_start: supervisor.request_stop(home, 120); st = supervisor.start_background(home); say("     " + ("Worker redemarre sur le GPU." if st["ok"] else "Redemarrage impossible : " + st.get("error", "?")))
-        try: setupx.install_runtime(home, on_ready=_start, on_upgrade=_upgrade)
+        try: setupx.install_runtime(home, on_ready=_start, on_upgrade=_upgrade, detach_gpu=True)
         except Exception as e: say(f"     ! Runtime : {e} (relancez OFSI-Setup pour reprendre)")
     _start()
     say("\nTermine. Suivi : OFSI-Manager (gui) / `status` / `logs -f`. Changer un reglage : relancer cet assistant.")
