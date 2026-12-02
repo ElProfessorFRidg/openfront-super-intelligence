@@ -14,9 +14,32 @@ ENGINE = ROOT / "vendor/openfront-engine"
 _N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS") == "v3" else 24))      # DOIT rester coherent avec ofsi/rl2/space.py
 
 
+_LINKS_OK = set(); _LINKS_LOCK = threading.Lock()
+
+
+def _repair_links(engine):
+    """Liens npm d'espaces de travail du moteur (node_modules/@openfront/* -> packages/*) verifies/repares UNE fois par processus, AVANT de lancer Node :
+    sous Windows, un agent worker ancien pouvait les laisser casses (« Cannot find package '@openfront/engine' / 'resources' »). Le correctif vit dans le
+    code de la VERSION, donc il s'applique quel que soit l'agent installe sur le PC (auto-test canari compris)."""
+    key = str(engine)
+    if key in _LINKS_OK: return
+    with _LINKS_LOCK:
+        if key in _LINKS_OK: return
+        try:
+            import sys
+            if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
+            from distributed.common import engine_links
+            fixed = engine_links.repair(engine)
+            if fixed: print(f"[ofsi] liens du moteur repares : {', '.join(fixed)}", flush=True, file=sys.stderr)
+        except Exception as e:                                  # jamais bloquant : Node signalera l'erreur exacte si les liens restent casses
+            import sys; print(f"[ofsi] verification des liens du moteur impossible : {type(e).__name__}: {e}", flush=True, file=sys.stderr)
+        _LINKS_OK.add(key)
+
+
 class OFEnvProc:
     def __init__(self):
         engine = ENGINE.resolve(strict=True)
+        _repair_links(engine)
         env = dict(os.environ)
         # TOUJOURS la tsconfig du moteur (useDefineForClassFields=false ; sans elle le moteur plante sous Windows), chemin absolu resolu (jonction Windows) : une valeur relative heritee du lanceur ne suffit pas.
         env["TSX_TSCONFIG_PATH"] = str(engine / "tsconfig.json")
