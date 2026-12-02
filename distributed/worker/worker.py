@@ -18,7 +18,7 @@ from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "2.1"                                  # 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "2.2"                                  # 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -287,7 +287,7 @@ class Worker:
         vid = man["version"]; vdir = self.base / "versions" / vid
         if (vdir / ".ready").exists():
             eng = vdir / "vendor" / "openfront-engine"
-            if self.runtime and HW.engine_ok(self.runtime)[0] and not (eng / ".inst-v2").exists():   # version liee a une instance v1 (liens npm casses) : re-liee
+            if self.runtime and HW.engine_ok(self.runtime)[0] and not (eng / ".inst-v3").exists():   # version liee a une instance v1/v2 (liens npm casses) : re-liee
                 try:
                     if os.path.lexists(eng): (os.rmdir(eng) if sys.platform.startswith("win") else os.unlink(eng))
                     link_engine(pathlib.Path(self.runtime), vdir); log(f"version {vid} : moteur re-lie (instance v2)")
@@ -643,7 +643,7 @@ def link_engine(runtime, vdir):
     Dossier COURT (`e\\<10 hex>`) et chemins etendus : le fichier le plus profond du moteur fait ~155 caracteres ; avec `worker-data\\engines\\<16 hex>.tmp\\` le
     chemin depassait 260 caracteres sur un PC (WinError 3, mesure le 2026-11-30)."""
     import hashlib
-    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(b"inst-v2:" + str(src.resolve()).encode())   # v2 : instances v1 (liens npm casses sous Windows) jamais reutilisees
+    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(b"inst-v3:" + str(src.resolve()).encode())   # v3 : instances v1/v2 (liens npm casses sous Windows) jamais reutilisees
     for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
         if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
     inst = vdir.parents[1] / "e" / h.hexdigest()[:10]
@@ -670,7 +670,12 @@ def link_engine(runtime, vdir):
             shutil.rmtree(_lp(tmp), ignore_errors=True)
             raise RuntimeError(f"preparation du moteur impossible ({type(e).__name__}: {e}). Si c'est « chemin introuvable » : le dossier est trop profond pour Windows (260 caracteres) : "
                                f"deplacez la distribution pres de la racine (ex. C:\\OFSI) ou activez les chemins longs (LongPathsEnabled). Dossier de travail : {vdir.parents[1]}") from e
-        (tmp / ".inst-v2").write_text("liens npm d'espaces de travail verifies"); (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
+        shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
+        # APRES le renommage : une jonction Windows enregistre un chemin ABSOLU ; creee dans `<inst>~` elle pointait vers un dossier disparu apres
+        # os.replace (« Cannot find package '@openfront/engine' », mesure le 2026-12-02). Les liens sont donc (re)poses sur l'instance definitive.
+        from distributed.common import engine_links
+        engine_links.repair(inst, log)
+        (inst / ".inst-v3").write_text("liens npm d'espaces de travail verifies apres installation definitive"); (inst / ".ready").write_text(time.strftime("%F %T"))
     dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform.startswith("win"):
         import _winapi; _winapi.CreateJunction(str(inst), str(dst))

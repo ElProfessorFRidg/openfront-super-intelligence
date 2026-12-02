@@ -37,7 +37,7 @@ class EngineLinksTests(unittest.TestCase):
         vdir = pathlib.Path(self.d) / "wd" / "versions" / "v1"; (vdir / "adapter").mkdir(parents=True); (vdir / "adapter" / "daemon.mts").write_text("//")
         link_engine(rt, vdir)
         inst = (vdir / "vendor" / "openfront-engine").resolve()
-        self.assertTrue((inst / ".inst-v2").exists()); self.assertTrue((inst / "osi" / "daemon.mts").exists())
+        self.assertTrue((inst / ".inst-v3").exists()); self.assertTrue((inst / "osi" / "daemon.mts").exists())
         api = inst / "node_modules" / "@openfront" / "engine-api"
         self.assertTrue(api.is_symlink()); self.assertEqual(api.resolve(), (inst / "packages" / "engine-api").resolve())   # dans l'instance, pas le runtime
 

@@ -7,6 +7,17 @@ from distributed.exe import core, runtime as R
 from distributed.worker.worker import link_engine
 
 
+def show_links(engine, label):
+    """Etat reel des liens npm d'espaces de travail : type, cible, cible existante ?"""
+    from distributed.common import engine_links as EL
+    print(f"--- liens {label} : {engine}")
+    for name, pkg in EL.workspace_packages(engine):
+        l = pathlib.Path(engine) / "node_modules" / pathlib.Path(*name.split("/"))
+        try: tgt = os.readlink(l)
+        except OSError as e: tgt = f"(pas un lien : {type(e).__name__})"
+        print(f"    {name:28} lien={EL._is_link(l)} cible={tgt} existe={os.path.isdir(l)} reel={os.path.realpath(l)}")
+
+
 def run_selftest(vdir, node, label):
     env = dict(os.environ, OFSI_NODE=str(node), OFSI_STDERR="1", PYTHONIOENCODING="utf-8")
     print(f"\n===== selftest {label} : {vdir}", flush=True)
@@ -36,6 +47,7 @@ def main():
     vdir = base / "worker-data" / "versions" / "probe"; vdir.parent.mkdir(parents=True, exist_ok=True)
     for d in ("ofsi", "distributed", "adapter"): shutil.copytree(ROOT / d, vdir / d, ignore=shutil.ignore_patterns("__pycache__", "tests"))
     link_engine(inst.p.root, vdir)
+    show_links(inst.p.engine, "runtime"); show_links((vdir / "vendor" / "openfront-engine").resolve(), "instance de la version")
     ok2 = run_selftest(vdir, node, "version liee (worker)")
     # 3) cas reel du PC : moteur d'un 2e runtime COPIE depuis le 1er (reutilisation, shutil.copytree : jonctions aplaties) puis version liee
     rt2 = base / "OFSI" / "runtime" / "cu-copie"; shutil.rmtree(rt2, ignore_errors=True)
@@ -45,6 +57,7 @@ def main():
     v3 = base / "worker-data" / "versions" / "probe3"
     for d in ("ofsi", "distributed", "adapter"): shutil.copytree(ROOT / d, v3 / d, ignore=shutil.ignore_patterns("__pycache__", "tests"))
     link_engine(rt2, v3)
+    show_links(rt2 / "vendor" / "openfront-engine", "runtime copie"); show_links((v3 / "vendor" / "openfront-engine").resolve(), "instance (runtime copie)")
     ok3 = run_selftest(v3, node, "runtime copie (reutilisation) puis version liee")
     print(f"\nRESULTAT runtime={'OK' if ok1 else 'ECHEC'} version_liee={'OK' if ok2 else 'ECHEC'} runtime_copie={'OK' if ok3 else 'ECHEC'}")
     sys.exit(0 if ok1 and ok2 and ok3 else 1)
