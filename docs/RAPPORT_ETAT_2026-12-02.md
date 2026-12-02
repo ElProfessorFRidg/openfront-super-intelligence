@@ -32,3 +32,6 @@ Cloud : 4 cœurs, ≈ 4–10 décisions/s en parties réelles ; une évaluation 
 2. Apprentissage à signal de victoire (reward plus informatif, parties complètes, troncature correcte) plutôt que plus de décisions de la même recette.
 3. Snapshots appariés sur World (nation dominante) pour des leviers ciblés à état égal.
 4. Seulement après un candidat qui bat v5 en parties appariées : confirmation sur cartes/graines réservées.
+
+## Addendum (même jour) — PPO avec façonnage actualisé (STR-043)
+À horizon 2 500 sur les mêmes 30 parties : **PPO d3b 6/30 victoires** (v5 19/30, p=0,0023 ; PPO d3 8/30 et dagger3 5/30 : différences non significatives). Le façonnage actualisé (avec horizon d'entraînement 2 500 et graine 1, confondus ; une reprise après redémarrage) n'améliore pas la conversion en victoires. v5 reste la référence ; aucun modèle neuronal ne l'égale.
