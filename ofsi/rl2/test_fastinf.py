@@ -134,7 +134,22 @@ def test_packenc_train_grads():
     flags(False, False); m.eval()
 
 
+def test_infer_threads():
+    """OFSI_INFER_THREADS (ppo2) : l'inference sans gradient donne des sorties IDENTIQUES bit a bit a 1, 2 et 4 threads torch (batch 1, 4, 16), voies historique et rapide."""
+    m = build(); obs = [o for mp in collect() for o in collect()[mp][1]]; th0 = torch.get_num_threads(); bad = 0; n = 0
+    for fast, pack in ((False, False), (True, True)):
+        for bs in (1, 4, 16):
+            for i in range(0, min(len(obs), 96) - bs + 1, bs):
+                ref = None
+                for th in (1, 2, 4):
+                    torch.set_num_threads(th); o = act_with(m, obs[i:i + bs], fast, pack, seed=i)
+                    if ref is None: ref = o
+                    else: n += 1; bad += not all(torch.equal(ref[k], o[k]) for k in KEYS)
+    torch.set_num_threads(th0); flags(False, False)
+    check(f"inference identique a 1/2/4 threads ({n} comparaisons)", bad == 0, f"differences={bad}")
+
+
 if __name__ == "__main__":
     torch.set_num_threads(1)
-    test_fastinf_outputs_bitexact(); test_packenc_tolerance(); test_packenc_train_grads(); test_fastinf_trajectory_bitexact()
+    test_fastinf_outputs_bitexact(); test_packenc_tolerance(); test_packenc_train_grads(); test_infer_threads(); test_fastinf_trajectory_bitexact()
     print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)

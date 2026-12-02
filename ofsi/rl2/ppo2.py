@@ -14,6 +14,7 @@ from ofsi.rl2.vecenv2_proc import VecEnv2Proc
 from ofsi.rl2 import ckpt
 from ofsi.rl2.memguard import wait_ram
 
+INFER_THREADS = int(os.environ.get("OFSI_INFER_THREADS", "0"))      # >0 : threads torch PENDANT LA COLLECTE seulement (inference sans gradient : sorties identiques bit a bit entre 1/2/4 threads, mesure test_fastinf.test_infer_threads) ; 0 = historique
 MAPS_TRAIN = ["Onion", "Pangaea", "Caucasus", "BosphorusStraits", "Iceland", "BeringStrait", "DanishStraits", "BlackSea"]     # cartes d'ENTRAINEMENT
 MAPS_HELDOUT = ["Africa", "Oceania", "MississippiRiver", "AmazonRiver"]                                                        # jamais vues a l'entrainement (validation/test)
 STAGES = [dict(difficulty="Easy", bots=(4, 8)), dict(difficulty="Easy", bots=(8, 14)), dict(difficulty="Medium", bots=(6, 10)), dict(difficulty="Medium", bots=(10, 14)),
@@ -107,6 +108,7 @@ def main():
         while (rd / "PAUSE").exists(): time.sleep(1)
         if a.max_decisions and steps_total >= a.max_decisions: print("budget atteint", flush=True); upd -= 1; break
         t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval()
+        if INFER_THREADS: train_threads = torch.get_num_threads(); torch.set_num_threads(INFER_THREADS)      # collecte seulement (voir INFER_THREADS)
         for t in range(T):
             batch = collate(obs, dev)
             with infer_ctx(), torch.autocast(**amp): out = model.act(batch)
@@ -120,6 +122,7 @@ def main():
             for inf in info:
                 if inf: ends.append(inf); ep_buf.append(inf); cur.report(inf, upd)
         with infer_ctx(), torch.autocast(**amp): last_v = model.act(collate(obs, dev))["value"].float().cpu()
+        if INFER_THREADS: torch.set_num_threads(train_threads)                                       # apprentissage : nombre de threads INCHANGE (gradients dependants du nombre de threads au 1e-6)
         rew, done, val = torch.stack(R["rew"]), torch.stack(R["done"]), torch.stack(R["val"]); adv = torch.zeros(T, N); lastg = torch.zeros(N); nv = last_v
         for t in reversed(range(T)):
             nt = 1.0 - done[t]; delta = rew[t] + a.gamma * nv * nt - val[t]; lastg = delta + a.gamma * a.lam * nt * lastg; adv[t] = lastg; nv = val[t]
