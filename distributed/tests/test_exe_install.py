@@ -755,3 +755,33 @@ class StagedRuntimeTests(TmpHome):
         other = runtime.Installer(self.home, "cu130", {}, None, log=lambda *a: None, lock="x==1\n")
         core.write_json_atomic(donor / "install.json", {"node": "0.0.1", "engine": runtime.ENGINE_COMMIT, "steps": {"node": {"ok": True}}})
         self.assertFalse(other._reuse("node"), "jamais de reutilisation d'une autre version epinglee")
+
+
+class ReuseExistingTests(TmpHome):
+    """Retour utilisateur : chercher PyTorch et le moteur deja installes sur le PC avant de telecharger."""
+    def test_engine_reused_from_project_clone_only_at_pinned_commit(self):
+        clone = self.tmp / "clone"; e = clone / "vendor" / "openfront-engine"; (e / "node_modules" / "tsx").mkdir(parents=True); (e / "package.json").write_text("{}")
+        (e / ".git").mkdir(); (e / ".git" / "HEAD").write_text(runtime.ENGINE_COMMIT + "\n")
+        old = os.environ.get("OFSI_REUSE_DIRS"); os.environ["OFSI_REUSE_DIRS"] = str(clone)
+        try:
+            ins = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertTrue(ins._reuse("engine")); self.assertTrue(ins._reuse("npm")); self.assertTrue((ins.p.engine / "node_modules" / "tsx").is_dir()); self.assertFalse((ins.p.engine / ".git").exists())
+            (e / ".git" / "HEAD").write_text("0" * 40 + "\n"); __import__("shutil").rmtree(ins.p.root)
+            ins2 = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertFalse(ins2._reuse("engine"), "un moteur a un autre commit n'est jamais reutilise")
+        finally: os.environ.pop("OFSI_REUSE_DIRS") if old is None else os.environ.__setitem__("OFSI_REUSE_DIRS", old)
+
+    def test_python_with_matching_torch_is_reused(self):
+        from distributed.exe import setupx
+        bindir = self.tmp / "fakepy"; bindir.mkdir()
+        def fake(ver):
+            p = bindir / f"py{ver.replace('.', '_').replace('+', '_')}"
+            p.write_text(f"#!/bin/sh\ncase \"$2\" in *torch*) echo {ver};; *) echo '3.13.1 64 x86_64';; esac\n"); p.chmod(0o755); return str(p)
+        good, other = fake("2.15.0+cu132"), fake("2.11.0+cu128")
+        real = setupx.python_candidates; setupx.python_candidates = lambda *a: [{"path": other, "source": "path"}, {"path": good, "source": "path"}]
+        try:
+            ins = runtime.Installer(self.home, "cu132", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertEqual(ins.python_with_torch(), (good, "2.15.0+cu132"))
+            ins_cpu = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n"); self.assertIsNone(ins_cpu.python_with_torch())
+        finally: setupx.python_candidates = real
+    if os.name == "nt": test_python_with_matching_torch_is_reused = unittest.skip("script shell factice")(test_python_with_matching_torch_is_reused)

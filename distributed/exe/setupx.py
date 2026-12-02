@@ -207,16 +207,25 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     reussit on bascule dessus (`on_upgrade`), sinon on reste en CPU avec la raison."""
     from distributed.exe import runtime
     cfg = core.read_json(home.config, {}) or {}
-    say = lambda *a: print(*a, flush=True)                     # stdout + flush : visible immediatement dans la fenetre
+    logf = home.root / "logs" / "installation.log"; logf.parent.mkdir(parents=True, exist_ok=True)
+    def say(*a):                                               # ecran (immediat) + JOURNAL PERMANENT : apres un plantage il reste toujours une trace
+        msg = " ".join(str(x) for x in a); print(msg, flush=True)
+        try:
+            with open(logf, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+        except OSError: pass
+    say(f"     Journal d'installation : {logf}")
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
         ch = runtime.choose_variant(log=say); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
     else: v = variant
     def run_one(var, title):
         say(f"\n  === {title} : runtime {var} ===")
-        ins = runtime.Installer(home, var, cfg, bundle, log=say)
+        ins = runtime.Installer(home, var, cfg, bundle, log=say); ins.pip_log = str(logf.with_name(f"pip-{var}.log"))
         if dry_run: return {"ok": True, "dry_run": True, "variant": var, "root": str(ins.p.root), "steps": runtime.STEPS}
-        r = ins.install()
+        try: r = ins.install()
+        except Exception as e:
+            say(f"     ERREUR pendant l'installation {var} : {type(e).__name__}: {e}")
+            say(f"     Details complets : {logf} et {ins.pip_log}"); raise
         if r["ok"]:
             c = core.read_json(home.config, {}) or {}
             if c: c["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, c)

@@ -261,11 +261,13 @@ class Installer:
     # ------------------------------------------------------------------ etapes
     def step_venv(self):
         bundled = self._standalone_python() if (self.bundle and (self.bundle / "python").is_dir()) else None      # Full Setup : SON Python (les roues sont faites pour lui)
-        py = self.base_python or bundled or _pick_python(self.home, self.cfg) or self._standalone_python()
+        reuse = None if (self.base_python or bundled) else self.python_with_torch()
+        if reuse: self.log(f"     PyTorch {reuse[1]} deja installe dans {reuse[0]} : reutilise (aucun telechargement de PyTorch)")
+        py = self.base_python or bundled or (reuse[0] if reuse else None) or _pick_python(self.home, self.cfg) or self._standalone_python()
         if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
-        _run([py, "-m", "venv", str(self.p.venv)], env=self._env(), log=self.log)
+        _run([py, "-m", "venv", *(["--system-site-packages"] if reuse else []), str(self.p.venv)], env=self._env(), log=self.log)
         self._save("venv", base_python=py)
 
     def _standalone_python(self):
@@ -288,7 +290,7 @@ class Installer:
 
     def step_pip(self):
         lock = lock_for_variant(self.lock_text, self.variant); lf = self.p.root / "lock.txt"; lf.write_text(lock, encoding="utf-8")
-        cmd = [str(self.p.py), "-u", "-m", "pip", "install", "--no-input", "-r", str(lf)]
+        cmd = [str(self.p.py), "-u", "-m", "pip", "install", "--no-input", "-r", str(lf)] + (["--log", self.pip_log] if getattr(self, "pip_log", None) else [])   # journal pip complet (diagnostic)
         if self.bundle: cmd += ["--no-index", "--find-links", str(self.bundle / "wheels")]
         elif is_cuda(self.variant) or "+cpu" in self.lock_text: cmd += ["--extra-index-url", torch_index(self.variant)]
         _run_stream(cmd, env=self._env(), log=self.log, keep=("Collecting", "Downloading", "Installing", "Successfully", "ERROR", "error:")); self._save("pip")
@@ -364,35 +366,70 @@ class Installer:
 
     # ------------------------------------------------------------------ reutilisation de l'existant (aucun telechargement si deja present sur le PC)
     def donors(self):
-        """Autres runtimes OFSI deja installes sur ce PC (autre variante, ancienne installation) dont Node/moteur/dependances sont a la MEME version epinglee."""
-        out = []; roots = []
-        rt = self.home.root / "runtime"
+        """Ce qui existe DEJA sur ce PC, a la MEME version epinglee : autres runtimes OFSI (node/npm/moteur/dependances), et clones du projet
+        (`vendor/openfront-engine` dont le commit git est exactement ENGINE_COMMIT : moteur + node_modules). Liste de dicts {nom, node, npm, engine, steps}."""
+        out = []; rt = self.home.root / "runtime"; roots = []
         if rt.is_dir(): roots += [d for d in sorted(rt.iterdir()) if d.is_dir() and d.resolve() != self.p.root.resolve()]
-        for extra in (os.environ.get("OFSI_REUSE_DIRS") or "").split(os.pathsep):
-            if extra.strip(): roots.append(pathlib.Path(extra.strip()))
         for r in roots:
             m = core.read_json(r / "install.json", None) or {}
-            if m.get("node") == NODE_VERSION and m.get("engine") == ENGINE_COMMIT: out.append((r, m.get("steps", {})))
+            if m.get("node") == NODE_VERSION and m.get("engine") == ENGINE_COMMIT:
+                out.append({"nom": f"runtime {r.name}", "node": r / "node", "npm": r / "npm", "engine": r / "vendor" / "openfront-engine", "steps": {k for k, v in m.get("steps", {}).items() if v.get("ok")}})
+        hm = pathlib.Path.home(); cands = [pathlib.Path(x.strip()) for x in (os.environ.get("OFSI_REUSE_DIRS") or "").split(os.pathsep) if x.strip()]
+        for base in (hm, hm / "Documents", hm / "Desktop", hm / "Downloads", hm / "source" / "repos", pathlib.Path("C:/") if core.IS_WINDOWS else hm / "src"):
+            for name in ("openfront-super-intelligence", "OpenFront-SI", "ofsi"):
+                cands.append(base / name)
+        seen = set()
+        for c in cands:
+            e = c / "vendor" / "openfront-engine"
+            try:
+                key = str(e.resolve())
+                if key in seen or not (e / "package.json").is_file(): continue
+                seen.add(key); head = (e / ".git" / "HEAD").read_text(encoding="utf-8").strip() if (e / ".git" / "HEAD").is_file() else ""
+            except OSError: continue
+            if head == ENGINE_COMMIT:                                                    # commit verifie : moteur officiel exactement a la version epinglee
+                out.append({"nom": f"clone {c}", "node": None, "npm": None, "engine": e, "steps": {"engine"} | ({"npm"} if (e / "node_modules").is_dir() else set())})
         return out
 
     def _reuse(self, step):
-        """Copie locale (rapide) depuis un runtime existant au lieu de telecharger : node+npm, moteur, ou moteur avec ses dependances (npm)."""
-        for r, steps in self.donors():
-            if not steps.get(step, {}).get("ok"): continue
-            dp = Paths.__new__(Paths); dp.root = r; dp.variant = "?"; dp.venv = r / ".venv"; dp.node = r / "node"; dp.engine = r / "vendor" / "openfront-engine"; dp.meta = r / "install.json"
-            dp.py = dp.venv / ("Scripts/python.exe" if core.IS_WINDOWS else "bin/python"); dp.node_bin = dp.node / ("node.exe" if core.IS_WINDOWS else "bin/node")
+        """Copie locale (rapide) depuis ce qui existe deja au lieu de telecharger : node+npm, moteur, ou moteur avec ses dependances (npm)."""
+        for d in self.donors():
+            if step not in d["steps"]: continue
             try:
-                if step == "node" and dp.node_bin.exists() and (r / "npm" / "bin" / "npm-cli.js").exists():
-                    for a, b in ((dp.node, self.p.node), (r / "npm", self.p.npm_dir)):
+                if step == "node":
+                    nb = d["node"] / ("node.exe" if core.IS_WINDOWS else "bin/node") if d["node"] else None
+                    if not (nb and nb.exists() and d["npm"] and (d["npm"] / "bin" / "npm-cli.js").exists()): continue
+                    for a, b in ((d["node"], self.p.node), (d["npm"], self.p.npm_dir)):
                         if b.exists(): shutil.rmtree(b)
                         shutil.copytree(a, b, symlinks=True)
-                elif step in ("engine", "npm") and (dp.engine / "package.json").exists() and (step == "engine" or (dp.engine / "node_modules").is_dir()):
+                elif step in ("engine", "npm"):
+                    if not (d["engine"] / "package.json").exists() or (step == "npm" and not (d["engine"] / "node_modules").is_dir()): continue
                     if step == "engine" and self.p.engine.exists(): shutil.rmtree(self.p.engine)
-                    if not self.p.engine.exists(): self.p.engine.parent.mkdir(parents=True, exist_ok=True); shutil.copytree(dp.engine, self.p.engine, symlinks=True)
+                    if not self.p.engine.exists():
+                        self.p.engine.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copytree(d["engine"], self.p.engine, symlinks=True, ignore=shutil.ignore_patterns(".git"))
                 else: continue
-            except OSError as e: self.log(f"     reutilisation depuis {r.name} impossible ({e}) : telechargement"); continue
-            if self._step_healthy(step): self.log(f"     deja present sur ce PC ({r.name}) : copie locale, rien a telecharger"); self._save(step, **{f"{step}_reused_from": r.name}); return True
+            except OSError as e: self.log(f"     reutilisation depuis {d['nom']} impossible ({e}) : telechargement"); continue
+            if self._step_healthy(step): self.log(f"     deja present sur ce PC ({d['nom']}) : copie locale, rien a telecharger"); self._save(step, **{f"{step}_reused_from": d["nom"][:120]}); return True
         return False
+
+    def python_with_torch(self):
+        """Un Python du PC qui a DEJA la version de PyTorch voulue (meme version, meme variante cpu/cuXXX) : on le reutilise (venv --system-site-packages),
+        rien a telecharger pour PyTorch. None sinon."""
+        tv = locked_torch_version(self.lock_text)
+        if not tv: return None
+        from distributed.exe import setupx
+        for c in setupx.python_candidates("", self.cfg.get("python", "")):
+            pth = c["path"]
+            if c["source"] == "self" and core.FROZEN: continue
+            try:
+                if os.path.realpath(pth).startswith(str(self.home.root.resolve())): continue
+                if not setupx.probe_python(pth).get("ok"): continue
+                r = subprocess.run([pth, "-c", "import torch;print(torch.__version__)"], capture_output=True, text=True, timeout=90, **hidden_kwargs())
+            except (OSError, subprocess.SubprocessError): continue
+            v = (r.stdout or "").strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else ""
+            base, _, suf = v.partition("+")
+            if base == tv and (suf == self.variant or (self.variant == "cpu" and suf in ("", "cpu"))): return pth, v
+        return None
 
     def install(self, only=None, force=False):
         self.preflight(); done = []
