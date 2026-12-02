@@ -37,8 +37,17 @@ def main():
     for d in ("ofsi", "distributed", "adapter"): shutil.copytree(ROOT / d, vdir / d, ignore=shutil.ignore_patterns("__pycache__", "tests"))
     link_engine(inst.p.root, vdir)
     ok2 = run_selftest(vdir, node, "version liee (worker)")
-    print(f"\nRESULTAT runtime={'OK' if ok1 else 'ECHEC'} version_liee={'OK' if ok2 else 'ECHEC'}")
-    sys.exit(0 if ok1 and ok2 else 1)
+    # 3) cas reel du PC : moteur d'un 2e runtime COPIE depuis le 1er (reutilisation, shutil.copytree : jonctions aplaties) puis version liee
+    rt2 = base / "OFSI" / "runtime" / "cu-copie"; shutil.rmtree(rt2, ignore_errors=True)
+    shutil.copytree(inst.p.engine, rt2 / "vendor" / "openfront-engine", symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    from distributed.common import engine_links
+    print("liens repares sur la copie :", engine_links.repair(rt2 / "vendor" / "openfront-engine"))
+    v3 = base / "worker-data" / "versions" / "probe3"
+    for d in ("ofsi", "distributed", "adapter"): shutil.copytree(ROOT / d, v3 / d, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    link_engine(rt2, v3)
+    ok3 = run_selftest(v3, node, "runtime copie (reutilisation) puis version liee")
+    print(f"\nRESULTAT runtime={'OK' if ok1 else 'ECHEC'} version_liee={'OK' if ok2 else 'ECHEC'} runtime_copie={'OK' if ok3 else 'ECHEC'}")
+    sys.exit(0 if ok1 and ok2 and ok3 else 1)
 
 
 if __name__ == "__main__": main()

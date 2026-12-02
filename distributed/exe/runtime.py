@@ -4,7 +4,7 @@ Jamais de pip/npm global, jamais de PATH global modifie. Modes : en ligne (telec
 Chaque etape est idempotente et marquee dans install.json : la reparation ne refait QUE l'etape defectueuse."""
 import hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
-from distributed.common import bundle as B
+from distributed.common import bundle as B, engine_links
 from distributed.common.protocol import hidden_kwargs
 from distributed.exe import core, transfer
 
@@ -359,6 +359,7 @@ class Installer:
         else: cmd += ["--cache", str(self.p.root / "dl" / "npm-cache")]
         try: _run(cmd, cwd=str(self.p.engine), env=env, log=self.log)
         finally: shutil.rmtree(self.p.root / "dl" / "npm-cache-offline", ignore_errors=True)
+        engine_links.repair(self.p.engine, self.log)
         self._save("npm")
 
     # ------------------------------------------------------------------ orchestration
@@ -414,6 +415,7 @@ class Installer:
                     if not self.p.engine.exists():
                         self.p.engine.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copytree(d["engine"], self.p.engine, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+                    engine_links.repair(self.p.engine, self.log)          # copytree ne garde pas les jonctions Windows de npm : liens recrees
                 else: continue
             except OSError as e: self.log(f"     reutilisation depuis {d['nom']} impossible ({e}) : telechargement"); continue
             if self._step_healthy(step): self.log(f"     deja present sur ce PC ({d['nom']}) : copie locale, rien a telecharger"); self._save(step, **{f"{step}_reused_from": d["nom"][:120]}); return True
@@ -453,6 +455,8 @@ class Installer:
 
     def smoke(self):
         """Tests REELS : Python/numpy/torch (calcul CPU, et GPU si variante CUDA), Node, tsx du moteur. Un echec GPU est signale (repli CPU conseille), jamais masque."""
+        try: engine_links.repair(self.p.engine, self.log)           # runtime installe par une version precedente (liens npm casses) : repare sur place
+        except OSError as e: self.log(f"     reparation des liens du moteur impossible : {e}")
         r = {"ok": True, "checks": []}
         def chk(name, ok, detail): r["checks"].append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]}); r["ok"] = r["ok"] and bool(ok)
         try:

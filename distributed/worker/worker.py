@@ -17,7 +17,7 @@ from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagno
 from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
-AGENT_VERSION = "1.8"                                  # 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "1.9"                                  # 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -284,7 +284,14 @@ class Worker:
 
     def _prepare_version(self, man):
         vid = man["version"]; vdir = self.base / "versions" / vid
-        if (vdir / ".ready").exists(): os.utime(vdir / ".ready"); return vdir
+        if (vdir / ".ready").exists():
+            eng = vdir / "vendor" / "openfront-engine"
+            if self.runtime and HW.engine_ok(self.runtime)[0] and not (eng / ".inst-v2").exists():   # version liee a une instance v1 (liens npm casses) : re-liee
+                try:
+                    if os.path.lexists(eng): (os.rmdir(eng) if sys.platform.startswith("win") else os.unlink(eng))
+                    link_engine(pathlib.Path(self.runtime), vdir); log(f"version {vid} : moteur re-lie (instance v2)")
+                except OSError as e: log(f"version {vid} : re-liaison du moteur impossible ({e})")
+            os.utime(vdir / ".ready"); return vdir
         if self.cfg["public_key"]:
             if not B.verify_manifest(man, self.cfg["public_key"]): raise RuntimeError(f"signature INVALIDE pour la version {vid} : refusee")
         elif not self.cfg["allow_unsigned"]: raise RuntimeError("aucune cle publique configuree : versions non signees refusees (public_key dans worker.json)")
@@ -635,7 +642,7 @@ def link_engine(runtime, vdir):
     Dossier COURT (`e\\<10 hex>`) et chemins etendus : le fichier le plus profond du moteur fait ~155 caracteres ; avec `worker-data\\engines\\<16 hex>.tmp\\` le
     chemin depassait 260 caracteres sur un PC (WinError 3, mesure le 2026-11-30)."""
     import hashlib
-    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(str(src.resolve()).encode())
+    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(b"inst-v2:" + str(src.resolve()).encode())   # v2 : instances v1 (liens npm casses sous Windows) jamais reutilisees
     for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
         if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
     inst = vdir.parents[1] / "e" / h.hexdigest()[:10]
@@ -649,26 +656,60 @@ def link_engine(runtime, vdir):
                 os.makedirs(_lp(tmp / rel), exist_ok=True)
                 for name in list(dirs):
                     p = pathlib.Path(d) / name
-                    if p.is_symlink(): dirs.remove(name); _copy_link(p, tmp / rel / name)
+                    if _is_link(p): dirs.remove(name); _copy_link(p, tmp / rel / name, srcx, tmp)
                 for name in files:
                     p = pathlib.Path(d) / name; t = tmp / rel / name
-                    if p.is_symlink(): _copy_link(p, t); continue
+                    if _is_link(p): _copy_link(p, t, srcx, tmp); continue
                     try: os.link(_lp(p), _lp(t))
                     except OSError: shutil.copy2(_lp(p), _lp(t))
             shutil.copytree(vdir / "adapter", tmp / "osi")
+            from distributed.common import engine_links
+            engine_links.repair(tmp, log)                                  # liens npm d'espaces de travail -> paquets DE L'INSTANCE (meme si la source a ete mal copiee)
         except OSError as e:
             shutil.rmtree(_lp(tmp), ignore_errors=True)
             raise RuntimeError(f"preparation du moteur impossible ({type(e).__name__}: {e}). Si c'est « chemin introuvable » : le dossier est trop profond pour Windows (260 caracteres) : "
                                f"deplacez la distribution pres de la racine (ex. C:\\OFSI) ou activez les chemins longs (LongPathsEnabled). Dossier de travail : {vdir.parents[1]}") from e
-        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
+        (tmp / ".inst-v2").write_text("liens npm d'espaces de travail verifies"); (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
     dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform.startswith("win"):
         import _winapi; _winapi.CreateJunction(str(inst), str(dst))
     else: os.symlink(inst, dst, target_is_directory=True)
 
 
-def _copy_link(p, t):
-    try: os.symlink(os.readlink(p), t, target_is_directory=p.is_dir())
+def _is_link(p):
+    """Lien symbolique OU jonction Windows. npm cree les liens d'espaces de travail (node_modules/@openfront/engine-api -> packages/engine-api) en
+    JONCTIONS sous Windows, que `is_symlink()` ignore : elles etaient recopiees comme de vrais dossiers et le moteur ne resolvait plus ses paquets
+    (« Cannot find package 'resources' », mesure le 2026-12-02 sur un PC et reproduit en CI Windows)."""
+    try: return p.is_symlink() or bool(getattr(os.path, "isjunction", lambda _: False)(p))
+    except OSError: return False
+
+
+def _copy_link(p, t, src_root=None, dst_root=None):
+    """Recree le lien dans l'instance. Une cible INTERNE au moteur source (jonction absolue sous Windows) est re-pointee vers la meme cible DANS l'instance :
+    sinon l'instance chargerait des modules du runtime (double chargement, alias `src/*` resolus ailleurs)."""
+    try: target = os.readlink(p)
+    except OSError: target = None
+    if target is not None and src_root is not None and dst_root is not None:
+        tgt = str(target)
+        for pre in ("\\\\?\\", "\\??\\"):
+            if tgt.startswith(pre): tgt = tgt[len(pre):]
+        root = str(src_root)
+        for pre in ("\\\\?\\", "\\??\\"):
+            if root.startswith(pre): root = root[len(pre):]
+        absolute = pathlib.Path(tgt) if os.path.isabs(tgt) else (pathlib.Path(p).parent / tgt)
+        try: inner = pathlib.Path(os.path.normcase(os.path.normpath(absolute))).relative_to(os.path.normcase(os.path.normpath(root)))
+        except ValueError: inner = None
+        if inner is not None:
+            dest = pathlib.Path(dst_root) / inner
+            if sys.platform.startswith("win") and (p.is_dir() or os.path.isdir(absolute)):
+                try:
+                    import _winapi; _winapi.CreateJunction(str(dest), str(t)); return
+                except OSError: pass
+            try: os.symlink(os.path.relpath(dest, pathlib.Path(t).parent), t, target_is_directory=p.is_dir()); return
+            except OSError: pass
+    try:
+        if target is None: raise OSError("cible illisible")
+        os.symlink(target, t, target_is_directory=p.is_dir())
     except OSError:
         (shutil.copytree(p, t, symlinks=False) if p.is_dir() else shutil.copy2(p, t))
 
