@@ -4,7 +4,7 @@
 // (acces direct aux tableaux types, voisins calcules en ligne, pile Int32Array reutilisee). Preuve : perf/diff_engine.py --snaphash (snapshot COMPLET du
 // moteur a chaque decision) + adapter/scripts/ticks_check.mts (comparaison methode par methode, sur des etats reels, des sorties ET des ecritures de travail).
 //
-// Selection : OFSI_TICKS non defini / vide / "0" = AUCUNE surcharge (DEFAUT, tant que non valide par le proprietaire) ; "1" = toutes ; ou liste, ex. "clusters,attack".
+// Selection : OFSI_TICKS non defini = suit OFSI_FAST (defaut ON) ; "0" = AUCUNE surcharge ; "1" = toutes ; ou liste, ex. "clusters,attack".
 //   clusters : PlayerExecution.calculateClusters (amas 8-connexes de la frontiere) et PlayerExecution.floodComponent (+ seedSpan en ligne : aire 4-connexe
 //              du territoire par remplissage par segments). Ce sont les deux noyaux de removeClusters (16-27 % du CPU des parties mesurees).
 //   attack   : EngineConfig.attackLogic (cout de CHAQUE tuile conquise) : largeTerritoryBonus(n, profondeur) = 1 - p*sigmoid(log(n)) en mathematiques
@@ -29,7 +29,8 @@ import { log } from "@openfront/engine-lib/DetMath";
 import { sigmoid, within } from "@openfront/engine-lib/Util";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 
-const RAW = (process.env.OFSI_TICKS ?? "").trim();
+const FAST_RAW = (process.env.OFSI_FAST ?? "1").trim();
+const RAW = (process.env.OFSI_TICKS ?? (FAST_RAW === "" || FAST_RAW === "0" ? "0" : "1")).trim();   // DEFAUT : suit OFSI_FAST (actif par defaut, OFSI_FAST=0 = reference exacte) ; OFSI_TICKS=0 le desactive seul
 export const TICKS_ALL = ["clusters", "attack", "mirv", "border"] as const;
 const SEL = RAW === "" || RAW === "0" ? [] : RAW === "1" || RAW === "all" ? [...TICKS_ALL] : RAW.split(",").map((s) => s.trim()).filter(Boolean);
 for (const k of SEL) if (!(TICKS_ALL as readonly string[]).includes(k)) throw new Error(`OFSI_TICKS : optimisation inconnue « ${k} » (connues : ${TICKS_ALL.join(",")})`);
