@@ -970,3 +970,11 @@ Verifie : `eval_big.py` relisait `<out>.partial.jsonl` sans manifeste et ne rete
 
 ## Pilote World en parties COMPLETES (STR-041) : v5, 6 parties (World Medium, 20 et 100 bots, graines de developpement 73 000 001+, garde 10 000 decisions) — descriptif, n=6
 `benchmarks/worldfull_v5_n6.json` : **0 victoire / 6 `loss_winner_other` / 0 mort / 0 censure** ; fin des parties entre les decisions 738 et 1 322 (tick ≈ 14 900 – 26 600), 111 – 354 s par partie ; part de territoire finale 0,08 – 0,32. Toutes les parties se resolvent bien avant la garde (10 000) : sur World a cette population un adversaire gagne en ≈ 1 000 – 1 300 decisions ; v5 survit mais ne gagne jamais (a la difference des cartes de selection : 19/30). Les parties completes confirment donc qu'a 1 000 le pilote World precedent (4 `loss_winner_other` + 2 horizons) etait proche de l'issue ; les 2 « horizons » a 1000 se resolvent en defaites a 1 100 – 1 300. PPO d3 et dagger3 suivent (memes graines). n=6, aucune conclusion de force ; la question ouverte est la conversion d'un avantage en victoire sur World (STR-005/041).
+
+## Pilote World en parties COMPLETES — bilan des trois agents (6 parties chacun, memes graines 73 000 001+, garde 10 000, 0 erreur)
+| agent | issues | decisions de fin (min–max) | territoire moyen | s/partie |
+|---|---|---|---|---|
+| teacher v5 | 6 loss_winner_other | 738 – 1 322 | 0,209 | 221 |
+| PPO d3 | 6 loss_winner_other | 725 – 1 150 | 0,173 | 125 |
+| BC dagger3 | 6 loss_winner_other | 692 – 1 305 | 0,184 | 149 |
+**Aucun des trois agents ne gagne sur World** (0/18) ; toutes les parties se terminent par la victoire d'un adversaire vers 700 – 1 300 decisions, sans aucune censure a la garde de 10 000. Sur cette carte a ces populations (91 et 171 joueurs), le plafond actuel est donc « survivre jusqu'a la victoire adverse », y compris pour le professeur de reference ; le critere « battre v5 » n'est pas discriminant sur World (0 contre 0). Les comptes sont descriptifs (n=6 par agent). Pistes ouvertes : comprendre ce que font les gagnants (nations ou bots forts ?) et quand l'avantage se joue (snapshots appariés STR-039), et tester des leviers specifiques a World (expansion maritime/bateaux, defense/alliances) a etat egal, sans imposer de frequence. Aucune graine/carte reservee consommee.
