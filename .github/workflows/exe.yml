@@ -190,3 +190,53 @@ jobs:
           path: |
             dist-exe/OFSI-Setup*
             !dist-exe/**/*.spec
+
+  full-setup-gpu:
+    name: Full Setup GPU (Windows, CUDA 13.2, Python embarque)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.13'
+      - name: Install PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+      - name: Python autonome 3.13 (python-build-standalone, SHA256SUMS verifie)
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import hashlib, json, os, re, sys, urllib.request
+          H = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json", "User-Agent": "ofsi-ci"}
+          def get(u, raw=False):
+              with urllib.request.urlopen(urllib.request.Request(u, headers=H if "api.github.com" in u else {"User-Agent": "ofsi-ci"}), timeout=300) as r: return r.read() if raw else json.loads(r.read())
+          want = ".".join(sys.version.split()[0].split(".")[:2])          # meme version mineure que le Python qui telecharge les roues
+          for rel in get("https://api.github.com/repos/astral-sh/python-build-standalone/releases?per_page=5"):
+              assets = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
+              cand = sorted(n for n in assets if re.fullmatch(rf"cpython-{re.escape(want)}\.\d+\+\d+-x86_64-pc-windows-msvc-install_only\.tar\.gz", n))
+              if cand and "SHA256SUMS" in assets: break
+          else: sys.exit("aucune archive python-build-standalone trouvee")
+          name = cand[-1]; data = get(assets[name], raw=True)
+          sums = get(assets["SHA256SUMS"], raw=True).decode()
+          exp = next(l.split()[0] for l in sums.splitlines() if l.strip().endswith(name))
+          got = hashlib.sha256(data).hexdigest(); assert got == exp, f"empreinte differente {got} != {exp}"
+          open("python-standalone.tar.gz", "wb").write(data); print("OK", name, len(data) // 1048576, "Mo", got)
+      - name: Construire le Full Setup cu132 (OFSI-Setup + bundle hors ligne avec Python embarque)
+        run: python -m distributed.exe.build --out dist-full --only Setup --full-setup cu132 --python-archive python-standalone.tar.gz
+      - name: Verifier le paquet (manifeste, Python embarque, roue torch cu132)
+        shell: python
+        run: |
+          import glob, json, zipfile
+          z = glob.glob("dist-full/OFSI-Full-Setup-cu132-*.zip")[0]; names = zipfile.ZipFile(z).namelist()
+          m = json.loads(zipfile.ZipFile(z).read("bundle/bundle.json"))
+          assert m["variant"] == "cu132"; assert any(n.startswith("bundle/python/") for n in names), "Python embarque absent"
+          assert any("torch-2.15.0" in n and "cu132" in n for n in names), "roue torch cu132 absente"
+          assert "OFSI-Setup.exe" in names; print(z, len(names), "fichiers")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-full-setup-cu132-windows
+          path: dist-full/OFSI-Full-Setup-cu132-*.zip
+          compression-level: 0

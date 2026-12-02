@@ -51,6 +51,14 @@ def _valid_key(v): return None if not v or (len(v) == 64 and all(c in "012345678
 EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True, "bundle": ""}   # bundle "" = telecharger (aucune question)
 
 
+def sibling_bundle():
+    """Full Setup : dossier `bundle/` (bundle.json) a cote de l'EXE ou du dossier courant -> (chemin, variante, signe?) ; None sinon."""
+    for base in (pathlib.Path(sys.argv[0] if sys.argv and sys.argv[0] else ".").resolve().parent, pathlib.Path.cwd()):
+        m = core.read_json(base / "bundle" / "bundle.json", None)
+        if isinstance(m, dict) and m.get("product") == "ofsi-bundle": return {"path": str(base / "bundle"), "variant": m.get("variant"), "signed": bool(m.get("signature"))}
+    return None
+
+
 def connection_code(io):
     """Code de connexion (une seule chaine : serveur + jeton + cle) : reponse `code`, variable OFSI_CONNECT_CODE, fichier `ofsi-code.txt` a cote de l'EXE,
     ou nom de l'EXE lui-meme (ex. « OFSI-Setup_OFSI1-....exe » telecharge depuis le tableau de bord). Sinon : question (Entree = configuration manuelle)."""
@@ -81,7 +89,9 @@ def run(home_arg=None, io=None, components=True):
         say(f"Code de connexion reconnu : serveur {core.redact_url(code['url'])}, jeton fourni" + (", cle de signature fournie" if code["public_key"] else "") + ".")
         io.answers = {**{"url": code["url"], "token": code["token"], "public_key": code["public_key"], "update_url": code["releases"]}, **io.answers}
         if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage a l'ouverture de session, runtime complet) ?", True):
-            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32],
+            sb = sibling_bundle()
+            if sb: say(f"Paquet complet detecte a cote de l'installateur : {sb['variant']} (installation HORS LIGNE, rien a telecharger pour le runtime).")
+            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **({"bundle": sb["path"]} if sb else {}),
                           "install_exes": bool(code["releases"]), **io.answers}       # sans adresse de releases : cet EXE suffit (il est copie dans le dossier ci-dessous)
     home = core.Home(io.ask("home", "1/8  Dossier d'installation", home_arg or str(core.default_home()))); home.ensure(); cfg = core.read_json(home.config, {}) or {}
     legacy = setupx.detect_v14(home)
@@ -125,8 +135,13 @@ def run(home_arg=None, io=None, components=True):
         from distributed.exe import lite
         import argparse
         bundle = io.ask("bundle", "     Dossier de bundle hors ligne (Entree = telecharger / aucun)", "") if do_rt else ""
-        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=None, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt)) if on),
-                                allow_unsigned=False, check=False, dry_run=False, yes=True, json=False, channel=None)
+        bvar, bunsigned = None, False
+        if bundle:                                   # le bundle impose SA variante (cpu / cu132...) ; un Full Setup non signe n'est accepte que s'il est a cote de l'EXE
+            bm = core.read_json(pathlib.Path(bundle) / "bundle.json", None) or {}; bvar = bm.get("variant"); sb = sibling_bundle()
+            if not bm.get("signature") and sb and pathlib.Path(sb["path"]).resolve() == pathlib.Path(bundle).resolve():
+                bunsigned = True; say("     Paquet non signe : integrite verifiee fichier par fichier (SHA-256) ; authenticite = telechargement depuis GitHub (artefact de la CI).")
+        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=bvar, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt)) if on),
+                                allow_unsigned=bunsigned, check=False, dry_run=False, yes=True, json=False, channel=None)
         say("     Installation (peut durer plusieurs minutes ; telechargements reprenables)...")
         rc = lite.run(ns)
         if rc != core.EXIT_OK: say("     ! Installation incomplete : voir le message ci-dessus ; relancer l'assistant reprend ou elle s'est arretee.")

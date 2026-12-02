@@ -256,7 +256,8 @@ class Installer:
 
     # ------------------------------------------------------------------ etapes
     def step_venv(self):
-        py = self.base_python or _pick_python(self.home, self.cfg) or self._standalone_python()
+        bundled = self._standalone_python() if (self.bundle and (self.bundle / "python").is_dir()) else None      # Full Setup : SON Python (les roues sont faites pour lui)
+        py = self.base_python or bundled or _pick_python(self.home, self.cfg) or self._standalone_python()
         if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)

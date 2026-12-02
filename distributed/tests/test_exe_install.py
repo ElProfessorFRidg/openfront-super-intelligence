@@ -689,3 +689,22 @@ class VariantAvailabilityTests(unittest.TestCase):
         runtime._run_stream([sys.executable, "-c", "print('Collecting torch');print('bruit');print('Downloading torch (2.5 GB)')"], log=lines.append, keep=("Collecting", "Downloading"))
         self.assertTrue(any("Collecting torch" in l for l in lines) and any("Downloading" in l for l in lines)); self.assertFalse(any(l.startswith("     ") and "bruit" in l for l in lines))
         with self.assertRaises(RuntimeError): runtime._run_stream([sys.executable, "-c", "import sys;print('ERROR: rien');sys.exit(1)"], log=lambda *a: None)
+
+
+class FullSetupTests(TmpHome):
+    """Full Setup GPU : bundle `bundle/` a cote de l'EXE detecte automatiquement ; son Python embarque est prioritaire sur celui du PC."""
+    def test_sibling_bundle_detected_and_bundled_python_preferred(self):
+        from distributed.exe import wizard
+        pkg = self.tmp / "OFSI-Full-Setup-cu132"; (pkg / "bundle" / "python").mkdir(parents=True)
+        (pkg / "bundle" / "bundle.json").write_text(json.dumps({"product": "ofsi-bundle", "variant": "cu132", "files": []}))
+        old = sys.argv[0]
+        try: sys.argv[0] = str(pkg / "OFSI-Setup.exe"); sb = wizard.sibling_bundle()
+        finally: sys.argv[0] = old
+        self.assertEqual((sb["variant"], sb["signed"]), ("cu132", False)); self.assertEqual(pathlib.Path(sb["path"]), pkg / "bundle")
+        ins = runtime.Installer(self.home, "cu132", {}, str(pkg / "bundle"), log=lambda *a: None, lock="x==1\n")
+        picked = []
+        ins._standalone_python = lambda: "BUNDLED-PY"; real = runtime._pick_python; runtime._pick_python = lambda h, c: "SYSTEM-PY"
+        real_run = runtime._run; runtime._run = lambda cmd, **k: picked.append(cmd[0]) or ""
+        try: ins.step_venv()
+        finally: runtime._pick_python = real; runtime._run = real_run
+        self.assertEqual(picked, ["BUNDLED-PY"], "un Full Setup doit utiliser SON Python (les roues sont faites pour lui), pas celui du PC")
