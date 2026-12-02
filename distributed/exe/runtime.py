@@ -16,7 +16,9 @@ ENGINE_COMMIT = "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a"
 STEPS = ["venv", "pip", "node", "engine", "npm"]
 DISK_NEED_GB = {"cpu": 4.0, "cuda": 9.0}
 # Matrice driver -> etiquette de roue CUDA. Point de depart documente, PAS une promesse : le choix est toujours valide par un vrai calcul GPU apres installation (sinon repli CPU).
-CUDA_MATRIX = [(570, "cu128"), (560, "cu126"), (525, "cu121")]
+CUDA_MATRIX = [(580, "cu132"), (580, "cu130"), (570, "cu129"), (570, "cu128"), (560, "cu126"), (525, "cu121")]   # (pilote minimal, variante), du plus recent au plus ancien
+# La variante retenue doit AUSSI exister pour la version de torch du verrou et le Python cible : torch 2.15 n'est publie qu'en cpu et cu132 (verifie sur
+# download.pytorch.org le 2026-12-02) ; choisir cu128 bloquait l'installation (retour d'un vrai PC Windows).
 BLACKWELL_MIN_DRIVER = 570              # RTX 50xx (capacite 12.x) : exige une roue cu128+ et un pilote >= 570
 
 
@@ -50,17 +52,73 @@ def nvidia_gpus():
     return out
 
 
-def choose_variant(gpus=None, force=None):
-    """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Aucun GPU NVIDIA / pilote trop ancien : CPU explicite (jamais de promesse AMD/DirectML/ROCm)."""
+def locked_torch_version(lock_text=None):
+    t = lock_text if lock_text is not None else lock_path().read_text(encoding="utf-8")
+    m = re.search(r"(?m)^torch==([\d.]+)", t); return m.group(1) if m else None
+
+
+def platform_wheel_tag():
+    import platform as _pf
+    m = _pf.machine().lower()
+    if core.IS_WINDOWS: return "win_amd64" if m in ("amd64", "x86_64") else "win_arm64"
+    if sys.platform == "darwin": return "macosx"
+    return "manylinux" + ("_2_28_x86_64" if m in ("x86_64", "amd64") else "_2_28_aarch64")
+
+
+_IDX = {}
+
+
+def wheel_available(variant, torch_version, py_tag, plat=None, proxy="", fetch=None):
+    """True/False si la roue torch==<version>+<variant> existe pour <py_tag> (ex. cp315) et la plateforme ; None si on ne peut pas le savoir (hors ligne)."""
+    if not (torch_version and py_tag): return None
+    plat = plat or platform_wheel_tag(); key = variant
+    if key not in _IDX:
+        try:
+            if fetch: html = fetch(f"{torch_index(variant)}/torch/")
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{torch_index(variant)}/torch/", headers={"User-Agent": "ofsi-setup"})
+                op = urllib.request.build_opener(*( [urllib.request.ProxyHandler({"https": proxy, "http": proxy})] if proxy and proxy != "none" else []))
+                with op.open(req, timeout=30) as r: html = r.read().decode("utf-8", "replace")
+            _IDX[key] = html.replace("%2B", "+")
+        except Exception: return None
+    want = re.compile(r"torch-" + re.escape(torch_version) + r"\+" + re.escape(variant) + r"-" + re.escape(py_tag) + r"-" + re.escape(py_tag) + r"-[^\"'#<>]*" + re.escape(plat))
+    return bool(want.search(_IDX[key]))
+
+
+def python_tag(py):
+    """'cp315' pour l'interpreteur donne (None si inconnu)."""
+    if not py: return None
+    try:
+        from distributed.exe import setupx
+        v = setupx.probe_python(py).get("version", "")
+        a, b = v.split(".")[:2]; return f"cp{a}{b}"
+    except Exception: return None
+
+
+def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None):
+    """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Variante CUDA la plus recente que le PILOTE supporte ET qui est REELLEMENT publiee pour la version de
+    torch verrouillee et le Python cible ; sinon CPU explicite (jamais de promesse AMD/DirectML/ROCm). `available(variant)` injectable (tests)."""
     if force: return {"variant": force, "reason": "choix explicite"}
     gpus = nvidia_gpus() if gpus is None else gpus
     if not gpus: return {"variant": "cpu", "reason": "aucun GPU NVIDIA detecte"}
     drv = min(g["driver_major"] for g in gpus); blackwell = any((g["cc"] or 0) >= 12 for g in gpus)
+    tv = torch_version or locked_torch_version()
+    if py_tag is None and available is None:
+        try: py_tag = python_tag(_pick_python(core.Home(core.default_home()), {}))
+        except Exception: py_tag = None
+    avail = available or (lambda v: wheel_available(v, tv, py_tag))
+    skipped = []
     for need, tag in CUDA_MATRIX:
-        if drv >= need:
-            if blackwell and need < BLACKWELL_MIN_DRIVER: break
-            return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})"}
-    return {"variant": "cpu", "reason": f"pilote NVIDIA {drv} trop ancien pour la matrice CUDA" + (" (RTX 50xx : pilote >= 570 requis)" if blackwell else "") + " : repli CPU explicite"}
+        if drv < need: continue
+        if blackwell and need < BLACKWELL_MIN_DRIVER: continue
+        ok = avail(tag)
+        if ok is False: skipped.append(tag); continue
+        return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})" + (f" ; non publiees pour torch {tv}/{py_tag} : {', '.join(skipped)}" if skipped else "") + ("" if ok else " (disponibilite non verifiee : hors ligne)")}
+    newest = CUDA_MATRIX[0]
+    why = (f"aucune variante CUDA publiee pour torch {tv} et {py_tag or 'ce Python'} compatible avec le pilote {drv}" if skipped or drv >= newest[0]
+           else f"pilote NVIDIA {drv} trop ancien (torch {tv} exige {newest[1]}, pilote >= {newest[0]}) : mettez a jour le pilote NVIDIA pour utiliser le GPU")
+    return {"variant": "cpu", "reason": why + " : repli CPU explicite" + (" (RTX 50xx : pilote >= 570 requis)" if blackwell and drv < BLACKWELL_MIN_DRIVER else "")}
 
 
 def is_cuda(variant): return variant != "cpu"
@@ -105,6 +163,27 @@ def _run(cmd, cwd=None, env=None, timeout=3600, log=None):
     if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={r.returncode}")
     if r.returncode != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
+
+
+def _run_stream(cmd, cwd=None, env=None, timeout=7200, log=None, keep=(), every=30):
+    """Comme _run, mais AFFICHE l'avancement (lignes utiles + « toujours en cours » toutes les 30 s) : PyTorch CUDA pese plusieurs Go, une installation
+    muette ressemblait a un blocage (retour d'un vrai PC). Erreur = exception avec la fin de la sortie."""
+    import threading, collections
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **hidden_kwargs())
+    tail = collections.deque(maxlen=60); t0 = time.time(); last = [time.time()]; out = print if log is None else log
+    def pump():
+        for line in p.stdout:
+            line = line.rstrip(); tail.append(line)
+            if line and (not keep or line.lstrip().startswith(keep)): out("     " + line[:160]); last[0] = time.time()
+    th = threading.Thread(target=pump, daemon=True); th.start()
+    while th.is_alive():
+        th.join(timeout=5)
+        if time.time() - t0 > timeout: p.kill(); raise RuntimeError(f"{' '.join(str(c) for c in cmd[:4])} : delai depasse ({timeout} s)")
+        if th.is_alive() and time.time() - last[0] >= every: out(f"     ... toujours en cours ({int(time.time() - t0)} s ; gros telechargement possible, ne fermez pas la fenetre)"); last[0] = time.time()
+    rc = p.wait()
+    if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={rc} ({int(time.time() - t0)} s)")
+    if rc != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : " + "\n".join(list(tail)[-12:])[-1200:])
+    return "\n".join(tail)
 
 
 def safe_extract(archive, dest, strip=0):
@@ -178,7 +257,7 @@ class Installer:
     # ------------------------------------------------------------------ etapes
     def step_venv(self):
         py = self.base_python or _pick_python(self.home, self.cfg) or self._standalone_python()
-        if not py: raise RuntimeError("aucun Python >= 3.10 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
+        if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
         _run([py, "-m", "venv", str(self.p.venv)], env=self._env(), log=self.log)
@@ -207,7 +286,7 @@ class Installer:
         cmd = [str(self.p.py), "-m", "pip", "install", "--no-input", "-r", str(lf)]
         if self.bundle: cmd += ["--no-index", "--find-links", str(self.bundle / "wheels")]
         elif is_cuda(self.variant) or "+cpu" in self.lock_text: cmd += ["--extra-index-url", torch_index(self.variant)]
-        _run(cmd, env=self._env(), log=self.log); self._save("pip")
+        _run_stream(cmd, env=self._env(), log=self.log, keep=("Collecting", "Downloading", "Installing", "Successfully", "ERROR", "error:")); self._save("pip")
 
     def step_node(self):
         asset = node_asset(); arch = self.p.root / "dl" / asset

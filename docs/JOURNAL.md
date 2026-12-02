@@ -1061,3 +1061,8 @@ Registre en ajout seul des checkpoints/datasets (lignage, code, matériel, expos
   et une vraie version signée (lecture de l'agent dans le bundle, chemin « commande », chemin « tâche » avec reprise, réglage automatique désactivé puis mise à jour forcée) ; navigateur : carte Machines.
 - Limite : la mise à jour ne vaut que pour une version publiée ET approuvée contenant l’agent 1.7 ; un worker lancé hors de son lanceur ne se relance pas seul.
 
+
+## 2026-12-02 — Premier vrai PC Windows : trois défauts de l'installateur corrigés
+- Retour réel (Windows, Python 3.15, GPU NVIDIA) : (1) la console se fermait aussitôt après un double-clic ; (2) relancer OFSI-Setup redemandait le code de connexion ; (3) l'installation restait muette puis bloquée sur `[pip]`.
+- Cause de (3), vérifiée sur download.pytorch.org : torch 2.15 (verrou) n'est publié qu'en `cpu` et `cu132` ; l'installateur choisissait `cu128` (inexistant pour 2.15) d'après le seul pilote. Désormais : variante CUDA la plus récente que le pilote supporte ET réellement publiée pour la version de torch et le Python cible (sinon CPU, raison affichée) ; Python >= 3.11 ; progression de pip affichée (+ « toujours en cours » toutes les 30 s).
+- (1) toute fenêtre ouverte par double-clic attend Entrée et affiche l'erreur ; Worker/Manager sur un PC non configuré ouvrent l'assistant. (2) relance sur un PC installé : aucune question, termine le runtime s'il est incomplet, démarre le worker, affiche l'état. Vérifié avec l'EXE compilé (Linux) ; à reconfirmer sur le PC Windows.

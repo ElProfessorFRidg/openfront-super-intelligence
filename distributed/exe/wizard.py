@@ -48,7 +48,7 @@ def _valid_url(v):
 def _valid_key(v): return None if not v or (len(v) == 64 and all(c in "0123456789abcdefABCDEF" for c in v)) else "cle publique Ed25519 : 64 caracteres hexadecimaux"
 
 
-EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True}
+EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True, "bundle": ""}   # bundle "" = telecharger (aucune question)
 
 
 def connection_code(io):

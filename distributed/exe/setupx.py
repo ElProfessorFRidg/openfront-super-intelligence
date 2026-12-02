@@ -5,7 +5,7 @@ from distributed.common.protocol import hidden_kwargs
 from distributed.exe import core
 from distributed.worker import hw as HW
 
-MIN_PY = (3, 10)
+MIN_PY = (3, 11)                       # torch 2.15 (verrou) n est publie qu a partir de Python 3.11 (verifie sur download.pytorch.org)
 MIN_DISK_GB = 5.0
 
 

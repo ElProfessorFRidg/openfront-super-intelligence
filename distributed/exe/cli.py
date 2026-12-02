@@ -79,6 +79,51 @@ def _not_configured(default_cmd):
     except Exception: return False
 
 
+def _configured(home):
+    """PC deja installe : configuration avec adresse du serveur ET (identite de machine deja obtenue OU jeton d'enrolement en attente)."""
+    cfg = core.read_json(home.config, None) or {}
+    if not cfg.get("coordinator"): return False
+    st = core.read_json(home.data / "state.json", None) or {}
+    return bool(st.get("token") or cfg.get("enroll_token"))
+
+
+def _runtime_ready(home, cfg):
+    """Runtime complet = installation terminee ET tests reels reussis (install.json) dans le dossier configure ou une variante existante."""
+    roots = [pathlib.Path(cfg["runtime_root"])] if cfg.get("runtime_root") else []
+    roots += sorted((home.root / "runtime").glob("*")) if (home.root / "runtime").is_dir() else []
+    for r in roots:
+        m = core.read_json(r / "install.json", None) or {}
+        if m.get("installed") and (m.get("smoke") or {}).get("ok"): return True
+    return False
+
+
+def _already_installed(home):
+    """Relance d'OFSI-Setup sur un PC deja configure : aucune question. Demarre le worker s'il ne tourne pas, puis affiche l'etat.
+    Reconfigurer reste possible explicitement : `OFSI-Setup wizard`."""
+    sup = _mod("supervisor"); cfg = core.read_json(home.config, {}) or {}; st = core.read_json(home.data / "state.json", None) or {}
+    print("=" * 64); print(f" OpenFront SI - deja installe sur ce PC (v{core.EXE_VERSION})"); print("=" * 64)
+    print(f"  Serveur     : {core.redact_url(cfg.get('coordinator', ''))}")
+    print(f"  Nom du PC   : {cfg.get('name') or '?'}")
+    print(f"  Machine     : {'enregistree (' + st['worker_id'] + ')' if st.get('worker_id') else 'en cours d enregistrement (premiere connexion)'}")
+    if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker
+        print("  Runtime     : incomplet -> reprise de l'installation (Python, PyTorch, Node, moteur ; plusieurs Go, reprenable)...")
+        s0 = sup.status(home)
+        if s0["running"]: sup.request_stop(home, 120)              # le runtime ne se remplace pas sous un worker qui l utilise (Windows : acces refuse)
+        try:
+            r = _mod("setupx").install_runtime(home)
+            print("  Runtime     : " + ("installe (" + str(r.get("variant")) + ")" if r.get("ok") else "ECHEC des tests - " + str(r.get("smoke", {}))[:300]))
+        except Exception as e:
+            print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ
+    s = sup.status(home)
+    if s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
+    else:
+        r = sup.start_background(home)
+        print("  Worker      : " + ("demarre a l'instant." if r.get("ok") else "NON demarre - " + str(r.get("error", "?"))))
+    print("\nRien d'autre a faire : les taches arrivent toutes seules ; tout se pilote depuis le tableau de bord.")
+    print("Reconfigurer (autre serveur, autre code) : lancer `OFSI-Setup wizard` dans un terminal.")
+    return core.EXIT_OK
+
+
 def _main(argv=None, default_cmd=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "worker-run":                                  # worker embarque dans l'EXE : ne passe pas par argparse (arguments du worker)
@@ -86,7 +131,10 @@ def _main(argv=None, default_cmd=None):
         sys.argv = ["worker"] + argv[1:]; worker.main(); return core.EXIT_OK
     ap = build_parser()
     commands = set(next(act for act in ap._actions if isinstance(act, argparse._SubParsersAction)).choices)
-    if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty(): default_cmd = "wizard"          # double-clic sur OFSI-Setup : assistant guide
+    if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty():          # double-clic sur OFSI-Setup
+        home0 = core.Home(core.default_home())
+        if _configured(home0): return _already_installed(home0)                            # deja installe : rien a ressaisir, on verifie que le worker tourne
+        default_cmd = "wizard"                                                             # premiere fois : assistant guide
     elif not argv and _not_configured(default_cmd):
         print("Ce PC n'est pas encore configure : lancement de l'assistant d'installation (ou OFSI-Setup).\n"); default_cmd = "wizard"
     if default_cmd and not any(x in commands for x in argv) and not any(x in argv for x in ("-h", "--help", "--version")): argv = [default_cmd] + argv      # EXE de produit : commande par defaut seulement si aucune autre n'est donnee

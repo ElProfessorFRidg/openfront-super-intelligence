@@ -214,12 +214,14 @@ class RuntimeTests(TmpHome):
 
 class VariantTests(unittest.TestCase):
     def test_matrix(self):
+        """Logique pilote -> variante seule (disponibilite des roues supposee : testee a part dans VariantAvailabilityTests)."""
+        A = lambda v: True; cv = lambda gp, **k: runtime.choose_variant(gp, py_tag="cp312", torch_version="2.15.0", available=A, **k)
         g = lambda drv, cc: [{"name": "g", "driver": float(drv), "driver_major": drv, "cc": cc}]
-        self.assertEqual(runtime.choose_variant([])["variant"], "cpu"); self.assertEqual(runtime.choose_variant(g(575, 12.0))["variant"], "cu128"); self.assertEqual(runtime.choose_variant(g(561, 8.9))["variant"], "cu126")
-        self.assertEqual(runtime.choose_variant(g(530, 7.5))["variant"], "cu121"); self.assertEqual(runtime.choose_variant(g(470, 7.5))["variant"], "cpu")
-        self.assertEqual(runtime.choose_variant(g(551, 12.0))["variant"], "cpu"); self.assertEqual(runtime.choose_variant(g(551, 12.0), force="cu126")["variant"], "cu126")
-        self.assertEqual(runtime.choose_variant([{"driver_major": 575, "cc": 8.9, "name": "a"}, {"driver_major": 530, "cc": 8.0, "name": "b"}])["variant"], "cu121")      # le plus ancien pilote decide
-        self.assertEqual(runtime.choose_variant([{"driver_major": 530, "cc": 12.0, "name": "a"}])["variant"], "cpu")                 # Blackwell + pilote ancien : repli CPU explicite, pas de roue qui ne tournerait pas
+        self.assertEqual(runtime.choose_variant([])["variant"], "cpu"); self.assertEqual(cv(g(590, 12.0))["variant"], "cu132"); self.assertEqual(cv(g(575, 12.0))["variant"], "cu129")
+        self.assertEqual(cv(g(561, 8.9))["variant"], "cu126"); self.assertEqual(cv(g(530, 7.5))["variant"], "cu121"); self.assertEqual(cv(g(470, 7.5))["variant"], "cpu")
+        self.assertEqual(cv(g(551, 12.0))["variant"], "cpu"); self.assertEqual(cv(g(551, 12.0), force="cu126")["variant"], "cu126")
+        self.assertEqual(cv([{"driver_major": 575, "cc": 8.9, "name": "a"}, {"driver_major": 530, "cc": 8.0, "name": "b"}])["variant"], "cu121")      # le plus ancien pilote decide
+        self.assertEqual(cv([{"driver_major": 530, "cc": 12.0, "name": "a"}])["variant"], "cpu")                 # Blackwell + pilote ancien : repli CPU explicite
         self.assertEqual(runtime.lock_for_variant("torch==2.15.0+cpu\nnumpy==1\n", "cu128"), "torch==2.15.0+cu128\nnumpy==1\n")
     def test_pins_match_ofsi_sh(self):
         s = (pathlib.Path(__file__).resolve().parents[2] / "ofsi.sh").read_text(); self.assertIn(runtime.ENGINE_COMMIT, s); self.assertIn(runtime.NODE_VERSION, s)
@@ -599,3 +601,91 @@ class DoubleClickTests(TmpHome):
         try: rc = cli.main([], default_cmd="supervise")
         finally: cli._mod = real; sys.stdin = real_stdin; os.chdir(old_cwd); (os.environ.pop("OFSI_HOME") if old_home is None else os.environ.__setitem__("OFSI_HOME", old_home))
         self.assertIn("wizard", called, "OFSI-Worker sur un PC non configure doit ouvrir l'assistant au lieu d'echouer")
+
+
+class RelaunchTests(TmpHome):
+    """Retour utilisateur : relancer OFSI-Setup sur un PC deja installe redemandait le code de connexion. Il doit seulement verifier et demarrer."""
+    def _tty(self):
+        class T:
+            def isatty(self): return True
+            def readline(self): raise AssertionError("aucune question ne doit etre posee")
+        return T()
+
+    def test_relaunch_on_installed_pc_asks_nothing_and_starts_worker(self):
+        from distributed.exe import cli, supervisor
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://ofsi.exemple.fr", "name": "PC-salon"})
+        core.write_json_atomic(self.home.data / "state.json", {"worker_id": "w_abc", "token": "wkr_x"})
+        rt = self.home.root / "runtime" / "cpu"; rt.mkdir(parents=True); core.write_json_atomic(rt / "install.json", {"installed": "x", "smoke": {"ok": True}})
+        started = []; real_status, real_start = supervisor.status, supervisor.start_background
+        supervisor.status = lambda h: {"running": False, "paused": False, "state": "stopped"}; supervisor.start_background = lambda h: started.append(str(h.root)) or {"ok": True}
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.home.root); real_stdin = sys.stdin; sys.stdin = self._tty()
+        import io, contextlib, builtins
+        real_input = builtins.input; builtins.input = lambda p="": (_ for _ in ()).throw(AssertionError("question posee : " + p))
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out): rc = cli.main([], default_cmd="setup")
+        finally:
+            supervisor.status, supervisor.start_background = real_status, real_start; sys.stdin = real_stdin; builtins.input = real_input
+            os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertEqual(rc, 0); self.assertEqual(started, [str(self.home.root)]); txt = out.getvalue()
+        self.assertIn("deja installe", txt); self.assertIn("PC-salon", txt); self.assertIn("enregistree (w_abc)", txt); self.assertNotIn("CODE DE CONNEXION", txt)
+
+    def test_relaunch_with_interrupted_runtime_finishes_install_first(self):
+        from distributed.exe import cli, supervisor, setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://ofsi.exemple.fr", "name": "PC"}); core.write_json_atomic(self.home.data / "state.json", {"worker_id": "w1", "token": "t"})
+        (self.home.root / "runtime" / "cu128" / ".venv").mkdir(parents=True)                 # installation interrompue pendant pip (cas reel)
+        calls = []; rs, rb, ri = supervisor.status, supervisor.start_background, setupx.install_runtime
+        supervisor.status = lambda h: {"running": False, "paused": False, "state": "stopped"}; supervisor.start_background = lambda h: calls.append("start") or {"ok": True}
+        setupx.install_runtime = lambda h, *a, **k: calls.append("runtime") or {"ok": True, "variant": "cu132"}
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.home.root); real_stdin = sys.stdin; sys.stdin = self._tty()
+        import io, contextlib
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): rc = cli.main([], default_cmd="setup")
+        finally:
+            supervisor.status, supervisor.start_background, setupx.install_runtime = rs, rb, ri; sys.stdin = real_stdin
+            os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertEqual(rc, 0); self.assertEqual(calls, ["runtime", "start"], "le runtime doit etre termine AVANT de demarrer le worker")
+
+    def test_first_launch_still_runs_the_wizard(self):
+        from distributed.exe import cli
+        called = {}; real = cli._mod
+        cli._mod = lambda n: type("M", (), {"main": staticmethod(lambda a: called.setdefault("wizard", True) or 0)}) if n == "wizard" else real(n)
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.tmp / "neuf"); real_stdin = sys.stdin; sys.stdin = self._tty()
+        try: cli.main([], default_cmd="setup")
+        finally: cli._mod = real; sys.stdin = real_stdin; os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertTrue(called.get("wizard"))
+
+
+class VariantAvailabilityTests(unittest.TestCase):
+    """Retour d'un vrai PC Windows : installation bloquee sur pip car la variante choisie (cu128) n'existe pas pour torch 2.15 (publie seulement cpu/cu132)."""
+    INDEX = {"cu132": "torch-2.15.0%2Bcu132-cp315-cp315-win_amd64.whl torch-2.15.0%2Bcu132-cp312-cp312-win_amd64.whl",
+             "cu130": "torch-2.11.0%2Bcu130-cp312-cp312-win_amd64.whl", "cu128": "torch-2.11.0%2Bcu128-cp314-cp314-win_amd64.whl", "cu126": ""}
+    def setUp(self): runtime._IDX.clear()
+    def avail(self, py):
+        return lambda v: runtime.wheel_available(v, "2.15.0", py, "win_amd64", fetch=lambda url: self.INDEX.get(url.rstrip("/").split("/")[-2], ""))
+    def gpu(self, drv, cc=8.9): return [{"name": "RTX", "driver_major": drv, "cc": cc}]
+
+    def test_recent_driver_gets_the_only_published_cuda_variant(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp315", torch_version="2.15.0", available=self.avail("cp315")); self.assertEqual(r["variant"], "cu132")
+
+    def test_old_driver_falls_back_to_cpu_with_actionable_reason(self):
+        r = runtime.choose_variant(self.gpu(572), py_tag="cp315", torch_version="2.15.0", available=self.avail("cp315"))
+        self.assertEqual(r["variant"], "cpu"); self.assertIn("repli CPU", r["reason"])
+
+    def test_never_picks_an_unpublished_variant(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp313", torch_version="2.15.0", available=self.avail("cp313")); self.assertEqual(r["variant"], "cpu")
+        self.assertIn("aucune variante CUDA publiee", r["reason"])
+
+    def test_offline_keeps_driver_choice_and_says_so(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp315", torch_version="2.15.0", available=lambda v: None)
+        self.assertEqual(r["variant"], "cu132"); self.assertIn("non verifiee", r["reason"])
+
+    def test_lock_torch_version_and_real_regex(self):
+        self.assertEqual(runtime.locked_torch_version("numpy==2\ntorch==2.15.0+cpu\n"), "2.15.0")
+        self.assertTrue(self.avail("cp315")("cu132")); self.assertFalse(self.avail("cp315")("cu128"))
+
+    def test_pip_progress_is_streamed(self):
+        lines = []
+        runtime._run_stream([sys.executable, "-c", "print('Collecting torch');print('bruit');print('Downloading torch (2.5 GB)')"], log=lines.append, keep=("Collecting", "Downloading"))
+        self.assertTrue(any("Collecting torch" in l for l in lines) and any("Downloading" in l for l in lines)); self.assertFalse(any(l.startswith("     ") and "bruit" in l for l in lines))
+        with self.assertRaises(RuntimeError): runtime._run_stream([sys.executable, "-c", "import sys;print('ERROR: rien');sys.exit(1)"], log=lambda *a: None)

@@ -94,7 +94,10 @@ def _main(argv=None):
     ap.add_argument("--variant"); ap.add_argument("--components", help="exes,runtime (defaut : les deux)"); ap.add_argument("--allow-unsigned", action="store_true")
     ap.add_argument("--check", action="store_true"); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--yes", action="store_true"); ap.add_argument("--json", action="store_true")
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv and sys.stdin and sys.stdin.isatty():                      # double-clic : assistant guide (questions + installation + demarrage)
+    if not argv and sys.stdin and sys.stdin.isatty():                      # double-clic : deja installe -> etat + demarrage ; sinon assistant guide
+        from distributed.exe import cli
+        home0 = core.Home(core.default_home())
+        if cli._configured(home0): return cli._already_installed(home0)
         from distributed.exe import wizard
         return wizard.main([])
     if argv[:1] == ["wizard"]:
