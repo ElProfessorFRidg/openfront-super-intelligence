@@ -47,7 +47,7 @@ def main():
         lock[0] += 1; c = {"map": rng.choice(maps), "bots": rng.choice(bots), "difficulty": rng.choice(diffs)}
         if a.overtime: c["overtime"] = True
         return c
-    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps); tp = json.loads(a.teacher_params); TCls = TeacherV2
+    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps, seed_ns=(f"c{a.seed}-" if os.environ.get("OFSI_COLLECT_SEED_NS", "1") == "1" else "w")); tp = json.loads(a.teacher_params); TCls = TeacherV2
     if a.teacher == "v5":
         from ofsi.rl2.teacher_v5 import TeacherV5 as TCls
     teachers = [TCls(seed=a.seed * 1000 + i, **tp) for i in range(a.envs)]
