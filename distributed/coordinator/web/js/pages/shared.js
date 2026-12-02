@@ -31,11 +31,11 @@ export function runtimeState(w) {
   return { k: r.smoke_ok === false || !s.engine?.ok ? 'warn' : 'ok', label: `installé (${[r.variant || (r.cuda ? 'CUDA' : 'cpu'), r.torch ? 'torch ' + r.torch : '', test].filter(Boolean).join(', ')})${s.engine?.ok ? '' : ' · moteur OpenFront absent'}`, detail: s.engine?.ok ? '' : (s.engine?.error || '') };
 }
 const AS_SHORT = { task: 'activé (tous utilisateurs)', user: 'activé (ce compte)', none: 'désactivé' };
-export function autostartShort(w) { const m = (w.autostart || {}).mode || w.system?.autostart?.mode; return AS_SHORT[m] || (m === 'unsupported' ? 'non pris en charge (hors Windows)' : m === 'error' ? 'erreur' : 'inconnu') }
+export function autostartShort(w) { const a = (w.autostart && w.autostart.mode ? w.autostart : w.system?.autostart) || {}, m = a.mode, d = a.detail ? ' : ' + String(a.detail).slice(0, 80) : ''; return AS_SHORT[m] || (m === 'unsupported' ? 'non pris en charge' + (d || ' (hors Windows)') : m === 'error' ? 'erreur' + d : 'inconnu') }
 function runtimeLines(w) {
   const st = runtimeState(w), r = w.system?.runtime, lm = { service: 'service', tache: 'tâche planifiée / unité', console: 'console' }[w.system?.launch] || '';
   return h`<div class="rt-lines" data-rt="${w.id}"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:baseline"><span class="dim">Moteur :</span> <span class="${st.k}" data-rt-state>${st.label}</span>
-    <span style="margin-left:auto"></span><button class="btn sm admin-only" data-act="rt" data-id="${w.id}" data-k="rt-${w.id}">${st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur'}</button></div>
+    <span style="margin-left:auto"></span>${!r && !st.active ? h`<span class="sub" title="L’installation à distance demande l’agent 1.8 ou plus récent">agent trop ancien : relancez OFSI-Setup sur le PC</span>` : h`<button class="btn sm admin-only" data-act="rt" data-id="${w.id}" data-k="rt-${w.id}">${st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur'}</button>`}</div>
     ${st.detail ? h`<div class="sub mono" style="overflow-wrap:anywhere">${st.detail.slice(0, 160)}</div>` : ''}
     <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div></div>`;
 }

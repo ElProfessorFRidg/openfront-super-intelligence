@@ -905,3 +905,19 @@ class InstallSelfLockedTests(unittest.TestCase):
             with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)):
                 core.install_self(home)
             self.assertEqual(list(dst.parent.glob(dst.name + ".old-*")), [])        # nettoye au lancement suivant
+
+
+class WorkerAutostartUnderExeTests(unittest.TestCase):
+    """Worker lance par l'EXE : l'etat du demarrage auto vient de distributed.exe.autostart (affiche « non pris en charge » auparavant, 2026-12-02)."""
+    def test_status_and_apply_delegate_to_exe(self):
+        from unittest import mock
+        from distributed.worker import autostart as WA
+        from distributed.exe import autostart as EA
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "bin").mkdir(); (pathlib.Path(d) / "bin" / "OFSI-Setup.exe").write_bytes(b"x")
+            self.assertIsNotNone(WA._exe_home(d))
+            with mock.patch.object(EA, "current", return_value="login"): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "user")
+            with mock.patch.object(EA, "current", return_value="manual"): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "none")
+            with mock.patch.object(EA, "apply", return_value={"ok": True}) as ap, mock.patch.object(EA, "current", return_value="login"):
+                self.assertEqual(WA.apply(d, "on")["mode"], "user"); self.assertEqual(ap.call_args[0][1], "login")
+            (pathlib.Path(d) / "autostart.ps1").write_text("#"); self.assertIsNone(WA._exe_home(d))   # paquet historique : autostart.ps1 reste utilise
