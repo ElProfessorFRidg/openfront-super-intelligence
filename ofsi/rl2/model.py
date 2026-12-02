@@ -13,7 +13,8 @@ import os as _os, contextlib as _ctx
 # OFSI_PACKENC=1 : en inference sans gradient, l'encodeur ne calcule plus les jetons de remplissage presents dans TOUTES les lignes du batch (masques par src_key_padding_mask :
 #                  poids d'attention exactement nuls) ; mathematiquement identique, PAS bit a bit (ordre des sommes) : tolerance mesuree dans test_fastinf.py. NON active par defaut.
 FASTINF = _os.environ.get("OFSI_FASTINF", "0") == "1"
-PACKENC = _os.environ.get("OFSI_PACKENC", "0") == "1"
+PACKENC = _os.environ.get("OFSI_PACKENC", "0") in ("1", "2")
+PACKENC_TRAIN = _os.environ.get("OFSI_PACKENC", "0") == "2"      # OFSI_PACKENC=2 : aussi avec gradients (apprentissage BC/PPO) ; gradients mathematiquement identiques (jetons retires : poids d'attention nuls, sortie non utilisee)
 
 
 def _cat(logits):
@@ -65,7 +66,7 @@ class PolicyV2(nn.Module):
         g = self.conv(o["grid"]).flatten(2).transpose(1, 2) + self.kind.weight[4] + self.slot_g.weight          # [B,64,d]
         x = torch.cat([tok_s, tok_p, tok_u, tok_a, g], 1)
         valid = torch.cat([torch.ones(B, 1, dtype=torch.bool, device=dev), o["pmask"], o["umask"], o["amask"], torch.ones(B, 64, dtype=torch.bool, device=dev)], 1)
-        if PACKENC and not torch.is_grad_enabled():                                                          # voir en-tete : jetons masques dans TOUTES les lignes retires (jeton 0 = soi, toujours present)
+        if PACKENC and (PACKENC_TRAIN or not torch.is_grad_enabled()):                                                          # voir en-tete : jetons masques dans TOUTES les lignes retires (jeton 0 = soi, toujours present)
             keep = valid.any(0)
             if not bool(keep.all()): x = x[:, keep]; valid = valid[:, keep]
         h = self.enc(x, src_key_padding_mask=~valid)

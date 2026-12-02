@@ -25,8 +25,8 @@ def build():
     torch.manual_seed(0); return Mo.PolicyV2().eval()
 
 
-def flags(fast, pack):
-    Mo.FASTINF, Mo.PACKENC = fast, pack
+def flags(fast, pack, pack_train=False):
+    Mo.FASTINF, Mo.PACKENC, Mo.PACKENC_TRAIN = fast, pack, pack_train
 
 
 def obs_hash(o):
@@ -76,8 +76,9 @@ def test_fastinf_trajectory_bitexact():
     """Partie complete (moteur reel) : observations, actions et recompenses IDENTIQUES entre voie historique et OFSI_FASTINF=1."""
     m = build(); ref = collect()
     for mp, bots, n in MAPS:
-        tr, _ = play(m, True, False, {"map": mp, "bots": bots, "difficulty": "Medium", "overtime": True}, f"fastinf-{mp}", n)
-        check(f"trajectoire FASTINF identique {mp}:{bots} ({len(tr)} decisions)", tr == ref[mp][0] and len(tr) > 10)
+        for fast, pack in ((True, False), (True, True)):
+            tr, _ = play(m, fast, pack, {"map": mp, "bots": bots, "difficulty": "Medium", "overtime": True}, f"fastinf-{mp}", n)
+            check(f"trajectoire FASTINF={int(fast)} PACKENC={int(pack)} identique {mp}:{bots} ({len(tr)} decisions)", tr == ref[mp][0] and len(tr) > 10)
     flags(False, False)
 
 
@@ -111,7 +112,29 @@ def test_packenc_tolerance():
     flags(False, False)
 
 
+def test_packenc_train_grads():
+    """OFSI_PACKENC=2 (apprentissage) : NON bit a bit (mesure : ecart de gradient ~1e-4 absolu) -> le test VERIFIE qu'il reste HORS defaut et RAPPORTE l'ecart.
+    Comparaison : pertes et gradients (teacher forcing, mode train, comme ppo2/pretrain) compares a la voie historique ; batchs de 16 etats reels melanges des 3 cartes."""
+    m = build(); m.train(); obs = [o for mp in collect() for o in collect()[mp][1]]
+    rng = np.random.default_rng(0); dl = dg = 0.0; n = 0; exact = 0
+    for _ in range(8):
+        idx = rng.choice(len(obs), 16, replace=False); batch = [obs[i] for i in idx]
+        flags(False, False); torch.manual_seed(0)
+        with torch.no_grad(): act = m.act(Mo.collate(batch, "cpu"))
+        acts = {k: act[k] for k in ("types", "ptrs", "params")}; res = []
+        for pt in (False, True):
+            flags(False, pt, pt); m.zero_grad(set_to_none=True); o = m.act(Mo.collate(batch, "cpu"), actions=acts)
+            loss = -o["logp"].mean() + 0.5 * o["value"].pow(2).mean() - 0.01 * o["entropy"].mean(); loss.backward()
+            res.append((loss.detach().clone(), {k: p.grad.detach().clone() for k, p in m.named_parameters() if p.grad is not None}))
+        (l0, g0), (l1, g1) = res; n += 1
+        dl = max(dl, float((l0 - l1).abs())); dg = max(dg, max(float((g0[k] - g1[k]).abs().max()) for k in g0))
+        exact += bool(torch.equal(l0, l1) and set(g0) == set(g1) and all(torch.equal(g0[k], g1[k]) for k in g0))
+    flags(False, False); print(json.dumps({"packenc_train_ecart_perte": dl, "ecart_grad_max": dg, "lots_bit_a_bit": exact, "lots": n}), flush=True)
+    check(f"PACKENC=2 NON identique (ecart perte {dl:.2e}, grad {dg:.2e}, bit a bit {exact}/{n}) => reste desactive par defaut", os.environ.get("OFSI_PACKENC", "0") != "2" and not Mo.PACKENC_TRAIN)
+    flags(False, False); m.eval()
+
+
 if __name__ == "__main__":
     torch.set_num_threads(1)
-    test_fastinf_outputs_bitexact(); test_packenc_tolerance(); test_fastinf_trajectory_bitexact()
+    test_fastinf_outputs_bitexact(); test_packenc_tolerance(); test_packenc_train_grads(); test_fastinf_trajectory_bitexact()
     print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)

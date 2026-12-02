@@ -48,7 +48,9 @@ def run(agent_spec, maps, n_dec, record=None):
             ag.act = timed("agent_act", ag.act)
         else:
             ag = make_agent(agent_spec, seed=0)
-            ag.collate = timed("collate", ag.collate); ag.m.act = timed("model_act", ag.m.act); ag.act = timed("agent_act", ag.act)
+            ag.collate = timed("collate", ag.collate)
+            if not getattr(ag.m, "_probe", False): ag.m.act = timed("model_act", ag.m.act); ag.m._probe = True      # modele partage par le cache de NeuralAgent : une seule enveloppe
+            ag.act = timed("agent_act", ag.act)
         sess = Session(20, n_dec + 50); obs = sess.start({"map": name, "bots": int(bots), "difficulty": "Medium", "overtime": True}, f"probe-{name}-{bots}")
         P.clear(); C.clear(); B.clear(); rec = []; d = 0; t_all = time.perf_counter()
         while d < n_dec and obs is not None:
