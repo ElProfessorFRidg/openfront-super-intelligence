@@ -188,6 +188,34 @@ def test_cli_end_to_end():
     h = json.load(open(O / "b" / "pretrain_report.json"))["hist"][0]; assert all(np.isfinite(h[k]) for k in ("train_wm_win", "train_wm_ret", "val_wm_fut")), h
 
 
+def test_run_bc_spawn_v2_script_static():
+    sh = ROOT / "perf/run_bc_spawn_v2.sh"; txt = sh.read_text()
+    assert subprocess.run(["bash", "-n", str(sh)]).returncode == 0
+    assert "--oversample" in txt and "spawn_x" not in txt.split("# Ne modifie")[1].replace("spawn_x1..x5", "") and "OFSI_SPAWNFEAT=share" in txt and txt.count("ln -s") == 2, "un seul lien vers le shard d'apparition + --oversample"
+    assert "spawn_x$i" in (ROOT / "perf/run_bc_spawn.sh").read_text(), "l'ancien script n'est pas modifie"
+
+
+def test_spawn_regret_metrics():
+    from ofsi.rl2.spawn_regret import spawn_metrics, summarize
+    legal = np.zeros((3, 64), bool); legal[:, :4] = True; mass = np.zeros((3, 64)); mass[:, :4] = [0.5, 0.2, 0.5, 0.1]; mass[2, :4] = 1e-7
+    sc = np.full((3, 64), -5.0); sc[0, :4] = [0, 0, 0, 0]; sc[1, :4] = [0, 3, 0, 0]
+    m = spawn_metrics(sc, legal, mass, np.array([2, 0, 0]))
+    assert list(m["valid"]) == [True, True, False], "etat legacy exclu"
+    assert abs(m["p_masse_max"][0] - 0.5) < 1e-9 and abs(m["p_groupe_etiquette"][0] - 0.5) < 1e-9 and m["regret_argmax"][0] == 0.0
+    assert m["masse_choisie"][1] == 0.2 and abs(m["regret_argmax"][1] - 0.3) < 1e-12 and not m["argmax_sur_masse_max"][1]
+    s = summarize(m, np.ones(3, bool)); assert s["n"] == 2 and sum(s["calibration"]["effectif_p_masse_max"]) == 2, s
+
+
+def test_spawn_regret_run_on_checkpoint():
+    from ofsi.rl2.spawn_regret import run
+    from ofsi.rl2.model import PolicyV2
+    from ofsi.rl2 import ckpt
+    T = _corpus(pathlib.Path(tempfile.mkdtemp()) / "c"); torch.manual_seed(0); m = PolicyV2(d=32, layers=1, heads=2, ff=64); cp = str(T.parent / "ckpt_latest.pt")
+    ckpt.save(cp, {"model": m.state_dict(), "arch": m.arch, "update": 0}, keep=0)
+    r = run(str(T / "*.npz"), cp)
+    assert r["n_spawn"] == 40 and r["tous"]["n"] == 40 and r["entrainement"]["n"] + r["validation"]["n"] == 40 and 0 <= r["tous"]["p_masse_max_moy"] <= 1 and r["spawnfeat_ckpt"] == "share", r
+
+
 if __name__ == "__main__":
     tests = [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]; ok = 0
     for t in tests:
