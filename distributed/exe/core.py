@@ -33,6 +33,26 @@ def default_home(env=None):
     return pathlib.Path(env.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local" / "share") / "ofsi"
 
 
+def launched_by_double_click():
+    """Windows : vrai si la console a ete creee POUR ce processus (double-clic dans l'Explorateur) ; elle se fermerait alors des la fin du programme,
+    sans laisser lire le message. Faux dans un terminal deja ouvert (cmd/PowerShell), hors Windows, ou pour un EXE non compile."""
+    if not (IS_WINDOWS and FROZEN): return False
+    try:
+        import ctypes
+        buf = (ctypes.c_uint32 * 4)(); n = ctypes.windll.kernel32.GetConsoleProcessList(buf, 4)
+        return n == 1
+    except Exception: return False
+
+
+def pause_before_close(rc=0, force=False):
+    """Garde la fenetre ouverte apres un double-clic : resume du resultat puis Entree. Ne fait rien dans un terminal deja ouvert."""
+    if not (force or launched_by_double_click()): return
+    try:
+        print("\n" + ("Termine." if rc == 0 else f"Termine avec une erreur (code {rc}) : lisez le message ci-dessus."))
+        input("Appuyez sur Entree pour fermer cette fenetre...")
+    except (EOFError, KeyboardInterrupt, OSError): pass
+
+
 def self_exe(home=None):
     """Executable a utiliser pour se relancer (demarrage automatique, superviseur). Si une COPIE stable a ete installee dans le dossier (`bin/OFSI-Setup`),
     on l'utilise : l'EXE telecharge peut etre supprime ou deplace sans casser le demarrage automatique. Sinon : l'executable courant."""

@@ -555,3 +555,47 @@ class ConfigPermissions(TmpHome):
         cfg = json.loads(self.home.config.read_text()); cfg["profile"] = "eco"; core.write_json_atomic(self.home.config, cfg)
         self.assertEqual(stat.S_IMODE(self.home.config.stat().st_mode), 0o600)
         core.write_json_atomic(self.tmp / "public.json", {"a": 1}); self.assertNotEqual(stat.S_IMODE((self.tmp / "public.json").stat().st_mode), 0o600)   # sans secret : droits par defaut
+
+
+class DoubleClickTests(TmpHome):
+    """Retour utilisateur : un EXE lance par double-clic ouvrait une console qui se fermait aussitot (« worker.json manquant ») sans rien laisser lire."""
+    def test_window_waits_for_enter_even_on_error(self):
+        from distributed.exe import cli
+        seen = []
+        old = (core.launched_by_double_click, __builtins__["input"] if isinstance(__builtins__, dict) else __builtins__.input)
+        core.launched_by_double_click = lambda: True
+        import builtins; real_input = builtins.input; builtins.input = lambda p="": seen.append(p) or ""
+        old_argv = sys.argv
+        try:
+            sys.argv = ["OFSI-Setup.exe", "--home", str(self.home.root), "setup", "--code", "OFSI1-invalide", "--yes"]
+            rc = cli.main(None, default_cmd="setup"); self.assertNotEqual(rc, 0)
+            self.assertEqual(len(seen), 1, "une seule pause, meme en cas d'erreur")
+            sys.argv = ["OFSI-Setup.exe", "--version"]; seen.clear(); self.assertEqual(cli.main(None, default_cmd="setup"), 0); self.assertEqual(len(seen), 1)
+            seen.clear(); cli.main(["--version"], default_cmd="setup"); self.assertEqual(seen, [], "appel programmatique : jamais de pause")
+            core.launched_by_double_click = lambda: False; sys.argv = ["OFSI-Setup.exe", "--version"]; cli.main(None, default_cmd="setup"); self.assertEqual(seen, [], "terminal deja ouvert : pas de pause")
+        finally: builtins.input = real_input; core.launched_by_double_click = old[0]; sys.argv = old_argv
+
+    def test_unexpected_crash_is_shown_not_swallowed(self):
+        from distributed.exe import cli
+        import builtins, io, contextlib
+        real = cli._main; cli._main = lambda a, d: (_ for _ in ()).throw(RuntimeError("panne simulee"))
+        core_dc = core.launched_by_double_click; core.launched_by_double_click = lambda: True
+        prompts = []; real_input = builtins.input; builtins.input = lambda p="": prompts.append(p) or ""
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): rc = cli.main(None, default_cmd="setup")
+        finally: cli._main = real; core.launched_by_double_click = core_dc; builtins.input = real_input
+        self.assertNotEqual(rc, 0); self.assertIn("panne simulee", out.getvalue()); self.assertIn("lisez le message", out.getvalue()); self.assertTrue(prompts and "Appuyez sur Entree" in prompts[0])
+
+    def test_worker_exe_on_unconfigured_pc_starts_the_wizard(self):
+        from distributed.exe import cli
+        old_home = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.tmp / "jamais_configure"); called = {}
+        real = cli._mod
+        class FakeTTY:
+            def isatty(self): return True
+        real_stdin = sys.stdin; sys.stdin = FakeTTY()
+        cli._mod = lambda n: type("M", (), {"main": staticmethod(lambda a: called.setdefault("wizard", a) or 0)}) if n == "wizard" else real(n)
+        old_cwd = os.getcwd(); os.chdir(self.tmp)
+        try: rc = cli.main([], default_cmd="supervise")
+        finally: cli._mod = real; sys.stdin = real_stdin; os.chdir(old_cwd); (os.environ.pop("OFSI_HOME") if old_home is None else os.environ.__setitem__("OFSI_HOME", old_home))
+        self.assertIn("wizard", called, "OFSI-Worker sur un PC non configure doit ouvrir l'assistant au lieu d'echouer")

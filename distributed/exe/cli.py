@@ -58,6 +58,28 @@ def _home(a): return core.Home(a.home) if getattr(a, "home", None) else core.Hom
 
 
 def main(argv=None, default_cmd=None):
+    """Point d'entree des EXE. Apres un double-clic sous Windows, la fenetre ne se ferme JAMAIS sans laisser lire le resultat (meme en cas d'erreur)."""
+    rc = core.EXIT_ERROR
+    try:
+        rc = _main(argv, default_cmd); return rc
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else (0 if e.code is None else core.EXIT_ERROR)
+        if not isinstance(e.code, int) and e.code: print(e.code)
+        return rc
+    except BaseException as e:                                                  # dernier filet : afficher l'erreur plutot qu'une fenetre qui disparait
+        import traceback; traceback.print_exc(); print(f"Erreur inattendue : {type(e).__name__}: {e}"); return rc
+    finally:
+        if argv is None: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
+
+
+def _not_configured(default_cmd):
+    """EXE de service (Worker, Manager) lance sur un PC jamais configure : au lieu d'echouer sur « worker.json manquant », lancer l'assistant."""
+    if default_cmd not in ("supervise", "gui") or not (sys.stdin and sys.stdin.isatty()): return False
+    try: return not core.Home(core.default_home()).config.exists() and not pathlib.Path("worker.json").exists()
+    except Exception: return False
+
+
+def _main(argv=None, default_cmd=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "worker-run":                                  # worker embarque dans l'EXE : ne passe pas par argparse (arguments du worker)
         from distributed.worker import worker
@@ -65,6 +87,8 @@ def main(argv=None, default_cmd=None):
     ap = build_parser()
     commands = set(next(act for act in ap._actions if isinstance(act, argparse._SubParsersAction)).choices)
     if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty(): default_cmd = "wizard"          # double-clic sur OFSI-Setup : assistant guide
+    elif not argv and _not_configured(default_cmd):
+        print("Ce PC n'est pas encore configure : lancement de l'assistant d'installation (ou OFSI-Setup).\n"); default_cmd = "wizard"
     if default_cmd and not any(x in commands for x in argv) and not any(x in argv for x in ("-h", "--help", "--version")): argv = [default_cmd] + argv      # EXE de produit : commande par defaut seulement si aucune autre n'est donnee
     a = ap.parse_args(argv)
     if a.version: a.cmd = "version"

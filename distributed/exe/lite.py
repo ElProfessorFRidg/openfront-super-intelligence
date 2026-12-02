@@ -75,6 +75,19 @@ def run(a):
 
 
 def main(argv=None):
+    """Point d'entree d'OFSI-Lite : apres un double-clic, la fenetre attend Entree avant de se fermer (meme en cas d'erreur)."""
+    rc = core.EXIT_ERROR
+    try:
+        rc = _main(argv); return rc
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else (0 if e.code is None else core.EXIT_ERROR); return rc
+    except BaseException as e:
+        import traceback; traceback.print_exc(); print(f"Erreur inattendue : {type(e).__name__}: {e}"); return rc
+    finally:
+        if argv is None: core.pause_before_close(rc)
+
+
+def _main(argv=None):
     ap = argparse.ArgumentParser(prog="OFSI-Lite", description="Amorceur minimal : utilise le local, telecharge le reste (release signee).")
     ap.add_argument("--home"); ap.add_argument("--url", help="dossier de release (https:// ou file://) ; <url>/<plateforme>/stable.json"); ap.add_argument("--channel", choices=["stable", "beta", "canary"])
     ap.add_argument("--public-key"); ap.add_argument("--source", help="dossier local contenant les EXE (cle USB, partage reseau, cache)"); ap.add_argument("--bundle", help="bundle hors ligne (Full Setup) pour le runtime")

@@ -176,7 +176,4 @@ def main(argv=None):
         print("Pas de terminal interactif : fournir --answers reponses.json ou utiliser `setup --url ... --yes`.", file=sys.stderr); return core.EXIT_USAGE
     try: rc = run(a.home, IO(answers, scripted=bool(a.answers)))
     except Aborted as e: print(f"Annule{': ' + str(e) if str(e) else ''}."); rc = core.EXIT_USAGE
-    if core.IS_WINDOWS and sys.stdin and sys.stdin.isatty() and not a.answers:
-        try: input("\nAppuyez sur Entree pour fermer...")
-        except EOFError: pass
-    return rc
+    return rc                     # la pause de fin (double-clic) est faite UNE fois, par le point d'entree (cli.main / lite.main)
