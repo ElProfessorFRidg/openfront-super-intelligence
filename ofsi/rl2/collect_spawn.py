@@ -7,6 +7,15 @@ import numpy as np
 MAPS = ["World", "Europe", "NorthAmerica", "Africa", "Britannia", "Oceania", "Iceland", "BlackSea", "Aegean", "Pangaea", "Caucasus", "Canada"]; BOTS = [20, 50, 100, 200]
 
 
+def spawn_ep_ids(seed0, ks):
+    """STR-048 : ids d'episodes GLOBALEMENT uniques pour les etats d'apparition : ep = -(seed0 + k + 1), soit l'oppose (decale de 1) du numero de la graine moteur `spawn{seed0+k}`.
+    Negatifs : jamais en collision avec collect_v2 (ep = compteur + seed*100000 >= 0) ; deux collectes spawn ne collisionnent que si elles rejouent la MEME graine (vrai doublon, detecte au chargement).
+    (Ancienne formule 9000000 + (seed0 % 100000)*1000 + i : collision des que n > 1000 avec seed0 voisins, ou avec collect_v2 seed 90..) ."""
+    ks = np.asarray(ks, np.int64); v = -(int(seed0) + ks + 1)
+    if len(v) and (v.min() < np.iinfo(np.int32).min): raise ValueError(f"seed0={seed0} trop grand pour des ids int32")
+    return v.astype(np.int32)
+
+
 def job(args):
     import torch; torch.set_num_threads(1)
     from ofsi.rl2.env2 import Session
@@ -28,16 +37,17 @@ def job(args):
 
 
 def main():
+    from ofsi.rl2.space import SPAWNFEAT
     ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=2400); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--out", required=True); ap.add_argument("--seed0", type=int, default=5000000); a = ap.parse_args()
-    out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); R = []
+    out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); R = []; K = []
     with mp.get_context("spawn").Pool(a.workers) as p:
-        for i, r in enumerate(p.imap(job, [(k, a.seed0) for k in range(a.n)], chunksize=4)):
-            if r is not None: R.append(r)
+        for i, r in enumerate(p.imap(job, [(k, a.seed0) for k in range(a.n)], chunksize=4)):         # imap conserve l'ordre : i == k
+            if r is not None: R.append(r); K.append(i)
             if (i + 1) % 200 == 0: print(i + 1, len(R), flush=True)
     maps = [r.pop("map") for r in R]; n = len(R); D = {k: np.stack([r[k] for r in R]) for k in R[0]}
-    D.update({"reward": np.zeros(n, np.float32), "ret": np.zeros(n, np.float32), "ep": np.arange(n, dtype=np.int32) + 9000000 + (a.seed0 % 100000) * 1000, "outcome_unknown": np.ones(n, np.int8),   # STR-048 : win/ret/reward NE SONT PAS des issues (partie non jouee) ; ids uniques par seed0
+    D.update({"reward": np.zeros(n, np.float32), "ret": np.zeros(n, np.float32), "ep": spawn_ep_ids(a.seed0, K), "outcome_unknown": np.ones(n, np.int8),   # STR-048 : win/ret/reward NE SONT PAS des issues (partie non jouee) ; ids GLOBALEMENT uniques (voir spawn_ep_ids)
         "step": np.zeros(n, np.int32), "win": np.zeros(n, np.int8), "last": np.ones(n, np.int8)})
-    np.savez_compressed(out / "spawn_shard_0000.npz", **D); (out / "meta.json").write_text(json.dumps({"n": n, "maps": maps, "seed0": a.seed0, "teacher": "v5"}))
+    np.savez_compressed(out / "spawn_shard_0000.npz", **D); (out / "meta.json").write_text(json.dumps({"n": n, "maps": maps, "seed0": a.seed0, "teacher": "v5", "ep_id_formule": "-(seed0 + k + 1), k = indice de partie (graine spawn{seed0+k}) ; negatif = jamais en collision avec collect_v2", "outcome_unknown": True, "spawnfeat": SPAWNFEAT}))
     print("ok", n)
 
 
