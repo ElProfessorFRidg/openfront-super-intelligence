@@ -214,11 +214,18 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
             with open(logf, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
         except OSError: pass
     say(f"     Journal d'installation : {logf}")
-    if not (cfg.get("proxy") and cfg["proxy"] != "none"):          # proxy SYSTEME (PAC/WPAD, comme le navigateur) : pip, npm et urllib ne le trouvent pas seuls
-        from distributed.common.protocol import system_proxy
-        sp = system_proxy("https://download.pytorch.org/whl/")
-        if sp:
-            cfg = {**cfg, "proxy": sp}; say(f"     Proxy du systeme detecte : {sp} (utilise pour PyTorch, Node, le moteur et npm)")
+    if not bundle:                                                  # reseau : MEME methode que la connexion au coordinateur, pour CHAQUE serveur de telechargement
+        from distributed.exe import connect
+        say("     Test d'acces aux serveurs de telechargement (meme methode que la connexion au serveur : proxy systeme PAC/WPAD, variables, direct)...")
+        chosen = ""
+        for name, url in connect.DOWNLOAD_HOSTS:
+            r = connect.probe_download(url, cfg.get("proxy", "") if cfg.get("proxy") != "none" else "", cfg.get("cafile"))
+            for st in r["routes"]: say(f"       {name:15} route {st['route']:10} {('OK http ' + str(st.get('http'))) if st['ok'] else ('ECHEC ' + str(st.get('code')) + ' ' + str(st.get('error', '')))[:150]} ({st['ms']} ms)")
+            if r["ok"]:
+                if r.get("proxy") and not chosen: chosen = r["proxy"]
+            else:
+                d = r["diagnostic"]; say(f"       {name} INACCESSIBLE : {d.get('message')} -> {d.get('action')}")
+        if chosen and not cfg.get("proxy"): cfg = {**cfg, "proxy": chosen}; say(f"     Proxy retenu pour l'installation : {core.redact_url(chosen)} (passe a pip, npm, Node et au moteur)")
     proxy = cfg.get("proxy", "") if cfg.get("proxy") != "none" else ""
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")

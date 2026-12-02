@@ -785,3 +785,17 @@ class ReuseExistingTests(TmpHome):
             ins_cpu = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n"); self.assertIsNone(ins_cpu.python_with_torch())
         finally: setupx.python_candidates = real
     if os.name == "nt": test_python_with_matching_torch_is_reused = unittest.skip("script shell factice")(test_python_with_matching_torch_is_reused)
+
+
+class DownloadProbeTests(TmpHome):
+    """Retour utilisateur : pip doit passer par la MEME route que la connexion au serveur, avec un diagnostic lisible dans le journal."""
+    def test_reachable_and_unreachable_are_classified(self):
+        from distributed.exe import connect
+        c = FakeCoordinator(); env = {"NO_PROXY": "127.0.0.1"}
+        try: ok = connect.probe_download(c.url + "/nimporte", env=env, allow_system=False)
+        finally: c.close()
+        self.assertTrue(ok["ok"]); self.assertEqual(ok["route"], "direct"); self.assertIn("http", ok["routes"][0])
+        ko = connect.probe_download(f"http://127.0.0.1:{free_port()}/", env=env, allow_system=False, timeout=3)
+        self.assertFalse(ko["ok"]); self.assertEqual(ko["routes"][0]["code"], "NET_TCP_REFUSED"); self.assertTrue(ko["diagnostic"]["action"])
+        via = connect.probe_download("http://127.0.0.1:9/", proxy=f"http://127.0.0.1:{free_port()}", allow_system=False, timeout=3)
+        self.assertEqual(via["routes"][0]["route"], "explicit"); self.assertEqual(via["routes"][0]["code"], "NET_PROXY_FAIL")
