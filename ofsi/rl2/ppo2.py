@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from ofsi.rl2 import space as S
-from ofsi.rl2.model import PolicyV2, collate
+from ofsi.rl2.model import PolicyV2, collate, infer_ctx
 from ofsi.rl2.vecenv2 import VecEnv2
 from ofsi.rl2.vecselfplay import VecSelfPlay2
 from ofsi.rl2.realistic import RealCurriculum
@@ -109,17 +109,17 @@ def main():
         t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval()
         for t in range(T):
             batch = collate(obs, dev)
-            with torch.no_grad(), torch.autocast(**amp): out = model.act(batch)
+            with infer_ctx(), torch.autocast(**amp): out = model.act(batch)
             R["obs"].append(obs); R["types"].append(out["types"].cpu()); R["ptrs"].append(out["ptrs"].cpu()); R["params"].append(out["params"].cpu()); R["logp"].append(out["logp"].float().cpu()); R["val"].append(out["value"].float().cpu())
             rew, done, info = env.step([actions_from(out, i) for i in range(N)])
             tr = [i for i in range(N) if info[i] and info[i].get("final_obs") is not None]
             if tr:                                                      # troncature : r += gamma * V(etat final) (au lieu d'une valeur future nulle)
-                with torch.no_grad(), torch.autocast(**amp): vf = model.act(collate([info[i].pop("final_obs") for i in tr], dev))["value"].float().cpu()
+                with infer_ctx(), torch.autocast(**amp): vf = model.act(collate([info[i].pop("final_obs") for i in tr], dev))["value"].float().cpu()
                 for k, i in enumerate(tr): rew[i] = rew[i] + a.gamma * float(vf[k])
             R["rew"].append(torch.tensor(rew, dtype=torch.float32)); R["done"].append(torch.tensor(done, dtype=torch.float32)); obs = env.obs
             for inf in info:
                 if inf: ends.append(inf); ep_buf.append(inf); cur.report(inf, upd)
-        with torch.no_grad(), torch.autocast(**amp): last_v = model.act(collate(obs, dev))["value"].float().cpu()
+        with infer_ctx(), torch.autocast(**amp): last_v = model.act(collate(obs, dev))["value"].float().cpu()
         rew, done, val = torch.stack(R["rew"]), torch.stack(R["done"]), torch.stack(R["val"]); adv = torch.zeros(T, N); lastg = torch.zeros(N); nv = last_v
         for t in reversed(range(T)):
             nt = 1.0 - done[t]; delta = rew[t] + a.gamma * nv * nt - val[t]; lastg = delta + a.gamma * a.lam * nt * lastg; adv[t] = lastg; nv = val[t]

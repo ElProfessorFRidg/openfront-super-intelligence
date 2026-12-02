@@ -51,9 +51,9 @@ class NeuralAgent:
         if not isolate_rng: torch.manual_seed(seed)
         self.sample = sample          # ECHANTILLONNE par defaut : le decodage glouton fausse les politiques PPO (cf. journal 2026-11-26)
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        from ofsi.rl2.model import PolicyV2, collate
+        from ofsi.rl2.model import PolicyV2, collate, infer_ctx
         from ofsi.rl2 import ckpt as C
-        self.torch, self.collate, self.dev = torch, collate, device
+        self.torch, self.collate, self.dev, self.infer_ctx = torch, collate, device, infer_ctx
         self.bf16 = device == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
         key = (ckpt, device)
         if key not in NeuralAgent._cache:
@@ -62,7 +62,7 @@ class NeuralAgent:
     def act(self, obs, st, costs, cands):
         T = self.torch
         import contextlib
-        with (self.isolate if self.isolate is not None else contextlib.nullcontext()), T.no_grad(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample, greedy_params=(self.param_mode == "greedy"))
+        with (self.isolate if self.isolate is not None else contextlib.nullcontext()), self.infer_ctx(), T.autocast(device_type="cuda", dtype=T.bfloat16, enabled=self.bf16): out = self.m.act(self.collate([obs], self.dev), greedy=not self.sample, greedy_params=(self.param_mode == "greedy"))
         self.last_diag = {"type_probs0": out["type_probs0"][0].float().cpu().numpy(), "entropy": float(out["entropy"][0]), "value": float(out["value"][0])}      # diagnostic (trace_game)
         A = []
         for k in range(S.M_SUB):
