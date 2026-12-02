@@ -117,6 +117,12 @@ def _already_installed(home):
     print(f"  Serveur     : {core.redact_url(cfg.get('coordinator', ''))}")
     print(f"  Nom du PC   : {cfg.get('name') or '?'}")
     print(f"  Machine     : {'enregistree (' + st['worker_id'] + ')' if st.get('worker_id') else 'en cours d enregistrement (premiere connexion)'}")
+    try:
+        if core.installed_copy_outdated(home):                # nouvel EXE : le worker qu'il contient remplace l'ancien (arret propre, copie, redemarrage plus bas)
+            was = sup.status(home)["running"]
+            if was: sup.request_stop(home, 120)
+            core.install_self(home); print("  Mise a jour : worker remplace par cette version" + (" (redemarrage)" if was else ""))
+    except Exception as e: print(f"  Mise a jour : impossible de remplacer la copie installee ({e})")
     if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker
         print("  Runtime     : incomplet -> reprise de l'installation (Python, PyTorch, Node, moteur ; plusieurs Go, reprenable)...")
         s0 = sup.status(home)

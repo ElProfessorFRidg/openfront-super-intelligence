@@ -72,6 +72,19 @@ def install_self(home):
     tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp); os.replace(tmp, dst); return str(dst)
 
 
+def installed_copy_outdated(home):
+    """True si l'EXE lance (nouvelle version telechargee) differe de la copie installee `bin/OFSI-Setup` : le worker (inclus dans l'EXE) doit etre
+    remplace puis redemarre. False hors EXE compile, ou quand l'EXE lance EST la copie installee."""
+    if not FROZEN: return False
+    import hashlib
+    dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); src = pathlib.Path(sys.executable).resolve()
+    if not dst.is_file(): return True
+    if src == dst.resolve(): return False
+    if src.stat().st_size != dst.stat().st_size: return True
+    h = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
+    return h(src) != h(dst)
+
+
 class Home:
     """Disposition d'une installation : config, donnees du worker, versions A/B, sauvegardes. Les checkpoints/jetons ne sont jamais ecrases."""
     def __init__(self, root):

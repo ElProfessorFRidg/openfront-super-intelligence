@@ -873,3 +873,16 @@ class AutostartRunKeyFallbackTests(unittest.TestCase):
             cli.main(); pb.assert_not_called()
         with mock.patch.object(cli, "_main", return_value=0), mock.patch.object(C, "pause_before_close") as pb, mock.patch.object(cli.sys, "argv", ["OFSI-Setup.exe"]):
             cli.main(); pb.assert_called_once()
+
+
+class RelaunchUpdatesWorkerTests(unittest.TestCase):
+    def test_outdated_copy_detected_and_replaced(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); new = pathlib.Path(d) / "dl" / "OFSI-Setup.exe"; new.parent.mkdir(); new.write_bytes(b"v2" * 100)
+            binf = pathlib.Path(d) / "bin" / ("OFSI-Setup.exe" if core.IS_WINDOWS else "OFSI-Setup")
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)):
+                self.assertTrue(core.installed_copy_outdated(home))                 # pas de copie installee
+                core.install_self(home); self.assertFalse(core.installed_copy_outdated(home))
+                new.write_bytes(b"v3" * 100); self.assertTrue(core.installed_copy_outdated(home))   # meme taille, contenu different
+            self.assertFalse(core.installed_copy_outdated(home))                    # hors EXE compile : jamais
