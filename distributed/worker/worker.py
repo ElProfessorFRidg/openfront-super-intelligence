@@ -13,11 +13,11 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B, slots as SL
-from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU
+from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU, runtime_remote as RR
 from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
-AGENT_VERSION = "1.7"
+AGENT_VERSION = "1.8"                                  # 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -48,6 +48,8 @@ class Fatal(Exception): pass
 
 
 class Worker:
+    AGENT = AGENT_VERSION
+
     def __init__(self, cfg):
         self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
         self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
@@ -62,6 +64,7 @@ class Worker:
         # multi-slots (opt-in) : verrous des ressources partagees entre boucles d'execution (etat, boite d'envoi, versions, cache d'artefacts)
         self._slock = threading.RLock(); self._olock = threading.Lock(); self._vlock = threading.RLock(); self._flock = threading.Lock()
         self.slots = 1; self.active = {}; self._done = 0; self._fatal = None
+        self.rt = RR.RemoteInstall(self, logf=log)                         # installation du runtime demandee depuis le tableau de bord
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -153,6 +156,8 @@ class Worker:
         body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
         try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
         except Exception: pass
+        try: body["system"] = RR.system_report(self); self.rt.last_system = time.time()     # statut reel (runtime, moteur, GPU/pilote, demarrage auto, lancement)
+        except Exception as e: log(f"statut systeme non calcule : {type(e).__name__}")
         r = self.call(self.client.post, "/api/v1/worker/hello", body)
         self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
         done = AU.commit(self.base)                                   # le nouvel agent a joint le coordinateur : mise a jour definitive
@@ -209,6 +214,8 @@ class Worker:
     def on_command(self, r):
         """Commandes du coordinateur (reponses de claim/heartbeat). Retourne True si le worker doit s'arreter (stop/restart)."""
         self.apply_autostart(r.get("autostart_want")); self.start_diagnose(r.get("diagnose"))
+        if r.get("runtime_install"): self.rt.start(r["runtime_install"])
+        self.rt.maybe_report()
         if r.get("agent_update") and self.agent_update(r["agent_update"]):
             self.restarting = True; log("nouvel agent installe : redemarrage du worker pour le charger (~30 s)"); self.stop_evt.set(); return True
         cmd = r.get("command")
@@ -241,6 +248,7 @@ class Worker:
 
     # ------------------------------------------------------------------ pause / horaires
     def locally_paused(self):
+        if self.rt.running: return "installation du moteur en cours"     # aucune tache pendant l'installation du runtime (les heartbeats continuent)
         if (self.base / "PAUSE").exists(): return "fichier PAUSE"
         ah = self.limits().get("active_hours") or ""
         if ah:

@@ -19,6 +19,26 @@ export function progressBar(t, compact = false) {
 }
 export const taskLabel = t => t.name || t.id;
 export const kindLabel = k => KINDS[k] || k;
+/* Etat du moteur (runtime) et du demarrage automatique tels que la machine les RAPPORTE (ext_runtime) ; « inconnu » si l'agent ne les envoie pas. */
+export const RT_ACTIVE = ['pending', 'sent', 'running'];
+export function runtimeState(w) {
+  const j = w.runtime_job, s = w.system, r = s?.runtime;
+  if (j && RT_ACTIVE.includes(j.status)) return { k: 'warn', label: j.status === 'running' ? `installation en cours${j.step ? ' (étape ' + j.step + ')' : ''}` : 'installation demandée (en attente de la machine)', detail: j.last || '', active: true };
+  if (j && ['failed', 'expired', 'refused'].includes(j.status) && (!s || j.updated >= (s.t || 0) - 5)) return { k: 'err', label: j.status === 'refused' ? 'installation refusée' : j.status === 'expired' ? 'installation expirée' : 'échec de l’installation', detail: j.error || '' };
+  if (!r) return { k: '', label: w.hw?.torch_version ? 'PyTorch ' + w.hw.torch_version + (w.hw.engine ? ' · moteur détecté' : ' · moteur absent') + ' (statut détaillé inconnu : agent ancien)' : 'inconnu (agent trop ancien : mettez à jour le worker)', detail: '' };
+  if (!r.present) return { k: 'err', label: 'absent', detail: s.engine?.error || '' };
+  const test = r.smoke_ok === true ? 'test OK' : r.smoke_ok === false ? 'test en échec' : 'non testé';
+  return { k: r.smoke_ok === false || !s.engine?.ok ? 'warn' : 'ok', label: `installé (${[r.variant || (r.cuda ? 'CUDA' : 'cpu'), r.torch ? 'torch ' + r.torch : '', test].filter(Boolean).join(', ')})${s.engine?.ok ? '' : ' · moteur OpenFront absent'}`, detail: s.engine?.ok ? '' : (s.engine?.error || '') };
+}
+const AS_SHORT = { task: 'activé (tous utilisateurs)', user: 'activé (ce compte)', none: 'désactivé' };
+export function autostartShort(w) { const m = (w.autostart || {}).mode || w.system?.autostart?.mode; return AS_SHORT[m] || (m === 'unsupported' ? 'non pris en charge (hors Windows)' : m === 'error' ? 'erreur' : 'inconnu') }
+function runtimeLines(w) {
+  const st = runtimeState(w), r = w.system?.runtime, lm = { service: 'service', tache: 'tâche planifiée / unité', console: 'console' }[w.system?.launch] || '';
+  return h`<div class="rt-lines" data-rt="${w.id}"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:baseline"><span class="dim">Moteur :</span> <span class="${st.k}" data-rt-state>${st.label}</span>
+    <span style="margin-left:auto"></span><button class="btn sm admin-only" data-act="rt" data-id="${w.id}" data-k="rt-${w.id}">${st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur'}</button></div>
+    ${st.detail ? h`<div class="sub mono" style="overflow-wrap:anywhere">${st.detail.slice(0, 160)}</div>` : ''}
+    <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div></div>`;
+}
 const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
 export function machineCard(w, { full = false, write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
@@ -39,6 +59,7 @@ export function machineCard(w, { full = false, write = false } = {}) {
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
     ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : h`<div class="sub">${online ? (w.paused ? 'En pause — ne prend pas de nouvelle tâche.' : (w.idle_reason || 'Disponible : aucune tâche attribuée.')) : 'Hors ligne depuis ' + ago(w.last_seen).replace('il y a ', '') + '.'}</div>`}
+    ${full ? runtimeLines(w) : ''}
     ${full ? h`<div class="sub">Vu ${ago(w.last_seen)}${w.enroll_label ? ' · jeton « ' + w.enroll_label + ' »' : ''} · <span class="mono">${w.id}</span></div>` : ''}
   </article>`;
 }
