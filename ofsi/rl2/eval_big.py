@@ -14,36 +14,43 @@ def play(job):
     from ofsi.rl2 import space as S
     spec, agent, horizon = job; t0 = time.time(); sess = Session(20, horizon + 50)
     try:
-        planner = None
-        if agent.startswith("teacher:"):
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v2 import TeacherV2
-            ag = TeacherAgent(TeacherV2, 0, **json.loads(agent.split(":", 1)[1]))
-        elif agent.startswith(("planner", "hier")):                  # RECHERCHE sur snapshots exacts (ofsi/rl2/planner.py) au-dessus du professeur v2 : "planner:<json>" | "hier:<json>" ; json = {"params": {...v2}, "pl": {H, every, margin, budget...}}
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v2 import TeacherV2
-            from ofsi.rl2.planner import Planner, HierPlanner
-            cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
-            ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
-        elif agent.startswith("teacher6"):                         # TeacherV6 = v5 + placement deterministe ; "teacher6" | "teacher6:<json>"
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v6 import TeacherV6
-            ag = TeacherAgent(TeacherV6, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
-        elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v5 import TeacherV5
-            ag = TeacherAgent(TeacherV5, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
-        elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v4 import TeacherV4
-            ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
-        elif agent == "teacher_none":                               # ancien professeur des demonstrations (ally_mode none) : alias SANS accolades (le coordinateur refuse les arguments avec { })
-            from ofsi.rl2.league import TeacherAgent
-            from ofsi.rl2.teacher_v2 import TeacherV2
-            ag = TeacherAgent(TeacherV2, spec["_id"])
-        elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
-        elif agent == "random": ag = make_agent("random", seed=spec["_id"])
-        else: ag = make_agent(agent)
+        def _mk(agent):
+            planner = None
+            if agent.startswith("teacher:"):
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v2 import TeacherV2
+                ag = TeacherAgent(TeacherV2, 0, **json.loads(agent.split(":", 1)[1]))
+            elif agent.startswith(("planner", "hier")):                  # RECHERCHE sur snapshots exacts (ofsi/rl2/planner.py) au-dessus du professeur v2 : "planner:<json>" | "hier:<json>" ; json = {"params": {...v2}, "pl": {H, every, margin, budget...}}
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v2 import TeacherV2
+                from ofsi.rl2.planner import Planner, HierPlanner
+                cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
+                ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
+            elif agent.startswith("teacher6"):                         # TeacherV6 = v5 + placement deterministe ; "teacher6" | "teacher6:<json>"
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v6 import TeacherV6
+                ag = TeacherAgent(TeacherV6, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+            elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v5 import TeacherV5
+                ag = TeacherAgent(TeacherV5, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+            elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v4 import TeacherV4
+                ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
+            elif agent == "teacher_none":                               # ancien professeur des demonstrations (ally_mode none) : alias SANS accolades (le coordinateur refuse les arguments avec { })
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v2 import TeacherV2
+                ag = TeacherAgent(TeacherV2, spec["_id"])
+            elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
+            elif agent == "random": ag = make_agent("random", seed=spec["_id"])
+            else: ag = make_agent(agent)
+            return ag, planner
+        if agent.startswith("switch:"):                              # STR-039/041 : echange d'agent a etat egal : "switch:<K>:<agentA>|<agentB>" = A jusqu'a la decision K (compteur d'appels), puis B ; memes graines, meme debut de partie
+            _k, _ab = agent[7:].split(":", 1); _a, _b = _ab.split("|", 1)
+            from ofsi.rl2.eval_resume import SwitchAgent
+            ag = SwitchAgent(_mk(_a)[0], _mk(_b)[0], int(_k)); planner = None
+        else: ag, planner = _mk(agent)
         cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact") if k in spec})
         import collections; from ofsi.rl2.action_ledger import Ledger; ledger = Ledger(); trace = collections.deque(maxlen=14); obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
         while steps < horizon:

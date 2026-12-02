@@ -46,3 +46,10 @@ def load_partial(part, meta_path, meta, adopt=False):
             for r in errs: f.write(json.dumps(r) + "\n")
     if bad or errs: print(f"reprise : {bad} ligne(s) tronquee(s)/invalide(s) ignoree(s), {len(errs)} partie(s) en erreur rejouee(s)", flush=True)
     _atomic_write(part, "".join(json.dumps(r) + "\n" for r in rows.values())); return list(rows.values())
+
+
+class SwitchAgent:
+    """Echange d'agent a etat egal : A decide jusqu'a la decision K (nombre d'appels a act), B ensuite. Les deux agents voient tout l'historique de la partie (seul le decideur change). Pas de planificateur."""
+    def __init__(self, a, b, k): self.a, self.b, self.k, self.n = a, b, k, 0
+    def act(self, obs, st, costs, cands):
+        self.n += 1; return (self.a if self.n <= self.k else self.b).act(obs, st, costs, cands)
