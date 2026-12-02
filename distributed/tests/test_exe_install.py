@@ -897,7 +897,7 @@ class InstallSelfLockedTests(unittest.TestCase):
             dst = pathlib.Path(d) / "bin" / ("OFSI-Setup.exe" if core.IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(); dst.write_bytes(b"old")
             real = os.replace; n = {"c": 0}
             def locked(a, b):
-                if pathlib.Path(b) == dst and pathlib.Path(a).name.endswith(".part") and n["c"] == 0: n["c"] += 1; raise PermissionError(5, "Acces refuse")
+                if str(a).endswith(".part") and n["c"] == 0: n["c"] += 1; raise PermissionError(5, "Acces refuse")
                 return real(a, b)
             with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)), mock.patch.object(core.os, "replace", locked):
                 core.install_self(home)
@@ -916,9 +916,10 @@ class WorkerAutostartUnderExeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "bin").mkdir(); (pathlib.Path(d) / "bin" / "OFSI-Setup.exe").write_bytes(b"x")
             self.assertIsNotNone(WA._exe_home(d))
-            with mock.patch.object(EA, "current", return_value="login"): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "user")
-            with mock.patch.object(EA, "current", return_value="manual"): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "none")
-            with mock.patch.object(EA, "apply", return_value={"ok": True}) as ap, mock.patch.object(EA, "current", return_value="login"):
+            desc = lambda m: {"mode": m, "via": [], "detail": "", "problems": []}
+            with mock.patch.object(EA, "describe", return_value=desc("login")): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "user")
+            with mock.patch.object(EA, "describe", return_value=desc("manual")): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "none")
+            with mock.patch.object(EA, "apply", return_value={"ok": True}) as ap, mock.patch.object(EA, "describe", return_value=desc("login")):
                 self.assertEqual(WA.apply(d, "on")["mode"], "user"); self.assertEqual(ap.call_args[0][1], "login")
             (pathlib.Path(d) / "autostart.ps1").write_text("#"); self.assertIsNone(WA._exe_home(d))   # paquet historique : autostart.ps1 reste utilise
 
