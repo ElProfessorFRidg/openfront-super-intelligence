@@ -1,6 +1,6 @@
 /* Machines : parc complet avec jauges en direct, tendance de charge de la session, actions et ajout d'un ordinateur. */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, paint, toast, favs } from '../util.js';
+import { h, raw, esc, icon, paint, toast, favs, ago } from '../util.js';
 import { machineCard, empty } from './shared.js';
 import { spark } from '../charts.js';
 import { pcState, PC_STATES } from '../labels.js';
@@ -16,7 +16,7 @@ export function autostartText(w) {
 }
 export function pcMenu(anchor, id) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return;
-  const items = [{ label: 'Détails de la machine', icon: 'server', run: () => openMachine(id) }];
+  const items = [{ label: 'Détails de la machine', icon: 'server', run: () => openMachine(id) }, { label: 'Moteur : statut, installer, réparer…', icon: 'cog', run: () => openRuntime(id) }];
   if (session.write) items.push({ label: 'Créer une tâche pour ce PC', icon: 'plus', run: () => createTask(id).catch(e => toast(e.message, 'err')) }, { label: w.paused ? 'Reprendre' : 'Mettre en pause', icon: w.paused ? 'play' : 'pause', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', id) },
     { label: 'Limites…', icon: 'cog', run: () => workerControl('pc-limits', id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Mettre à jour le worker', icon: 'refresh', run: () => agentUpdate(id) }, { label: 'Renommer…', icon: 'cog', run: () => workerControl('pc-rename', id) }, { label: w.canary ? 'Désactiver le mode canari' : 'Activer le mode canari', icon: 'bolt', run: () => workerControl(w.canary ? 'pc-canary-off' : 'pc-canary-on', id) }, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
   menu(anchor, items);
@@ -27,6 +27,59 @@ export async function openMachine(id) {
   const d = drawer({ title: w.name, sub: id, badges: `<span class="badge">${esc(PC_STATES[pcState(w)])}</span>`, body: String(h`${machineCard(w, { full: true })}<div class="card"><div class="card-h"><h3>Matériel détecté</h3></div><dl class="facts"><dt>Système</dt><dd>${hw.os || '—'} ${hw.arch || ''}</dd><dt>Processeur</dt><dd>${hw.cpu_model || '—'}</dd><dt>Cœurs</dt><dd>${hw.cores ?? '—'} logiques${hw.physical_cores ? ' · ' + hw.physical_cores + ' physiques' : ''}</dd><dt>Mémoire</dt><dd>${hw.ram_gb ?? '—'} Go</dd><dt>GPU</dt><dd>${(hw.gpus || []).map(g => g.name + ' (' + g.vram_gb + ' Go)').join(', ') || 'aucun'}</dd><dt>PyTorch</dt><dd>${hw.torch_version || (hw.torch === false ? 'absent' : '—')}${hw.cuda ? ' · CUDA' : ''}</dd><dt>Moteur</dt><dd>${hw.engine ? 'détecté' : 'absent : ' + (hw.engine_error || '')}</dd><dt>Disque libre</dt><dd>${hw.disk_free_gb ?? '—'} Go</dd></dl></div>
     <div class="card"><div class="card-h"><h3>Démarrage automatique</h3></div><p class="sub">${esc(autostartText(w))}</p></div>
     <div class="card"><div class="card-h"><h3>Limites locales</h3></div><pre class="json">${JSON.stringify(w.limits || {}, null, 2)}</pre></div>`) });
+  d.el.addEventListener('click', e => { const rb = e.target.closest('[data-act=rt]'); if (rb) openRuntime(rb.dataset.id) });
+}
+/* ---------- moteur (runtime) : statut reel rapporte par la machine, installation / reparation a distance, journal en direct ---------- */
+const RT_LABEL = { pending: ['En attente de la machine', 'warn'], sent: ['Transmise à la machine', 'warn'], running: ['Installation en cours', 'warn'], done: ['Terminée', 'ok'], failed: ['Échec', 'err'], refused: ['Refusée par la machine', 'err'], expired: ['Expirée (machine muette)', 'err'], cancelled: ['Annulée', ''] };
+const RT_STEPS = [['venv', 'Python'], ['pip', 'PyTorch'], ['node', 'Node'], ['engine', 'Moteur'], ['npm', 'Dépendances']];
+export async function runtimeInstall(id, { variant = '', repair = false } = {}) {
+  const w = state.status.workers.find(x => x.id === id); if (!w) return false;
+  const { confirmDialog } = await import('../ui.js');
+  const text = (repair ? 'Le worker vérifie chaque étape du runtime et refait seulement celles qui sont défectueuses (sinon tout est réinstallé), puis lance un test réel.' : 'Le worker installe le runtime dans son dossier : Python isolé, PyTorch ' + (variant || 'adapté au pilote NVIDIA (automatique)') + ', Node et le moteur OpenFront (plusieurs Go possibles avec CUDA), puis lance un test réel.')
+    + ' Refusé si une tâche tourne : mettez d’abord le PC en pause. Pendant l’installation le PC ne prend aucune tâche ; en cas de succès le worker redémarre pour utiliser le nouveau runtime.';
+  if (!(await confirmDialog({ title: (repair ? 'Réparer le moteur · ' : 'Installer le moteur · ') + w.name, text, ok: repair ? 'Réparer' : 'Installer' }))) return false;
+  try { const r = await api('/api/v1/x/runtime/' + encodeURIComponent(id) + '/install', { variant, repair }); toast(r.message || 'Demande envoyée.', 'ok'); return true } catch (e) { toast(e.message, 'err'); return false }
+}
+function rtSystem(s) {
+  if (!s) return h`<p class="sub">Aucun statut système reçu de cette machine : agent antérieur à 1.8 (mettez à jour le worker).</p>`;
+  const r = s.runtime || {}, a = s.autostart || {};
+  return h`<dl class="facts"><dt>Runtime</dt><dd>${r.present ? 'installé' : 'absent'}${r.variant ? ' · ' + r.variant : ''}${r.torch ? ' · torch ' + r.torch : ''}${r.cuda ? ' · CUDA disponible' : r.present ? ' · CUDA indisponible' : ''}</dd>
+    <dt>Test réel</dt><dd>${r.smoke_ok === true ? 'OK' : r.smoke_ok === false ? 'en échec' : 'non effectué'}${(r.smoke || []).length ? ' · ' + r.smoke.map(c => c.name + (c.ok ? ' ✓' : ' ✗')).join(', ') : ''}${r.installed ? ' · ' + r.installed : ''}</dd>
+    <dt>Moteur OpenFront</dt><dd>${s.engine?.ok ? 'détecté' : 'absent' + (s.engine?.error ? ' : ' + s.engine.error : '')}</dd>
+    <dt>GPU / pilote</dt><dd>${(s.gpus || []).map(g => g.name + (g.driver ? ' · pilote ' + g.driver : '')).join(', ') || 'aucun GPU NVIDIA détecté'}</dd>
+    <dt>Démarrage auto</dt><dd>${autostartText({ autostart: a })}</dd><dt>Lancement</dt><dd>${{ service: 'service', tache: 'tâche planifiée / unité système', console: 'console (lancement manuel)' }[s.launch] || 'inconnu'}</dd>
+    <dt>Versions</dt><dd>agent ${s.agent || '—'}${s.exe ? ' · EXE ' + s.exe : ''}${s.python ? ' · Python ' + s.python : ''} · ${s.os || ''}</dd><dt>Rapporté</dt><dd>${ago(s.t)}</dd></dl>`;
+}
+function rtJob(j) {
+  if (!j) return h`<p class="sub">Aucune installation demandée depuis le tableau de bord.</p>`;
+  const [lb, k] = RT_LABEL[j.status] || [j.status, ''], si = RT_STEPS.findIndex(x => x[0] === j.step), res = j.result || {};
+  return h`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="badge ${k}" data-rt-status="${j.status}">${lb}</span><span class="sub">${j.repair ? 'réparation' : 'installation'} · ${j.variant || 'variante automatique'} · demandée ${ago(j.created)}${j.note ? ' · ' + j.note : ''}</span></div>
+    <div class="row" style="gap:4px;flex-wrap:wrap;margin:8px 0">${RT_STEPS.map(([s, l], i) => h`<span class="badge ${j.status === 'done' || i < si ? 'ok' : i === si ? (j.status === 'running' ? 'info' : 'err') : ''}">${l}</span>`)}</div>
+    ${j.error ? h`<div class="card" style="border-color:var(--err)"><b class="err">Erreur</b><pre class="json" style="white-space:pre-wrap">${j.error}</pre></div>` : ''}
+    ${res.smoke ? h`<p class="sub">Test réel : ${res.smoke.ok ? 'OK' : 'en échec'} — ${(res.smoke.checks || []).map(c => c.name + (c.ok ? ' ✓' : ' ✗ ' + (c.detail || ''))).join(' · ')}</p>` : ''}
+    <div class="sub">Journal (${j.lines_total || 0} lignes reçues, ${(j.log || []).length} affichées)</div><pre class="json" data-rtlog style="max-height:360px;white-space:pre-wrap">${(j.log || []).join('\n') || '—'}</pre>`;
+}
+let rtOpen = null;                                   // un seul tiroir moteur a la fois (clic relaye par plusieurs ecouteurs)
+export async function openRuntime(id) {
+  if (rtOpen) return rtOpen;
+  const { drawer } = await import('../ui.js'), w = state.status.workers.find(x => x.id === id); if (!w || rtOpen) return rtOpen;
+  const d = rtOpen = drawer({ title: 'Moteur · ' + w.name, sub: id, body: '<div class="card sk" style="height:200px"></div>' });
+  let timer = null, alive = true; d.onClose = () => { alive = false; clearTimeout(timer); rtOpen = null };
+  async function load() {
+    let V; try { V = await api('/api/v1/x/runtime/' + encodeURIComponent(id) + '?lines=300') } catch (e) { d.body.innerHTML = String(h`<p class="err">${e.message}</p>`); return }
+    if (!alive) return; const j = V.job, act = j && ['pending', 'sent', 'running'].includes(j.status), pre = d.body.querySelector('[data-rtlog]'), stick = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+    const had = d.el.contains(document.activeElement);
+    d.body.innerHTML = String(h`<div class="card"><div class="card-h"><h3>Statut rapporté par la machine</h3></div>${rtSystem(V.system)}</div><div class="card"><div class="card-h"><h3>Installation / réparation</h3></div>${rtJob(j)}</div>
+      ${V.history.length ? h`<div class="card"><div class="card-h"><h3>Précédentes</h3></div>${V.history.map(x => h`<div class="sub">${ago(x.created)} · ${(RT_LABEL[x.status] || [x.status])[0]} · ${x.variant || 'auto'}${x.error ? ' · ' + x.error.slice(0, 120) : ''}</div>`)}</div>` : ''}`);
+    const p2 = d.body.querySelector('[data-rtlog]'); if (p2 && stick) p2.scrollTop = p2.scrollHeight;
+    const foot = String(h`<div class="row admin-only" style="gap:8px;flex-wrap:wrap;width:100%;align-items:center">${act ? (j.status !== 'running' ? h`<button class="btn" data-rtc>Annuler la demande</button>` : h`<span class="sub">Installation en cours sur la machine (actualisé toutes les ~2,5 s)</span>`) : h`<label class="sub">Variante <select data-rtv><option value="">automatique (pilote NVIDIA)</option>${V.variants.map(v => h`<option value="${v}">${v}</option>`)}</select></label><button class="btn" data-rti="1">Réparer</button><button class="btn pri" data-rti="0">Installer le moteur</button>`}</div>`);
+    if (foot !== d.footer.dataset.html) { d.footer.innerHTML = foot; d.footer.dataset.html = foot }
+    if (had && !d.el.contains(document.activeElement)) d.el.querySelector('[data-close]').focus({ preventScroll: true });     // re-rendu : Echap doit toujours fermer le tiroir
+    d.footer.querySelectorAll('[data-rti]').forEach(b => b.onclick = async () => { if (await runtimeInstall(id, { variant: d.footer.querySelector('[data-rtv]').value, repair: b.dataset.rti === '1' })) load() });
+    const c = d.footer.querySelector('[data-rtc]'); if (c) c.onclick = async () => { try { await api('/api/v1/x/runtime/' + encodeURIComponent(id) + '/cancel', {}); toast('Demande annulée.', 'ok'); load() } catch (e) { toast(e.message, 'err') } };
+    clearTimeout(timer); if (alive && act) timer = setTimeout(load, 2500);
+  }
+  load(); return d;
 }
 const AU_STATE = { a_jour: ['À jour', 'ok'], en_attente: ['Mise à jour prévue', 'warn'], en_cours: ['Mise à jour en cours', 'warn'], redemarrage: ['Redémarrage…', 'warn'], abandon: ['Échec répété : voir Interventions', 'err'] };
 export async function agentUpdate(id) {
@@ -55,7 +108,7 @@ export function mount(root) {
     if (!tr.hidden) paint(tr, `<div class="card-h"><h3>Charge moyenne du parc</h3><span class="sub">depuis l’ouverture de cette page (${state.history.length} mesures)</span></div><div style="height:50px">${spark(series, { w: 600, h: 50 })}</div>`);
   }
   q('#mf').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return; ui.f = b.dataset.f; q('#mf').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw() };
-  q('#am').onclick = addMachine; root.addEventListener('click', e => { if (e.target.closest('[data-act=add]')) addMachine() });
+  q('#am').onclick = addMachine; root.addEventListener('click', e => { if (e.target.closest('[data-act=add]')) addMachine(); const rb = e.target.closest('[data-act=rt]'); if (rb) openRuntime(rb.dataset.id) });
   draw(); drawAgent(q('#au')); let lastAu = Date.now();
   return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')) } } }, destroy() { } };
 }

@@ -144,6 +144,7 @@ class App:
                        **({"tasks": [{"id": x["id"], "name": x["name"], "kind": x["kind"], "status": x["status"], "progress": L(x["progress"], {})} for x in rs]} if len(rs) > 1 else {}),
                        "slots": SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), "free_slots": SL.free_slots(SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), len(rs)),
                        "idle_reason": w["idle_reason"] if w["online"] and (not r or len(rs) < SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])) else ""})
+        EXT.decorate_workers(self, ws)                     # extensions : statut systeme rapporte, installation du runtime (ext_runtime)
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
         att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
         idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
