@@ -40,6 +40,13 @@ jobs:
           python -c "import os; from distributed.common import ed25519; sk = os.urandom(32); open('ci_sk.hex','w').write(sk.hex()); open('ci_pk.hex','w').write(ed25519.public_key(sk).hex())"
       - name: Build the five executables, SBOM, and the signed offline Full Setup (CPU)
         run: python -m distributed.exe.build --out dist-exe --full-setup cpu --secret-key-file ci_sk.hex --release-key ci_sk.hex
+      - name: Publication immediate (NON testee) du petit OFSI-Setup, avant les tests longs
+        uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-setup-${{ matrix.os }}-non-teste
+          path: |
+            dist-exe/OFSI-Setup*
+            !dist-exe/**/*.spec
       - name: Optional Authenticode signature (only when the certificate secret exists)
         if: runner.os == 'Windows' && env.HAS_CERT == 'true'
         shell: pwsh
@@ -226,6 +233,12 @@ jobs:
           open("python-standalone.tar.gz", "wb").write(data); print("OK", name, len(data) // 1048576, "Mo", got)
       - name: Construire le Full Setup cu132 (OFSI-Setup + bundle hors ligne avec Python embarque)
         run: python -m distributed.exe.build --out dist-full --only Setup --full-setup cu132 --python-archive python-standalone.tar.gz
+      - name: Publication immediate du Full Setup GPU (avant la verification)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-full-setup-cu132-windows-non-verifie
+          path: dist-full/OFSI-Full-Setup-cu132-*.zip
+          compression-level: 0
       - name: Verifier le paquet (manifeste, Python embarque, roue torch cu132)
         shell: python
         run: |
