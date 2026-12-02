@@ -4,7 +4,7 @@ on:
   push:
     branches: [plan/worker-manager-v2]
     paths:
-      - 'distributed/worker/engine_probe.py'
+      - 'distributed/deploy/engine_probe.py'
       - 'distributed/worker/worker.py'
       - 'distributed/exe/runtime.py'
       - 'adapter/**'
@@ -35,4 +35,4 @@ jobs:
           allow-prereleases: true
       - name: Sonde
         shell: pwsh
-        run: python -u distributed/worker/engine_probe.py "$env:LOCALAPPDATA\OFSI-probe"
+        run: python -u distributed/deploy/engine_probe.py "$env:LOCALAPPDATA\OFSI-probe"

@@ -17,7 +17,8 @@ from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagno
 from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
-AGENT_VERSION = "1.9"                                  # 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
+AGENT_VERSION = "2.0"                                  # 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -754,14 +755,15 @@ def main():
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     (w.base / "worker.pid").write_text(str(os.getpid()))
-    state, pend = AU.on_start(w.pkg, w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
+    state, pend = AU.on_start(AU.agent_root(w.pkg), w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
     if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(0)
     if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
     except Exception:                       # pythonw.exe n'a pas de stderr : l'erreur doit finir dans le journal
         log("ERREUR FATALE :\n" + traceback.format_exc()); sys.exit(1)
-    except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
+    except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)"); return
+    if w.restarting: sys.exit(RESTART_EXIT)          # redemarrage voulu (interface, nouvel agent) : code distinct, le superviseur de l'EXE relance aussitot
 
 
 if __name__ == "__main__":

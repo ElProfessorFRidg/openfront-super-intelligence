@@ -168,6 +168,8 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
             write_state(home, last_exit={"code": rc, "time": core.now_iso(), "ran_s": round(time.time() - started)}, worker_pid=None)
             if stopping["v"] or stop_req.exists(): break
             if (home.data / "STOPPED").exists(): write_state(home, state="stopped", reason="arret demande au worker"); break
+            if rc == 75:                                  # le worker demande a etre relance (redemarrage depuis l'interface, nouvel agent installe) : pas un crash
+                restarts += 1; write_state(home, state="restarting", restarts=restarts, reason="redemarrage demande par le worker"); time.sleep(2); continue
             if rc == 0: write_state(home, state="stopped", reason="le worker s'est termine normalement"); break
             if rc == 2: write_state(home, state="fatal", reason="erreur fatale du worker (voir worker.log) : reparation necessaire, pas de relance"); code = 2; break
             if rc == 3: write_state(home, state="stopped", reason="un worker tourne deja avec ce dossier"); code = 3; break

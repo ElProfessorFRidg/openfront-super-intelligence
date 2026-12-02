@@ -73,6 +73,22 @@ def main(argv=None, default_cmd=None):
         if argv is None and "--autostart" not in sys.argv: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
 
 
+def _worker_run(rest):
+    """Worker embarque. Mise a jour automatique sans toucher l'EXE : si `<dossier>/agent/` contient un agent signe PLUS RECENT (pose par le worker
+    depuis une version approuvee, voir worker/agent_update.py), il est charge a la place du code embarque. `--agent-validate <dossier>` : test d'import."""
+    from distributed.worker import agent_update as AU
+    if rest[:1] == ["--agent-validate"] and len(rest) > 1:
+        AU.activate_overlay(rest[1])
+        import distributed.worker.worker as w, distributed.worker.runners, distributed.common.protocol      # noqa: F401
+        print("AGENT=" + w.AGENT_VERSION); return core.EXIT_OK
+    cfg = rest[rest.index("--config") + 1] if "--config" in rest and rest.index("--config") + 1 < len(rest) else "worker.json"
+    from distributed.worker import worker as embedded
+    ov = AU.overlay_dir(pathlib.Path(cfg).resolve().parent, embedded.AGENT_VERSION)
+    if ov is not None: AU.activate_overlay(ov)
+    from distributed.worker import worker
+    sys.argv = ["worker"] + rest; worker.main(); return core.EXIT_OK
+
+
 def _not_configured(default_cmd):
     """EXE de service (Worker, Manager) lance sur un PC jamais configure : au lieu d'echouer sur « worker.json manquant », lancer l'assistant."""
     if default_cmd not in ("supervise", "gui") or not (sys.stdin and sys.stdin.isatty()): return False
@@ -160,8 +176,7 @@ def _already_installed(home):
 def _main(argv=None, default_cmd=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "worker-run":                                  # worker embarque dans l'EXE : ne passe pas par argparse (arguments du worker)
-        from distributed.worker import worker
-        sys.argv = ["worker"] + argv[1:]; worker.main(); return core.EXIT_OK
+        return _worker_run(argv[1:])
     ap = build_parser()
     commands = set(next(act for act in ap._actions if isinstance(act, argparse._SubParsersAction)).choices)
     if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty():          # double-clic sur OFSI-Setup

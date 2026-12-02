@@ -38,6 +38,18 @@ jobs:
             dist-rapide/OFSI-Setup*
             !dist-rapide/**/*.spec
           compression-level: 9
+      - name: Mise a jour de l'agent par-dessus l'EXE gele (agent/ plus recent charge a la place du code embarque)
+        shell: pwsh
+        run: |
+          $ov = "$env:RUNNER_TEMP\agent"
+          New-Item -ItemType Directory -Force "$ov\distributed" | Out-Null
+          Copy-Item distributed\__init__.py "$ov\distributed\"
+          foreach ($d in 'common','worker','exe') { Copy-Item -Recurse "distributed\$d" "$ov\distributed\$d" }
+          (Get-Content "$ov\distributed\worker\worker.py") -replace '^AGENT_VERSION = "[0-9.]+"', 'AGENT_VERSION = "99.0"' | Set-Content -Encoding utf8 "$ov\distributed\worker\worker.py"
+          $exe = Get-ChildItem dist-rapide -Recurse -Filter 'OFSI-Setup*.exe' | Select-Object -First 1
+          $out = & $exe.FullName worker-run --agent-validate $ov
+          Write-Output $out
+          if (-not ($out -match 'AGENT=99.0')) { throw "agent superpose non charge par l'EXE" }
 
   exe:
     name: Tests and build (${{ matrix.os }})
@@ -55,7 +67,7 @@ jobs:
         with:
           python-version: '3.13.13'
       - name: Unit and process tests (Connect, Setup, supervisor, Updater, Manager)
-        run: python -W ignore -m unittest distributed.tests.test_exe distributed.tests.test_exe_install -v
+        run: python -W ignore -m unittest distributed.tests.test_exe distributed.tests.test_exe_install distributed.tests.test_agent_exe -v
       - name: Worker regression (Ed25519, bundles)
         run: python -m unittest distributed.tests.test_units -v
       - name: Install PyInstaller
