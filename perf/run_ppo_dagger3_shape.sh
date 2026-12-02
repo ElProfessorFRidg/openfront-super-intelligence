@@ -1,0 +1,3 @@
+# STR-043 : PPO ancre depuis dagger3, MEME recette que real_v3_ppo_d3 SAUF : faconnage potentiel actualise (--shape-gamma-match), horizon d'entrainement 2500 (moins de troncatures), graine d'entrainement 1 (graines moteur uniques, STR-042). Budget 40 000 decisions. Comparaison apparie ensuite a horizon 2500 sur les graines de selection.
+export OFSI_OBS=v3 OFSI_FRACS=fine
+python ofsi/rl2/ppo2.py --name real_v3_ppo_d3b --seed 1 --real --init runs/bc_v5_dagger3/ckpt_latest.pt --kl-ref 1.0 --bc-coef 0.5 --bc-data "data/agg_v5_it2/*.npz" --lr 3e-5 --value-warmup 8 --envs 4 --proc-env --max-steps 2500 --shape-gamma-match --max-decisions 40000 --ckpt-every 10
