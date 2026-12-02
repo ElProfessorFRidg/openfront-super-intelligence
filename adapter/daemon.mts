@@ -13,8 +13,10 @@ import { state2, costs as costs2, buildCands, buildCandsAll, upgradeCands, nukeC
 import { observe, legalSummary, legalAt, spawnCandidates, buildTiles } from "./observe.mts";
 import { fast, fastList, nativeInfo, landCompFast, grid2Fast, spawnCandsFast, mapKeyOf, boatStats, withoutGhostRails } from "./fast.mts";
 import { installViewless } from "./viewless.mts";
+import { installTicks, ticksInfo } from "./ticks.mts";
 import { createHash } from "crypto";
 if (fast("view")) installViewless();   // OFSI_FAST=view : calculs de presentation du moteur neutralises (adaptateur seulement, voir viewless.mts)
+installTicks();   // OFSI_TICKS (defaut : aucune) : surcharges a resultats identiques des noyaux de simulation (voir ticks.mts)
 
 const env = new OFEnv();
 const snaps = new Map<number, Uint8Array>(); let snapSeq = 0;
@@ -189,7 +191,7 @@ rl.on("line", (line) => { chain = chain.then(async () => {
         break; }
       case "result": out({ id: req.id, ok: true, result: result() }); break;
       case "timing": out({ id: req.id, ok: true, enabled: TIMING, phases: Object.fromEntries(TACC) }); if (req.reset) TACC.clear(); break;
-      case "fastinfo": out({ id: req.id, ok: true, fast: fastList(), native: nativeInfo(), mapcacheLegacy: process.env.OFSI_MAPCACHE_LEGACY === "1", boatStats: { ...boatStats } }); break;   // voie active (verifiee par perf/diff_engine.py)
+      case "fastinfo": out({ id: req.id, ok: true, fast: fastList(), native: nativeInfo(), mapcacheLegacy: process.env.OFSI_MAPCACHE_LEGACY === "1", ticks: ticksInfo(), boatStats: { ...boatStats } }); break;   // voie active (verifiee par perf/diff_engine.py)
       case "close": out({ id: req.id, ok: true }); process.exit(0);
       default: out({ id: req.id, ok: false, error: "cmd inconnue: " + req.cmd });
     }

@@ -284,6 +284,7 @@ def main():
     if tree_hash(ROOT / "adapter") != tree_hash(ENGINE / "osi"): sys.exit("osi/ (voie rapide) differe de adapter/ : relancer avec --sync")
     if a.ref_mode == "frozen": d, sha = export_ref(a.ref_rev); ref_daemon = f"{d.name}/daemon.mts"; ref_env = {"OFSI_FAST": None}
     else: sha = "osi(courant)"; ref_daemon = "osi/daemon.mts"; ref_env = {"OFSI_FAST": "0"}
+    ref_env.setdefault("OFSI_TICKS", None)                      # la reference n'herite jamais des surcharges de ticks (adapter/ticks.mts) du shell
     ref_env.update(dict(kv.split("=", 1) for kv in a.ref_env))
     print(json.dumps({"reference": ref_daemon, "ref_rev": sha, "ref_env": ref_env, "fast": a.fast, "fast_env": a.fast_env, "horizon": a.horizon, "reuse": a.reuse, "fast_reuse": a.fast_reuse}), flush=True)
     results = []

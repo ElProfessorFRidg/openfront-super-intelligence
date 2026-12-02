@@ -29,7 +29,8 @@ def one_game(sess, cfg, seed, horizon):
         if "self" in st and not st["self"]["alive"]: end = "dead"; break
         obs = sess.observe()
     wall = time.perf_counter() - t1; tim = sess.e.call("timing")
-    return {"decisions": d, "end": end, "tick": sess.last.get("tick"), "wall_s": round(wall, 2), "start_s": round(t_start, 2), "start_daemon_ms": {k: round(v["ms"], 1) for k, v in tim0.get("phases", {}).items()}, "dec_per_s": round(d / wall, 2),
+    tk = tim.get("phases", {}).get("step_state.ticks", {})                    # ticks moteur seuls (OFSI_PHASE_TIMING) : nombre et duree
+    return {"engine_ticks": tk.get("units"), "engine_ticks_per_s": round(1000 * tk["units"] / tk["ms"], 2) if tk.get("ms") else None, "decisions": d, "end": end, "tick": sess.last.get("tick"), "wall_s": round(wall, 2), "start_s": round(t_start, 2), "start_daemon_ms": {k: round(v["ms"], 1) for k, v in tim0.get("phases", {}).items()}, "dec_per_s": round(d / wall, 2),
             "teacher_py_ms_per_dec": round(1000 * t_py / max(1, d), 2),
             "daemon_ms_per_dec": {k: round(v["ms"] / max(1, d), 2) for k, v in sorted(tim.get("phases", {}).items(), key=lambda kv: -kv[1]["ms"])}}
 
@@ -43,7 +44,7 @@ def main():
     a = ap.parse_args()
     if a.lane == "ref": d, sha = export_ref(a.ref_rev); daemon = f"{d.name}/daemon.mts"; env = {"OFSI_FAST": None}
     elif a.lane == "refflag": daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": "0"}
-    else: daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": a.fast}; env.update(dict(kv.split("=", 1) for kv in a.fast_env))
+    else: daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": a.fast, "OFSI_TICKS": None}; env.update(dict(kv.split("=", 1) for kv in a.fast_env))   # OFSI_TICKS jamais herite du shell : seulement via --fast-env
     env["OFSI_PHASE_TIMING"] = "1"
     if a.cpu_prof_dir: pathlib.Path(a.cpu_prof_dir).mkdir(parents=True, exist_ok=True); env["NODE_OPTIONS"] = f"--cpu-prof --cpu-prof-dir={pathlib.Path(a.cpu_prof_dir).resolve()}"
     print(json.dumps({"lane": a.lane, "daemon": daemon, "rev": sha, "env": env, "horizon": a.horizon, "games": a.games}), flush=True)

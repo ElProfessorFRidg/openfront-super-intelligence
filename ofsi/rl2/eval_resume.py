@@ -31,6 +31,7 @@ def perf_provenance():
     for p in sorted((root / "adapter").rglob("*")):
         if p.is_file() and "node_modules" not in p.parts: h.update(str(p.relative_to(root / "adapter")).encode()); h.update(p.read_bytes())
     flags = {k: os.environ.get(k, d) for k, d in PERF_DEFAULTS.items()}
+    if os.environ.get("OFSI_TICKS", "").strip() not in ("", "0"): flags["OFSI_TICKS"] = os.environ["OFSI_TICKS"].strip()   # surcharges de ticks (adapter/ticks.mts) : cle ajoutee SEULEMENT si active (manifestes anciens inchanges)
     nat = flags["OFSI_NATIVE_PATH"]
     try: eng = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
     except Exception: eng = ""
