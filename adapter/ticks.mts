@@ -19,6 +19,7 @@
 // copie doivent avoir leur empreinte sha256 epinglee : sinon ECHEC franc au chargement (jamais de copie perimee silencieuse).
 import { createHash } from "crypto";
 import fs from "fs";
+import path from "path";
 import { fileURLToPath } from "url";
 import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
@@ -72,7 +73,13 @@ export const PINNED_FILES: Record<string, string> = {
   "@openfront/engine-lib/Util": "a7f847217bbdea43",
   "@openfront/engine/game/GameImpl": "6fd657254012cfe6",
 };
-export function fileHash(spec: string) { return createHash("sha256").update(fs.readFileSync(fileURLToPath(import.meta.resolve(spec))).toString("utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 16); }
+export function fileHash(spec: string) {
+  // Distribution portable Windows (portable-windows/materialize.py) : les paquets du moteur sont remplaces par des « shims » `export * from "<chemin relatif>"` -> on suit le shim jusqu'au vrai fichier source
+  // et on normalise les fins de ligne (CRLF/LF) : l'empreinte porte sur le CODE du moteur epingle, pas sur sa forme de distribution.
+  let file = fileURLToPath(import.meta.resolve(spec)); let text = fs.readFileSync(file).toString("utf8").replace(/\r\n/g, "\n");
+  for (let i = 0; i < 3; i++) { const m = /^export \* from "([^"]+)";\s*$/.exec(text); if (!m) break; file = path.resolve(path.dirname(file), m[1]); text = fs.readFileSync(file).toString("utf8").replace(/\r\n/g, "\n"); }
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
 function checkFiles(specs: string[]) {
   for (const s of specs) { const h = fileHash(s); if (h !== PINNED_FILES[s] && !process.env.OFSI_TICKS_ALLOW_SRC_DRIFT) throw new Error(`OFSI_TICKS : fichier moteur ${s} different du moteur epingle (${h} != ${PINNED_FILES[s]})`); }
 }
