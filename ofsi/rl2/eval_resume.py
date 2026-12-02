@@ -20,7 +20,7 @@ def agent_files(spec):
     return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
 
 
-PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": ""}
+PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": ""}
 
 
 def perf_provenance():
@@ -35,7 +35,16 @@ def perf_provenance():
     nat = flags["OFSI_NATIVE_PATH"]
     try: eng = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
     except Exception: eng = ""
-    return {"flags": flags, "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
+    # STR-065 : code REELLEMENT execute par le daemon (copie vendor/openfront-engine/osi, ou OFSI_DAEMON), et etat du moteur (modifications locales non commitees)
+    h2 = hashlib.sha256(); osi = pathlib.Path(os.environ.get("OFSI_DAEMON") or (root / "vendor" / "openfront-engine" / "osi" / "daemon.mts")).resolve()
+    osi = osi.parent if osi.is_file() else osi
+    if osi.is_dir():
+        for q in sorted(osi.rglob("*")):
+            if q.is_file() and "node_modules" not in q.parts: h2.update(str(q.relative_to(osi)).encode()); h2.update(q.read_bytes())
+    try: dirty = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=30).stdout.strip()
+    except Exception: dirty = "?"
+    nat_default = root / "native"
+    return {"flags": flags, "executed_daemon_sha256": h2.hexdigest() if osi.is_dir() else None, "engine_dirty": bool(dirty), "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
 
 
 def make_manifest(a, specs):

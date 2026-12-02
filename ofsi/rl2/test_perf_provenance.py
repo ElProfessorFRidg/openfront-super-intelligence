@@ -28,3 +28,11 @@ def test():
     assert len(base["perf"]["adapter_sha256"]) == 64
     print("PASS perf provenance (6 verifications)")
 test()
+
+def test2():
+    m = manifest({})["perf"]
+    assert m["executed_daemon_sha256"] and len(m["executed_daemon_sha256"]) == 64, "hash du daemon reellement execute"
+    assert "OFSI_INFER_THREADS" in m["flags"] and manifest({"OFSI_INFER_THREADS": "1"})["perf"]["flags"]["OFSI_INFER_THREADS"] == "1"
+    assert isinstance(m["engine_dirty"], bool)
+    print("PASS provenance executed_daemon/engine_dirty/INFER_THREADS (STR-065)")
+test2()
