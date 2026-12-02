@@ -19,6 +19,9 @@ WEB = pathlib.Path(__file__).with_name("web")                       # interface 
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
 
 
+CANARY_MIN_AGENT = "1.9"     # auto-test canari : agents < 1.9 cassent le moteur sous Windows (liens npm), le verdict revoquerait une bonne version (2026-12-02)
+
+
 class Throttle:
     """Limitation de debit des ECHECS d'authentification/enrolement par client (anti force brute) : fenetre glissante, memoire bornee. Les requetes valides ne sont
     jamais comptees ; un client bloque recoit 429 + Retry-After. Derriere un proxy local (Caddy), l'adresse client vient de X-Forwarded-For (premier saut) SEULEMENT si
@@ -505,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             if st == "canary":   # deploiement progressif : un auto-test sur une machine avant toute generalisation
                 app.planner.submit({"experiment": {"id": "versions", "title": "Validation des versions (canari)", "priority": 50},
                                     "tasks": [{"id": f"selftest_{m.group(1)}", "name": f"auto-test {m.group(1)}", "kind": "selftest", "version": m.group(1), "est_cost": 120, "max_attempts": 2,
-                                               "req": {"cores": 1, "ram_gb": 1}}]})
+                                               "req": {"cores": 1, "ram_gb": 1, "min_agent": CANARY_MIN_AGENT}}]})
             return self._send(200, {"ok": True, "status": st})
         m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/control", p)
         if m:
