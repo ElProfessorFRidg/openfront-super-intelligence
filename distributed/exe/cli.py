@@ -138,8 +138,7 @@ def _already_installed(home):
             was = sup.status(home)["running"]
             if was:
                 print("  Mise a jour : arret propre du worker en cours (checkpoint)...", flush=True)
-                sup.request_stop(home, 120)
-                if sup.status(home)["running"]: sup.force_stop(home)    # l'ancien superviseur ne doit pas survivre (il relancerait l'ancien worker)
+                sup.stop_for_restart(home)    # l'ancien superviseur ne doit pas survivre (il relancerait l'ancien worker)
             core.install_self(home); print("  Mise a jour : worker remplace par cette version" + (" (redemarrage)" if was else ""))
     except Exception as e: print(f"  Mise a jour : impossible de remplacer la copie installee ({e})")
     if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker
@@ -149,7 +148,7 @@ def _already_installed(home):
         def _ready(r):                                       # CPU pret : le worker demarre tout de suite (le GPU suit)
             if not sup.status(home)["running"]: print("  Worker      : " + ("demarre (CPU)." if sup.start_background(home).get("ok") else "non demarre"))
         def _upgrade(r):                                     # GPU pret et teste : redemarrage du worker sur le nouveau runtime
-            sup.request_stop(home, 120); print("  Worker      : " + ("redemarre sur le GPU." if sup.start_background(home).get("ok") else "non redemarre"))
+            sup.stop_for_restart(home); print("  Worker      : " + ("redemarre sur le GPU." if sup.start_background(home).get("ok") else "non redemarre"))
         try:
             r = _mod("setupx").install_runtime(home, on_ready=_ready, on_upgrade=_upgrade, detach_gpu=True)
             print("  Runtime     : " + ("installe (" + str(r.get("variant")) + ")" if r.get("ok") else "ECHEC des tests - " + str(r.get("smoke", {}))[:300]))

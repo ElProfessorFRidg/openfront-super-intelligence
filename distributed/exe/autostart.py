@@ -109,17 +109,27 @@ def _q(cmd):
     except OSError as e: return 1, str(e)
 
 
+def _task_xml_state(name=TASK):
+    """Etat de la tache planifiee depuis sa definition XML (independante de la langue de Windows) : {enabled, system} ou None si absente.
+    La sortie /V /FO LIST contient toujours des « Disabled » sans rapport (inactivite, suppression...) : elle faisait croire a une tache desactivee."""
+    rc, out = _q(["schtasks", "/Query", "/TN", name, "/XML"])
+    if rc != 0: return None
+    x = out.replace("\x00", ""); import re as _re
+    sett = _re.search(r"<Settings>(.*?)</Settings>", x, _re.S); en = _re.search(r"<Enabled>\s*(true|false)\s*</Enabled>", sett.group(1) if sett else "", _re.I)
+    system = bool(_re.search(r"<UserId>\s*(S-1-5-18|SYSTEM|NT AUTHORITY\\SYSTEM)\s*</UserId>", x, _re.I))
+    return {"enabled": not (en and en.group(1).lower() == "false"), "system": system}
+
+
 def describe(home):
     """Etat REEL relu sur le systeme : {mode: login|boot|manual, via: [...], detail, problems: [...]}. Windows : tache planifiee (et si elle est
     DESACTIVEE), cle Run (et si elle est desactivee dans le Gestionnaire des taches ou pointe vers un EXE absent), ancienne tache, dossier Demarrage."""
     if not core.IS_WINDOWS:
         m = current(home); return {"mode": m, "via": [] if m == "manual" else ["systemd"], "detail": "", "problems": []}
     via, problems, mode = [], [], "manual"
-    rc, out = _q(["schtasks", "/Query", "/TN", TASK, "/FO", "LIST", "/V"])
-    if rc == 0:
-        up = out.upper()
-        if "DISABLED" in up or "DESACTIV" in up or "DÉSACTIV" in up: problems.append("tache planifiee presente mais DESACTIVEE")
-        else: via.append("tache planifiee"); mode = "boot" if "SYSTEM" in up else "login"
+    st = _task_xml_state()
+    if st:
+        if not st["enabled"]: problems.append("tache planifiee presente mais DESACTIVEE")
+        else: via.append("tache planifiee"); mode = "boot" if st["system"] else "login"
     rc, out = _q(["reg", "query", RUN_KEY, "/v", RUN_VALUE])
     if rc == 0:
         rc2, out2 = _q(["reg", "query", APPROVED_KEY, "/v", RUN_VALUE])
@@ -143,9 +153,9 @@ def describe(home):
 
 def current(home):
     if core.IS_WINDOWS:
-        r = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/FO", "LIST"], capture_output=True, text=True, **hidden_kwargs())
-        if r.returncode != 0: return "login" if _run_key("query")[0] else "manual"      # cle Run = ouverture de session (repli sans planificateur)
-        return "boot" if "SYSTEM" in r.stdout.upper() else "login"
+        st = _task_xml_state()
+        if not st or not st["enabled"]: return "login" if _run_key("query")[0] else "manual"      # cle Run = ouverture de session (repli sans planificateur)
+        return "boot" if st["system"] else "login"
     if os.path.exists(f"/etc/systemd/system/{UNIT}"): return "boot"
     if (pathlib.Path.home() / ".config/systemd/user" / UNIT).exists(): return "login"
     return "manual"

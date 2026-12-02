@@ -31,9 +31,9 @@ def _repair_links(engine):
             from distributed.common import engine_links
             fixed = engine_links.repair(engine)
             if fixed: print(f"[ofsi] liens du moteur repares : {', '.join(fixed)}", flush=True, file=sys.stderr)
-        except Exception as e:                                  # jamais bloquant : Node signalera l'erreur exacte si les liens restent casses
+            _LINKS_OK.add(key)
+        except Exception as e:                                  # jamais bloquant : Node signalera l'erreur exacte ; on reverifiera au prochain demarrage
             import sys; print(f"[ofsi] verification des liens du moteur impossible : {type(e).__name__}: {e}", flush=True, file=sys.stderr)
-        _LINKS_OK.add(key)
 
 
 class OFEnvProc:

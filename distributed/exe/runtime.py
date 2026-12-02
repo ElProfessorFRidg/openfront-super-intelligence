@@ -169,7 +169,7 @@ def node_asset(): p, ext = node_platform(); return f"node-v{NODE_VERSION}-{p}.{e
 
 
 def _run(cmd, cwd=None, env=None, timeout=3600, log=None):
-    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, **hidden_kwargs())
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, **hidden_kwargs())
     if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={r.returncode}")
     if r.returncode != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
@@ -254,7 +254,8 @@ class Installer:
         env["PYTHONUNBUFFERED"] = "1"                    # sortie de pip lue ligne a ligne (sinon tamponnee par blocs : rien ne s'affichait)
         for k in ("PYTHONPATH", "PYTHONHOME"): env.pop(k, None)
         if self.proxy and self.proxy != "none": env["HTTPS_PROXY"] = env["HTTP_PROXY"] = self.proxy
-        if self.cafile: env["SSL_CERT_FILE"] = env["PIP_CERT"] = str(self.cafile)
+        if self.cafile:                                  # proxy d'entreprise qui inspecte TLS : la meme autorite pour pip, Node/npm et git
+            env["SSL_CERT_FILE"] = env["PIP_CERT"] = env["NODE_EXTRA_CA_CERTS"] = env["npm_config_cafile"] = env["GIT_SSL_CAINFO"] = str(self.cafile)
         return env
 
     def _save(self, step=None, **kw):

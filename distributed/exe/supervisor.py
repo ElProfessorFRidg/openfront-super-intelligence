@@ -148,7 +148,7 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
         except (ValueError, OSError): pass
     if not home.config.exists():
         write_state(home, state="fatal", reason="worker.json absent : lancer OFSI-Setup configure"); lock.close(); return core.EXIT_CONFIG
-    bo = Backoff(); crashes = []; restarts = 0; runs = 0
+    bo = Backoff(); crashes = []; restarts = 0; runs = 0; lock3 = 0
     write_state(home, state="starting", pid=os.getpid(), since=core.now_iso(), restarts=0, reason="")
     cmd = cmd or worker_command(home); env = worker_env(home)
     code = 0
@@ -172,7 +172,10 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
                 restarts += 1; write_state(home, state="restarting", restarts=restarts, reason="redemarrage demande par le worker"); time.sleep(2); continue
             if rc == 0: write_state(home, state="stopped", reason="le worker s'est termine normalement"); break
             if rc == 2: write_state(home, state="fatal", reason="erreur fatale du worker (voir worker.log) : reparation necessaire, pas de relance"); code = 2; break
-            if rc == 3: write_state(home, state="stopped", reason="un worker tourne deja avec ce dossier"); code = 3; break
+            if rc == 3:                                   # verrou pris : souvent une lecture d'etat simultanee (status) -> on reessaie avant de conclure
+                lock3 += 1
+                if lock3 <= 3: time.sleep(3); continue
+                write_state(home, state="stopped", reason="un worker tourne deja avec ce dossier"); code = 3; break
             now = time.time(); crashes = [t for t in crashes if now - t < CRASHLOOP_WINDOW] + [now]
             if time.time() - started > 120: bo.reset()
             if len(crashes) >= CRASHLOOP_N:
@@ -220,9 +223,17 @@ def request_stop(home, wait=60):
     return {"ok": False, "error": f"toujours en cours apres {wait} s (checkpoint en cours ? --wait plus long ou --force)"}
 
 
+def stop_for_restart(home, wait=GRACE_S + 20):
+    """Arret propre COMPLET avant relance (bascule GPU, nouvel EXE) : attend le checkpoint (GRACE_S), puis arret force si l'ancien superviseur survit ;
+    sinon start_background repondait « deja en cours » et l'ancien s'arretait ensuite : plus aucun worker."""
+    r = request_stop(home, wait)
+    if status(home)["running"]: force_stop(home); time.sleep(1)
+    return r
+
+
 def force_stop(home):
     st = status(home); killed = []
-    for pid in (st["worker_pid"], st["supervisor_pid"]):
+    for pid in (st.get("worker_pid"), st.get("supervisor_pid")):
         if pid and core.pid_alive(pid):
             if core.IS_WINDOWS: subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, **hidden_kwargs())
             else:

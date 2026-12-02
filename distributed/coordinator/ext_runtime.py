@@ -61,6 +61,11 @@ def _finish(s, j, status, error="", attention=None):
     j["status"] = status; j["error"] = _red(error, 1500) if error else j.get("error", ""); j["finished"] = time.time(); _save(s, j)
     ok = status == "done"; att = (not ok and status != "cancelled") if attention is None else attention
     with s.tx() as db:
+        if ok:
+            try:
+                import distributed.coordinator.planner as _P
+                _P.clear_exclusions_db(db, j["worker"], "runtime installe/repare depuis le tableau de bord")
+            except Exception: pass
         s.event(db, "runtime_install_ok" if ok else "runtime_install_failed", "info" if ok else "warning", worker=j["worker"], attention=att, correlation_id=j["jid"],
                 status=status, variant=j.get("variant") or (j.get("result") or {}).get("variant", ""), error=(j.get("error") or "")[:300])
 

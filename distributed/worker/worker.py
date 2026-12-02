@@ -18,7 +18,7 @@ from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "2.2"                                  # 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "2.3"                                  # 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -91,7 +91,12 @@ class Worker:
 
     def save_state(self):
         with self._slock:
-            tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
+            tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state))
+            for i in range(40):                       # Windows : lecture simultanee de state.json (OFSI-Setup status, Manager) -> WinError 5/32 passager
+                try: os.replace(tmp, self.state_f); break
+                except PermissionError:
+                    if i == 39: raise
+                    time.sleep(0.05)
 
     # ------------------------------------------------------------------ tentatives en cours (etat persistant : redemarrage brutal detecte au prochain lancement)
     def _mark(self, task, slot):
@@ -287,11 +292,12 @@ class Worker:
         vid = man["version"]; vdir = self.base / "versions" / vid
         if (vdir / ".ready").exists():
             eng = vdir / "vendor" / "openfront-engine"
-            if self.runtime and HW.engine_ok(self.runtime)[0] and not (eng / ".inst-v3").exists():   # version liee a une instance v1/v2 (liens npm casses) : re-liee
-                try:
-                    if os.path.lexists(eng): (os.rmdir(eng) if sys.platform.startswith("win") else os.unlink(eng))
-                    link_engine(pathlib.Path(self.runtime), vdir); log(f"version {vid} : moteur re-lie (instance v2)")
-                except OSError as e: log(f"version {vid} : re-liaison du moteur impossible ({e})")
+            if self.runtime and HW.engine_ok(self.runtime)[0]:
+                want = engine_instance(pathlib.Path(self.runtime), vdir)
+                cur = os.path.realpath(eng) if os.path.lexists(eng) else ""
+                if not (eng / ".inst-v3").exists() or os.path.normcase(cur) != os.path.normcase(os.path.realpath(want)):   # instance v1/v2, absente, ou runtime repare depuis
+                    try: link_engine(pathlib.Path(self.runtime), vdir); log(f"version {vid} : moteur re-lie (instance a jour)")
+                    except Exception as e: log(f"version {vid} : re-liaison du moteur impossible ({type(e).__name__}: {e})")
             os.utime(vdir / ".ready"); return vdir
         if self.cfg["public_key"]:
             if not B.verify_manifest(man, self.cfg["public_key"]): raise RuntimeError(f"signature INVALIDE pour la version {vid} : refusee")
@@ -303,7 +309,7 @@ class Worker:
         tmp = vdir.with_name(vid + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); B.safe_extract(bp, tmp)
         if self.runtime and HW.engine_ok(self.runtime)[0]: link_engine(pathlib.Path(self.runtime), tmp)
         (tmp / "version.json").write_text(json.dumps(man, indent=1)); (tmp / ".ready").write_text(time.strftime("%F %T"))
-        shutil.rmtree(vdir, ignore_errors=True); os.replace(tmp, vdir); log(f"version {vid} installee ({man.get('subject', '')[:60]})")
+        shutil.rmtree(vdir, ignore_errors=True); _replace_dir(tmp, vdir); log(f"version {vid} installee ({man.get('subject', '')[:60]})")
         return vdir
 
     def gc(self, keep_vid=None):
@@ -635,6 +641,28 @@ def _engine_fs_path(path):
     return pathlib.Path(extended_path(path))
 
 
+def engine_instance(runtime, vdir):
+    """Dossier de l'instance du moteur pour cette version : empreinte du moteur du runtime (chemin + DATE de son installation npm : une reparation ou
+    reinstallation du runtime donne une NOUVELLE instance, sinon l'ancienne, faite de liens physiques vers les anciens fichiers, restait utilisee) + adaptateur."""
+    import hashlib
+    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(b"inst-v3:" + str(src.resolve()).encode())   # v3 : instances v1/v2 (liens npm casses sous Windows) jamais reutilisees
+    for marker in ("node_modules/.package-lock.json", "package-lock.json", "package.json"):
+        try: h.update(f"{marker}:{(src / marker).stat().st_mtime_ns}".encode())
+        except OSError: pass
+    for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
+        if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
+    return vdir.parents[1] / "e" / h.hexdigest()[:10]
+
+
+def _replace_dir(src, dst, tries=40):
+    """os.replace d'un dossier tout juste ecrit : sous Windows, Defender / l'indexeur tiennent brievement des fichiers ouverts (WinError 5/32) -> on reessaie."""
+    for i in range(tries):
+        try: os.replace(src, dst); return
+        except PermissionError:
+            if i == tries - 1: raise
+            time.sleep(0.25 + 0.05 * i)
+
+
 def link_engine(runtime, vdir):
     """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (e/<empreinte>/).
     Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
@@ -642,11 +670,7 @@ def link_engine(runtime, vdir):
     ce qui chargeait deux fois les memes modules (erreur moteur `unitInfo` mesuree le 2026-11-29). Plusieurs versions partagent la meme instance.
     Dossier COURT (`e\\<10 hex>`) et chemins etendus : le fichier le plus profond du moteur fait ~155 caracteres ; avec `worker-data\\engines\\<16 hex>.tmp\\` le
     chemin depassait 260 caracteres sur un PC (WinError 3, mesure le 2026-11-30)."""
-    import hashlib
-    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(b"inst-v3:" + str(src.resolve()).encode())   # v3 : instances v1/v2 (liens npm casses sous Windows) jamais reutilisees
-    for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
-        if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
-    inst = vdir.parents[1] / "e" / h.hexdigest()[:10]
+    src = runtime / "vendor" / "openfront-engine"; inst = engine_instance(runtime, vdir)
     if not (inst / ".ready").exists():
         tmp = inst.with_name(inst.name + "~"); shutil.rmtree(_lp(tmp), ignore_errors=True); inst.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -670,13 +694,16 @@ def link_engine(runtime, vdir):
             shutil.rmtree(_lp(tmp), ignore_errors=True)
             raise RuntimeError(f"preparation du moteur impossible ({type(e).__name__}: {e}). Si c'est « chemin introuvable » : le dossier est trop profond pour Windows (260 caracteres) : "
                                f"deplacez la distribution pres de la racine (ex. C:\\OFSI) ou activez les chemins longs (LongPathsEnabled). Dossier de travail : {vdir.parents[1]}") from e
-        shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
+        shutil.rmtree(_lp(inst), ignore_errors=True); _replace_dir(_lp(tmp), _lp(inst))
         # APRES le renommage : une jonction Windows enregistre un chemin ABSOLU ; creee dans `<inst>~` elle pointait vers un dossier disparu apres
         # os.replace (« Cannot find package '@openfront/engine' », mesure le 2026-12-02). Les liens sont donc (re)poses sur l'instance definitive.
         from distributed.common import engine_links
         engine_links.repair(inst, log)
         (inst / ".inst-v3").write_text("liens npm d'espaces de travail verifies apres installation definitive"); (inst / ".ready").write_text(time.strftime("%F %T"))
     dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(dst):                                             # re-liaison : l'ancien lien n'est retire qu'une fois la nouvelle instance PRETE
+        try: os.rmdir(dst) if sys.platform.startswith("win") else os.unlink(dst)
+        except OSError: shutil.rmtree(dst, ignore_errors=True)
     if sys.platform.startswith("win"):
         import _winapi; _winapi.CreateJunction(str(inst), str(dst))
     else: os.symlink(inst, dst, target_is_directory=True)
@@ -761,7 +788,7 @@ def main():
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
     (w.base / "worker.pid").write_text(str(os.getpid()))
     state, pend = AU.on_start(AU.agent_root(w.pkg), w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
-    if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(0)
+    if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(RESTART_EXIT)
     if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)

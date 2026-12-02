@@ -940,8 +940,9 @@ class AutostartDescribeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "IS_WINDOWS", True):
             home = C.Home(d)
             cases = [({}, "manual", [], []),
-                     ({"/TN OpenFrontSI-Supervisor": (0, "Etat: Pret\nExecuter en tant que: aubin")}, "login", ["tache planifiee"], []),
-                     ({"/TN OpenFrontSI-Supervisor": (0, "Statut de la tache planifiee: Désactivé")}, "manual", [], ["tache planifiee presente mais DESACTIVEE"]),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Principals><Principal><UserId>S-1-5-21-1</UserId></Principal></Principals><Settings><Enabled>true</Enabled><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd></IdleSettings></Settings></Task>")}, "login", ["tache planifiee"], []),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Settings><Enabled>false</Enabled></Settings></Task>")}, "manual", [], ["tache planifiee presente mais DESACTIVEE"]),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Principals><Principal><UserId>S-1-5-18</UserId></Principal></Principals><Settings><Enabled>true</Enabled></Settings></Task>")}, "boot", ["tache planifiee"], []),
                      ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x start --autostart")}, "login", ["cle Run (ouverture de session)"], []),
                      ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x"), "StartupApproved": (0, "OpenFrontSI    REG_BINARY    030000000000")}, "manual", [], ["cle Run DESACTIVEE dans le Gestionnaire des taches (onglet Demarrage)"]),
                      ({"/TN OpenFrontSI-Worker": (0, "ok")}, "manual", ["ancienne tache OpenFrontSI-Worker"], [])]

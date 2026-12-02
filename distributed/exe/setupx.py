@@ -207,7 +207,7 @@ def gpu_upgrade_running(home):
     except (OSError, ValueError): return None
     try:
         if core.IS_WINDOWS:
-            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, **hidden_kwargs()); alive = str(pid) in r.stdout
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace", **hidden_kwargs()); alive = str(pid) in r.stdout and "ofsi" in r.stdout.lower()   # PID reutilise par un autre programme apres un redemarrage : pas « en cours »
         else: os.kill(pid, 0); alive = True
     except (OSError, subprocess.SubprocessError): alive = False
     return pid if alive else None
@@ -233,7 +233,7 @@ def gpu_upgrade(home, variant):
     le worker. Sinon le worker reste en CPU. Tout est ecrit dans logs/installation.log."""
     from distributed.exe import supervisor
     def switch(_r):
-        if supervisor.status(home)["running"]: supervisor.request_stop(home, 120)
+        if supervisor.status(home)["running"]: supervisor.stop_for_restart(home)
         print("     Worker : " + ("redemarre sur le GPU." if supervisor.start_background(home).get("ok") else "redemarrage impossible (relancez OFSI-Setup)"), flush=True)
     try: return install_runtime(home, variant=variant, staged=False, on_upgrade=switch, _gpu_switch=True)
     finally: (home.root / "logs" / "gpu-upgrade.pid").unlink(missing_ok=True)

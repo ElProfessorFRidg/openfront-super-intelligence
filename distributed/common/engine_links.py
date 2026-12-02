@@ -26,7 +26,7 @@ def workspace_packages(engine):
     except (OSError, ValueError): return out
     if isinstance(ws, dict): ws = ws.get("packages") or []
     for pat in ws:
-        for d in sorted(glob.glob(str(engine / pat))):
+        for d in sorted(glob.glob(os.path.join(glob.escape(str(engine)), pat))):          # [ ] dans le chemin (ex. « Jean [CORP] ») : pas des motifs
             try: name = json.loads((pathlib.Path(d) / "package.json").read_text(encoding="utf-8")).get("name")
             except (OSError, ValueError): continue
             if name: out.append((name, pathlib.Path(d)))
@@ -44,10 +44,40 @@ def _make_link(target, link):
     else: os.symlink(os.path.relpath(target, pathlib.Path(link).parent), link, target_is_directory=True)
 
 
-def repair(engine, log=None):
-    """Retourne la liste des liens recrees (vide = deja correct)."""
-    engine = pathlib.Path(engine); fixed = []
-    if not (engine / "node_modules").is_dir(): return fixed
+def _broken(engine):
+    for name, pkg in workspace_packages(engine):
+        link = engine / "node_modules" / pathlib.Path(*name.split("/"))
+        if not (_is_link(link) and _points_to(link, pkg)): return True
+    return False
+
+
+def repair(engine, log=None, wait_s=120):
+    """Retourne la liste des liens recrees (vide = deja correct). Verrou ENTRE PROCESSUS (plusieurs taches/emplacements sur la meme instance) :
+    un seul repare, les autres attendent puis reverifient (sinon l'un supprimait le lien que l'autre venait de poser)."""
+    engine = pathlib.Path(engine)
+    if not (engine / "node_modules").is_dir() or not _broken(engine): return []
+    import time
+    lock = engine / ".links.lock"; t0 = time.time(); fd = None
+    while fd is None:
+        try: fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 300: lock.unlink(); continue          # verrou orphelin (processus tue)
+            except OSError: pass
+            if time.time() - t0 > wait_s: break
+            time.sleep(0.3)
+    try:
+        if not _broken(engine): return []                                                   # repare par un autre processus pendant l'attente
+        return _repair(engine, log)
+    finally:
+        if fd is not None:
+            os.close(fd)
+            try: lock.unlink()
+            except OSError: pass
+
+
+def _repair(engine, log=None):
+    fixed = []
     for name, pkg in workspace_packages(engine):
         link = engine / "node_modules" / pathlib.Path(*name.split("/"))
         if _is_link(link) and _points_to(link, pkg): continue

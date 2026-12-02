@@ -330,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/worker/hello" and method == "POST":
             b = self._json()
             with app.store.tx() as db:
+                if (b.get("agent") or "")[:40] != (w["agent"] or ""):         # nouvel agent : les echecs passes sur cette machine ne disent plus rien
+                    app.planner.clear_exclusions(db, w["id"], f"agent {w['agent'] or '?'} -> {(b.get('agent') or '?')[:12]}")
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
@@ -358,14 +360,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_complete(self, b):
         """Selftest d'une version canari : succes -> version approuvee (deploiement progressif) ; echec definitif -> revoquee (rollback automatique)."""
-        app = self.app; t = app.store.q1("SELECT kind,status,resolved,result FROM tasks WHERE id=?", (b.get("task_id"),))
+        app = self.app; t = app.store.q1("SELECT id,kind,status,resolved,result,error_class FROM tasks WHERE id=?", (b.get("task_id"),))
         if not t or t["kind"] != "selftest": return
-        vid = L(t["resolved"], {}).get("version"); v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
+        vid = L(t["resolved"], {}).get("version")
+        if t["id"] != f"selftest_{vid}": return          # SEUL l'auto-test canari de CETTE version decide (pas « Verifier le moteur d'un PC », ni une campagne)
+        v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
         if not v or v["status"] != "canary": return
         res = L(t["result"], {}) or {}
         with app.store.tx() as db:
             if t["status"] == "succeeded" and res.get("ok") and "auto_approve" in (v["notes"] or ""):
                 db.execute("UPDATE versions SET status='approved' WHERE id=?", (vid,)); app.store.event(db, "version_approved", "success", version=vid, by="selftest canari")
+            elif t["status"] == "failed" and (t["error_class"] or "") in ("oom", "gpu", "disk", "network", "env", "timeout"):
+                # probleme de LA machine (reseau, disque, runtime...) : il ne dit rien du code ; la version reste en canari, le proprietaire est alerte
+                app.store.event(db, "version_selftest_inconclusive", "warning", version=vid, attention=True, error_class=t["error_class"],
+                                why="auto-test en echec pour une raison propre a la machine : version laissee en canari (ni approuvee ni revoquee)")
             elif t["status"] == "failed" or (t["status"] == "succeeded" and not res.get("ok")):
                 db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
                 app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
