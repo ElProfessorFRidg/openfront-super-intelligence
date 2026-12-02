@@ -84,10 +84,12 @@ def jsonable(x):
 # ================================================================== ENGINE
 def cmd_engine(a):
     spec = F.load_spec(a.spec); m = load_model(a.ckpt); prov = provenance(a.ckpt)
-    seeds = F.seeds_of(spec)[: a.n] if a.n else F.seeds_of(spec)
+    allseeds = F.seeds_of(spec) if not a.n_total else [f"{spec['seeds']['prefix']}{i:03d}" for i in range(a.n_total)]
+    seeds = allseeds[a.start:(a.start + a.n) if a.n else None]
     out = {"prereg": PREREG, "spec": spec, "spec_hash": F.spec_hash(spec), "provenance": prov, "instances": []}; npz = {}
     t0 = time.time()
-    for ii, seed in enumerate(seeds):
+    out["extension"] = {"start": a.start, "n_total_declare": a.n_total or None}
+    for ii, seed in enumerate(seeds, start=a.start):
         ex = F.Executor(spec, m, ckpt_sha=prov["ckpt_sha256"][:16], fast=a.fast)
         try:
             rec = ex.setup_instance(seed); rec["i"] = ii
@@ -163,7 +165,12 @@ def capture_self(m, o, sites=SITES):
 
 
 def cmd_analyse(a):
-    raw = json.load(open(a.raw)); npz = np.load(raw["obs_npz"]); m = load_model(a.ckpt)
+    raws = [json.load(open(p)) for p in a.raw]; raw = raws[0]; m = load_model(a.ckpt)
+    raw = {**raw, "instances": [r for rr in raws for r in rr["instances"]]}
+    class _NPZ:                                            # union des npz d'observations (cles « i|bras|champ », i global)
+        def __init__(self, zs): self.zs = zs; self.files = [k for z in zs for k in z.files]; self.where = {k: z for z in zs for k in z.files}
+        def __getitem__(self, k): return self.where[k][k]
+    npz = _NPZ([np.load(rr["obs_npz"]) for rr in raws])
     insts = [r for r in raw["instances"] if r.get("status") == "bifurcation" and "arms" in r]
     res = {"n_instances_total": len(raw["instances"]), "statuts": {}, "exclusions": []}
     for r in raw["instances"]: res["statuts"][r["status"]] = res["statuts"].get(r["status"], 0) + 1
@@ -394,9 +401,10 @@ def verdicts(raw, an, le):
 
 
 def cmd_report(a):
-    parts = [json.load(open(p)) for p in a.parts]; raw, an, le = parts
+    raws = [json.load(open(p)) for p in a.raw]; an, le = json.load(open(a.analyse)), json.load(open(a.lens)); raw = raws[0]
     rep = {"titre": "Pilote Neural Lab STR-071/072 — famille menace/reserve", "prereg": raw["prereg"], "provenance": raw["provenance"], "spec": raw["spec"], "spec_hash": raw["spec_hash"],
-           "engine": {"duree_s": raw["duree_s"], "obs_npz_sha256": raw["obs_npz_sha256"], "instances": [{k: v for k, v in r.items() if k not in ("arms", "reinjection")} for r in raw["instances"]]},
+           "engine": {"lots": [{"extension": rr.get("extension"), "duree_s": rr["duree_s"], "obs_npz_sha256": rr["obs_npz_sha256"], "provenance": rr["provenance"]} for rr in raws],
+                      "instances": [{k: v for k, v in r.items() if k not in ("arms", "reinjection")} for rr in raws for r in rr["instances"]]},
            "analyse": an, "lens_et_sondes": le, "verdicts_principaux": verdicts(raw, an, le)}
     json.dump(jsonable(rep), open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
 
@@ -404,10 +412,11 @@ def cmd_report(a):
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("engine"); e.add_argument("--ckpt", required=True); e.add_argument("--spec", default=F.DEFAULT_SPEC); e.add_argument("--out", required=True); e.add_argument("--n", type=int, default=0); e.add_argument("--fast", default=None)
-    n = sub.add_parser("analyse"); n.add_argument("--ckpt", required=True); n.add_argument("--raw", required=True); n.add_argument("--out", required=True)
+    e.add_argument("--start", type=int, default=0); e.add_argument("--n-total", type=int, default=0, help="extension de l'echantillon au-dela de spec.seeds.n (meme prefixe de graines), a declarer dans le rapport")
+    n = sub.add_parser("analyse"); n.add_argument("--ckpt", required=True); n.add_argument("--raw", required=True, nargs="+"); n.add_argument("--out", required=True)
     l = sub.add_parser("lens"); l.add_argument("--ckpt", required=True); l.add_argument("--val", required=True); l.add_argument("--out", required=True)
     l.add_argument("--n-probe", type=int, default=3000); l.add_argument("--n-lens", type=int, default=240); l.add_argument("--per-ep", type=int, default=6); l.add_argument("--n-lens-random", type=int, default=60)
-    r = sub.add_parser("report"); r.add_argument("--parts", nargs=3, required=True); r.add_argument("--out", required=True)
+    r = sub.add_parser("report"); r.add_argument("--raw", nargs="+", required=True); r.add_argument("--analyse", required=True); r.add_argument("--lens", required=True); r.add_argument("--out", required=True)
     a = ap.parse_args(); {"engine": cmd_engine, "analyse": cmd_analyse, "lens": cmd_lens, "report": cmd_report}[a.cmd](a)
 
 
