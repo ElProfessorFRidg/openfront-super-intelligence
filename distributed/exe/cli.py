@@ -27,6 +27,7 @@ def build_parser():
     p.add_argument("--install-runtime", action="store_true", help="installe le runtime (venv + torch CPU/CUDA + Node + moteur) ; voir aussi la commande `runtime`"); p.add_argument("--bundle", help="bundle hors ligne (Full Setup)"); p.add_argument("--rollback-migration", action="store_true")
     P("status", help="etat du superviseur et du worker")
     p = P("start", help="demarrer le superviseur (arriere-plan visible dans status) ou --foreground"); p.add_argument("--foreground", action="store_true")
+    p.add_argument("--autostart", action="store_true", help="lance a l'ouverture de session (cle Run) : jamais de pause, aucune question")
     p = P("stop", help="arret propre (checkpoint)"); p.add_argument("--wait", type=int, default=120); p.add_argument("--force", action="store_true")
     P("pause", help="mettre en pause (checkpoint, la tache repart ailleurs)"); P("resume", help="reprendre")
     p = P("logs", help="journal du worker"); p.add_argument("-n", type=int, default=50); p.add_argument("-f", "--follow", action="store_true")
@@ -69,7 +70,7 @@ def main(argv=None, default_cmd=None):
     except BaseException as e:                                                  # dernier filet : afficher l'erreur plutot qu'une fenetre qui disparait
         import traceback; traceback.print_exc(); print(f"Erreur inattendue : {type(e).__name__}: {e}"); return rc
     finally:
-        if argv is None: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
+        if argv is None and "--autostart" not in sys.argv: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
 
 
 def _not_configured(default_cmd):

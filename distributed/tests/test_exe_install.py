@@ -841,3 +841,35 @@ class DownloadProbeTests(TmpHome):
         self.assertFalse(ko["ok"]); self.assertEqual(ko["routes"][0]["code"], "NET_TCP_REFUSED"); self.assertTrue(ko["diagnostic"]["action"])
         via = connect.probe_download("http://127.0.0.1:9/", proxy=f"http://127.0.0.1:{free_port()}", allow_system=False, timeout=3)
         self.assertEqual(via["routes"][0]["route"], "explicit"); self.assertEqual(via["routes"][0]["code"], "NET_PROXY_FAIL")
+
+
+class AutostartRunKeyFallbackTests(unittest.TestCase):
+    """PC d'entreprise : schtasks /Create -> « Acces refuse » (mesure le 2026-12-02) ; repli sur la cle Run de l'utilisateur, etat reel relu."""
+    def test_schtasks_denied_falls_back_to_run_key(self):
+        from unittest import mock
+        import subprocess as sp, tempfile
+        from distributed.exe import autostart as au, core as C
+        calls = []; reg = {}
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[:2] == ["schtasks", "/Create"]: return sp.CompletedProcess(cmd, 1, "", "Erreur : Acces refuse.")
+            if cmd[:2] == ["schtasks", "/Query"]: return sp.CompletedProcess(cmd, 1, "", "introuvable")
+            if cmd[:2] == ["reg", "add"]: reg["v"] = cmd[cmd.index("/d") + 1]; return sp.CompletedProcess(cmd, 0, "OK", "")
+            if cmd[:2] == ["reg", "query"]: return sp.CompletedProcess(cmd, 0 if "v" in reg else 1, "", "")
+            if cmd[:2] == ["reg", "delete"]: reg.pop("v", None); return sp.CompletedProcess(cmd, 0, "", "")
+            return sp.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "IS_WINDOWS", True), mock.patch.object(au.subprocess, "run", fake_run):
+            home = C.Home(d)
+            self.assertEqual(au.current(home), "manual")
+            r = au.apply(home, "login", False, True)
+            self.assertTrue(r["ok"], r); self.assertEqual(r["results"][-1]["fallback"], "run_key")
+            self.assertIn("start --autostart --home", reg["v"]); self.assertEqual(au.current(home), "login")
+            self.assertTrue(au.apply(home, "manual")["ok"]); self.assertEqual(au.current(home), "manual")
+
+    def test_autostart_start_never_pauses(self):
+        from unittest import mock
+        from distributed.exe import cli, core as C
+        with mock.patch.object(cli, "_main", return_value=0), mock.patch.object(C, "pause_before_close") as pb, mock.patch.object(cli.sys, "argv", ["OFSI-Setup.exe", "start", "--autostart"]):
+            cli.main(); pb.assert_not_called()
+        with mock.patch.object(cli, "_main", return_value=0), mock.patch.object(C, "pause_before_close") as pb, mock.patch.object(cli.sys, "argv", ["OFSI-Setup.exe"]):
+            cli.main(); pb.assert_called_once()

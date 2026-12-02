@@ -1,0 +1,37 @@
+name: Sonde moteur Windows
+
+on:
+  push:
+    branches: [plan/worker-manager-v2]
+    paths:
+      - 'distributed/tools/engine_probe.py'
+      - 'distributed/worker/worker.py'
+      - 'distributed/exe/runtime.py'
+      - 'adapter/**'
+      - 'ofsi/client.py'
+      - '.github/workflows/engine-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Moteur installe comme l'EXE puis lie comme le worker (${{ matrix.python }})
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.15']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - name: Sonde
+        shell: pwsh
+        run: python -u distributed/tools/engine_probe.py "$env:LOCALAPPDATA\OFSI-probe"
