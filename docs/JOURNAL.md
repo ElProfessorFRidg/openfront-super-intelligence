@@ -946,3 +946,12 @@ Consequence : les verdicts de force a horizon 1000 ne mesurent pas la conversion
 ## PPO d3 vs v5 a HORIZON 2500 (30 parties de selection, memes graines, 0 erreur, 0 censure residuelle)
 `compare_big.py benchmarks/long_v5_n30.json benchmarks/long_ppo_d3_n30.json` : **victoires 8/30 vs 19/30** (cand-seul 4, ref-seul 15, McNemar **p=0,019**) ; survie 19/30 vs 26/30 (cand-seul 4, ref-seul 11, p=0,12) ; territoire −0,26. Issues PPO : win 8 / loss_winner_other 11 / dead 11 / horizon 0 (tick de victoire moyen ≈ 19 500) ; v5 : win 19 / loss_winner_other 7 / dead 4.
 Verdict resolu (plus de censure) : a horizon suffisant, **le PPO gagne environ 27 % des parties contre 63 % pour v5** (difference significative) ; les « 12 horizons » a 1000 se resolvaient surtout en victoires adverses/morts, pas en victoires du PPO. v5 reste la reference. Evaluation de dagger3 a 2500 en cours (memes graines) puis pilote World complet (`perf/run_world_full.sh`). Aucune graine/carte de confirmation reservee consommee.
+
+## Synthese a horizon 2500 (30 parties de selection, memes graines, 0 erreur, 0 censure) : v5 / PPO d3 / dagger3
+| agent | victoires | win / lwo / dead | survie | territoire vs v5 |
+|---|---|---|---|---|
+| teacher v5 (reference) | **19/30** | 19 / 7 / 4 | 26/30 | — |
+| PPO d3 | 8/30 | 8 / 11 / 11 | 19/30 | −0,26 |
+| BC dagger3 | 5/30 | 5 / 13 / 12 | 18/30 | −0,32 |
+Comparaisons appariees (`compare_big.py`) : v5 vs dagger3 : victoires 19 vs 5 (cand-seul 2, ref-seul 16, **p=0,0013**), survie 26 vs 18 (p=0,077) ; v5 vs PPO : victoires 19 vs 8 (p=0,019) ; PPO vs dagger3 : victoires 8 vs 5 (cand-seul 5, ref-seul 2, p=0,45), survie 19 vs 18 (p=1,0) : **l'affinage PPO ne se distingue pas statistiquement du BC dagger3** (tendance positive de +3 victoires, non significative, un seul run).
+Verdict (horizon resolu) : **v5 bat significativement les deux modeles neuronaux en victoires** ; aucun modele neuronal ne l'egale. Les verdicts a horizon 1000 sous-estimaient tous les agents (censure) mais l'ordre est confirme. Pilote World en parties completes (`perf/run_world_full.sh`) demarre automatiquement. Aucune graine/carte de confirmation reservee consommee.
