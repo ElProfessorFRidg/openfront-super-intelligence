@@ -79,6 +79,10 @@ def connection_code(io):
         except CC.CodeError as e: io.say("  ! " + str(e))
 
 
+def staged_rt_flag(ns, do_rt):
+    return bool(do_rt and not getattr(ns, "bundle", None))
+
+
 def run(home_arg=None, io=None, components=True):
     from distributed.exe import connect, setupx, supervisor, autostart, runtime
     io = io or IO(); say = io.say
@@ -140,10 +144,11 @@ def run(home_arg=None, io=None, components=True):
             bm = core.read_json(pathlib.Path(bundle) / "bundle.json", None) or {}; bvar = bm.get("variant"); sb = sibling_bundle()
             if not bm.get("signature") and sb and pathlib.Path(sb["path"]).resolve() == pathlib.Path(bundle).resolve():
                 bunsigned = True; say("     Paquet non signe : integrite verifiee fichier par fichier (SHA-256) ; authenticite = telechargement depuis GitHub (artefact de la CI).")
-        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=bvar, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt)) if on),
+        staged_rt = do_rt and not bundle             # sans paquet complet : runtime installe plus bas, CPU d'abord puis GPU (PC operationnel en quelques minutes)
+        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=bvar, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt and not staged_rt)) if on),
                                 allow_unsigned=bunsigned, check=False, dry_run=False, yes=True, json=False, channel=None)
         say("     Installation (peut durer plusieurs minutes ; telechargements reprenables)...")
-        rc = lite.run(ns)
+        rc = lite.run(ns) if ns.components else core.EXIT_OK
         if rc != core.EXIT_OK: say("     ! Installation incomplete : voir le message ci-dessus ; relancer l'assistant reprend ou elle s'est arretee.")
     if not (ns and do_exes):
         try:
@@ -153,9 +158,17 @@ def run(home_arg=None, io=None, components=True):
     if mode != "manual":
         a = autostart.apply(home, mode, False, True); say("     Demarrage automatique : " + ("OK (" + mode + ")" if a["ok"] else "NON applique - " + a["error"]))
     # ---- demarrage + verification
-    if io.yes("start", "Demarrer le worker maintenant ?", True):
-        st = supervisor.start_background(home); say("     " + ("Worker demarre." if st["ok"] else "Echec du demarrage : " + st.get("error", "?")))
-        if st["ok"]: _watch_enroll(home, say, timeout=(5 if io.scripted else 60))
+    want_start = io.yes("start", "Demarrer le worker maintenant ?", True); started = {"ok": False}
+    def _start(_r=None):
+        if want_start and not supervisor.status(home)["running"]:
+            st = supervisor.start_background(home); started["ok"] = st["ok"]; say("     " + ("Worker demarre." if st["ok"] else "Echec du demarrage : " + st.get("error", "?")))
+            if st["ok"]: _watch_enroll(home, say, timeout=(5 if io.scripted else 60))
+    if ns is not None and getattr(ns, "components", None) is not None and staged_rt_flag(ns, do_rt):
+        def _upgrade(_r):
+            if want_start: supervisor.request_stop(home, 120); st = supervisor.start_background(home); say("     " + ("Worker redemarre sur le GPU." if st["ok"] else "Redemarrage impossible : " + st.get("error", "?")))
+        try: setupx.install_runtime(home, on_ready=_start, on_upgrade=_upgrade)
+        except Exception as e: say(f"     ! Runtime : {e} (relancez OFSI-Setup pour reprendre)")
+    _start()
     say("\nTermine. Suivi : OFSI-Manager (gui) / `status` / `logs -f`. Changer un reglage : relancer cet assistant.")
     return core.EXIT_OK
 

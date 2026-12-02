@@ -200,20 +200,48 @@ def _running(home):
     return supervisor.status(home)["running"]
 
 
-def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None):
-    """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py."""
+def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None, staged=True, on_ready=None, on_upgrade=None):
+    """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py.
+    `staged` (defaut, sans bundle) : si la variante cible est CUDA, on installe D'ABORD la variante CPU (PyTorch ~200 Mo) -> le PC est operationnel en
+    quelques minutes (`on_ready`), PUIS la variante CUDA (plusieurs Go) en reutilisant Node / moteur / dependances deja installes ; si son test GPU reel
+    reussit on bascule dessus (`on_upgrade`), sinon on reste en CPU avec la raison."""
     from distributed.exe import runtime
     cfg = core.read_json(home.config, {}) or {}
-    say = lambda *a: print(*a, flush=True)                     # stdout + flush : visible immediatement dans la fenetre (retour d'un vrai PC : rien ne s'affichait)
+    say = lambda *a: print(*a, flush=True)                     # stdout + flush : visible immediatement dans la fenetre
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
-        ch = runtime.choose_variant(log=say); v = ch["variant"]; say(f"     Variante retenue : {v} ({ch['reason']})")
+        ch = runtime.choose_variant(log=say); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
     else: v = variant
-    ins = runtime.Installer(home, v, cfg, bundle, log=say)
-    if dry_run: return {"ok": True, "dry_run": True, "variant": v, "root": str(ins.p.root), "steps": runtime.STEPS}
-    r = ins.install()
-    if r["ok"] and cfg: cfg["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, cfg)
-    return r
+    def run_one(var, title):
+        say(f"\n  === {title} : runtime {var} ===")
+        ins = runtime.Installer(home, var, cfg, bundle, log=say)
+        if dry_run: return {"ok": True, "dry_run": True, "variant": var, "root": str(ins.p.root), "steps": runtime.STEPS}
+        r = ins.install()
+        if r["ok"]:
+            c = core.read_json(home.config, {}) or {}
+            if c: c["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, c)
+        else: say(f"     Test reel en echec pour {var} : " + "; ".join(f"{x['name']}={x['detail']}" for x in r.get("smoke", {}).get("checks", []) if not x["ok"])[:400])
+        return r
+    if bundle or not staged or not runtime.is_cuda(v): return run_one(v, "Installation")
+    cpu = run_one("cpu", "Etape 1/2 - moteur + PyTorch CPU (rapide)")
+    if not cpu.get("ok"): return cpu
+    if on_ready:
+        try: on_ready(cpu)
+        except Exception as e: say(f"     (demarrage du worker : {e})")
+    say("     Le PC est OPERATIONNEL en CPU. Installation de la version GPU en arriere-plan de cette fenetre (ne la fermez pas ; sinon elle reprendra au prochain lancement).")
+    try: gpu = run_one(v, f"Etape 2/2 - PyTorch GPU {v} (plusieurs Go, reutilise le moteur deja installe)")
+    except Exception as e:
+        say(f"     Version GPU non installee ({e}) : le PC reste en CPU ; relancez OFSI-Setup pour reessayer."); return {**cpu, "gpu_error": str(e)[:400]}
+    if gpu.get("ok"):
+        say(f"     GPU pret ({v}) : bascule du worker sur la version GPU.")
+        if on_upgrade:
+            try: on_upgrade(gpu)
+            except Exception as e: say(f"     (redemarrage du worker : {e})")
+        return gpu
+    c = core.read_json(home.config, {}) or {}
+    if c: c["runtime_root"] = cpu["root"]; core.write_json_atomic(home.config, c)                  # le GPU a echoue son test : on garde le CPU qui marche
+    say("     Le PC reste en CPU (test GPU en echec, voir ci-dessus).")
+    return {**cpu, "gpu_failed": gpu.get("smoke")}
 
 
 def human(rep):

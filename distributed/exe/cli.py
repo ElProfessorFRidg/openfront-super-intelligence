@@ -109,8 +109,12 @@ def _already_installed(home):
         print("  Runtime     : incomplet -> reprise de l'installation (Python, PyTorch, Node, moteur ; plusieurs Go, reprenable)...")
         s0 = sup.status(home)
         if s0["running"]: sup.request_stop(home, 120)              # le runtime ne se remplace pas sous un worker qui l utilise (Windows : acces refuse)
+        def _ready(r):                                       # CPU pret : le worker demarre tout de suite (le GPU suit)
+            if not sup.status(home)["running"]: print("  Worker      : " + ("demarre (CPU)." if sup.start_background(home).get("ok") else "non demarre"))
+        def _upgrade(r):                                     # GPU pret et teste : redemarrage du worker sur le nouveau runtime
+            sup.request_stop(home, 120); print("  Worker      : " + ("redemarre sur le GPU." if sup.start_background(home).get("ok") else "non redemarre"))
         try:
-            r = _mod("setupx").install_runtime(home)
+            r = _mod("setupx").install_runtime(home, on_ready=_ready, on_upgrade=_upgrade)
             print("  Runtime     : " + ("installe (" + str(r.get("variant")) + ")" if r.get("ok") else "ECHEC des tests - " + str(r.get("smoke", {}))[:300]))
         except Exception as e:
             print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ

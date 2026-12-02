@@ -362,11 +362,44 @@ class Installer:
     def verify_bundle(self, public_key="", allow_unsigned=False):
         return verify_bundle(self.bundle, self.variant, public_key or self.public_key or self.cfg.get("public_key", ""), allow_unsigned or self.allow_unsigned or bool(self.cfg.get("allow_unsigned_bundle")))
 
+    # ------------------------------------------------------------------ reutilisation de l'existant (aucun telechargement si deja present sur le PC)
+    def donors(self):
+        """Autres runtimes OFSI deja installes sur ce PC (autre variante, ancienne installation) dont Node/moteur/dependances sont a la MEME version epinglee."""
+        out = []; roots = []
+        rt = self.home.root / "runtime"
+        if rt.is_dir(): roots += [d for d in sorted(rt.iterdir()) if d.is_dir() and d.resolve() != self.p.root.resolve()]
+        for extra in (os.environ.get("OFSI_REUSE_DIRS") or "").split(os.pathsep):
+            if extra.strip(): roots.append(pathlib.Path(extra.strip()))
+        for r in roots:
+            m = core.read_json(r / "install.json", None) or {}
+            if m.get("node") == NODE_VERSION and m.get("engine") == ENGINE_COMMIT: out.append((r, m.get("steps", {})))
+        return out
+
+    def _reuse(self, step):
+        """Copie locale (rapide) depuis un runtime existant au lieu de telecharger : node+npm, moteur, ou moteur avec ses dependances (npm)."""
+        for r, steps in self.donors():
+            if not steps.get(step, {}).get("ok"): continue
+            dp = Paths.__new__(Paths); dp.root = r; dp.variant = "?"; dp.venv = r / ".venv"; dp.node = r / "node"; dp.engine = r / "vendor" / "openfront-engine"; dp.meta = r / "install.json"
+            dp.py = dp.venv / ("Scripts/python.exe" if core.IS_WINDOWS else "bin/python"); dp.node_bin = dp.node / ("node.exe" if core.IS_WINDOWS else "bin/node")
+            try:
+                if step == "node" and dp.node_bin.exists() and (r / "npm" / "bin" / "npm-cli.js").exists():
+                    for a, b in ((dp.node, self.p.node), (r / "npm", self.p.npm_dir)):
+                        if b.exists(): shutil.rmtree(b)
+                        shutil.copytree(a, b, symlinks=True)
+                elif step in ("engine", "npm") and (dp.engine / "package.json").exists() and (step == "engine" or (dp.engine / "node_modules").is_dir()):
+                    if step == "engine" and self.p.engine.exists(): shutil.rmtree(self.p.engine)
+                    if not self.p.engine.exists(): self.p.engine.parent.mkdir(parents=True, exist_ok=True); shutil.copytree(dp.engine, self.p.engine, symlinks=True)
+                else: continue
+            except OSError as e: self.log(f"     reutilisation depuis {r.name} impossible ({e}) : telechargement"); continue
+            if self._step_healthy(step): self.log(f"     deja present sur ce PC ({r.name}) : copie locale, rien a telecharger"); self._save(step, **{f"{step}_reused_from": r.name}); return True
+        return False
+
     def install(self, only=None, force=False):
         self.preflight(); done = []
         for s in (only or STEPS):
             if not force and self.meta.get("steps", {}).get(s, {}).get("ok") and self._step_healthy(s): continue
             t = time.time(); self.log(f"[{s}] ...")
+            if s in ("node", "engine", "npm") and not self.bundle and self._reuse(s): done.append({"step": s, "seconds": round(time.time() - t, 1), "reused": True}); continue
             getattr(self, "step_" + s)(); done.append({"step": s, "seconds": round(time.time() - t, 1)})
         res = self.smoke(); self._save(smoke=res, installed=core.now_iso())
         return {"ok": res["ok"], "variant": self.variant, "root": str(self.p.root), "steps": done, "smoke": res}

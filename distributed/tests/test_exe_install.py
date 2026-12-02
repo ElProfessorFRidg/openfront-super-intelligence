@@ -708,3 +708,50 @@ class FullSetupTests(TmpHome):
         try: ins.step_venv()
         finally: runtime._pick_python = real; runtime._run = real_run
         self.assertEqual(picked, ["BUNDLED-PY"], "un Full Setup doit utiliser SON Python (les roues sont faites pour lui), pas celui du PC")
+
+
+class StagedRuntimeTests(TmpHome):
+    """Retour utilisateur : installer d'abord le moteur + PyTorch CPU (rapide, PC operationnel), puis CUDA ; reutiliser ce qui existe deja sur le PC."""
+    def _fake(self, results):
+        calls = []
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): calls.append(s.var); return {**results[s.var], "variant": s.var, "root": str(s.p.root)}
+        return FI, calls
+
+    def _run(self, results, target="cu132"):
+        from distributed.exe import setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr"})
+        FI, calls = self._fake(results); ev = []
+        real = (runtime.Installer, runtime.choose_variant); runtime.Installer = FI; runtime.choose_variant = lambda **k: {"variant": target, "reason": "test"}
+        try:
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()):
+                r = setupx.install_runtime(self.home, on_ready=lambda r: ev.append(("ready", r["variant"])), on_upgrade=lambda r: ev.append(("upgrade", r["variant"])))
+        finally: runtime.Installer, runtime.choose_variant = real
+        return r, calls, ev, (core.read_json(self.home.config, {}) or {}).get("runtime_root", "")
+
+    def test_cpu_first_then_gpu_then_switch(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}, "cu132": {"ok": True}})
+        self.assertEqual(calls, ["cpu", "cu132"]); self.assertEqual(ev, [("ready", "cpu"), ("upgrade", "cu132")]); self.assertTrue(root.endswith("cu132"))
+
+    def test_gpu_failure_keeps_working_cpu(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}, "cu132": {"ok": False, "smoke": {"checks": [{"name": "cuda_compute", "ok": False, "detail": "pilote trop ancien"}]}}})
+        self.assertEqual(ev, [("ready", "cpu")]); self.assertTrue(root.endswith("cpu")); self.assertTrue(r["ok"]); self.assertIn("gpu_failed", r)
+
+    def test_cpu_target_is_single_install(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}}, target="cpu"); self.assertEqual(calls, ["cpu"])
+
+    def test_node_engine_deps_reused_from_existing_runtime(self):
+        donor = self.home.root / "runtime" / "cpu"; exe = "node.exe" if os.name == "nt" else "bin/node"
+        (donor / "node" / exe).parent.mkdir(parents=True, exist_ok=True); (donor / "node" / exe).write_text("x")
+        (donor / "npm" / "bin").mkdir(parents=True); (donor / "npm" / "bin" / "npm-cli.js").write_text("x")
+        eng = donor / "vendor" / "openfront-engine"; (eng / "node_modules" / "tsx").mkdir(parents=True); (eng / "package.json").write_text("{}")
+        core.write_json_atomic(donor / "install.json", {"node": runtime.NODE_VERSION, "engine": runtime.ENGINE_COMMIT, "steps": {s: {"ok": True} for s in ("node", "engine", "npm")}})
+        ins = runtime.Installer(self.home, "cu132", {}, None, log=lambda *a: None, lock="x==1\n")
+        for s in ("node", "engine", "npm"): self.assertTrue(ins._reuse(s), s)
+        self.assertTrue((ins.p.node / exe).exists()); self.assertTrue((ins.p.engine / "node_modules" / "tsx").is_dir())
+        __import__("shutil").rmtree(ins.p.root)                                                   # seul donneur restant : la version epinglee DIFFERENTE ci-dessous
+        other = runtime.Installer(self.home, "cu130", {}, None, log=lambda *a: None, lock="x==1\n")
+        core.write_json_atomic(donor / "install.json", {"node": "0.0.1", "engine": runtime.ENGINE_COMMIT, "steps": {"node": {"ok": True}}})
+        self.assertFalse(other._reuse("node"), "jamais de reutilisation d'une autre version epinglee")
