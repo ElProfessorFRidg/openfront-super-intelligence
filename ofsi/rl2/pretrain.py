@@ -157,7 +157,7 @@ class Data:
 
     def batch(self, idx, dev):
         o = {k: torch.from_numpy(self.D[k][idx].astype(np.float32)).to(dev) for k in F16}
-        for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)): o[k] = torch.from_numpy(np.unpackbits(self.D[k][idx], axis=1)[:, :n].astype(bool)).to(dev)
+        for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)) + ((("nmask", S.N_NAV),) if S.V4 else ()): o[k] = torch.from_numpy(np.unpackbits(self.D[k][idx], axis=1)[:, :n].astype(bool)).to(dev)
         o["ptr_mask"] = torch.from_numpy(np.unpackbits(self.D["ptr_mask"][idx], axis=1)[:, :S.NT * S.NB].reshape(len(idx), S.NT, S.NB).astype(bool)).to(dev)
         act = {k: torch.from_numpy(self.D[k][idx].astype(np.int64)).to(dev) for k in ("types", "ptrs", "params")}
         if "x_types" in self.D: act["btypes"] = torch.from_numpy(self.D["x_types"][idx].astype(np.int64)).to(dev)          # STR-024 : types REELLEMENT soumis (schema >= 2) pour le modele du monde ; sinon `types` (labels)

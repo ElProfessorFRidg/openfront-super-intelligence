@@ -15,6 +15,7 @@ import { fast, fastList, nativeInfo, landCompFast, grid2Fast, spawnCandsFast, ma
 import { installViewless } from "./viewless.mts";
 import { installTicks, ticksInfo } from "./ticks.mts";
 import { createHash } from "crypto";
+import { views4, boatTrack } from "./views4.mts";      // OPT-IN (OFSI_OBS=v4 / suivi des transports) : commandes NOUVELLES, lecture seule ; aucune commande existante modifiee
 if (fast("view")) installViewless();   // OFSI_FAST=view : calculs de presentation du moteur neutralises (adaptateur seulement, voir viewless.mts)
 installTicks();   // OFSI_TICKS (defaut : aucune) : surcharges a resultats identiques des noyaux de simulation (voir ticks.mts)
 
@@ -164,6 +165,8 @@ rl.on("line", (line) => { chain = chain.then(async () => {
           const i = (by * gw + bx) * 4; data[i] = n ? land / n : 0; data[i + 1] = n ? mine / n : 0; data[i + 2] = n ? ally / n : 0; data[i + 3] = n ? foe / n : 0;
         }
         out({ id: req.id, ok: true, gw, gh, blk, data: Array.from(data, (v) => Math.round(v * 100) / 100) }); break; }
+      case "views4": out({ id: req.id, ok: true, v: views4(env, req.agent ?? 0, { loc: req.loc ?? null, locSide: req.locSide, maxNaval: req.maxNaval, size: req.size }) }); break;   // profil v4 (adapter/views4.mts)
+      case "boat_track": out({ id: req.id, ok: true, t: boatTrack(env, req.agent ?? 0) }); break;   // suivi des transports (adapter/views4.mts)
       case "selftest_noise": { // provoque du bruit sur stdout (regression : AllianceExtensionExecution.console.info)
         console.info("[AllianceExtensionExecution] Player x or y is not alive"); console.table({ a: 1 }); process.stdout.write("[bruit direct]\n"); out({ id: req.id, ok: true, noise_sent: 3 }); break; }
       case "observe": out({ id: req.id, ok: true, obs: observe(env, req.agent, { grid: !!req.grid }) }); break;

@@ -7,8 +7,8 @@ from ofsi.rl2.vecenv2 import VecEnv2
 from ofsi.rl2.teacher_v2 import TeacherV2
 from ofsi.rl2 import space as S
 
-F16 = ("self", "players", "units", "atts", "bank", "grid")
-BOOL = ("pmask", "umask", "amask", "bmask", "type_mask")
+F16 = ("self", "players", "units", "atts", "bank", "grid") + (S.V4_F16 if S.V4 else ())      # v4 (OPT-IN) : vues et jetons navals en plus ; v2/v3 inchanges
+BOOL = ("pmask", "umask", "amask", "bmask", "type_mask") + (("nmask",) if S.V4 else ())
 
 
 def pack(o):
@@ -18,7 +18,7 @@ def pack(o):
 
 def unpack(shard, idx):
     o = {k: shard[k][idx].astype(np.float32) for k in F16}
-    for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)): o[k] = np.unpackbits(shard[k][idx])[:n].astype(bool)
+    for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)) + ((("nmask", S.N_NAV),) if S.V4 else ()): o[k] = np.unpackbits(shard[k][idx])[:n].astype(bool)
     o["ptr_mask"] = np.unpackbits(shard["ptr_mask"][idx])[:S.NT * S.NB].reshape(S.NT, S.NB).astype(bool); return o
 
 

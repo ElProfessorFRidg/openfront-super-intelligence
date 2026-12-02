@@ -180,6 +180,28 @@ Définition opérationnelle (mesurée, pas codée dans la politique) : un transp
 
 ---
 
+## ÉTAT D'AVANCEMENT (2026-12-02, chantier « profil v4 + suivi naval », sans entraînement ni collecte)
+
+### Fait [F] (code + tests ; détails et coûts : `docs/OBS_LIMITS.md` § Profil v4)
+* **Suivi des transports (§2.2-1)**, lecture seule, `adapter/views4.mts boatTrack` + commande `boat_track` ; activé par `OFSI_NAVAL_TRACK=1` (défaut en v4). Par transport propre : départ (tick, position, cible, troupes, navires de guerre adverses/propres à ≤ 130 tuiles du départ et de la cible), issue `arrive` / `coule` (`wasDestroyedByEnemy`, destructeur) / `annule` (retraite vue) / `capture` / `autre`, et compteurs du moteur (`stats.boats.trans`) pour mesurer les transports non vus. Journalisé de façon ADDITIVE : clé `naval_transports` par partie dans `eval_big` (+ `transports` dans les lignes de `--trace-decisions`) ; `python ofsi/rl2/obs_v4.py naval <fichier>` agrège. Vérifié sur Iceland (professeur v5, 150 décisions) : 3 arrivés et 2 annulés (annulation forcée par le test), cohérents avec le compteur moteur (5 « arrivés ou retours ») ; **issue « coulé » non exercée** (aucun navire adverse dans ces parties).
+* **Profil v4 opt-in** (`OFSI_OBS=v4`) : V1 (grille v3 exacte + 19 canaux sur le même réseau de cellules, masque `onmap`, coordonnées de carte), V2 régionale 32×32, V3 locale 64×64 tuiles (front visible le plus dense, sinon 1er candidat `boat`), V4 jetons navals (32, amis ET ennemis, propriétaire lié au jeton joueur) + 6 colonnes `boat` (distance départ→cible, navires de guerre à portée de la cible et du segment). Seulement ce qu'un humain voit (pas de troupes embarquées adverses, pas de santé, pas de routes adverses).
+* **Contrat de checkpoint** : champs `arch` v4 vérifiés à la construction (refus v3→v4 et v4→v3, refus d'un contrat modifié) ; `ofsi/rl2/obs_v4.py warm` démarre un v4 depuis un v3 : poids neufs de la 1re conv et des colonnes `boat` à zéro, jetons V2/V3/naval **fermés** (`v4_gate`) → logits identiques au bit (testé). Ouverture : `model.set_views(reg=True, loc=True, naval=True)` (ou `--open` du démarrage) ; la sortie change alors (attendu, à réentraîner).
+* **Non-régression** : diff_engine `--snaphash` identique (adaptateur, Iceland:20, 80 décisions) ; parties v3 code de référence vs code courant identiques au bit (observations + sorties, 120 décisions) ; snapshot complet du moteur identique v3 vs v4 à chaque décision ; `audit_obs_limits.py` en v3 inchangé à l'octet.
+* Tests : `OFSI_FRACS=fine python ofsi/rl2/test_obs_v4.py [--bench 60]` (identité, gardes, contenu des vues, suivi, micro-banc) et `OFSI_OBS=v4 python ofsi/rl2/test_obs_v4.py naval --map Iceland --seed difIcel --n 150 --cancel 2`.
+
+### Reste à faire [O]
+1. **Mesure de base naval** (§2.2-2) : rejouer/relancer des parties de sélection avec `OFSI_NAVAL_TRACK=1` (aucun effet sur le jeu, vérifié) → taux arrivé/coulé/annulé par agent, fréquence des départs « dangereux » ; vérifier à la main quelques « coulé » au visualiseur (critère §2.5 : accord ≥ 95 %).
+2. Collecte multi-vues commune puis ablation §1.6 (les shards actuels n'ont pas les vues v4).
+3. Vraie longueur de route (pathfinding mis en cache par composante) si la distance euclidienne s'avère insuffisante ; trames des unités alliées.
+4. Escorte : espace d'actions (proposition ci-dessous, **non implémentée**), puis contrôle causal §2.4-1.
+
+### Proposition d'espace d'actions pour l'escorte (design seulement, rien n'est codé)
+* Nouveau domaine de candidats `warship_dst` (≈ 16) : point d'eau le plus proche de la côte cible de chacun des k premiers candidats `boat`, points d'eau au milieu du segment départ→cible (même composante d'eau), en plus des 8 points actuels près de mes côtes ; légalité = celle du moteur (`move_warship` vers une eau de la composante du navire).
+* Nouveau type `MOVE_WARSHIPS_N` dans la hiérarchie existante type → pointeur → paramètre : pointeur = destination `warship_dst`, paramètre = nombre de navires (1, 2, 4, tous) pris parmi les PLUS PROCHES de la destination (sélection déterministe, observable). Pas de nouveau mécanisme de décodeur ; `MOVE_WARSHIPS` actuel conservé pour la compatibilité des checkpoints (nouveau type = nouvelle sortie de `type_head` → démarrage à chaud comme pour v4 : logit initial masqué).
+* Aucun couplage automatique transport↔escorte : la politique ordonne déplacement puis transport (même décision ou décisions suivantes). Vérification : `audit_actions.py` (légal, accepté par le moteur, unités effectivement déplacées).
+
+---
+
 ## Reproduire le sondage
 
 ```

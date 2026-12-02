@@ -18,7 +18,12 @@ def arch_from_state(sd, heads=None):
     """Architecture deduite des FORMES du state_dict (checkpoints anterieurs a `arch`). `heads` n'est pas deductible des formes : defaut 4 (valeur de tous les anciens checkpoints)."""
     d = sd["e_self.0.weight"].shape[0]; layers = 1 + max(int(k.split(".")[2]) for k in sd if k.startswith("enc.layers.")); ff = sd["enc.layers.0.linear1.weight"].shape[0]
     npl = int(sd["slot_pl.weight"].shape[0]); agg = int(sd["e_self.0.weight"].shape[1]) > 48
-    return {"d": int(d), "layers": int(layers), "heads": int(heads or DEFAULT_ARCH["heads"]), "ff": int(ff), "n_players": npl, "agg": bool(agg), "n_fracs": int(sd["param_head.2.weight"].shape[0])}
+    out = {"d": int(d), "layers": int(layers), "heads": int(heads or DEFAULT_ARCH["heads"]), "ff": int(ff), "n_players": npl, "agg": bool(agg), "n_fracs": int(sd["param_head.2.weight"].shape[0])}
+    if "conv_reg.0.weight" in sd:                           # profil v4 (modules ajoutes) : jamais confondu avec v3 meme sans `arch`
+        from ofsi.rl2.model import v4_arch
+        out.update({"obs": "v4", "grid_ch": 4 + int(sd["conv_x.weight"].shape[1]), "nv": int(sd["conv_x.weight"].shape[1]), "n_naval": int(sd["slot_nav.weight"].shape[0]), "fn": int(sd["e_nav.0.weight"].shape[1])})
+        out.update({k: v for k, v in v4_arch().items() if k not in out})
+    return out
 
 
 def build_model(payload, device="cpu"):

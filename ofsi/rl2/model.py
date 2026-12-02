@@ -26,8 +26,25 @@ def infer_ctx():
     return torch.inference_mode() if FASTINF else torch.no_grad()
 
 
+V4_VIEWS = ("g1x", "reg", "loc", "naval", "boatx")     # vues v4 « ouvrables » (buffer v4_gate, meme ordre) : canaux V1 supplementaires, V2, V3, jetons navals, colonnes `boat` enrichies
+
+
+def v4_arch():
+    """Champs `arch` propres au profil v4 (verifies au chargement, comme spawnfeat) : un checkpoint v3 n'est jamais charge comme v4 ni inversement."""
+    return {"obs": "v4", "views": list(V4_VIEWS), "grid_ch": S.G1C, "nv": S.NV, "n_naval": S.N_NAV, "fn": S.FN, "boatx": [S.BOATX_OFF, S.BOATX]}
+
+
 class PolicyV2(nn.Module):
-    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None, spawnfeat=None):
+    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None, spawnfeat=None, obs=None, views=None, grid_ch=None, nv=None, n_naval=None, fn=None, boatx=None):
+        # --- profil v4 (OPT-IN) : refus explicites AVANT toute construction (arch absent = reseau neuf ; arch d'un checkpoint = n_players renseigne) ---
+        if obs == "v4" and not S.V4: raise AssertionError(f"checkpoint au profil d'observation v4 : lancer avec OFSI_OBS=v4 (processus : OFSI_OBS={S.OBS_PROFILE})")
+        if S.V4 and obs != "v4" and n_players is not None:
+            raise AssertionError("checkpoint v2/v3 dans un processus OFSI_OBS=v4 : architecture incompatible ; demarrer depuis ce checkpoint avec ofsi/rl2/obs_v4.py warm (poids nouveaux a zero + vues masquees)")
+        if obs == "v4":
+            want = v4_arch()
+            for k, v in (("views", views), ("grid_ch", grid_ch), ("nv", nv), ("n_naval", n_naval), ("fn", fn), ("boatx", boatx)):
+                same = v is None or (list(v) == list(want[k]) if isinstance(v, (list, tuple)) else v == want[k])
+                assert same, f"arch v4 du checkpoint : {k}={v!r} != processus {want[k]!r} (contrat space.py V4 modifie depuis l'entrainement)"
         assert n_fracs in (None, len(S.FRACS)), f"grille de fractions du checkpoint ({n_fracs} niveaux) != processus ({len(S.FRACS)} : OFSI_FRACS={S.FRAC_PROFILE}) : lancer avec OFSI_FRACS={'fine' if n_fracs == 24 else 'v1'}"
         assert n_players in (None, S.N_PLAYERS) and agg in (None, bool(S.AGG)), f"profil d'observation du checkpoint (n_players={n_players}, agg={agg}) != profil du processus (n_players={S.N_PLAYERS}, agg={S.AGG}) : lancer avec OFSI_OBS={'v3' if (n_players or 0) > 24 else 'v2'}"
         assert spawnfeat in (None, S.SPAWNFEAT), f"checkpoint entraine avec OFSI_SPAWNFEAT={spawnfeat!r} != processus ({S.SPAWNFEAT!r}) : relancer avec OFSI_SPAWNFEAT={spawnfeat} (STR-047)"     # absent = checkpoint anterieur : pas de verification possible
@@ -55,6 +72,24 @@ class PolicyV2(nn.Module):
         self.register_buffer("uses_param", torch.as_tensor(S.USES_PARAM))
         no_ptr = torch.zeros(S.NT, dtype=torch.bool); no_ptr[list(S.NO_PTR)] = True
         self.register_buffer("no_ptr", no_ptr)
+        # --- PROFIL v4 (OPT-IN) : modules AJOUTES (aucun module v3 renomme ni redimensionne -> les poids v3 se copient tels quels, voir obs_v4.warm_start) ---
+        self.v4 = bool(S.V4)
+        if self.v4:
+            self.arch.update(v4_arch())
+            self.conv_x = nn.Conv2d(S.NV, 32, 3, padding=1, bias=False)                           # canaux V1 supplementaires, ajoutes a la sortie de conv[0] (grille v3)
+            self.conv_reg = nn.Sequential(nn.Conv2d(S.NV, 32, 3, padding=1), nn.GELU(), nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(64, d, 3, stride=2, padding=1))   # V2 -> 8x8
+            self.conv_loc = nn.Sequential(nn.Conv2d(S.NV, 32, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(64, d, 3, stride=2, padding=1))   # V3 -> 4x4
+            self.slot_reg, self.slot_loc, self.slot_nav = nn.Embedding(64, d), nn.Embedding(16, d), nn.Embedding(S.N_NAV, d)
+            self.e_nav = mlp(S.FN); self.kind4 = nn.Embedding(3, d)                                 # types de jetons regional / local / naval (separes de `kind` pour garder sa forme v3)
+            self.register_buffer("v4_gate", torch.ones(len(V4_VIEWS)))                             # 1 = vue donnee au reseau ; 0 = vue ABSENTE (calcul exactement v3), voir obs_v4.warm_start
+
+    def v4_open(self):
+        """Vues v4 ouvertes (dict nom -> bool), lu une fois par encodage."""
+        return dict(zip(V4_VIEWS, (bool(x) for x in self.v4_gate.tolist())))
+
+    def set_views(self, **kw):
+        """Ouvre / ferme des vues v4 : m.set_views(reg=True, loc=True, naval=True)."""
+        for k, v in kw.items(): self.v4_gate[V4_VIEWS.index(k)] = 1.0 if v else 0.0
 
     # ---------- encodage ----------
     def encode(self, o):
@@ -63,9 +98,22 @@ class PolicyV2(nn.Module):
         tok_p = self.e_pl(o["players"]) + self.kind.weight[1] + self.slot_pl.weight
         tok_u = self.e_un(o["units"]) + self.kind.weight[2] + self.slot_un.weight
         tok_a = self.e_at(o["atts"]) + self.kind.weight[3] + self.slot_at.weight
-        g = self.conv(o["grid"]).flatten(2).transpose(1, 2) + self.kind.weight[4] + self.slot_g.weight          # [B,64,d]
-        x = torch.cat([tok_s, tok_p, tok_u, tok_a, g], 1)
-        valid = torch.cat([torch.ones(B, 1, dtype=torch.bool, device=dev), o["pmask"], o["umask"], o["amask"], torch.ones(B, 64, dtype=torch.bool, device=dev)], 1)
+        if not self.v4:
+            g = self.conv(o["grid"]).flatten(2).transpose(1, 2) + self.kind.weight[4] + self.slot_g.weight          # [B,64,d]
+            x = torch.cat([tok_s, tok_p, tok_u, tok_a, g], 1)
+            valid = torch.cat([torch.ones(B, 1, dtype=torch.bool, device=dev), o["pmask"], o["umask"], o["amask"], torch.ones(B, 64, dtype=torch.bool, device=dev)], 1)
+        else:                                                                                                     # v4 : vue fermee = calcul v3 EXACT (memes operations, aucun jeton ajoute)
+            gate = self.v4_open(); h0 = self.conv[0](o["grid"][:, :4])
+            if gate["g1x"]: h0 = h0 + self.conv_x(o["grid"][:, 4:])
+            g = self.conv[1:](h0).flatten(2).transpose(1, 2) + self.kind.weight[4] + self.slot_g.weight
+            xs = [tok_s, tok_p, tok_u, tok_a, g]; one = lambda n: torch.ones(B, n, dtype=torch.bool, device=dev)
+            vs = [one(1), o["pmask"], o["umask"], o["amask"], one(64)]
+            if gate["reg"]: xs.append(self.conv_reg(o["grid_reg"]).flatten(2).transpose(1, 2) + self.kind4.weight[0] + self.slot_reg.weight); vs.append(one(64))
+            if gate["loc"]: xs.append(self.conv_loc(o["grid_loc"]).flatten(2).transpose(1, 2) + self.kind4.weight[1] + self.slot_loc.weight); vs.append(one(16))
+            if gate["naval"]: xs.append(self.e_nav(o["naval"]) + self.kind4.weight[2] + self.slot_nav.weight); vs.append(o["nmask"])
+            x = torch.cat(xs, 1); valid = torch.cat(vs, 1)
+            if not gate["boatx"]:                                                                                 # colonnes enrichies remises a zero (leur valeur en v3)
+                a, sz = S.OFF["boat"]; bk = o["bank"].clone(); bk[:, a:a + sz, S.BOATX_OFF:S.BOATX_OFF + S.BOATX] = 0; o = {**o, "bank": bk}
         if PACKENC and (PACKENC_TRAIN or not torch.is_grad_enabled()):                                                          # voir en-tete : jetons masques dans TOUTES les lignes retires (jeton 0 = soi, toujours present)
             keep = valid.any(0)
             if not bool(keep.all()): x = x[:, keep]; valid = valid[:, keep]

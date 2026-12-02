@@ -12,6 +12,8 @@ class _Proxy:
     def __init__(self, env, idx): self.env, self.idx = env, idx
     def cands(self, kind, **kw): return self.env.cands(kind, agent=self.idx, **kw)
     def grid2(self, **kw): return self.env.grid2(agent=self.idx, **kw)
+    def views4(self, **kw): return self.env.views4(agent=self.idx, **kw)            # profil v4 (OPT-IN)
+    def boat_track(self, **kw): return self.env.boat_track(agent=self.idx, **kw)
     def step_state(self, ticks=1, intents=None, **kw): raise RuntimeError("le pas de jeu est pilote par MultiSession")
     def close(self): pass
 
@@ -33,7 +35,7 @@ class MultiSession:
         rng = random.Random(seed); idx = list(range(len(c))); rng.shuffle(idx); idx = sorted(idx[:64]); sp = [(c[i] % W, c[i] // W, sizes[of[i]] / land, c[i]) for i in idx]
         s0 = e.step_state(1, agent=0)
         for i, v in enumerate(self.views):
-            v.cid, v.cfg, v.land_total, v.spawn_cands, v.W, v.H = self.cids[i], cfg, land, sp, W, r["mapH"]; v.step_i = 0; v.cache = {}; v.grid_at = -99
+            v.cid, v.cfg, v.land_total, v.spawn_cands, v.W, v.H = self.cids[i], cfg, land, sp, W, r["mapH"]; v.step_i = 0; v.cache = {}; v.grid_at = -99; v.v4 = None
             v.last = s0 if i == 0 else {**s0, **{k2: e.state2(i)[k2] for k2 in ("state", "costs")}}
         self.steps = 0; self.winner = None; self.spawn_missing = []; self.tick = s0["tick"]
         return [v.observe() for v in self.views]

@@ -237,7 +237,7 @@ def run_case(case, a, ref_daemon, ref_env, inject=None):
     if ref and ref[-1].get("d") == "exception": return {"case": case, "seed": seed, "identical": False, "error_ref": ref[-1]["error"]}
     acts = [r["actions"] for r in ref if "actions" in r]
     fast_env = {"OFSI_FAST": a.fast}; fast_env.update(dict(kv.split("=", 1) for kv in a.fast_env))
-    fst, t_fast, info, fired = run_lane("osi/daemon.mts", fast_env, cfg, seed, a.horizon, a.decide_every, actions=acts, inject=inject, reuse=a.reuse if a.fast_reuse is None else a.fast_reuse,
+    fst, t_fast, info, fired = run_lane(f"{a.fast_dir}/daemon.mts", fast_env, cfg, seed, a.horizon, a.decide_every, actions=acts, inject=inject, reuse=a.reuse if a.fast_reuse is None else a.fast_reuse,
                                          warmup=[parse_case(c, a.difficulty) for c in a.fast_warmup.split(",") if c])
     div = compare(ref, fst)
     cov = {"cands": {}, "alliance_info": 0, "allies_max": 0, "self_tiles_max": 0, "grid2": 0, "nonempty_cands": {}}       # ce que la partie a REELLEMENT exerce
@@ -273,6 +273,7 @@ def main():
     ap.add_argument("--reuse", type=int, default=0); ap.add_argument("--fast-reuse", type=int, default=None, help="parties prealables cote rapide seulement (defaut = --reuse) : ex. reference neuve vs demon reutilise")
     ap.add_argument("--fast-warmup", default="", help="cote rapide seulement : parties prealables sur ces cas (ex. Iceland:20,Iceland:20:compact) dans le meme demon")
     ap.add_argument("--sync", action="store_true")
+    ap.add_argument("--fast-dir", default="osi", help="dossier de l'adaptateur de la voie rapide dans vendor/openfront-engine (defaut osi ; ex. une copie de adapter/ d'un worktree, sans toucher osi/ pendant une collecte)")
     ap.add_argument("--snaphash", action="store_true", help="compare aussi l'empreinte du snapshot COMPLET du moteur a chaque decision (exige un adaptateur avec la commande snaphash des deux cotes, ex. --ref-mode flag ou --ref-rev recente)")
     ap.add_argument("--teacher-seed", type=int, default=1)
     ap.add_argument("--inject", default=None, help="KIND@D : divergence volontaire cote rapide (test negatif)")
@@ -281,7 +282,8 @@ def main():
     a = ap.parse_args()
     global SNAPHASH, TEACHER_SEED; SNAPHASH, TEACHER_SEED = a.snaphash, a.teacher_seed
     if a.sync: sync_adapter()
-    if tree_hash(ROOT / "adapter") != tree_hash(ENGINE / "osi"): sys.exit("osi/ (voie rapide) differe de adapter/ : relancer avec --sync")
+    if a.sync and a.fast_dir != "osi": sys.exit("--sync ne s'applique qu'a osi/")
+    if tree_hash(ROOT / "adapter") != tree_hash(ENGINE / a.fast_dir): sys.exit(f"{a.fast_dir}/ (voie rapide) differe de adapter/ : relancer avec --sync (osi/) ou recopier adapter/")
     if a.ref_mode == "frozen": d, sha = export_ref(a.ref_rev); ref_daemon = f"{d.name}/daemon.mts"; ref_env = {"OFSI_FAST": None}
     else: sha = "osi(courant)"; ref_daemon = "osi/daemon.mts"; ref_env = {"OFSI_FAST": "0"}
     ref_env.setdefault("OFSI_TICKS", None)                      # la reference n'herite jamais des surcharges de ticks (adapter/ticks.mts) du shell

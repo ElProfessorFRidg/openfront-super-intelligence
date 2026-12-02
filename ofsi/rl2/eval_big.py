@@ -88,6 +88,8 @@ def integrity_block(spec, agent, horizon, cfg, sess, tile_chosen, tile_accepted,
 def play(job):
     import torch; torch.set_num_threads(1)
     from ofsi.rl2.env2 import Session
+    from ofsi.rl2 import env2 as _E2
+    from ofsi.rl2.obs_v4 import naval_summary as _naval_summary
     from ofsi.rl2.league import make_agent
     from ofsi.rl2 import space as S
     spec, agent, horizon = job[:3]; opts = job[3] if len(job) > 3 else {}; n_trace = int(opts.get("trace_decisions") or 0); dtrace = []      # 4e element optionnel (additif) : {"trace_decisions": N}
@@ -151,6 +153,8 @@ def play(job):
                               "out_n": len(st["outgoingAttacks"]), "acts": [S.TYPES[a[0]] for a in acts], "nalive": st.get("nOthersAlive")})
             r = sess.apply(acts); steps += 1
             if steps <= n_trace: dtrace.append(_trace_record(S, steps - 1, obs, st, cands, acts, _inv0, sess.invalid_exec))      # STR-002/051 : trace optionnelle, lecture seule
+            if steps <= n_trace and _E2.NAVAL_TRACK and not was:                                                                  # ADDITIF (OFSI_NAVAL_TRACK=1) : departs / issues de transports vus a ce pas
+                _ls = sess.naval_log.get("last_step") or {}; dtrace[-1]["transports"] = {"departs": _ls.get("started", []), "issues": _ls.get("done", [])}
             if "self" in st and not was and "self" in r["state"]: ledger.step(st, costs, cands, acts, r["state"])
             if was:
                 sess.spawn_wait(); r = sess.last
@@ -171,7 +175,8 @@ def play(job):
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "spawn": spawn_info, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
                 "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "tuiles_hist": tiles_hist, "tuiles_hist_pas": 25, "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE,
-                "integrite": integrity_block(spec, agent, horizon, cfg, sess, spawn_tile_chosen, spawn_tile_accepted, spawn_tile_exposed, end, res["tick"], steps), **({"_trace_decisions": dtrace} if n_trace else {})}
+                "integrite": integrity_block(spec, agent, horizon, cfg, sess, spawn_tile_chosen, spawn_tile_accepted, spawn_tile_exposed, end, res["tick"], steps), **({"_trace_decisions": dtrace} if n_trace else {}),
+                **({"naval_transports": _naval_summary(sess.naval_log)} if _E2.NAVAL_TRACK else {})}      # ADDITIF : suivi des transports (OFSI_NAVAL_TRACK=1 ; ofsi/rl2/obs_v4.py naval_summary)
     except Exception as e:
         import traceback; return {"spec": spec, "error": (str(e) + "\n" + traceback.format_exc())[:4000]}      # traceback COMPLETE (la troncature a 300 caracteres cachait la cause de l'erreur Windows)
     finally:

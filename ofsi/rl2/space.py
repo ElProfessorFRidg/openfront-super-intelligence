@@ -6,7 +6,9 @@ import numpy as np
 # --- PROFIL D'OBSERVATION (variable d'environnement OFSI_OBS) : v2 = 24 joueurs (historique, tous les anciens checkpoints) ; v3 = 64 joueurs listes par PERTINENCE STRATEGIQUE + resume agrege des joueurs restants.
 # Un processus = un profil (les dimensions du reseau en dependent) ; les checkpoints enregistrent le leur (`arch.n_players`, `arch.agg`).
 OBS_PROFILE = os.environ.get("OFSI_OBS", "v2")
-N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if OBS_PROFILE == "v3" else 24)); AGG = OBS_PROFILE == "v3" or os.environ.get("OFSI_AGG") == "1"
+# v4 (OPT-IN, docs/PLAN_VISION_ET_INVASION.md) = v3 (memes 64 joueurs + agregat) + vues geographiques multi-echelles + jetons navals + candidats `boat` enrichis (bloc V4 plus bas).
+V4 = OBS_PROFILE == "v4"
+N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if OBS_PROFILE in ("v3", "v4") else 24)); AGG = OBS_PROFILE in ("v3", "v4") or os.environ.get("OFSI_AGG") == "1"
 
 M_SUB = 3                                   # actions par decision (autoregressif, doublons de type interdits)
 FRAC_PROFILE = os.environ.get("OFSI_FRACS", "v1")      # "v1" : 5 fractions historiques (5, 15, 30, 50, 80 %) ; "fine" : 24 niveaux GEOMETRIQUES de 0,05 % a 95 % (mesure sur le professeur v5 : fraction mediane d'expansion neutre 0,4 %, bateaux 0,2 %, attaque de joueur 11 % ; la grille v1 sur-envoie jusqu'a ×12)
@@ -41,6 +43,22 @@ N_UNITS, N_ATT = 48, 16
 FP, FU, FA = 28, 20, 6
 S_DIM = 48 + (8 if AGG else 0)
 G = 32                                      # grille geographique GxG, 4 canaux
+
+# --- PROFIL v4 (OFSI_OBS=v4 uniquement ; v2/v3 strictement inchanges) -------------------------------------------------------------------------
+# Toutes les entrees v4 viennent de adapter/views4.mts (lecture seule, ce qu'un humain voit a l'ecran). Contrat :
+#   grid     [G1C, 32, 32] : canaux 0..3 = grille v3 EXACTE (grid2 : terre, moi, allie, autre ; rafraichie tous les 5 pas) + V4_CH sur le MEME reseau de cellules (blk carre :
+#                            proportions de la carte conservees, coin haut-gauche ; canal `onmap` = 1 sur la carte, 0 dans le remplissage)
+#   grid_reg [NV, 32, 32]  : V2 regionale, carre centre sur la boite de mon territoire + 50 % (cote >= 64 tuiles) ; map_x/map_y/scale = position en coordonnees de CARTE
+#   grid_loc [NV, 32, 32]  : V3 locale, 64 x 64 tuiles (2 tuiles/cellule) autour du front visible le plus dense (grille v3), sinon de la cote du 1er candidat `boat`, sinon de mon territoire
+#   naval    [N_NAV, FN] + nmask : unites navales VISIBLES (navires de guerre, transports, marchands, ports) de TOUS les joueurs ; tri : adverses d'abord, puis distance a mon territoire
+#   bank[boat, BOATX_OFF:BOATX_OFF+BOATX] : distance depart->cible (borne inf. de la route), navires de guerre adverses/propres a portee de la cible et du segment
+V4_CH = ("onmap", "land", "shore", "mine", "ally", "hostile", "neutral", "my_landmass", "my_water", "my_struct", "hostile_struct", "my_port", "hostile_port", "my_ships",
+         "hostile_warship", "hostile_transport", "map_x", "map_y", "scale")         # = adapter/views4.mts V4_CH (verifie a chaque appel par env2)
+NV = len(V4_CH); G1C = 4 + NV
+N_NAV, FN = 32, 16
+NAV_T = ("Warship", "Transport", "Trade Ship", "Port")
+BOATX_OFF, BOATX = 10, 6                    # colonnes de la banque `boat` TOUJOURS nulles en v2/v3 (10 caracteristiques utilisees sur FC=24)
+V4_F16 = ("grid_reg", "grid_loc", "naval")   # cles flottantes AJOUTEES en v4 (en plus de `grid` elargie) ; masque booleen ajoute : nmask
 
 
 def lg(x, s): return math.log1p(max(0.0, float(x))) / s
@@ -115,7 +133,8 @@ def build_obs(st, costs, cands, ctx):
         pm[T[t], o:o + sz] = m; tm[T[t]] = bool(m.any())
     if spawn_phase:
         ptr("SPAWN", "spawn"); tm[T["STOP"]] = False
-        return {"self": sv, "players": players, "pmask": pmask, "units": units, "umask": umask, "atts": atts, "amask": amask, "bank": bank, "bmask": bmask, "type_mask": tm, "ptr_mask": pm, "grid": ctx["grid"]}
+        o = {"self": sv, "players": players, "pmask": pmask, "units": units, "umask": umask, "atts": atts, "amask": amask, "bank": bank, "bmask": bmask, "type_mask": tm, "ptr_mask": pm, "grid": ctx["grid"]}
+        return _v4_extend(o, st, cands, ctx, pl) if V4 else o
     tm[T["STOP"]] = True
     P = lambda key: np.array([bool(p[key]) for p in pl] + [False] * (N_PLAYERS - len(pl)), bool)
     notal = np.array([not p["allied"] for p in pl] + [False] * (N_PLAYERS - len(pl)), bool)
@@ -140,7 +159,47 @@ def build_obs(st, costs, cands, ctx):
     ptr("EMOJI", "players", P("canEmoji"))
     ptr("EMBARGO_ON", "players", P("canEmbargo") & ~P("embargoedByMe")); ptr("EMBARGO_OFF", "players", P("embargoedByMe"))
     if s["canEmbargoAll"]: tm[T["EMBARGO_ALL_ON"]] = True; tm[T["EMBARGO_ALL_OFF"]] = True
-    return {"self": sv, "players": players, "pmask": pmask, "units": units, "umask": umask, "atts": atts, "amask": amask, "bank": bank, "bmask": bmask, "type_mask": tm, "ptr_mask": pm, "grid": ctx["grid"]}
+    o = {"self": sv, "players": players, "pmask": pmask, "units": units, "umask": umask, "atts": atts, "amask": amask, "bank": bank, "bmask": bmask, "type_mask": tm, "ptr_mask": pm, "grid": ctx["grid"]}
+    return _v4_extend(o, st, cands, ctx, pl) if V4 else o
+
+
+def _lc(n): return min(1.0, math.log1p(max(0, n)) / math.log(9.0))
+
+
+def _seg_d2(px, py, ax, ay, bx, by):
+    """Distance euclidienne au carre du point P au segment AB."""
+    vx, vy = bx - ax, by - ay; L = vx * vx + vy * vy; t = 0.0 if L <= 0 else max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / L))
+    qx, qy = ax + t * vx - px, ay + t * vy - py; return qx * qx + qy * qy
+
+
+def boat_extra(c, ws, W, H, rng):
+    """Enrichissement v4 d'un candidat `boat` (BOATX valeurs) a partir de positions VISIBLES : distance depart->cible / max(W,H) (borne inferieure de la route ; le moteur choisit le
+    chemin), navires de guerre adverses a portee de la cible, adverses a portee du segment depart->cible, propres a portee du segment, propres a portee de la cible (echelle log), 1 (present).
+    ws = [[x, y, rel]] (rel 0 = moi, 1 = allie, 2 = autre) ; rng = portee de ciblage des navires de guerre (moteur, warshipTargettingRange)."""
+    mx = float(max(W, H, 1)); r2 = float(rng) ** 2; dx, dy = c["x"], c["y"]
+    sx, sy = (c["src"] % W, c["src"] // W) if isinstance(c.get("src"), (int, float)) and not isinstance(c.get("src"), bool) else (dx, dy)
+    hd = sum(1 for w in ws if w[2] == 2 and (w[0] - dx) ** 2 + (w[1] - dy) ** 2 <= r2); md = sum(1 for w in ws if w[2] == 0 and (w[0] - dx) ** 2 + (w[1] - dy) ** 2 <= r2)
+    hs = sum(1 for w in ws if w[2] == 2 and _seg_d2(w[0], w[1], sx, sy, dx, dy) <= r2); ms = sum(1 for w in ws if w[2] == 0 and _seg_d2(w[0], w[1], sx, sy, dx, dy) <= r2)
+    return [math.hypot(dx - sx, dy - sy) / mx, _lc(hd), _lc(hs), _lc(ms), _lc(md), 1.0]
+
+
+def _v4_extend(o, st, cands, ctx, pl):
+    """Ajoute les entrees v4 a l'observation v3 `o`. Aucune entree v3 n'est modifiee, sauf les colonnes BOATX de la banque `boat` (TOUJOURS nulles en v3).
+    ctx['v4'] = sortie decodee de views4 (env2.Session._views4) ; absente (phase d'apparition, agent mort) -> vues et jetons navals nuls."""
+    v = ctx.get("v4") or {}; W, H = st["map"]["w"], st["map"]["h"]; mx = float(max(W, H, 1)); z = lambda: np.zeros((NV, G, G), np.float32)
+    o["grid"] = np.concatenate([np.asarray(ctx["grid"], np.float32), v["g1x"] if "g1x" in v else z()], 0)
+    o["grid_reg"] = v["g2"] if "g2" in v else z(); o["grid_loc"] = v["g3"] if "g3" in v else z()
+    nav = np.zeros((N_NAV, FN), np.float32); nm = np.zeros(N_NAV, bool)
+    slot = {p["id"]: i for i, p in enumerate(pl)}; me = v.get("me") or {}; cx, cy = me.get("cx", W / 2), me.get("cy", H / 2)
+    for i, r in enumerate((v.get("naval") or [])[:N_NAV]):
+        ti, rel, oid, x, y, lvl = r; k = slot.get(oid); f = [0.0] * FN; f[int(ti)] = 1.0; f[4 + int(rel)] = 1.0
+        f[7:15] = [x / W, y / H, lvl / 5.0, float(k is not None), (k + 1) / N_PLAYERS if k is not None else 0.0, math.hypot(x - cx, y - cy) / mx, 0.0, 1.0]
+        nav[i] = f; nm[i] = True
+    o["naval"] = nav; o["nmask"] = nm
+    if "warships" in v:
+        a, sz = OFF["boat"]
+        for i, c in enumerate(cands.get("boat", [])[:sz]): o["bank"][a + i, BOATX_OFF:BOATX_OFF + BOATX] = boat_extra(c, v["warships"], W, H, v.get("range") or 130)
+    return o
 
 
 def decode(t, ptr_idx, param, st, cands, me_units):
