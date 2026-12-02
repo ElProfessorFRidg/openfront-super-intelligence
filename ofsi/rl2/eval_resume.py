@@ -55,7 +55,7 @@ def load_partial(part, meta_path, meta, adopt=False):
 
 
 class SwitchAgent:
-    """Echange d'agent a etat egal : A decide jusqu'a la decision K (nombre d'appels a act), B ensuite. Les deux agents voient tout l'historique de la partie (seul le decideur change). Pas de planificateur."""
+    """Echange d'agent a etat egal : A decide jusqu'a la decision K (nombre d'appels a act), B ensuite. Seul l'agent ACTIF appelle `act` (l'autre ne voit PAS les observations intermediaires : correct pour des agents sans etat comme NeuralAgent/TeacherAgent v5 sans memoire ; a revoir pour un agent a etat, STR-049). Pas de planificateur."""
     def __init__(self, a, b, k): self.a, self.b, self.k, self.n = a, b, k, 0
     def act(self, obs, st, costs, cands):
         self.n += 1; return (self.a if self.n <= self.k else self.b).act(obs, st, costs, cands)

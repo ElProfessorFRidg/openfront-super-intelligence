@@ -35,7 +35,8 @@ def main():
             if r is not None: R.append(r)
             if (i + 1) % 200 == 0: print(i + 1, len(R), flush=True)
     maps = [r.pop("map") for r in R]; n = len(R); D = {k: np.stack([r[k] for r in R]) for k in R[0]}
-    D.update({"reward": np.zeros(n, np.float32), "ret": np.zeros(n, np.float32), "ep": np.arange(n, dtype=np.int32) + 9000000, "step": np.zeros(n, np.int32), "win": np.zeros(n, np.int8), "last": np.ones(n, np.int8)})
+    D.update({"reward": np.zeros(n, np.float32), "ret": np.zeros(n, np.float32), "ep": np.arange(n, dtype=np.int32) + 9000000 + (a.seed0 % 100000) * 1000, "outcome_unknown": np.ones(n, np.int8),   # STR-048 : win/ret/reward NE SONT PAS des issues (partie non jouee) ; ids uniques par seed0
+        "step": np.zeros(n, np.int32), "win": np.zeros(n, np.int8), "last": np.ones(n, np.int8)})
     np.savez_compressed(out / "spawn_shard_0000.npz", **D); (out / "meta.json").write_text(json.dumps({"n": n, "maps": maps, "seed0": a.seed0, "teacher": "v5"}))
     print("ok", n)
 

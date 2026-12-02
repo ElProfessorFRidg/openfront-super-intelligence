@@ -22,5 +22,44 @@ def test_start_resets_grid():
     assert "self.grid = np.zeros" in src
 
 
+def test_engine_session_reuse_no_grid_leak():
+    """STR-046 (moteur reel) : Session reutilisee A->B ; l'observation d'apparition de B doit etre identique a celle d'une Session neuve B."""
+    from ofsi.rl2.env2 import Session
+    from ofsi.rl2.teacher_v5 import TeacherV5
+    cfgA = {"map": "Europe", "bots": 20, "difficulty": "Medium", "overtime": True}; cfgB = {"map": "Iceland", "bots": 20, "difficulty": "Medium", "overtime": True}
+    reused = Session(20, 80)
+    try:
+        obs = reused.start(cfgA, "str046a"); st, costs, cands = reused.cur; A = TeacherV5(seed=1).act(obs, st, costs, cands); reused.apply(A); reused.spawn_wait()
+        for _ in range(3): obs = reused.observe(); st, costs, cands = reused.cur; reused.apply(TeacherV5(seed=2).act(obs, st, costs, cands))
+        obs = reused.observe(); assert float(np.abs(reused.grid).sum()) > 0, "precondition : la grille de A doit etre non nulle"
+        ob = reused.start(cfgB, "str046b")
+    finally: pass
+    fresh = Session(20, 80)
+    try: of = fresh.start(cfgB, "str046b")
+    finally: pass
+    try:
+        assert np.array_equal(ob["grid"], of["grid"]), "fuite de la grille de l'episode precedent au spawn"
+        for k in ("self", "players", "bank", "ptr_mask"): assert np.array_equal(ob[k], of[k]), k
+    finally: reused.close(); fresh.close()
+
+
+def test_checkpoint_records_and_checks_spawnfeat():
+    """STR-047 : arch enregistre SPAWNFEAT ; un checkpoint entraine avec un autre profil est refuse, un ancien checkpoint sans champ reste chargeable."""
+    from ofsi.rl2.model import PolicyV2
+    from ofsi.rl2 import space as S
+    m = PolicyV2(d=32, layers=1, heads=2, ff=64); assert m.arch["spawnfeat"] == S.SPAWNFEAT
+    other = "share" if S.SPAWNFEAT == "legacy" else "legacy"
+    try: PolicyV2(**{**m.arch, "spawnfeat": other}); raise SystemExit("refus attendu")
+    except AssertionError: pass
+    a = dict(m.arch); a.pop("spawnfeat"); PolicyV2(**a)
+
+
+def test_float16_roundtrip_spawn_fields():
+    """STR-047 : le descripteur de masse 'legacy' (~1e-7) se degrade en float16 (shards), le descripteur 'share' non."""
+    shares = np.array([0.41, 0.45, 0.49, 0.31, 0.26], np.float32); legacy = shares / 1_000_000
+    assert len(set(np.float16(shares).tolist())) == 5, "le descripteur share doit rester discriminant"
+    assert len(set(np.float16(legacy).tolist())) < 5, "le descripteur legacy perd de la resolution en float16 (valeurs distinctes fusionnees)"
+
+
 if __name__ == "__main__":
-    test_manifest_hashes_nested_agents_and_spawnfeat(); test_start_resets_grid(); print("OK 2 tests")
+    for _n in [x for x in list(globals()) if x.startswith("test_")]: globals()[_n](); print("ok", _n)
