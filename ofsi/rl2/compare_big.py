@@ -1,6 +1,9 @@
 """Comparaison APPARIEE de deux sorties eval_big.py (memes specs) : survie, victoires, part de territoire ; McNemar exact bilateral. Usage : compare_big.py REF.json CAND.json [--allow-profile-mismatch]
 Garde d'integrite : REFUS (code 5) si les profils (`obs_profile`, `spawnfeat`) des deux JSON different ; un ancien JSON sans `spawnfeat` est traite comme `legacy`. `--allow-profile-mismatch` force la comparaison
-(a reserver aux comparaisons VOULUES entre profils, ex. bras hybride share vs dagger3 legacy) ; les autres differences d'identite (fractions, horizon, code, moteur) sont signalees sans refus."""
+(a reserver aux comparaisons VOULUES entre profils, ex. bras hybride share vs dagger3 legacy) ; les autres differences d'identite (fractions, horizon, code, moteur) sont signalees sans refus.
+Option ADDITIVE `--mde G` (gain absolu minimal d'interet, fraction : 0.10 = 10 points ; STR-062/070, docs/PROTOCOLE_COMPARAISON.md) : ajoute, apres chaque ligne McNemar, la puissance
+CONDITIONNELLE au nombre observe de paires discordantes (ofsi/rl2/power.py) et l'avertissement « NON CONCLUANT : puissance insuffisante » si elle est < --mde-power.
+Sans --mde, la sortie et le comportement sont strictement inchanges ; avec --mde, le test et la p-value ne changent pas."""
 import sys, json, argparse
 from math import comb
 
@@ -47,8 +50,23 @@ def check_profiles(dr, dc, allow=False):
     return diff
 
 
+def mde_line(b, c, n, mde, alpha=0.05, target=0.8):
+    """Ligne de diagnostic de puissance (--mde) ; import paresseux : le chemin sans --mde n'importe rien de plus."""
+    import pathlib
+    if str(pathlib.Path(__file__).resolve().parents[2]) not in sys.path: sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+    from ofsi.rl2.power import mde_check
+    m = mde_check(b, c, n, mde, alpha, target)
+    s = (f"puissance (gain minimal +{100 * mde:.1f} pts, alpha {alpha}) conditionnelle a D={m['D']} paires discordantes : {m['puissance_conditionnelle']:.2f}"
+         f" ; requis ~{m['D_requis']} discordantes, soit ~{m['n_requis_stable']} paires a discordance {m['discordance_hyp']:.2f}")
+    if m["insuffisante"]: s += " ; NON CONCLUANT : puissance insuffisante" + (" (non significatif = incertain, PAS une egalite)" if m["p"] > alpha else " (significatif malgre une puissance faible : effet probablement surestime, a confirmer)")
+    return s
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true"); a = ap.parse_args(argv)
+    ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true")
+    ap.add_argument("--mde", type=float, default=None, help="gain absolu minimal d'interet (fraction, 0 < G <= 1) : signale une puissance insuffisante (additif, sans effet sur le test)")
+    ap.add_argument("--mde-power", type=float, default=0.8); ap.add_argument("--mde-alpha", type=float, default=0.05); a = ap.parse_args(argv)
+    if a.mde is not None and not 0 < a.mde <= 1: ap.error("--mde est une FRACTION dans ]0, 1] (0.10 = 10 points)")
     dr, dc = json.load(open(a.ref)), json.load(open(a.cand)); check_profiles(dr, dc, a.allow_profile_mismatch)
     for w in identity_warnings(dr, dc): print("identite differente (non bloquant) : " + w)
     R, C = load(a.ref), load(a.cand); ids = sorted(set(R) & set(C))
@@ -57,6 +75,7 @@ def main(argv=None):
     for key, lab in (("survit", "survie"), ("win", "victoire")):
         cand = sum(1 for i in ids if C[i][key] and not R[i][key]); ref = sum(1 for i in ids if R[i][key] and not C[i][key])
         print(f"{lab}: ref {sum(R[i][key] for i in ids)}/{len(ids)}  cand {sum(C[i][key] for i in ids)}/{len(ids)}  cand-seul {cand} ref-seul {ref}  McNemar p={mc(cand, ref):.4f}")
+        if a.mde is not None: print("  " + mde_line(cand, ref, len(ids), a.mde, a.mde_alpha, a.mde_power))
     import collections
     for nm, D in (("ref", R), ("cand", C)):
         c = collections.Counter(D[i]["end"] for i in ids); t = collections.defaultdict(list)
