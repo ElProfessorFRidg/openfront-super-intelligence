@@ -69,7 +69,16 @@ def install_self(home):
     dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(parents=True, exist_ok=True)
     src = pathlib.Path(sys.executable).resolve()
     if src == dst.resolve(): return str(dst)
-    tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp); os.replace(tmp, dst); return str(dst)
+    for old in dst.parent.glob(dst.name + ".old-*"):                     # anciennes copies mises de cote (plus utilisees apres redemarrage)
+        try: old.unlink()
+        except OSError: pass
+    tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp)
+    try: os.replace(tmp, dst)
+    except PermissionError:
+        # Windows : un EXE EN COURS D'EXECUTION (superviseur, etape GPU detachee...) ne peut pas etre ecrase, mais il peut etre RENOMME :
+        # l'ancien est mis de cote (supprime au prochain lancement), le nouveau prend sa place ; les processus deja lances gardent l'ancien.
+        dst.replace(dst.with_name(f"{dst.name}.old-{os.getpid()}")); os.replace(tmp, dst)
+    return str(dst)
 
 
 def installed_copy_outdated(home):

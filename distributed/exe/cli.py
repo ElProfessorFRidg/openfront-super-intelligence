@@ -120,7 +120,10 @@ def _already_installed(home):
     try:
         if core.installed_copy_outdated(home):                # nouvel EXE : le worker qu'il contient remplace l'ancien (arret propre, copie, redemarrage plus bas)
             was = sup.status(home)["running"]
-            if was: sup.request_stop(home, 120)
+            if was:
+                print("  Mise a jour : arret propre du worker en cours (checkpoint)...", flush=True)
+                sup.request_stop(home, 120)
+                if sup.status(home)["running"]: sup.force_stop(home)    # l'ancien superviseur ne doit pas survivre (il relancerait l'ancien worker)
             core.install_self(home); print("  Mise a jour : worker remplace par cette version" + (" (redemarrage)" if was else ""))
     except Exception as e: print(f"  Mise a jour : impossible de remplacer la copie installee ({e})")
     if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker

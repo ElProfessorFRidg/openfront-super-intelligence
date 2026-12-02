@@ -886,3 +886,22 @@ class RelaunchUpdatesWorkerTests(unittest.TestCase):
                 core.install_self(home); self.assertFalse(core.installed_copy_outdated(home))
                 new.write_bytes(b"v3" * 100); self.assertTrue(core.installed_copy_outdated(home))   # meme taille, contenu different
             self.assertFalse(core.installed_copy_outdated(home))                    # hors EXE compile : jamais
+
+
+class InstallSelfLockedTests(unittest.TestCase):
+    def test_running_exe_is_renamed_not_overwritten(self):
+        """Windows : WinError 5 en ecrasant bin/OFSI-Setup.exe en cours d'execution (mesure le 2026-12-02) -> l'ancien est renomme."""
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); new = pathlib.Path(d) / "dl" / "OFSI-Setup.exe"; new.parent.mkdir(); new.write_bytes(b"new")
+            dst = pathlib.Path(d) / "bin" / ("OFSI-Setup.exe" if core.IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(); dst.write_bytes(b"old")
+            real = os.replace; n = {"c": 0}
+            def locked(a, b):
+                if pathlib.Path(b) == dst and pathlib.Path(a).name.endswith(".part") and n["c"] == 0: n["c"] += 1; raise PermissionError(5, "Acces refuse")
+                return real(a, b)
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)), mock.patch.object(core.os, "replace", locked):
+                core.install_self(home)
+            self.assertEqual(dst.read_bytes(), b"new"); olds = list(dst.parent.glob(dst.name + ".old-*")); self.assertEqual(len(olds), 1)
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)):
+                core.install_self(home)
+            self.assertEqual(list(dst.parent.glob(dst.name + ".old-*")), [])        # nettoye au lancement suivant
