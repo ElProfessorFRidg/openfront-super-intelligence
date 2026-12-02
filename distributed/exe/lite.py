@@ -30,7 +30,7 @@ def inspect(home, a, cfg):
     else: plan["components"]["exes"] = {"action": "missing", "detail": "aucun EXE local et aucune URL de release (--url / OFSI_RELEASE_URL / lite.json)"}
     from distributed.exe import runtime
     bundle = pathlib.Path(a.bundle).resolve() if a.bundle else (src / "bundle")
-    variant = a.variant or runtime.choose_variant()["variant"]; plan["variant"] = variant
+    variant = a.variant or runtime.choose_variant(log=lambda m: print(m, flush=True))["variant"]; plan["variant"] = variant
     ins = runtime.Installer(home, variant, cfg, str(bundle) if (bundle / "bundle.json").exists() else None, allow_unsigned=a.allow_unsigned, public_key=pk)
     if (ins.p.meta).exists() and ins.verify()["ok"]: plan["components"]["runtime"] = {"action": "local", "detail": f"runtime {variant} sain : {ins.p.root}"}
     elif ins.bundle: plan["components"]["runtime"] = {"action": "local-source", "detail": f"installation hors ligne depuis {ins.bundle}"}

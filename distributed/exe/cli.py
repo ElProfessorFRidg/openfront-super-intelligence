@@ -253,7 +253,7 @@ def _runtime_cmd(a, home, as_json):
         sk = open(a.secret_key_file).read().strip() if a.secret_key_file else None
         m = runtime.build_bundle(a.out, (a.variant or "cpu"), secret_hex=sk, proxy=cfg.get("proxy", ""), python_archive=a.python_archive, log=(lambda *x: print(*x, file=sys.stderr)))
         core.emit({"ok": True, "files": len(m["files"]), "signed": bool(m.get("signature")), "variant": m["variant"]}, as_json, f"Bundle {m['variant']} : {len(m['files'])} fichiers" + (" signe" if m.get("signature") else " NON signe")); return core.EXIT_OK
-    variant = (a.variant or runtime.choose_variant()["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
+    variant = (a.variant or runtime.choose_variant(log=lambda m: print(m, flush=True))["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
     if not variant: core.emit({"ok": False, "error": "aucun runtime installe : `runtime install`"}, as_json, "Aucun runtime installe : `runtime install`."); return core.EXIT_PREREQ
     ins = runtime.Installer(home, variant, cfg, a.bundle, log=(lambda *x: print(*x, file=sys.stderr)), allow_unsigned=a.allow_unsigned, public_key=a.public_key or "")
     if a.action == "verify": r = ins.verify(); core.emit(r, as_json, "Runtime sain." if r["ok"] else "Etapes defectueuses : " + ", ".join(r["failed_steps"])); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ

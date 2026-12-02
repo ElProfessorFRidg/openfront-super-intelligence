@@ -79,7 +79,7 @@ def wheel_available(variant, torch_version, py_tag, plat=None, proxy="", fetch=N
                 import urllib.request
                 req = urllib.request.Request(f"{torch_index(variant)}/torch/", headers={"User-Agent": "ofsi-setup"})
                 op = urllib.request.build_opener(*( [urllib.request.ProxyHandler({"https": proxy, "http": proxy})] if proxy and proxy != "none" else []))
-                with op.open(req, timeout=30) as r: html = r.read().decode("utf-8", "replace")
+                with op.open(req, timeout=12) as r: html = r.read().decode("utf-8", "replace")
             _IDX[key] = html.replace("%2B", "+")
         except Exception: return None
     want = re.compile(r"torch-" + re.escape(torch_version) + r"\+" + re.escape(variant) + r"-" + re.escape(py_tag) + r"-" + re.escape(py_tag) + r"-[^\"'#<>]*" + re.escape(plat))
@@ -96,13 +96,14 @@ def python_tag(py):
     except Exception: return None
 
 
-def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None):
+def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None, log=None):
     """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Variante CUDA la plus recente que le PILOTE supporte ET qui est REELLEMENT publiee pour la version de
     torch verrouillee et le Python cible ; sinon CPU explicite (jamais de promesse AMD/DirectML/ROCm). `available(variant)` injectable (tests)."""
     if force: return {"variant": force, "reason": "choix explicite"}
     gpus = nvidia_gpus() if gpus is None else gpus
     if not gpus: return {"variant": "cpu", "reason": "aucun GPU NVIDIA detecte"}
     drv = min(g["driver_major"] for g in gpus); blackwell = any((g["cc"] or 0) >= 12 for g in gpus)
+    if log: log(f"     GPU : {gpus[0].get('name', '?')} ; pilote NVIDIA {drv}")
     tv = torch_version or locked_torch_version()
     if py_tag is None and available is None:
         try: py_tag = python_tag(_pick_python(core.Home(core.default_home()), {}))
@@ -112,7 +113,9 @@ def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, avail
     for need, tag in CUDA_MATRIX:
         if drv < need: continue
         if blackwell and need < BLACKWELL_MIN_DRIVER: continue
+        if log: log(f"     PyTorch {tv} publie en {tag} pour {py_tag or 'ce Python'} ? (verification en ligne)")
         ok = avail(tag)
+        if log: log("       -> " + ("oui" if ok else "non" if ok is False else "inconnu (hors ligne / proxy)"))
         if ok is False: skipped.append(tag); continue
         return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})" + (f" ; non publiees pour torch {tv}/{py_tag} : {', '.join(skipped)}" if skipped else "") + ("" if ok else " (disponibilite non verifiee : hors ligne)")}
     newest = CUDA_MATRIX[0]

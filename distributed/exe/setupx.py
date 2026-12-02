@@ -204,8 +204,12 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py."""
     from distributed.exe import runtime
     cfg = core.read_json(home.config, {}) or {}
-    v = variant or runtime.choose_variant()["variant"]
-    ins = runtime.Installer(home, v, cfg, bundle, log=lambda *a: print(*a, file=sys.stderr))
+    say = lambda *a: print(*a, flush=True)                     # stdout + flush : visible immediatement dans la fenetre (retour d'un vrai PC : rien ne s'affichait)
+    if not variant:
+        say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
+        ch = runtime.choose_variant(log=say); v = ch["variant"]; say(f"     Variante retenue : {v} ({ch['reason']})")
+    else: v = variant
+    ins = runtime.Installer(home, v, cfg, bundle, log=say)
     if dry_run: return {"ok": True, "dry_run": True, "variant": v, "root": str(ins.p.root), "steps": runtime.STEPS}
     r = ins.install()
     if r["ok"] and cfg: cfg["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, cfg)
