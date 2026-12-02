@@ -239,7 +239,9 @@ class Eval(Run):
         for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
             # Strategy Studio : parametres PROPRES a chaque agent (`agent_a_params`/`agent_b_params`, JSON plat) ; absents = `agent_params` commun (comportement historique)
             own = p.get(which + "_params") if which != "agent" else None
-            base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
+            q = {**p, "agent_params": own} if own else dict(p)
+            if not int(q.get("trace") or 0): q.pop("trace", None)            # --trace 0 = defaut : jamais passe (versions de code anterieures a l'option)
+            base = _args(q, EVAL_ALLOWED, [("sample", "--sample")])
             out = f"runs/{self.name}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/{self.name}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
             self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/{self.name}"] if int(p.get("trace") or 0) > 0 else []))
