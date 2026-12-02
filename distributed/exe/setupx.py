@@ -214,9 +214,15 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
             with open(logf, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
         except OSError: pass
     say(f"     Journal d'installation : {logf}")
+    if not (cfg.get("proxy") and cfg["proxy"] != "none"):          # proxy SYSTEME (PAC/WPAD, comme le navigateur) : pip, npm et urllib ne le trouvent pas seuls
+        from distributed.common.protocol import system_proxy
+        sp = system_proxy("https://download.pytorch.org/whl/")
+        if sp:
+            cfg = {**cfg, "proxy": sp}; say(f"     Proxy du systeme detecte : {sp} (utilise pour PyTorch, Node, le moteur et npm)")
+    proxy = cfg.get("proxy", "") if cfg.get("proxy") != "none" else ""
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
-        ch = runtime.choose_variant(log=say); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
+        ch = runtime.choose_variant(log=say, proxy=proxy); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
     else: v = variant
     def run_one(var, title):
         say(f"\n  === {title} : runtime {var} ===")

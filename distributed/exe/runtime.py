@@ -76,10 +76,17 @@ def wheel_available(variant, torch_version, py_tag, plat=None, proxy="", fetch=N
         try:
             if fetch: html = fetch(f"{torch_index(variant)}/torch/")
             else:
-                import urllib.request
+                import urllib.request, threading
                 req = urllib.request.Request(f"{torch_index(variant)}/torch/", headers={"User-Agent": "ofsi-setup"})
                 op = urllib.request.build_opener(*( [urllib.request.ProxyHandler({"https": proxy, "http": proxy})] if proxy and proxy != "none" else []))
-                with op.open(req, timeout=12) as r: html = r.read().decode("utf-8", "replace")
+                box = {}
+                def get():
+                    try:
+                        with op.open(req, timeout=12) as r: box["html"] = r.read().decode("utf-8", "replace")
+                    except Exception as e: box["err"] = e
+                th = threading.Thread(target=get, daemon=True); th.start(); th.join(25)       # plafond STRICT : un proxy qui ne repond pas ne bloque jamais l'installation
+                if "html" not in box: return None
+                html = box["html"]
             _IDX[key] = html.replace("%2B", "+")
         except Exception: return None
     want = re.compile(r"torch-" + re.escape(torch_version) + r"\+" + re.escape(variant) + r"-" + re.escape(py_tag) + r"-" + re.escape(py_tag) + r"-[^\"'#<>]*" + re.escape(plat))
@@ -96,7 +103,7 @@ def python_tag(py):
     except Exception: return None
 
 
-def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None, log=None):
+def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None, log=None, proxy=""):
     """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Variante CUDA la plus recente que le PILOTE supporte ET qui est REELLEMENT publiee pour la version de
     torch verrouillee et le Python cible ; sinon CPU explicite (jamais de promesse AMD/DirectML/ROCm). `available(variant)` injectable (tests)."""
     if force: return {"variant": force, "reason": "choix explicite"}
@@ -108,7 +115,7 @@ def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, avail
     if py_tag is None and available is None:
         try: py_tag = python_tag(_pick_python(core.Home(core.default_home()), {}))
         except Exception: py_tag = None
-    avail = available or (lambda v: wheel_available(v, tv, py_tag))
+    avail = available or (lambda v: wheel_available(v, tv, py_tag, proxy=proxy))
     skipped = []
     for need, tag in CUDA_MATRIX:
         if drv < need: continue
