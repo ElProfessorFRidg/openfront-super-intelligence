@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpenFront Super Intelligence — lanceur local Linux/macOS (equivalent de OpenFront-SI.ps1). Aucune cle API, aucun compte, aucun service permanent.
 # Reseau plus gros (nouveau run) : OFSI_ARCH='--d-model 256 --layers 6 --heads 8 --ff 1024' ./ofsi.sh train nom   (pas d'option si on part d'un checkpoint : son architecture fait foi)
-# Usage : ./ofsi.sh <setup|doctor|repair|dashboard|train|stop|evaluate|skills|autotune|orchestrate|repro|power|notify>
+# Usage : ./ofsi.sh <setup|doctor|repair|dashboard|results|train|stop|evaluate|skills|autotune|orchestrate|repro|power|notify>
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$ROOT"
 ENGINE_URL="https://github.com/openfrontio/openfrontio"; ENGINE_COMMIT="db8bf7c4195bd3e2e4fb7936889dc406b42fe44a"
@@ -68,5 +68,6 @@ cmd_notify() { "$PY" ofsi/notify.py; }
 case "${1:-help}" in
   setup) cmd_setup;; doctor) cmd_doctor;; repair) sync_adapter; cmd_doctor;; dashboard) cmd_dashboard;; train) shift; cmd_train "$@";; stop) cmd_stop;;
   repro) cmd_repro;; power) shift; cmd_power "$@";; orchestrate) shift; cmd_orchestrate "$@";; autotune) shift; cmd_autotune "$@";; evaluate) shift; cmd_evaluate "$@";; skills) shift; cmd_skills "$@";; notify) cmd_notify;;
+  results) shift; exec "$ROOT/ofsi_dashboard.sh" "$@";;
   *) sed -n 2,3p "$0";;
 esac
