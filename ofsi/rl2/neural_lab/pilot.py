@@ -366,25 +366,40 @@ def cmd_lens(a):
             e["sous_espace"]["reseau_non_entraine"] = {"n_etats": nr, "rang_effectif_participation": float(s2r.sum() ** 2 / (s2r ** 2).sum()), "capture_moitie2_par_top4_moitie1": float(cr.mean()), "note": "split par moitie d'etats, pas par cartes"}
             # ablation causale du sous-espace top-4 (jeton self, couche l) sur etats de cartes test, vs sous-espaces aleatoires
             Bk = torch.from_numpy(Vk).float(); mu_t = torch.from_numpy(mu).float(); te_idx = np.flatnonzero(tem)[:60]; site = f"L{l}"
-            def effs(basis):
+            def effs(basis, model=m, idxs=te_idx, mu_=mu_t):
                 kl, dv = [], []
-                for j in te_idx:
+                for j in idxs:
                     o1 = {kk: vv[j:j + 1] for kk, vv in oj.items()}
-                    with torch.no_grad(): r0 = HD.run(m, o1)
-                    r1 = P.measure(m, o1, edits={site: H.project_token(("self", 0), basis, mu_t)})
+                    with torch.no_grad(): r0 = HD.run(model, o1)
+                    r1 = P.measure(model, o1, edits={site: H.project_token(("self", 0), basis, mu_)})
                     kl.append(float(HD.kl_types(r0["lp_type"], r1["lp_type"])[0])); dv.append(abs(float(r1["value"][0] - r0["value"][0])))
                 return np.array(kl), np.array(dv)
-            klJ, dvJ = effs(Bk); klR, dvR = [], []
-            for sd in range(5): a1, b1 = effs(P.random_basis(4, Bk.shape[1], 500 + sd)); klR.append(a1); dvR.append(b1)
-            klR = np.mean(klR, 0); dvR = np.mean(dvR, 0)
             def ratio_ci(x, y):
                 rr2 = np.random.default_rng(0); bs = []
                 for _ in range(1000):
                     ii = rr2.integers(0, len(x), len(x)); bs.append(x[ii].mean() / max(1e-12, y[ii].mean()))
                 return {"ratio": float(x.mean() / max(1e-12, y.mean())), "ic95": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))]}
-            e["ablation_sous_espace"] = {"n_etats": int(len(te_idx)), "kl_types_J": float(klJ.mean()), "kl_types_aleatoire": float(klR.mean()), "ratio_kl": ratio_ci(klJ, klR),
-                                         "abs_dvaleur_J": float(dvJ.mean()), "abs_dvaleur_aleatoire": float(dvR.mean()), "ratio_valeur": ratio_ci(dvJ, dvR),
-                                         "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"}
+            def abl_block(basis, model=m, idxs=te_idx, mu_=mu_t):
+                klJ, dvJ = effs(basis, model, idxs, mu_); klR, dvR = [], []
+                for sd in range(5):
+                    a1, b1 = effs(P.random_basis(4, basis.shape[1], 500 + sd), model, idxs, mu_); klR.append(a1); dvR.append(b1)
+                klR = np.mean(klR, 0); dvR = np.mean(dvR, 0)
+                return {"n_etats": int(len(idxs)), "kl_types_J": float(klJ.mean()), "kl_types_aleatoire": float(klR.mean()), "ratio_kl": ratio_ci(klJ, klR),
+                        "abs_dvaleur_J": float(dvJ.mean()), "abs_dvaleur_aleatoire": float(dvR.mean()), "ratio_valeur": ratio_ci(dvJ, dvR),
+                        "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"}
+            e["ablation_sous_espace"] = abl_block(Bk)
+            # ---- ANALYSES COMPLEMENTAIRES POST-HOC (NON pre-enregistrees ; ajoutees apres lecture de C1-C3 parce que ces criteres se sont reveles peu discriminants)
+            # (a) toutes les sorties lo_t = logit_t - logit_STOP partagent -dlogit_STOP/dh : composante commune ARTEFACTUELLE. Lignes centrees par type (logit_t - moyenne des logits) : la retire.
+            lo_rows = np.array([k for k in np.flatnonzero(rows) if JL.OUT_NAMES[k] != "value"])
+            Ctr = Jm_tr[lo_rows] - Jm_tr[lo_rows].mean(0, keepdims=True); Cte = Jm_te[lo_rows] - Jm_te[lo_rows].mean(0, keepdims=True)
+            nrm = lambda X: X / np.maximum(1e-12, np.linalg.norm(X, axis=1, keepdims=True))
+            svc = np.linalg.svd(nrm(Ctr), full_matrices=False); Vc = svc[2][:4]; capc = ((nrm(Cte) @ Vc.T) ** 2).sum(1); s2c = svc[1] ** 2; namesc = [JL.OUT_NAMES[k] for k in lo_rows]
+            e["post_hoc_logits_centres"] = {"rang_effectif_participation": float(s2c.sum() ** 2 / (s2c ** 2).sum()), "n_lignes": int(len(lo_rows)),
+                                            "capture_test_par_famille": {f: (float(np.mean([capc[namesc.index(x)] for x in xs if x in namesc])) if any(x in namesc for x in xs) else None) for f, xs in fam.items() if f != "valeur"},
+                                            "capture_test_moyenne": float(capc.mean()), "ablation_top4_centre": abl_block(torch.from_numpy(Vc).float())}
+            # (b) meme ablation top-4 sur le reseau NON entraine (son propre J moyen) : si le ratio est comparable, C3 reflete l'architecture (goulot ctx -> tetes), pas l'apprentissage
+            Vr_all = torch.from_numpy(np.linalg.svd(Ur, full_matrices=False)[2][:4]).float(); mu_r = torch.from_numpy(colr["hself"][l].mean(0)).float()
+            e["post_hoc_ablation_non_entraine"] = abl_block(Vr_all, model=mr, idxs=np.arange(nr), mu_=mu_r)
         lens["par_couche"][str(l)] = e
     res["lentille"] = lens
     json.dump(jsonable(res), open(a.out, "w"), indent=1); print("ecrit", a.out)
@@ -396,7 +411,7 @@ def verdicts(raw, an, le):
     c = an["contrastes"]["A_massive-B_weak"]; holm = an["contrastes"]["holm_principal"]
     for k, rej in zip(holm["metriques"], holm["rejet_holm_5pc"]):
         x = c[k]; V.append({"affirmation": f"Contraste A_massive - B_weak sur {k} (1er sous-pas S+1)", "moyenne": x.get("moyenne"), "ic95": x.get("ic95"), "signes(+,-)": [x["n_pos"], x["n_neg"]], "p": x["p_exact_bilateral"],
-                          "rejet_H0_holm": bool(rej), "etiquette": "CORRELE" if rej else "OBSERVE (non significatif : non concluant, pas une preuve d'absence)"})
+                          "rejet_H0_holm": bool(rej["rejet"]), "p_ajuste_holm": rej["p_ajuste"], "etiquette": "CAUSAL LOCAL (manipulation de l'etat de jeu, bras apparies ; effet sur la politique, pas sur la force)" if rej["rejet"] else "OBSERVE (non significatif : non concluant, pas une preuve d'absence)"})
     return V
 
 
