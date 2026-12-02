@@ -244,6 +244,7 @@ class Installer:
     # ------------------------------------------------------------------ utilitaires
     def _env(self):
         env = dict(os.environ); env["PIP_PROGRESS_BAR"] = "off"; env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"; env["PYTHONUTF8"] = "1"
+        env["PYTHONUNBUFFERED"] = "1"                    # sortie de pip lue ligne a ligne (sinon tamponnee par blocs : rien ne s'affichait)
         for k in ("PYTHONPATH", "PYTHONHOME"): env.pop(k, None)
         if self.proxy and self.proxy != "none": env["HTTPS_PROXY"] = env["HTTP_PROXY"] = self.proxy
         if self.cafile: env["SSL_CERT_FILE"] = env["PIP_CERT"] = str(self.cafile)
@@ -287,7 +288,7 @@ class Installer:
 
     def step_pip(self):
         lock = lock_for_variant(self.lock_text, self.variant); lf = self.p.root / "lock.txt"; lf.write_text(lock, encoding="utf-8")
-        cmd = [str(self.p.py), "-m", "pip", "install", "--no-input", "-r", str(lf)]
+        cmd = [str(self.p.py), "-u", "-m", "pip", "install", "--no-input", "-r", str(lf)]
         if self.bundle: cmd += ["--no-index", "--find-links", str(self.bundle / "wheels")]
         elif is_cuda(self.variant) or "+cpu" in self.lock_text: cmd += ["--extra-index-url", torch_index(self.variant)]
         _run_stream(cmd, env=self._env(), log=self.log, keep=("Collecting", "Downloading", "Installing", "Successfully", "ERROR", "error:")); self._save("pip")
