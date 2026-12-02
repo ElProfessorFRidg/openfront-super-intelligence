@@ -113,17 +113,26 @@ class RemoteInstall:
             if self.factory is None:
                 try: from distributed.exe import runtime as R
                 except ImportError as e: raise RuntimeError(f"module d'installation absent de ce paquet worker ({e}) : utiliser OFSI-Setup sur la machine")
-                factory = lambda home, variant, cfg, log: R.Installer(home, variant, cfg, log=log)
-                chooser = self.chooser or (lambda: R.choose_variant())
-            else: factory, chooser = self.factory, self.chooser or (lambda: {"variant": "cpu", "reason": "test"})
+                factory = lambda home, variant, cfg, log: R.Installer(home, variant, cfg, proxy=cfg.get("proxy", "") if cfg.get("proxy") != "none" else "", log=log)
+                chooser = self.chooser or (lambda proxy="": R.choose_variant(log=self.log, proxy=proxy))
+            else: factory, chooser = self.factory, self.chooser or (lambda proxy="": {"variant": "cpu", "reason": "test"})
             home = self._home(); cfgp = pathlib.Path(self.w.pkg) / "worker.json"
             try: cfg = json.loads(cfgp.read_text(encoding="utf-8-sig"))
             except (OSError, ValueError): cfg = {}
+            run_cfg = dict(cfg)                                          # proxy de l'installation : jamais ecrit dans worker.json (choix du proprietaire)
+            if self.factory is None:
+                try:
+                    from distributed.exe import setupx
+                    cur = getattr(getattr(self.w, "client", None), "proxy", "") or ""      # proxy qui fonctionne deja pour joindre le coordinateur
+                    run_cfg = setupx.download_proxy(run_cfg, self.log, extra=(cur, (getattr(self.w, "state", {}) or {}).get("proxy", "")))
+                except Exception as e: self.log(f"test du reseau impossible ({type(e).__name__}: {e}) : installation sans proxy force")
             variant = j["variant"]
             if not variant:
-                ch = chooser(); variant = ch["variant"]; self.log(f"variante choisie : {variant} ({ch.get('reason', '')})")
+                try: ch = chooser(run_cfg.get("proxy", "") if run_cfg.get("proxy") != "none" else "")
+                except TypeError: ch = chooser()                         # selecteur de test sans argument
+                variant = ch["variant"]; self.log(f"variante choisie : {variant} ({ch.get('reason', '')})")
             res["variant"] = variant; self._flush(variant=variant)
-            ins = factory(home, variant, cfg, self.log)
+            ins = factory(home, variant, run_cfg, self.log)
             if j["repair"] and getattr(ins, "meta", None): r = ins.repair()
             else: r = ins.install(force=j["repair"])
             res.update(ok=bool(r.get("ok")), smoke=r.get("smoke") or (r.get("verify") or {}), steps=r.get("steps", []))

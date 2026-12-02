@@ -921,3 +921,30 @@ class WorkerAutostartUnderExeTests(unittest.TestCase):
             with mock.patch.object(EA, "apply", return_value={"ok": True}) as ap, mock.patch.object(EA, "current", return_value="login"):
                 self.assertEqual(WA.apply(d, "on")["mode"], "user"); self.assertEqual(ap.call_args[0][1], "login")
             (pathlib.Path(d) / "autostart.ps1").write_text("#"); self.assertIsNone(WA._exe_home(d))   # paquet historique : autostart.ps1 reste utilise
+
+
+class AutostartDescribeTests(unittest.TestCase):
+    """Etat reel du demarrage auto : tache desactivee, cle Run desactivee dans le Gestionnaire des taches, ancienne tache."""
+    def _run(self, answers):
+        import subprocess as sp
+        def fake(cmd, **kw):
+            for key, (rc, out) in answers.items():
+                if key in " ".join(cmd): return sp.CompletedProcess(cmd, rc, out, "")
+            return sp.CompletedProcess(cmd, 1, "", "introuvable")
+        return fake
+
+    def test_states(self):
+        from unittest import mock
+        from distributed.exe import autostart as au, core as C
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "IS_WINDOWS", True):
+            home = C.Home(d)
+            cases = [({}, "manual", [], []),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "Etat: Pret\nExecuter en tant que: aubin")}, "login", ["tache planifiee"], []),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "Statut de la tache planifiee: Désactivé")}, "manual", [], ["tache planifiee presente mais DESACTIVEE"]),
+                     ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x start --autostart")}, "login", ["cle Run (ouverture de session)"], []),
+                     ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x"), "StartupApproved": (0, "OpenFrontSI    REG_BINARY    030000000000")}, "manual", [], ["cle Run DESACTIVEE dans le Gestionnaire des taches (onglet Demarrage)"]),
+                     ({"/TN OpenFrontSI-Worker": (0, "ok")}, "manual", ["ancienne tache OpenFrontSI-Worker"], [])]
+            for answers, mode, via, problems in cases:
+                with mock.patch.object(au.subprocess, "run", self._run(answers)):
+                    r = au.describe(home)
+                self.assertEqual((r["mode"], r["via"], r["problems"]), (mode, via, problems), answers)

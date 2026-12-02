@@ -166,7 +166,10 @@ def _already_installed(home):
         mode = au.current(home)
         if mode == "manual":                                    # garanti : le worker repart tout seul apres un redemarrage du PC
             ap = au.apply(home, "login", False, True); mode = au.current(home) if ap.get("ok") else f"NON active ({ap.get('error')})"
-        print("  Demarrage auto : " + {"login": "active (a l'ouverture de session)", "boot": "active (au demarrage de Windows, avant session)"}.get(mode, str(mode)))
+        d = au.describe(home) if hasattr(au, "describe") else {}
+        print("  Demarrage auto : " + {"login": "active (a l'ouverture de session)", "boot": "active (au demarrage de Windows, avant session)"}.get(mode, str(mode))
+              + (f" - via {d['detail']}" if d.get("via") else ""))
+        for pb in d.get("problems", []): print(f"  ATTENTION   : {pb}")
     except Exception as e: print(f"  Demarrage auto : etat inconnu ({e})")
     print("\nVous pouvez FERMER cette fenetre : le worker tourne en arriere-plan et se pilote depuis le tableau de bord.")
     print("Reconfigurer (autre serveur, autre code) : lancer `OFSI-Setup wizard` dans un terminal.")

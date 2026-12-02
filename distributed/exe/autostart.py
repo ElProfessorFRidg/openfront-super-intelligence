@@ -100,6 +100,47 @@ def apply(home, mode, dry_run=False, consent=False):
     return {"ok": True, "mode": mode, "dry_run": dry_run, "results": results}
 
 
+APPROVED_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"     # onglet « Demarrage » du Gestionnaire des taches
+
+
+def _q(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", **hidden_kwargs()); return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except OSError as e: return 1, str(e)
+
+
+def describe(home):
+    """Etat REEL relu sur le systeme : {mode: login|boot|manual, via: [...], detail, problems: [...]}. Windows : tache planifiee (et si elle est
+    DESACTIVEE), cle Run (et si elle est desactivee dans le Gestionnaire des taches ou pointe vers un EXE absent), ancienne tache, dossier Demarrage."""
+    if not core.IS_WINDOWS:
+        m = current(home); return {"mode": m, "via": [] if m == "manual" else ["systemd"], "detail": "", "problems": []}
+    via, problems, mode = [], [], "manual"
+    rc, out = _q(["schtasks", "/Query", "/TN", TASK, "/FO", "LIST", "/V"])
+    if rc == 0:
+        up = out.upper()
+        if "DISABLED" in up or "DESACTIV" in up or "DÉSACTIV" in up: problems.append("tache planifiee presente mais DESACTIVEE")
+        else: via.append("tache planifiee"); mode = "boot" if "SYSTEM" in up else "login"
+    rc, out = _q(["reg", "query", RUN_KEY, "/v", RUN_VALUE])
+    if rc == 0:
+        rc2, out2 = _q(["reg", "query", APPROVED_KEY, "/v", RUN_VALUE])
+        disabled = False
+        if rc2 == 0:
+            import re as _re
+            m = _re.search(r"REG_BINARY\s+([0-9A-Fa-f]{2})", out2); disabled = bool(m and int(m.group(1), 16) & 1)
+        exe = core.self_exe(home)
+        if disabled: problems.append("cle Run DESACTIVEE dans le Gestionnaire des taches (onglet Demarrage)")
+        elif exe and core.FROZEN and exe.lower() not in out.lower(): problems.append("cle Run pointant vers un autre EXE")
+        else:
+            via.append("cle Run (ouverture de session)")
+            if mode == "manual": mode = "login"
+    if _q(["schtasks", "/Query", "/TN", LEGACY_TASK])[0] == 0: via.append("ancienne tache OpenFrontSI-Worker")
+    try:
+        sf = pathlib.Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup"
+        if any(("ofsi" in f.name.lower() or "openfront" in f.name.lower()) for f in sf.iterdir()): via.append("raccourci du dossier Demarrage")
+    except OSError: pass
+    return {"mode": mode, "via": via, "detail": ", ".join(via) if via else "aucun mecanisme actif", "problems": problems}
+
+
 def current(home):
     if core.IS_WINDOWS:
         r = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/FO", "LIST"], capture_output=True, text=True, **hidden_kwargs())

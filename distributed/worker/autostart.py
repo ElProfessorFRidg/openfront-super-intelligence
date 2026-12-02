@@ -27,7 +27,9 @@ _EXE_MODE = {"login": "user", "boot": "task", "manual": "none", "off": "none"}
 def _exe_status(home):
     try:
         from distributed.exe import autostart as EA
-        m = EA.current(home); return {"mode": _EXE_MODE.get(m, "error"), "admin": False, "detail": "a l'ouverture de session" if m == "login" else ""}
+        d = EA.describe(home) if hasattr(EA, "describe") else {"mode": EA.current(home), "detail": "", "problems": []}
+        detail = d.get("detail", "") + (" ; " + " ; ".join(d["problems"]) if d.get("problems") else "")
+        return {"mode": _EXE_MODE.get(d["mode"], "error"), "admin": False, "detail": detail[:240], "via": d.get("via", [])}
     except Exception as e: return {"mode": "error", "detail": f"{type(e).__name__}: {e}"[:200]}
 
 

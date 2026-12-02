@@ -239,6 +239,23 @@ def gpu_upgrade(home, variant):
     finally: (home.root / "logs" / "gpu-upgrade.pid").unlink(missing_ok=True)
 
 
+def download_proxy(cfg, say=print, extra=()):
+    """Teste chaque serveur de telechargement avec la MEME methode que la connexion au coordinateur (proxy systeme PAC/WPAD, variables, direct,
+    + routes `extra`, ex. le proxy deja utilise par le worker) ; retourne cfg avec `proxy` = premiere route proxy qui fonctionne (cfg inchange sinon)."""
+    from distributed.exe import connect
+    say("     Test d'acces aux serveurs de telechargement (meme methode que la connexion au serveur : proxy systeme PAC/WPAD, variables, direct)...")
+    chosen = ""; given = cfg.get("proxy", "") if cfg.get("proxy") != "none" else ""
+    for name, url in connect.DOWNLOAD_HOSTS:
+        r = connect.probe_download(url, given or next((e for e in extra if e), ""), cfg.get("cafile"))
+        for st in r["routes"]: say(f"       {name:15} route {st['route']:10} {('OK http ' + str(st.get('http'))) if st['ok'] else ('ECHEC ' + str(st.get('code')) + ' ' + str(st.get('error', '')))[:150]} ({st['ms']} ms)")
+        if r["ok"]:
+            if r.get("proxy") and not chosen: chosen = r["proxy"]
+        else:
+            d = r["diagnostic"]; say(f"       {name} INACCESSIBLE : {d.get('message')} -> {d.get('action')}")
+    if chosen and not cfg.get("proxy"): cfg = {**cfg, "proxy": chosen}; say(f"     Proxy retenu pour l'installation : {core.redact_url(chosen)} (passe a pip, npm, Node et au moteur)")
+    return cfg
+
+
 def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle=None, staged=True, on_ready=None, on_upgrade=None, detach_gpu=False, _gpu_switch=False):
     """Installation NATIVE du runtime (venv + Node + moteur, CPU/CUDA, en ligne ou bundle hors ligne) : voir distributed/exe/runtime.py.
     `staged` (defaut, sans bundle) : si la variante cible est CUDA, on installe D'ABORD la variante CPU (PyTorch ~200 Mo) -> le PC est operationnel en
@@ -253,18 +270,7 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
             with open(logf, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
         except OSError: pass
     say(f"     Journal d'installation : {logf}")
-    if not bundle:                                                  # reseau : MEME methode que la connexion au coordinateur, pour CHAQUE serveur de telechargement
-        from distributed.exe import connect
-        say("     Test d'acces aux serveurs de telechargement (meme methode que la connexion au serveur : proxy systeme PAC/WPAD, variables, direct)...")
-        chosen = ""
-        for name, url in connect.DOWNLOAD_HOSTS:
-            r = connect.probe_download(url, cfg.get("proxy", "") if cfg.get("proxy") != "none" else "", cfg.get("cafile"))
-            for st in r["routes"]: say(f"       {name:15} route {st['route']:10} {('OK http ' + str(st.get('http'))) if st['ok'] else ('ECHEC ' + str(st.get('code')) + ' ' + str(st.get('error', '')))[:150]} ({st['ms']} ms)")
-            if r["ok"]:
-                if r.get("proxy") and not chosen: chosen = r["proxy"]
-            else:
-                d = r["diagnostic"]; say(f"       {name} INACCESSIBLE : {d.get('message')} -> {d.get('action')}")
-        if chosen and not cfg.get("proxy"): cfg = {**cfg, "proxy": chosen}; say(f"     Proxy retenu pour l'installation : {core.redact_url(chosen)} (passe a pip, npm, Node et au moteur)")
+    if not bundle: cfg = download_proxy(cfg, say)                   # reseau : MEME methode que la connexion au coordinateur, pour CHAQUE serveur de telechargement
     proxy = cfg.get("proxy", "") if cfg.get("proxy") != "none" else ""
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
