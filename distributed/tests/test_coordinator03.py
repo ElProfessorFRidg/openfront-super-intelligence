@@ -79,6 +79,9 @@ class Failures(unittest.TestCase):
         self.assertEqual(c("ConnectionResetError: [WinError 10054]")[0], "network"); self.assertEqual(c("ModuleNotFoundError: No module named torch")[0], "env")
         self.assertEqual(c("loss is nan at step 4")[0], "diverge"); self.assertEqual(c("", 137)[0], "oom"); self.assertEqual(c("boum")[0], "crash")
         self.assertEqual(c("ssl.SSLError: CERTIFICATE_VERIFY_FAILED")[0], "network")
+        # un chemin de venv dans une trace (C:\\...\\.venv\\Scripts\\python.exe) ne doit PAS classer l'erreur en « env » (bug reel du 2026-12-02 : toutes les erreurs l'etaient)
+        self.assertEqual(c('File "C:\\OFSI\\runtime\\cu132\\.venv\\Lib\\site-packages\\x.py", line 3\nKeyError: obs')[0], "crash")
+        self.assertEqual(c("/home/u/.venv/bin/python: boum")[0], "crash"); self.assertEqual(c("echec de creation du venv")[0], "env")
         for k in incidents.CLASSES: self.assertIn(k, incidents.POLICY)
 
     def test_network_retries_with_backoff_not_immediately(self):
