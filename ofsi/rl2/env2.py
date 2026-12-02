@@ -16,7 +16,7 @@ class Session:
 
     # ---------- cycle de vie ----------
     def start(self, cfg, seed):
-        self.cfg = cfg; self.step_i = 0; self.cache = {}; self.grid_at = -99
+        self.cfg = cfg; self.step_i = 0; self.cache = {}; self.grid_at = -99; self.grid = np.zeros((4, S.G, S.G), np.float32)      # STR-046 : jamais la grille de l'episode PRECEDENT (fuite au spawn dans les Session reutilisees)
         r = self.e.reset(map=cfg["map"], seed=seed, agents=1, difficulty=cfg["difficulty"], nations=cfg.get("nations", "default"), **{k: cfg[k] for k in ("bots", "profile", "compact", "overtime", "overrides") if cfg.get(k) is not None}); self.cid = r["agentIds"][0]
         key = cfg["map"]
         if key not in _LAND_CACHE:

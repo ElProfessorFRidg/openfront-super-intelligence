@@ -14,8 +14,14 @@ def sha256_file(p):
     return h.hexdigest()
 
 
+def agent_files(spec):
+    """Tous les fichiers existants cites par une specification d'agent (prefixes spawngreedy:/greedy:/capped:/pgreedy:, switch:K:A|B, ...) ; STR-047."""
+    import re
+    return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
+
+
 def make_manifest(a, specs):
-    return {"schema": 1, "agent": a.agent, "agent_sha256": sha256_file(a.agent) if os.path.isfile(a.agent) else None, "horizon": a.horizon, "seed0": a.seed0, "maps": a.maps, "bots": a.bots, "difficulties": a.difficulties, "games": a.games,
+    return {"schema": 2, "agent": a.agent, "agent_sha256": sha256_file(a.agent) if os.path.isfile(a.agent) else None, "agent_files_sha256": {f: sha256_file(f) for f in agent_files(a.agent)}, "spawnfeat": os.environ.get("OFSI_SPAWNFEAT", "legacy"), "n_players": os.environ.get("OFSI_N_PLAYERS", ""), "agg": os.environ.get("OFSI_AGG", ""), "horizon": a.horizon, "seed0": a.seed0, "maps": a.maps, "bots": a.bots, "difficulties": a.difficulties, "games": a.games,
             "obs": os.environ.get("OFSI_OBS", "v2"), "fracs": os.environ.get("OFSI_FRACS", ""), "specs_sha256": hashlib.sha256(json.dumps(specs, sort_keys=True).encode()).hexdigest()}
 
 
