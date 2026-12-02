@@ -41,7 +41,7 @@ export const ticksList = () => [...ON];
 /** Empreintes (sha256, 16 hex) de la SOURCE des methodes d'origine remplacees (Function.prototype.toString apres transpilation tsx) : une mise a jour
  *  du moteur qui change l'une d'elles fait echouer l'installation au lieu de garder silencieusement une copie perimee. Calculees sur le moteur epingle. */
 export const ORIG = new Map<string, Function>();
-export function srcHash(f: Function) { return createHash("sha256").update(f.toString()).digest("hex").slice(0, 16); }
+export function srcHash(f: Function) { return createHash("sha256").update(f.toString().replace(/\r\n/g, "\n")).digest("hex").slice(0, 16); }
 export const stats = { mirvSampleHit: 0, mirvSampleMiss: 0, ltbHit: 0, ltbMiss: 0, borderSkip: 0, borderDo: 0 };
 /** TEST NEGATIF UNIQUEMENT (perf/ticks_replay_diff.sh INJECT=...) : divergence volontaire dans une surcharge ; jamais defini en usage normal. */
 const BREAK = process.env.OFSI_TICKS_BREAK ?? ""; let breakCount = 0;
@@ -72,7 +72,7 @@ export const PINNED_FILES: Record<string, string> = {
   "@openfront/engine-lib/Util": "a7f847217bbdea43",
   "@openfront/engine/game/GameImpl": "6fd657254012cfe6",
 };
-export function fileHash(spec: string) { return createHash("sha256").update(fs.readFileSync(fileURLToPath(import.meta.resolve(spec)))).digest("hex").slice(0, 16); }
+export function fileHash(spec: string) { return createHash("sha256").update(fs.readFileSync(fileURLToPath(import.meta.resolve(spec))).toString("utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 16); }
 function checkFiles(specs: string[]) {
   for (const s of specs) { const h = fileHash(s); if (h !== PINNED_FILES[s] && !process.env.OFSI_TICKS_ALLOW_SRC_DRIFT) throw new Error(`OFSI_TICKS : fichier moteur ${s} different du moteur epingle (${h} != ${PINNED_FILES[s]})`); }
 }
