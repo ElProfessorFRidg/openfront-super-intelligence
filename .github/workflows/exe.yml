@@ -14,6 +14,31 @@ permissions:
   attestations: write
 
 jobs:
+  setup-rapide:
+    name: OFSI-Setup Windows RAPIDE (compile seul, publie sans attendre les tests)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.13'
+          cache: pip
+          cache-dependency-path: .github/workflows/exe.yml
+      - name: PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+      - name: Compiler OFSI-Setup seul
+        run: python -m distributed.exe.build --out dist-rapide --only Setup --no-smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ofsi-setup-windows-RAPIDE-non-teste
+          path: |
+            dist-rapide/OFSI-Setup*
+            !dist-rapide/**/*.spec
+          compression-level: 9
+
   exe:
     name: Tests and build (${{ matrix.os }})
     strategy:
