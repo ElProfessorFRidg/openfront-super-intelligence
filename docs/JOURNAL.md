@@ -1331,3 +1331,12 @@ Données : `benchmarks/sel74_{v5,e08_maskstop1,e08_maskstop0}_n108.json`, compar
 - Lancé : `perf/run_pipeline_it2.sh` (reprenable par marqueurs) = recollecte DAgger 60 000 décisions avec l'élève e08 et décodage CORRIGÉ (seed 713, étiquettes v5) → BC 12 époques sur agrégat it3 + nouvelles données → évaluation appariée sur graines NEUVES 75 000 001+ (108 paires, horizon 2500) de it2, v5 et e08 corrigé, puis comparaisons (`reports/pipeline_it2_compare.txt`). Critère pré-enregistré dans l'en-tête du script (H1 : survie ≥ v5 ou victoires ≥ v5, McNemar apparié ; sinon résultat négatif).
 - À la suite (après lecture de l'audit R&D Opus et du rejeu STR-074) : PPO depuis départ corrigé, recherche d'actions sur le moteur pour les décisions à enjeu, observation v4 + escorte avec recollecte dédiée, laboratoire de falsification (OFAL minimal).
 - Limites connues : pretrain.py n'a pas de reprise interne (un redémarrage du conteneur pendant le BC le relance de zéro) ; les deux agents Opus partagent les 4 cœurs (délais seulement, les rejeux sont déterministes).
+
+## 2026-12-03 — Principe retenu : chaque résultat « d'avant » est à re-tester avec le décodage corrigé (backlog explicite)
+Suite à la remarque du propriétaire (une fois un élément fini, ré-ajouter les éléments d'avant peut améliorer) et à la découverte MASKSTOP : tout résultat neuronal obtenu avant le correctif est suspect d'être mélangé à l'embargo parasite. À refaire avec `OFSI_MASKSTOP=1` (statut) :
+- Neural Lab pilote menace/réserve (38/72 graines mortes avant l'intervention) : **relance en cours** (sous-agent Opus, extension 2e checkpoint/2e carte, familles cible faible/piège et invasion navale).
+- BC/DAgger spawn : recollecte + BC + évaluation appariée sur 75 000 001+ : **pipeline it2 en cours**.
+- PPO (long_ppo_d3 : 8/30 victoires vs 19/30 v5) : à refaire depuis un départ corrigé ; ses rollouts passaient par le même décodage : **à lancer après le pipeline**.
+- Comparaisons e05/e07/e11 vs v5 et entre eux : à refaire au besoin (comparaison e08 corrigé vs ancien déjà faite) : à planifier sur graines neuves.
+- Sondes de vision (probe_vision) et escorte navale v4 : recollecte propre avant ablations A0–A3 : à planifier.
+- Diagnostics morts précoces / composantes : refaits sur e08 corrigé (les 11 morts d'e08 ancien pourraient largement disparaître) : à refaire sur les 25 morts corrigées du benchmark sel74 (STR-074 en cours couvre un sous-ensemble).
