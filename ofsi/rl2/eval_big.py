@@ -125,7 +125,7 @@ def play(job):
                 ag = TeacherAgent(TeacherV2, spec["_id"])
             elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
             elif agent == "random": ag = make_agent("random", seed=spec["_id"])
-            else: ag = make_agent(agent, seed=(spec["_id"] if os.environ.get("OFSI_DECODE_SEED", "game") == "game" else 0))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
+            else: ag = make_agent(agent, seed=decode_seed(spec))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
         if agent.startswith("switch:"):                              # STR-039/041 : echange d'agent a etat egal : "switch:<K>:<agentA>|<agentB>" = A jusqu'a la decision K (compteur d'appels), puis B ; memes graines, meme debut de partie
             _k, _ab = agent[7:].split(":", 1); _a, _b = _ab.split("|", 1)
@@ -182,6 +182,15 @@ def play(job):
     finally:
         sess.close()
 
+
+
+def decode_seed(spec):
+    """Graine de decodage d'une partie. Mode OFSI_DECODE_SEED : "hash" (DEFAUT, STR-079) = empreinte versionnee de la graine MOTEUR de la partie (`_seed`, unique par bloc de graines, identique entre les bras compares =
+    aleatoire commun, independante du candidat) ; "game" = identifiant de partie `_id` (PREMIERE correction : remis a zero a chaque bloc -> memes flux entre blocs 75M/76M/77M) ; "0" = ancien comportement (graine 0)."""
+    m = os.environ.get("OFSI_DECODE_SEED", "hash")
+    if m == "0": return 0
+    if m == "game": return spec["_id"]
+    return int(hashlib.sha256(("ofsi-decode-v1|" + str(spec["_seed"])).encode()).hexdigest()[:8], 16)
 
 def specs(maps, bots, diffs, games, seed0):
     out, k = [], 0
