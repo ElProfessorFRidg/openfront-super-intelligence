@@ -1,9 +1,10 @@
 """Liste des rejeux du diagnostic des revenus (une ligne par rejeu : <sortie> <id> <agent> [options]) ; lue par run_revenus.sh.
 Quatre rejeux par partie (ids des swap_* de reports/diag_morts) :
-  e08_own    : e08 a SA apparition (rejeu fidele de la partie de mort ; ids 2 et 4 : flux RNG « cache froid » de l'eval d'origine -> OFSI_RNG_LEGACY=1, comme leurs fichiers `cold`)
+  e08_own    : e08 a SA apparition (rejeu fidele de la partie de mort)
   v5_at_e08  : v5 force sur l'apparition d'e08 (swap_v5_at_e08spawn_<id>)
   e08_at_v5  : e08 force sur l'apparition de v5 (swap_e08_at_v5spawn_<id>)
   v5_own     : v5 a sa propre apparition (v5_<id>.json ; pas de rejeu pour id 16)
+Ids 2 et 4 (e08_own ET e08_at_v5) : flux RNG « cache froid » des rejeux d'origine (fichiers `cold` / swap non `warm`) -> OFSI_RNG_LEGACY=1.
 Les coordonnees d'apparition demandees sont lues dans les rejeux enregistres (champ `demande`). Aucune graine >= 82 000 001."""
 import json, pathlib, sys
 
@@ -22,7 +23,7 @@ def jobs(horizon=400):
         legacy = "OFSI_RNG_LEGACY=1" if i in (2, 4) else ""
         out.append((f"rev_e08_own_{i}.json", i, E08, [], legacy))
         out.append((f"rev_v5_at_e08_{i}.json", i, "teacher5", ["--spawn-at", xy(DM / f"swap_v5_at_e08spawn_{i}.json")], ""))
-        out.append((f"rev_e08_at_v5_{i}.json", i, E08, ["--spawn-at", xy(DM / f"swap_e08_at_v5spawn_{i}.json")], ""))
+        out.append((f"rev_e08_at_v5_{i}.json", i, E08, ["--spawn-at", xy(DM / f"swap_e08_at_v5spawn_{i}.json")], legacy))
         if (DM / f"v5_{i}.json").exists(): out.append((f"rev_v5_own_{i}.json", i, "teacher5", [], ""))
     return out
 

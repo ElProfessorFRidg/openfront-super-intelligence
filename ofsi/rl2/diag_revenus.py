@@ -23,11 +23,17 @@ def econ(st, acts, d):
         if u.get("type") in LVL_TYPES: lv[u["type"]] = lv.get(u["type"], 0) + int(u.get("level") or 1)
     pl = st.get("players", []); nb = [q for q in pl if q.get("border")]
     osum = st.get("othersSummary") or {}
+    nat = [q for q in pl if str(q.get("type")).upper() == "NATION"]; rel = [0, 0, 0, 0]
+    for q in nat:
+        r_ = q.get("theirRelation"); r_ = {"Hostile": 0, "Distrustful": 1, "Neutral": 2, "Friendly": 3}.get(r_, r_) if not isinstance(r_, int) else r_
+        if isinstance(r_, int) and 0 <= r_ <= 3: rel[r_] += 1
+    emb = {"nat_listees": len(nat), "nat_embargo_contre_moi": sum(1 for q in nat if q.get("embargoesMe")), "nat_embargo_par_moi": sum(1 for q in nat if q.get("embargoedByMe")), "nat_commerce_possible": sum(1 for q in nat if q.get("canTrade")),
+           "nat_relation_vers_moi": rel, "nat_allies": sum(1 for q in nat if q.get("allied")), "listes": len(pl), "listes_embargo_contre_moi": sum(1 for q in pl if q.get("embargoesMe")), "listes_commerce_possible": sum(1 for q in pl if q.get("canTrade"))}
     return {"d": d, "tick": st.get("tick"), "spawnPhase": bool(st.get("spawnPhase")), "alive": me["alive"], "gold": round(me["gold"]), "earned": round(me["goldEarned"]), "trade": round(me["tradeGold"]),
             "train": round(me["trainGold"]), "piracy": round(me["piracyGold"]), "tiles": me["tiles"], "troops": round(me["troops"]), "maxTroops": round(me["maxTroops"]), "units": dict(me["units"]), "lv": lv,
             "partners": me.get("tradingPartners"), "allies": len(me.get("allies") or []), "boats": me.get("boats"), "nOthers": st.get("nOthersAlive"),
             "nb": {"n": len(nb), "nation": sum(1 for q in nb if str(q.get("type")).upper() == "NATION"), "bot": sum(1 for q in nb if str(q.get("type")).upper() == "BOT"), "human": sum(1 for q in nb if str(q.get("type")).upper() == "HUMAN")},
-            "nations_alive": sum(1 for q in pl if str(q.get("type")).upper() == "NATION") + int(osum.get("nations") or 0),
+            "emb": emb, "nations_alive": sum(1 for q in pl if str(q.get("type")).upper() == "NATION") + int(osum.get("nations") or 0),
             "inc": len(inc), "inc_troops": round(sum(a["troops"] for a in inc)), "out": len(st.get("outgoingAttacks", [])),
             "inc_from": [[str((byid.get(a["from"]) or {}).get("type")), a["troops"]] for a in sorted(inc, key=lambda a: -a["troops"])[:3]], "acts": acts}
 
