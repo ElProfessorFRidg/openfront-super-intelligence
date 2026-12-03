@@ -125,7 +125,7 @@ def play(job):
                 ag = TeacherAgent(TeacherV2, spec["_id"])
             elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
             elif agent == "random": ag = make_agent("random", seed=spec["_id"])
-            else: ag = make_agent(agent)
+            else: ag = make_agent(agent, seed=(spec["_id"] if os.environ.get("OFSI_DECODE_SEED", "game") == "game" else 0))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
         if agent.startswith("switch:"):                              # STR-039/041 : echange d'agent a etat egal : "switch:<K>:<agentA>|<agentB>" = A jusqu'a la decision K (compteur d'appels), puis B ; memes graines, meme debut de partie
             _k, _ab = agent[7:].split(":", 1); _a, _b = _ab.split("|", 1)
