@@ -13,18 +13,19 @@ def traj(p): return [x for x in json.loads(pathlib.Path(p).read_text())["traject
 
 def main():
     rows = []
-    for p in sorted(DM.glob("cf_*.json")):
+    for p in sorted(DM.glob("cf_*_k*.json")):
         d = json.loads(p.read_text()); i = d["spec"]["_id"]; ag = d["agent_demande"]
         k1 = int(ag.split(":")[1]); k2 = int(ag.split(":")[2]); arm = ag.split("|")[1]
         ref = traj(DM / f"e08_{i}_warm.json"); tr = [x for x in d["trajectoire"] if "tick" in x]
-        n = min(k1, len(ref), len(tr)); bad = [j for j in range(n) if any(tr[j][k] != ref[j][k] for k in KEYS)]
-        fid = (not bad) and n == k1
+        m = k1 - 1                                   # la trajectoire ne journalise pas la decision d'apparition : l'enregistrement j = appel d'agent n° j+2 ; les decisions 1..K1 (A) = enregistrements 0..K1-2
+        n = min(m, len(ref), len(tr)); bad = [j for j in range(n) if any(tr[j][k] != ref[j][k] for k in KEYS)]
+        fid = (not bad) and n == m
         at = lambda j: (tr[j]["tiles"] if j < len(tr) else 0)
-        rows.append({"id": i, "carte": d["spec"]["map"], "bots": d["spec"]["bots"], "fichier": p.name, "bras": ("v5_fenetre" if arm == "teacher5" and k2 < 10**6 else "v5_definitif" if arm == "teacher5" else arm), "K1": k1, "K2": k2,
-                     "tick_K1": ref[k1 - 1]["tick"] if k1 - 1 < len(ref) else None, "mort_ref_decision": len(ref), "fidele": fid, "premier_ecart": (bad[0] if bad else None),
+        rows.append({"id": i, "carte": d["spec"]["map"], "bots": d["spec"]["bots"], "fichier": p.name, "bras": ("v5_fenetre" if arm == "teacher5" and k2 < 999999 else "v5_definitif" if arm == "teacher5" else arm), "K1": k1, "K2": k2,
+                     "tick_K1": ref[m - 1]["tick"] if m - 1 < len(ref) else None, "mort_ref_decision": len(ref), "fidele": fid, "premier_ecart": (bad[0] if bad else None),
                      "fin": d["resultat"]["end"], "decisions": d["resultat"]["steps"], "tick_fin": d["resultat"]["tick"], "vivant_fin_suivi": d["resultat"]["end"] not in ("dead", "spawn_failed", "loss_winner_other") ,
-                     "tuiles_K1": ref[k1 - 1]["tiles"] if k1 - 1 < len(ref) else None, "tuiles_K1+50": at(k1 + 49), "tuiles_K1+100": at(k1 + 99), "tuiles_fin": (tr[-1]["tiles"] if tr else 0),
-                     "troupes_min_apres_K1": min((x["troops"] for x in tr[k1:]), default=None)})
+                     "tuiles_K1": ref[m - 1]["tiles"] if m - 1 < len(ref) else None, "tuiles_K1+50": at(m + 49), "tuiles_K1+100": at(m + 99), "tuiles_fin": (tr[-1]["tiles"] if tr else 0),
+                     "troupes_min_apres_K1": min((x["troops"] for x in tr[m:]), default=None)})
     (DM / "cf_summary.json").write_text(json.dumps(rows, indent=1))
     for r in rows: print(json.dumps(r))
 
