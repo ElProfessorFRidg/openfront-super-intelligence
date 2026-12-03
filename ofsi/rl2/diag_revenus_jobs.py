@@ -1,0 +1,31 @@
+"""Liste des rejeux du diagnostic des revenus (une ligne par rejeu : <sortie> <id> <agent> [options]) ; lue par run_revenus.sh.
+Quatre rejeux par partie (ids des swap_* de reports/diag_morts) :
+  e08_own    : e08 a SA apparition (rejeu fidele de la partie de mort ; ids 2 et 4 : flux RNG « cache froid » de l'eval d'origine -> OFSI_RNG_LEGACY=1, comme leurs fichiers `cold`)
+  v5_at_e08  : v5 force sur l'apparition d'e08 (swap_v5_at_e08spawn_<id>)
+  e08_at_v5  : e08 force sur l'apparition de v5 (swap_e08_at_v5spawn_<id>)
+  v5_own     : v5 a sa propre apparition (v5_<id>.json ; pas de rejeu pour id 16)
+Les coordonnees d'apparition demandees sont lues dans les rejeux enregistres (champ `demande`). Aucune graine >= 82 000 001."""
+import json, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]; DM = ROOT / "reports/diag_morts"; E08 = "spawngreedy:runs/_snap/spawn_it1_e08.pt"
+IDS = [2, 4, 5, 8, 9, 11, 12, 16, 17, 19, 20]
+
+
+def demande(f):
+    return next(x["demande"] for x in json.loads(f.read_text())["trajectoire"] if "spawn_force" in x)
+
+
+def jobs(horizon=400):
+    out = []
+    for i in IDS:
+        xy = lambda f: ",".join(str(v) for v in demande(f))
+        legacy = "OFSI_RNG_LEGACY=1" if i in (2, 4) else ""
+        out.append((f"rev_e08_own_{i}.json", i, E08, [], legacy))
+        out.append((f"rev_v5_at_e08_{i}.json", i, "teacher5", ["--spawn-at", xy(DM / f"swap_v5_at_e08spawn_{i}.json")], ""))
+        out.append((f"rev_e08_at_v5_{i}.json", i, E08, ["--spawn-at", xy(DM / f"swap_e08_at_v5spawn_{i}.json")], ""))
+        if (DM / f"v5_{i}.json").exists(): out.append((f"rev_v5_own_{i}.json", i, "teacher5", [], ""))
+    return out
+
+
+if __name__ == "__main__":
+    for o, i, ag, opt, env in jobs(): print(env or "-", ag, i, o, *opt)
