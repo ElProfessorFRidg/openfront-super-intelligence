@@ -26,18 +26,25 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--id", type=int, required=True); ap.add_argument("--maps", default="Europe,NorthAmerica,Asia"); ap.add_argument("--bots", default="20,100")
     ap.add_argument("--games", type=int, default=5); ap.add_argument("--seed0", type=int, default=72000000); ap.add_argument("--horizon", type=int, default=2500); ap.add_argument("--warm", action="store_true"); ap.add_argument("--out", required=True)
     ap.add_argument("--trace-decisions", type=int, default=0); ap.add_argument("--decode-seed", type=int, default=None, help="graine torch du decodage de l'agent neuronal (defaut : celle d'eval_big, 0) ; pour mesurer la variance due au seul echantillonnage")
-    ap.add_argument("--teacher-seed", type=int, default=None, help="graine du professeur v5 (defaut : spec _id comme eval_big)"); a = ap.parse_args()
+    ap.add_argument("--teacher-seed", type=int, default=None, help="graine du professeur v5 (defaut : spec _id comme eval_big)")
+    ap.add_argument("--spawn-at", default=None, help="X,Y : force l'apparition sur le candidat le plus proche (contrefactuel d'apparition)"); a = ap.parse_args()
     if a.seed0 >= 82000000: sys.exit("graines reservees (>= 82 000 001) interdites")
     from ofsi.rl2 import eval_big as EB, env2 as E2, eval_resume as ER
     spec = next(s for s in EB.specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], ["Medium"], a.games, a.seed0) if s["_id"] == a.id)
     if spec["map"] in ("GiantWorldMap", "Australia", "MiddleEast"): sys.exit("carte reservee")
     log = []; orig_apply = E2.Session.apply
     def apply(self, actions):
+        if a.spawn_at:                                           # CONTREFACTUEL d'apparition : l'ordre SPAWN de l'agent est redirige vers le candidat le plus proche de (X,Y) (memes candidats que ceux offerts a l'agent)
+            from ofsi.rl2 import space as S
+            sx, sy = (int(v) for v in a.spawn_at.split(",")); cands = self.cur[2].get("spawn") or []; o0 = S.OFF["spawn"][0]
+            if cands and any(x[0] == S.T["SPAWN"] for x in actions):
+                j = min(range(len(cands)), key=lambda j: (cands[j][0] - sx) ** 2 + (cands[j][1] - sy) ** 2)
+                actions = [((t, o0 + j, par) if t == S.T["SPAWN"] else (t, p, par)) for t, p, par in actions]; log.append({"spawn_force": [cands[j][0], cands[j][1]], "demande": [sx, sy]})
         r = orig_apply(self, actions)
         try:
             from ofsi.rl2 import space as S
             c = compact(r["state"]);
-            if c is not None: c["acts"] = [S.TYPES[x[0]] for x in actions]; c["d"] = len(log); log.append(c)
+            if c is not None: c["acts"] = [S.TYPES[x[0]] for x in actions]; c["d"] = sum(1 for x in log if "tick" in x); log.append(c)
         except Exception as e: log.append({"erreur_log": str(e)[:100]})
         return r
     E2.Session.apply = apply
