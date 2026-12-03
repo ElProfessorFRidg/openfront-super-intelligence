@@ -25,7 +25,8 @@ def compact(st, acts=None):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--id", type=int, required=True); ap.add_argument("--maps", default="Europe,NorthAmerica,Asia"); ap.add_argument("--bots", default="20,100")
     ap.add_argument("--games", type=int, default=5); ap.add_argument("--seed0", type=int, default=72000000); ap.add_argument("--horizon", type=int, default=2500); ap.add_argument("--warm", action="store_true"); ap.add_argument("--out", required=True)
-    ap.add_argument("--trace-decisions", type=int, default=0); a = ap.parse_args()
+    ap.add_argument("--trace-decisions", type=int, default=0); ap.add_argument("--decode-seed", type=int, default=None, help="graine torch du decodage de l'agent neuronal (defaut : celle d'eval_big, 0) ; pour mesurer la variance due au seul echantillonnage")
+    ap.add_argument("--teacher-seed", type=int, default=None, help="graine du professeur v5 (defaut : spec _id comme eval_big)"); a = ap.parse_args()
     if a.seed0 >= 82000000: sys.exit("graines reservees (>= 82 000 001) interdites")
     from ofsi.rl2 import eval_big as EB, env2 as E2, eval_resume as ER
     spec = next(s for s in EB.specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], ["Medium"], a.games, a.seed0) if s["_id"] == a.id)
@@ -41,13 +42,27 @@ def main():
         return r
     E2.Session.apply = apply
     agent = a.agent
+    if a.decode_seed is not None:
+        from ofsi.rl2 import league as L; _mk0 = L.make_agent
+        L.make_agent = lambda spec_, seed=0, **kw: _mk0(spec_, seed=a.decode_seed, **kw)
+    if a.teacher_seed is not None:
+        _sp = dict(spec); spec_seed = a.teacher_seed
+        from ofsi.rl2 import league as L; _TA = L.TeacherAgent
+        class _TAs(_TA):
+            def __init__(self, cls, seed=0, **kw): super().__init__(cls, spec_seed, **kw)
+        L.TeacherAgent = _TAs
     if agent.startswith("relay:"):
-        k1, k2, ab = agent[6:].split(":", 2)
+        k1, k2, ab = agent[6:].split(":", 2); _A, _B = ab.split("|", 1); reseed = int(_B[6:]) if _B.startswith("reseed") else None
         class Relay:
-            def __init__(self, A, B, k): self.a, self.b, self.n, self.k1, self.k2 = A, B, 0, int(k1), int(k2); self.who = []
+            """A jusqu'a K1, B de K1+1 a K2, puis A. B = "reseed<N>" : TEMOIN de perturbation = A continue mais le RNG global torch est reinitialise (graine N) a la decision K1+1."""
+            def __init__(self, A, B, k): self.a, self.b, self.n, self.k1, self.k2 = A, B, 0, int(k1), int(k2)
             def act(self, obs, st, costs, cands):
-                self.n += 1; ag = self.b if self.k1 < self.n <= self.k2 else self.a; return ag.act(obs, st, costs, cands)
-        ER.SwitchAgent = Relay; agent = f"switch:0:{ab}"
+                self.n += 1
+                if reseed is not None:
+                    if self.n == self.k1 + 1: import torch; torch.manual_seed(reseed)
+                    return self.a.act(obs, st, costs, cands)
+                ag = self.b if self.k1 < self.n <= self.k2 else self.a; return ag.act(obs, st, costs, cands)
+        ER.SwitchAgent = Relay; agent = f"switch:0:{_A}|{_A if reseed is not None else _B}"
     if a.warm:
         from ofsi.rl2.league import make_agent
         for part in agent.replace("switch:", "").split("|"):
