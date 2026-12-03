@@ -164,7 +164,21 @@ Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le s
 
 ## 6. Sondes : le réseau représente-t-il menace, faiblesse de cible, besoin d'escorte AU-DELÀ de ses entrées ? [M]
 
-@@SONDES@@
+Outil : `rerun.py probes`. Le critère est PRÉ-ENREGISTRÉ (`PREREG_RERUN`) : la sonde sur ctx final (ou L1) doit battre (i) les entrées brutes résumées, (ii) les entrées brutes complètes (vecteur self, tous les jetons joueurs et attaques aplatis) et (iii) le réseau non entraîné. L'IC bootstrap par groupes de la différence d'AUC/R² doit exclure 0, à la fois sur le split par cartes tenues à l'écart (Asia, World) et sur le test hors distribution, c'est-à-dire les états S+1 du Forge (sonde entraînée sur val_common_v3 et appliquée telle quelle).
+
+Données : 3 000 états de val_common_v3, hors apparition, 5 cartes.
+
+Contrôles :
+- sham : le hook identité à L1 donne un ctx identique bit à bit (True pour e08) ;
+- labels permutés : AUC 0,51 (max 0,58 sur 10 permutations) et R² ≤ 0 ;
+- réseau non entraîné, même graine.
+
+Labels :
+- `threat` = self[17], une **entrée**. C'est le contrôle positif : « au-delà » est impossible par construction.
+- `faiblesse_cible` = 1 − min sur les joueurs attaquables de min(4, troupes/mes troupes)/4. C'est une fonction **non linéaire** des entrées.
+- `dead_within_20` : issue **future**, que la politique n'observe jamais.
+
+@@SONDES_TABLE@@
 
 ## 7. Synthèse multi-tests (Holm global) [M]
 
@@ -176,8 +190,39 @@ Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le s
 
 ## 9. Limites
 
-@@LIMITES@@
+- **Adversaire scripté simple et passif après S** : les familles mesurent une réaction locale au 1er sous-pas, pas une stratégie. Aucune partie complète, aucune victoire officielle et aucune mesure de force n'en découle.
+- **Sélection** : avec n_start corrigé, la politique élimine souvent l'adversaire scripté avant la bifurcation (e07 Europe : 103/216). Les instances analysées sont celles où l'adversaire survit, et le rendement est donc faible (e07 Europe : 26/216).
+- **Covariables non séparables** :
+  - menace : l'adversaire a réellement envoyé ses troupes, donc son jeton change ;
+  - cible v2 : le tiers attaqué voit une attaque entrante ;
+  - naval : seuls les jetons joueurs diffèrent (baisse des troupes de l'adversaire), et l'invasion elle-même est invisible à S+1.
+- Familles : Europe seulement, donc GÉNÉRALISÉ impossible pour elles par construction (critère : ≥ 2 cartes). Les runs e08/NA/dagger3 de la menace sont sans réinjection moteur.
+- **Suivi exploratoire** : paires = instances × 2 répétitions RNG non indépendantes, d'où des IC optimistes. McNemar sur la survie : 0 discordance partout, sans puissance.
+- **Sondes** :
+  - hors distribution, `dead_within_20` n'a que 5 positifs sur 348 états Forge (e08) et 0 sur 111 (dagger3), donc AUC instable ou non calculable ;
+  - pour `faiblesse_cible` et `threat`, le R² hors distribution est négatif pour presque tous les jeux de features (la distribution des labels Forge diffère de val_common_v3), si bien que des différences « significatives » entre R² négatifs ne veulent rien dire ;
+  - la seule condition qui tranche est donc le split par cartes, et elle échoue.
+- **Écarts au plan** :
+  - cible_faible v1 abandonnée pour v2 (amendement 3) après constat de manipulation inexécutable ; aucun contraste v1 n'existait (0 paire) ;
+  - extension de cible v1 arrêtée ;
+  - la 1re tentative de sondes dagger3 a été tuée par manque de mémoire (deux sondes simultanées, ~4 Go chacune) puis relancée seule. Les résultats ne dépendent pas de ces incidents.
+- Les checkpoints sont v3. La « conscience » de l'escorte ou des unités navales ennemies n'est pas mesurable dans ce profil.
 
 ## 10. Outils et tests
 
-@@OUTILS@@
+Code (`ofsi/rl2/neural_lab/`) :
+- `rerun.py` : `prereg` (pré-enregistrement + amendements 1–3), `compare` (ancien vs corrigé par graine, McNemar, contrôle sur graines identiques), `probes` (critère « au-delà des entrées », test hors distribution Forge), `synthese` (Holm global + critère GÉNÉRALISÉ), `rendement` (règle d'extension).
+- `families.py` : familles `cible_faible` (intents `attack_neutral` v1 et `attack_third` v2) et `invasion_navale` (moteur + analyse : contrastes, Holm par famille, différence d'observation par groupe, patching par groupe, suivi).
+- `probes.compare_probes` : différence appariée d'AUC/R² contre une référence, bootstrap par groupes, mode hors distribution.
+- `forge.py` : hook `extra_bifurcation_ok`, comptage d'embargos et d'ordres à l'apparition.
+- `pilot.py` : provenance MASKSTOP/NSTART et option `--no-reinject`.
+- `ofsi/rl2/env2_multi.py` : correctif `OFSI_NSTART_FIX`.
+- Files d'exécution : `run_queue.sh`, `run_queue2.sh`, `run_queue3.sh` (deux voies, un processus lourd par voie) et `run_rerun_analyse.sh`.
+
+Tests :
+- `ofsi/rl2/neural_lab/test_rerun.py` : **34 PASS** hors moteur ; **43/43 PASS** avec `--engine --ckpt runs/_snap/spawn_it1_e08.pt`, dont le correctif n_start sur une vraie partie (self[19] = 0,986 corrigé contre 73,0 avec `OFSI_NSTART_FIX=0`) et une instance cible_faible_v2 complète : fidélité, W affaiblit l'adversaire (11 635 contre 155 112), P a la même observation que W à S+1, le rappel rend des troupes, même action de la politique en S, sham identique.
+- Le test d'origine `test_neural_lab.py` donne 25/25 PASS hors moteur.
+
+Rappel P effectif (troupes de l'adversaire en P > 1,2 × W, une décision après le rappel) : 36/42 couples instance × répétition dans cible2 e08.
+
+Données : `reports/neural_lab/rerun/` (JSON bruts, observations npz, analyses, sondes, lentilles). Synthèse : `reports/neural_lab/rerun_synthese_v2.json`. Comparaison Q1 : `reports/neural_lab/rerun_compare_e07_europe.json`.
