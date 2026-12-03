@@ -1278,3 +1278,24 @@ Survie à mort+150 décisions /15 (hors id 12 /12) : témoin 5 (2), capped 5 (2)
 - city ne s'applique presque jamais (14 villes ajoutées / 2 228 décisions) : l'or manque (coût qui double : 125 k, 250 k, 500 k, 1 M ; or médian d'e08 52 k–289 k). **Constat utile : e08 n'a pas l'or pour les villes → l'écart économique vient d'en amont (revenus), pas d'un choix de construction tardif.**
 - `capped:` littéral ne plafonne pas ATTACK_PLAYER, donc ≈ témoin ; cap5 a été ajouté (inclut la règle de réserve de v5, donc pas une fraction « pure »). city2 est post hoc.
 - Conclusion honnête : la différence v5/e08 n'est pas localisable à une composante de la décision à ce stade ; les pistes suivantes (cible, réserve, relais « v5 sauf une composante », origine des revenus — ports/navires de commerce, plausible mais non mesurée) restent des hypothèses. Aucune n'autorise un DAgger ciblé pour l'instant.
+
+## 2026-12-03 — Diagnostic des revenus : l'écart d'or e08/v5 = commerce maritime nul, causé par un ordre PARASITE à l'apparition (défaut de décodage CORRIGÉ)
+
+Source : `docs/DIAGNOSTIC_REVENUS.md`, `reports/diag_revenus/` (54 rejeux + 90 sondes). Formule du revenu lue dans le moteur officiel (travail = 100 or/tick, indépendant des villes/tuiles/troupes ; autres sources : navires de commerce, trains, conquêtes). 11 parties choisies parce qu'e08 y meurt → comptes raw, indicatifs.
+
+**Faits mesurés**
+- Écart d'or sur l'apparition d'e08 (1 971 décisions) : e08 5,83 M, v5 43,01 M. Commerce maritime 91,8 % de l'écart, trains 7,0 %, conquêtes/dons 1,2 % (résidu inféré). Travail identique (3,94 M chacun).
+- e08 : 0,43 partenaire commercial par joueur vivant contre 0,98 ; nations « commerce possible » 9,9 contre 53,0 ; 8 pas payants contre 241 ; 90 % des décisions avec un port n'ont aucun navire de commerce (v5 : 26 %).
+- Cause directe : e08 s'embargue lui-même 100 % des nations dès la 1re décision de jeu. Sonde sur les 30 parties de sélection : e08, e07 et e05 émettent `[SPAWN, EMBARGO_ALL_ON, ALLY_EXTEND]` à la décision d'apparition **30/30** ; v5 (professeur) émet SPAWN seul (0/21). Les ledgers existants l'ignorent (la décision d'apparition en est exclue).
+- Contrefactuel `--spawn-only` (e08 à sa propre apparition, seul SPAWN transmis) : revenu/décision 2 957 → 15 489 (v5 : 20 527), commerce dans 9/11 parties contre 2/11. Supprime 66–71 % de l'écart ; 29–34 % restent non expliqués (fréquence des paiements, trains, bruit).
+
+**Mécanisme, confirmé directement par moi** : en phase d'apparition `type_mask` ne contient que SPAWN (STOP masqué, `space.py:149`). Après SPAWN, les sous-actions 2 et 3 (M_SUB = 3) voient un masque entièrement vide → `masked_fill(NEG)` sur tous les types = tirage uniforme parmi tous les types (`model.py`). Test sur observation réelle d'apparition (`ofsi/rl2/test_maskstop.py`, Europe) : en legacy, 22 types parasites différents apparaissent selon la graine (EMBARGO_ALL_ON, ALLY_EXTEND, ATTACK_PLAYER, DONATE_GOLD, NUKE…). Avec la même graine de décodage à chaque partie, la même séquence parasite se répète → 30/30.
+
+**Correctif** : `OFSI_MASKSTOP` (défaut `1`) : si aucun type n'est valide, STOP est forcé (`ofsi/rl2/model.py`). `OFSI_MASKSTOP=0` restitue l'ancien décodage. Entre dans la provenance de l'évaluation (`eval_resume.PERF_DEFAULTS`) → reprise refusée / comparaison avertie si la voie change. Test : `test_maskstop.py` (PASS), `test_perf_provenance.py` (PASS).
+
+**Conséquences (à vérifier, non encore mesurées)**
+- Toutes les évaluations neuronales existantes (e05, e07, e08, les spawn BC/DAgger) portent l'ordre parasite : 9/30, 12/30, 13/30 victoires… mêlent « qualité du réseau » et « embargo auto-infligé ». Elles ne sont plus comparables aux évaluations avec MASKSTOP=1 ; ne PAS les comparer entre elles sans cette précision.
+- Les villes en moins, la réserve basse et l'or non dépensé d'e08 sont probablement des effets aval du revenu commercial nul (inféré) ; le bras `city` du contrefactuel par composante ne pouvait rien ajouter faute d'or.
+- Les rollouts élève de DAgger (`data/dagger_spawn_it1`) ont été collectés sous embargo : états hors distribution (labels du professeur inchangés).
+- Le professeur v5/v2 est inchangé (il ne passe pas par `PolicyV2.act`), donc les références v5 restent valides.
+- Prochaine étape : réévaluer e08 (et e05) avec MASKSTOP=1 sur des graines NEUVES (pas bg72/bg73), en comparaison appariée avec v5 rejoué sur les mêmes graines, avant toute nouvelle conclusion sur le gap NorthAmerica ou sur les morts précoces.

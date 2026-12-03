@@ -20,7 +20,7 @@ def agent_files(spec):
     return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
 
 
-PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": ""}
+PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1"}
 
 
 def perf_provenance():

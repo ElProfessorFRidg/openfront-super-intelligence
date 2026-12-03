@@ -34,6 +34,8 @@ def v4_arch():
     return {"obs": "v4", "views": list(V4_VIEWS), "grid_ch": S.G1C, "nv": S.NV, "n_naval": S.N_NAV, "fn": S.FN, "boatx": [S.BOATX_OFF, S.BOATX]}
 
 
+MASKSTOP = _os.environ.get("OFSI_MASKSTOP", "1") != "0"      # defaut ON : OFSI_MASKSTOP=0 restitue l'ancien decodage (checkpoints/benchmarks existants)
+
 class PolicyV2(nn.Module):
     def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None, spawnfeat=None, obs=None, views=None, grid_ch=None, nv=None, n_naval=None, fn=None, boatx=None, escort=None):
         # --- escorte navale (OPT-IN, OFSI_ESCORT=1, profil v4 seulement) : type MOVE_WARSHIPS_N + domaine warship_dst AJOUTES (sorties type_head/type_emb/dom_emb plus longues) ---
@@ -152,6 +154,7 @@ class PolicyV2(nn.Module):
             tl = self.type_head(q).float()
             m = o["type_mask"] & ~used
             m[:, S.T["STOP"]] = m[:, S.T["STOP"]] | (o["type_mask"][:, S.T["STOP"]])
+            if MASKSTOP: m[:, S.T["STOP"]] = m[:, S.T["STOP"]] | ~m.any(-1)             # aucun type valide (ex. phase d'apparition apres SPAWN) -> STOP FORCE ; sinon tl entierement masque = tirage UNIFORME d'un type parasite (EMBARGO_ALL_ON a l'apparition, 90/90 : docs/DIAGNOSTIC_REVENUS.md)
             tl = tl.masked_fill(~m, NEG)
             if k == 0: tp0 = torch.softmax(tl, -1)                                  # distribution des TYPES au premier pas (diagnostic : confiance/hesitation ; gratuit)
             if actions is None:
