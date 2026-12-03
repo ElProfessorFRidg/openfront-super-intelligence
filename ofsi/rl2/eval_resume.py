@@ -20,7 +20,7 @@ def agent_files(spec):
     return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
 
 
-PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_PARAMMASK": "1"}
+PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_PARAMMASK": "1", "OFSI_NSTART_FIX": "1"}
 
 
 def perf_provenance():
@@ -44,7 +44,12 @@ def perf_provenance():
     try: dirty = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=30).stdout.strip()
     except Exception: dirty = "?"
     nat_default = root / "native"
-    return {"flags": flags, "executed_daemon_sha256": h2.hexdigest() if osi.is_dir() else None, "engine_dirty": bool(dirty), "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
+    eff = {}                                                                                                   # STR-085 : valeur EFFECTIVE des drapeaux d'integrite (celle lue par les modules), pas seulement l'environnement demande
+    try:
+        from ofsi.rl2 import model as _Mo, env2_multi as _Em
+        eff = {"OFSI_MASKSTOP": bool(_Mo.MASKSTOP), "OFSI_PARAMMASK": bool(_Mo.PARAMMASK), "OFSI_NSTART_FIX": bool(_Em.NSTART_FIX)}
+    except Exception as e: eff = {"erreur": repr(e)[:80]}
+    return {"flags": flags, "effective": eff, "executed_daemon_sha256": h2.hexdigest() if osi.is_dir() else None, "engine_dirty": bool(dirty), "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
 
 
 def make_manifest(a, specs):
