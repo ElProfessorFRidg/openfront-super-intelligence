@@ -72,7 +72,34 @@ Lecture : dans le régime corrigé, la réaction (moins d'agression) passe presq
 
 ## 4. Généralisation : 2e checkpoint, 2e carte, v5 distillé [M]
 
-@@GENERALISATION@@
+Spec identique, carte seule changée pour NorthAmerica (`menace_reserve_na_v1.json`). Les runs e08, NA et dagger3 sont en `--no-reinject` : pas de réinjection moteur, analyse hors moteur complète. 72 graines chacun, ≥ 20 paires valides, donc aucune extension.
+
+| Run | statuts (bifurcation / adv. mort / politique morte / sans bif.) | paires | valeur A−B | log-odds agressif A−B | efrac ATTACK_NEUTRAL A−B | Holm (3 primaires) |
+|---|---|---|---|---|---|---|
+| e07 Europe | 26 / 103 / 0 / 87 (216 graines) | 26 | +0,021 [+0,003 ; +0,040], 20/6 | −2,35 [−3,09 ; −1,61], 2/24 | −0,026 [−0,038 ; −0,016], 0/26 | 3/3 |
+| e08 Europe | 27 / 2 / 1 / 42 | 27 | +0,356 [+0,281 ; +0,439], 26/1 | −2,10 [−2,99 ; −1,19], 8/19, p 0,052 | −0,204 [−0,277 ; −0,137], 2/25 | 2/3 (log-odds : non rejet) |
+| e07 NorthAmerica | 25 / 18 / 4 / 25 | 25 | +0,058 [+0,034 ; +0,084], 24/1 | −1,60 [−2,30 ; −0,94], 5/20 | −0,020 [−0,031 ; −0,010], 2/23 | 3/3 |
+| e08 NorthAmerica | 33 / 13 / 1 / 25 | 33 | +0,265 [+0,200 ; +0,326], 31/2 | −1,95 [−2,83 ; −0,99], 8/25 | −0,117 [−0,170 ; −0,064], 7/26 | 3/3 |
+| dagger3 (v5 distillé) Europe | 37 / 13 / 3 / 19 | 37 | +0,250 [+0,199 ; +0,299], 35/2 | −2,30 [−3,28 ; −1,32], 11/26 | −0,037 [−0,063 ; −0,009], 13/24, p 0,099 | 2/3 (efrac : non rejet) |
+
+Exploratoire, A − B sur les cinq runs :
+- P(pointeur = adversaire | ATTACK_PLAYER) est **toujours positif** : 23/0, 20/0, 21/0, 26/0, 27/0 (+0,07 à +0,32).
+- P(ATTACK_PLAYER) est toujours négatif (−0,007 à −0,156).
+- La fraction espérée ATTACK_PLAYER est négative pour 4/5 runs.
+
+Mécanisme (patching hors moteur, médianes) :
+- La part du contraste de log-odds récupérée par le **jeton self** vaut **≥ 0,98 dès L1** pour les cinq runs, et 1,03–1,27 dès l'embedding.
+- Par groupe d'entrées, c'est le **vecteur self** qui porte le log-odds (1,01–1,27) ; les jetons d'attaque portent 0,05–0,21 et les jetons joueurs −0,30 à −0,04.
+- La valeur est surtout portée par les jetons **joueurs** (0,47–1,15). Les jetons d'attaques portent 0,51–0,53 pour e07 (Europe, NA) et 0,08–0,16 pour les autres runs ; le vecteur self porte 0,05–0,44.
+- Steering L2 (α = 1, instances tenues à l'écart) : −1,6 à −2,7 en log-odds agressif, contre +0,3 à +0,9 pour des directions aléatoires de même norme.
+
+**Action Jacobian Lens, reproduite sur e08 et dagger3** (240 états val_common_v3, J̄ estimé sur Africa/Europe/SouthAmerica, évalué sur Asia/World) :
+- différences finies : erreur relative max < 2e-9 ;
+- split-half du jeton self : 0,93 → 0,998 (emb → L3) sur les trois checkpoints ;
+- capture du top-4 sur les cartes tenues à l'écart : 0,90–0,96 ;
+- ablation du top-4 (L1/L2) en KL des types : ×331/×348 (e08) et ×445/×369 (dagger3), contre ×23/×17 pour le réseau non entraîné ;
+- ablation en valeur : ×11,5/×8,5 (e08) et ×16,2/×8,4 (dagger3), contre ×3,7/×6,3 pour le réseau non entraîné.
+- Le sous-espace « commun » de v1 se réplique donc sur 3 checkpoints. Les mêmes réserves s'appliquent : goulot architectural, gradient de STOP partagé ; voir `NEURAL_LAB_PLAN.md` §5.6.
 
 ## 5. Nouvelles familles [M]
 
