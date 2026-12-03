@@ -68,8 +68,10 @@ def death_window(tr, n=40):
 
 def main(root):
     root = pathlib.Path(root); rows = []
-    for p in sorted(root.glob("e08_*_warm.json"), key=lambda p: int(p.stem.split("_")[1])):
-        i = int(p.stem.split("_")[1]); q = root / f"v5_{i}.json"
+    summ = {(s["id"], s["fichier"]): s for s in json.loads((root / "summary_e08.json").read_text())}      # rejeu FIDELE a l'evaluation publiee (chaud ou froid selon la partie)
+    fideles = sorted({i: f for (i, f), s in summ.items() if s["fidele_a_l_eval"] and s["fin"] == "dead"}.items())
+    for i, f in fideles:
+        p = root / f; q = root / f"v5_{i}.json"
         da, a = load(p); row = {"id": i, "carte": da["spec"]["map"], "bots": da["spec"]["bots"], "e08": {k: da["resultat"][k] for k in ("end", "steps", "tick")}, "e08_spawn": (da["integrite"] or {}).get("spawn_acceptee")}
         row["e08_fenetre_mort"] = death_window(a)
         if q.exists():
