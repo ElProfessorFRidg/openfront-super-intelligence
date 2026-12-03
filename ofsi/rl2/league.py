@@ -1,6 +1,7 @@
 """Ligue locale : agents heterogenes dans le meme moteur (MultiSession), matrice de confrontations, classement Bradley-Terry avec IC par bootstrap,
 et regle de promotion d'un champion fondee sur une borne statistique + absence de regression. Tout est mesure ; rien n'est suppose.
 Agents : 'random' | 'teacher2' | 'teacher3' | <chemin de checkpoint .pt> (politique greedy)."""
+import os
 import sys, json, math, time, random, pathlib, argparse, itertools, collections
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
@@ -58,6 +59,9 @@ class NeuralAgent:
         key = (ckpt, device)
         if key not in NeuralAgent._cache:
             m = C.build_model(C.load(ckpt, device), device); m.eval(); NeuralAgent._cache[key] = m
+            # defaut de reproductibilite (diagnostic des morts precoces) : la construction du modele consomme le RNG global APRES le seed -> la 1re partie de chaque processus
+            # etait decodee avec un autre flux que les suivantes. On re-seede donc apres la construction ; OFSI_RNG_LEGACY=1 restitue l'ancien comportement (benchmarks existants).
+            if not isolate_rng and os.environ.get("OFSI_RNG_LEGACY", "") != "1": torch.manual_seed(seed)
         self.m = NeuralAgent._cache[key]
     def act(self, obs, st, costs, cands):
         T = self.torch
