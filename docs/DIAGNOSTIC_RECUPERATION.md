@@ -155,4 +155,74 @@ FAITS tirés des journaux de rejeu :
 - **Verdict selon les règles pré-enregistrées : indéterminé** si l'on retient la lecture stricte de (M) ; (M) sinon. L'écart de lecture est signalé ici et n'a pas été tranché après coup en faveur de l'une ou l'autre.
 - **FAIT (contrefactuel), hors des critères.** À 1 tuile avec ≥ 300 k troupes, le moteur permet de sortir. Le même e08, avec un autre tirage, a conquis jusqu'à 154 et 852 tuiles par une attaque terrestre contre `1w4lldwr`. Dans les 3 cas observés (origine, témoins 1 et 3), cette sortie est suivie d'une attaque du voisin et de la mort, en 0 à 38 décisions. Aucune des 6 continuations à `K_bas` ne survit jusqu'à K + 300.
 
-<!-- RESULTATS_CONFIRMATION -->
+## 6. Confirmation sur les 6 autres parties mortes (ids 8, 15, 17, 21, 54, 58)
+
+### 6.1 Traces (P2 6/6) : décisions à ≤ 100 tuiles
+
+Source : `reports/diag_recuperation/chutes.json`, produit par `ofsi/rl2/diag_recup_chutes.py`. Chaque compte est un nombre de décisions tracées à ≤ 100 tuiles.
+
+| id | carte / bots | décisions à ≤ 100 t. | `ATTACK_PLAYER` autorisé | conquête sans annexion possible | voisins seulement alliés | terre neutre adjacente | `BOAT` autorisé | attaque entrante visible | p̄(`ATTACK_PLAYER`) si autorisé | `ATTACK_PLAYER` émis | `ATTACK_NEUTRAL` émis | `ALLY_BREAK` émis |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Europe/20 | 100 | 40 | 40 | 60 | 0 | 26 | 0 | 0,011 | 1 | 22 | 0 |
+| 8 | Europe/20 | 68 | 31 | 31 | 37 | 2 | 15 | 0 | 0,004 | 0 | 19 | 0 |
+| 15 | Europe/20 | 34 | 0 | 0 | 34 | 0 | 22 | 0 | – | 0 | 7 | 0 |
+| 17 | Europe/20 | 62 | 2 | 2 | 60 | 0 | 0 | 0 | 0,003 | 0 | 19 | 0 |
+| 21 | Europe/100 | 16 | 7 | 16 | 0 | 11 | 16 | 0 | 0,004 | 0 | 5 | 0 |
+| 54 | NorthAmerica/20 | 44 | 40 | 40 | 4 | 0 | 0 | 0 | 0,026 | 1 | 10 | 0 |
+| 58 | NorthAmerica/100 | 119 | 41 | 41 | 78 | 0 | 66 | 0 | 0,005 | 0 | 37 | 0 |
+
+FAITS :
+- **Attaques entrantes.** Aucune n'est visible à aucune des 443 décisions tracées à ≤ 100 tuiles, ce qui est conforme à la règle de sélection. Chaque mort est pourtant une conquête par une nation voisine, signalée par le moteur entre deux décisions.
+  - id 8 : `ks06fix3` (5,7 M troupes).
+  - id 15 : `gxj3ezl9`, alliée à la décision 363 et conquérante au tick 7 447, 5 ticks plus tard.
+  - id 17 : `ltmwi5kz`.
+  - id 21 : `lzozifkf`.
+  - id 54 : `goje5nc1`.
+  - id 58 : `5o8mnn0i`, alliée pendant 78 décisions puis non alliée pendant 41.
+
+  **INFÉRÉ** : à 1 ou 2 tuiles, une attaque est lancée et achevée en moins de 20 ticks, donc entre deux observations. Pour l'id 15, l'alliance a dû prendre fin entre le tick 7 442 et le tick 7 447 (non observé tick par tick).
+- **Ordres jamais émis.** `ALLY_BREAK` est autorisé à toutes ces décisions et n'est émis dans aucune partie. `ALLY_EXTEND` n'est émis dans aucune partie.
+- **`ATTACK_NEUTRAL`.** C'est l'ordre offensif le plus émis (119 fois sur les 7 parties). Il n'a d'effet que si de la terre neutre est adjacente, ce qui n'arrive qu'à 13 décisions sur 443 (ids 8 et 21).
+- **`ATTACK_PLAYER`.** Quand il est autorisé, la probabilité moyenne qu'e08 lui donne en 1re sous-action va de 0,003 à 0,026. Il est émis 2 fois en tout (ids 1 et 54).
+- **id 21.** Ce n'est pas une mort à 1 tuile : e08 meurt à 86 tuiles, avec de la terre neutre adjacente à 11 décisions sur 16.
+
+<!-- RESULTATS_CONFIRMATION_CF -->
+
+## 7. Audit des 2 EMBARGO_ALL_ON (ids 15 et 58)
+
+Source : `reports/diag_recuperation/embargo_audit.json`, construit par `ofsi/rl2/diag_recup_embargo.py` à partir des traces `trace_15.json` et `trace_58.json` (P2 OK). Les fenêtres tracées couvrent ±15 décisions autour de chaque émission.
+
+**Contexte commun.** Les deux émissions ont lieu **à la même décision, s = 345 (tick 7 082)**, hors phase d'apparition, en **sous-action 0**, comme seul ordre de la décision. Le moteur n'a pas de cible à pointer pour cette action : `EmbargoAllExecution` vise tous les joueurs non bots et non alliés. Dans les deux cas, `EMBARGO_ALL_ON` est autorisé par le masque (`canEmbargoAll` = vrai) et e08 est à 1 ou 2 tuiles, après la chute.
+
+**FAIT : id 15 (Europe/20).** Probabilité du type en sous-action 0 : **0,0008**. Les types les plus probables étaient `STOP` 0,547, `ATTACK_NEUTRAL` 0,244, `ALLY_REQUEST` 0,102 et `BOAT` 0,100. État commercial de −15 à +15 décisions (330 → 360) :
+
+| | décision 344 (avant) | 346 (après) | 360 |
+|---|---|---|---|
+| embargos d'e08 / contre e08 | 4 / 0 | 13 / 0 | 13 / 0 |
+| partenaires commerciaux | 29 | 20 | 20 |
+| navires de commerce | 14 | 7 | 3 |
+| or commercial cumulé (moteur `tradeGold`) | 0 | 0 | 0 |
+
+- `tradeGold` vaut 0 sur toute la fenêtre : e08 n'a pas de port et ne gagne rien du commerce.
+- Les navires de commerce passent de 17 à 11 avant l'embargo, puis à 3 au moment de la conquête de la décision 350 (tick 7 187).
+- L'or gagné progresse de +2 000 par décision avant comme après.
+
+**FAIT : id 58 (NorthAmerica/100).** La probabilité du type en sous-action 0 est **≤ 0,001** : il est absent des 8 types les plus probables, dont le dernier pèse 0,001. Les types les plus probables étaient `ATTACK_NEUTRAL` 0,551, `ALLY_REQUEST` 0,222 et `STOP` 0,213. e08 a 1 tuile, 1 port, 16 navires de commerce et 1,09 M d'or.
+
+| | décision 344 (avant) | 346 (après) | 360 |
+|---|---|---|---|
+| embargos d'e08 / contre e08 | 3 / 0 | 15 / 0 | 15 / 0 |
+| partenaires commerciaux | 25 | 13 | 12 |
+| navires de commerce | 16 | 7 | 8 |
+| or commercial cumulé (moteur) | 9 416 758 | 9 645 255 | 9 752 152 |
+
+- L'or commercial gagne **+852 597** sur les 15 décisions précédentes (330 → 345) et **+106 897** sur les 15 suivantes (345 → 360).
+- e08 meurt à la décision 408, toujours à 1 tuile.
+
+**FAIT (post hoc, non pré-enregistré) : origine des deux tirages.** Le test est `ofsi/rl2/diag_recup_rng.py`, et ses résultats sont dans `rng_alignement.json`.
+- **Ce que dit le code.** `eval_big` crée l'agent par `make_agent(agent)`, avec la graine 0 et le RNG global, ce qui revient à faire `torch.manual_seed(0)` au début de chaque partie. `model.act` échantillonne toujours 3 sous-actions × (type [32], pointeur [352], paramètre [24]), même après un `STOP`. `Categorical.sample` revient à prendre argmax(p / E) avec E ~ Exp(1) par catégorie, ce qui a été vérifié 200/200 sur torch 2.15 CPU. Le vecteur de bruit E d'une décision s dépend donc seulement de s, et pas de la partie.
+- **Vérification.** On régénère E avec la graine 0 et on prédit le type de la 1re sous-action par argmax(p_top8 / E). Les prédictions concordent avec le type émis à **162/162 (id 1), 78/78 (id 8), 44/44 (id 15), 26/26 (id 21) et 128/129 (id 58)** décisions tracées. L'unique désaccord est id 58 à s = 345, où la probabilité d'`EMBARGO_ALL_ON` manque du top 8.
+- **Témoins.** Avec les graines 1 et 2, ou un décalage de ±1 ou ±2 décisions, l'accord tombe entre 19/44 et 81/162.
+- **La décision 345.** À s = 345, E[`EMBARGO_ALL_ON`] = 0,00165, la plus petite des 32 composantes, et la plus petite valeur de cet indice sur les 400 premières décisions à une exception près (s = 31 : 0,00126). Toute partie où e08 est vivant à la décision 345 avec une probabilité d'`EMBARGO_ALL_ON` de l'ordre de 10⁻³ l'émet donc. Pour l'id 1 à s = 345, p(`EMBARGO_ALL_ON`) = 0,0005 donne un rapport p/E de 0,302, contre 0,309 pour `STOP` : l'embargo n'a pas été émis, de justesse.
+- **INFÉRÉ.** Les 2 `EMBARGO_ALL_ON` du benchmark ne sont pas deux choix indépendants : c'est **un même tirage extrême, partagé par toutes les parties à la décision 345**. Plus généralement, dans ce benchmark le bruit de décodage est **identique d'une partie à l'autre à décision égale** : les 108 parties ne sont pas 108 tirages indépendants du décodage.
+- Conformément à la consigne, aucune interdiction d'embargo n'est proposée. Le fait rapporté concerne le flux aléatoire de l'évaluation, pas la règle d'embargo.
