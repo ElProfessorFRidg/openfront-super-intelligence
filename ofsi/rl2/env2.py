@@ -81,6 +81,8 @@ class Session:
         if gold > 1000: out["upgrade"] = get("upgrade", TTL["upgrade"], lambda: self.e.cands("upgrade"))
         if u.get("Missile Silo", 0) > 0 and gold >= costs.get("Atom Bomb", 1e18): out["nuke"] = get("nuke", TTL["nuke"], lambda: self.e.cands("nuke", unit="Atom Bomb", max=16))
         if (u.get("Port", 0) > 0 and gold >= costs.get("Warship", 1e18)) or u.get("Warship", 0) > 0: out["warship"] = get("warship", TTL["warship"], lambda: self.e.cands("warship", max=8))
+        if S.ESCORT and u.get("Warship", 0) > 0:          # OPT-IN escorte : destinations legales recalculees a CHAQUE decision (positions des navires) a partir des candidats boat VUS par la politique
+            out[S.ESC_DOM] = self.e.warship_dst(boats=[[c["tile"], c.get("src")] for c in (out.get("boat") or [])[:S.ESC_KBOAT]], max=S.ESC_NDST)
         return out
 
     def _grid(self):

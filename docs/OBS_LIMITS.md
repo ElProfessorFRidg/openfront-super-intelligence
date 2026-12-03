@@ -95,3 +95,21 @@ Reseau (CPU, 1 fil, d=128, 4 couches) : 7,9 ms -> 15,7 ms par decision (batch 1)
 * `MultiSession` (env2_multi) calcule les vues v4 mais n'appelle pas le suivi des transports (le pas de jeu n'y passe pas par `Session.apply`).
 * La V3 locale est centree par une regle simple (front le plus dense de la grille v3, sinon 1er candidat boat) : la cote que la politique choisira n'est pas connue au moment de l'observation.
 * Le suivi des transports ne voit pas un transport lance ET termine entre deux decisions (20 ticks) ; l'ecart est mesure (`non_vus_estimes` = envoyes selon le moteur - vus). Issue « coule » implementee (`wasDestroyedByEnemy`) mais NON exercee en test (aucun navire de guerre adverse dans les parties de test).
+
+
+---
+
+# Escorte navale (OPT-IN : `OFSI_OBS=v4` + `OFSI_ESCORT=1`) — ajoute le 2026-12-03
+
+Section redigee a la main (le script `audit_obs_limits.py` n'est pas modifie : ses sorties v3 et v4 restent celles ci-dessus). Detail, tests et resultats : `docs/PLAN_VISION_ET_INVASION.md` § « ETAT D'AVANCEMENT (2026-12-03) ».
+
+| Element | v3 / v4 | v4 + escorte |
+|---|---|---|
+| Types d'action | 32 | 33 (`MOVE_WARSHIPS_N` en fin de liste) |
+| Banque de candidats | 352 | 368 (`warship_dst` : 16, en fin de banque) |
+| Destinations des navires de guerre | 8 points pres de MES cotes, TOUS les navires | + 16 destinations : position / cote cible de mes transports actifs, cote cible et milieu de route des 6 premiers candidats `boat`, pres de mes cotes ; N navires les plus proches (part de la flotte = grille FRACS) |
+
+* Legalite : identique au test du moteur (`MoveWarshipExecution.init` : meme composante d'eau) ; chaque destination porte la liste exacte des navires deplacables.
+* Rafraichissement : a chaque decision (une requete `warship_dst` en lecture seule) des que j'ai >= 1 navire de guerre ; derive des candidats `boat` VUS (cache de 8 decisions).
+* Limites : milieu de route = milieu du segment euclidien (pas le chemin du moteur) ; seuls les 6 premiers candidats `boat` derivent des destinations ; `MOVE_WARSHIPS` et `MOVE_WARSHIPS_N` dans la meme decision : le dernier ordre l'emporte pour les navires communs ; en profil `fine`, 19 des 24 niveaux de parametre donnent N = 1 pour une flotte <= 5.
+* Suivi des transports : cas d'erreur consignes (transport coule avant la 1re observation -> non vu ; danger en route absent des covariables de depart) dans le meme document.

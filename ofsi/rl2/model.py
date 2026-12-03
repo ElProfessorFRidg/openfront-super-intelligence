@@ -35,7 +35,12 @@ def v4_arch():
 
 
 class PolicyV2(nn.Module):
-    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None, spawnfeat=None, obs=None, views=None, grid_ch=None, nv=None, n_naval=None, fn=None, boatx=None):
+    def __init__(self, d=128, layers=4, heads=4, ff=512, n_players=None, agg=None, n_fracs=None, spawnfeat=None, obs=None, views=None, grid_ch=None, nv=None, n_naval=None, fn=None, boatx=None, escort=None):
+        # --- escorte navale (OPT-IN, OFSI_ESCORT=1, profil v4 seulement) : type MOVE_WARSHIPS_N + domaine warship_dst AJOUTES (sorties type_head/type_emb/dom_emb plus longues) ---
+        if escort is not None and not S.ESCORT: raise AssertionError(f"checkpoint AVEC escorte navale (MOVE_WARSHIPS_N) : lancer avec OFSI_OBS=v4 OFSI_ESCORT=1 (processus : OFSI_OBS={S.OBS_PROFILE}, OFSI_ESCORT={int(S.ESCORT)})")
+        if S.ESCORT and escort is None and n_players is not None and obs == "v4":
+            raise AssertionError("checkpoint v4 SANS escorte dans un processus OFSI_ESCORT=1 : architecture incompatible ; demarrer depuis ce checkpoint avec ofsi/rl2/obs_v4.py warm (type ajoute ferme, identite des logits)")
+        if escort is not None: assert dict(escort) == S.esc_arch(), f"arch escorte du checkpoint {escort} != processus {S.esc_arch()} (contrat space.py ESC_* modifie depuis l'entrainement)"
         # --- profil v4 (OPT-IN) : refus explicites AVANT toute construction (arch absent = reseau neuf ; arch d'un checkpoint = n_players renseigne) ---
         if obs == "v4" and not S.V4: raise AssertionError(f"checkpoint au profil d'observation v4 : lancer avec OFSI_OBS=v4 (processus : OFSI_OBS={S.OBS_PROFILE})")
         if S.V4 and obs != "v4" and n_players is not None:
@@ -76,6 +81,7 @@ class PolicyV2(nn.Module):
         self.v4 = bool(S.V4)
         if self.v4:
             self.arch.update(v4_arch())
+            if S.ESCORT: self.arch["escort"] = S.esc_arch()
             self.conv_x = nn.Conv2d(S.NV, 32, 3, padding=1, bias=False)                           # canaux V1 supplementaires, ajoutes a la sortie de conv[0] (grille v3)
             self.conv_reg = nn.Sequential(nn.Conv2d(S.NV, 32, 3, padding=1), nn.GELU(), nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(64, d, 3, stride=2, padding=1))   # V2 -> 8x8
             self.conv_loc = nn.Sequential(nn.Conv2d(S.NV, 32, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.GELU(), nn.Conv2d(64, d, 3, stride=2, padding=1))   # V3 -> 4x4

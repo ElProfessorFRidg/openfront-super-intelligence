@@ -61,6 +61,8 @@ class OFEnvProc:
     def grid2(self, agent=0, size=32): return self.call("grid2", agent=agent, size=size)
     def views4(self, agent=0, loc=None, loc_side=None): return self.call("views4", agent=agent, loc=loc, **({"locSide": loc_side} if loc_side else {}))["v"]      # profil v4 (OPT-IN), lecture seule
     def boat_track(self, agent=0): return self.call("boat_track", agent=agent)["t"]                                                                         # suivi des transports (OPT-IN), lecture seule
+    def warship_dst(self, agent=0, boats=None, **kw): return self.call("warship_dst", agent=agent, boats=boats or [], **kw)["cands"]      # escorte (OPT-IN, OFSI_ESCORT=1), lecture seule
+    def warships_info(self, agent=0): return self.call("warships_info", agent=agent)["ws"]                                                       # TEST/AUDIT : etat de mes navires de guerre
     def snapshot(self): return self.call("snapshot")["snap"]
     def restore(self, snap): return self.call("restore", snap=snap)
     def result(self): return self.call("result")["result"]

@@ -23,6 +23,8 @@ def arch_from_state(sd, heads=None):
         from ofsi.rl2.model import v4_arch
         out.update({"obs": "v4", "grid_ch": 4 + int(sd["conv_x.weight"].shape[1]), "nv": int(sd["conv_x.weight"].shape[1]), "n_naval": int(sd["slot_nav.weight"].shape[0]), "fn": int(sd["e_nav.0.weight"].shape[1])})
         out.update({k: v for k, v in v4_arch().items() if k not in out})
+        from ofsi.rl2 import space as S
+        if int(sd["type_head.2.weight"].shape[0]) == S.NT_BASE + 1: out["escort"] = S.esc_arch()      # escorte navale (type ajoute) : jamais confondue avec v4 sans escorte
     return out
 
 

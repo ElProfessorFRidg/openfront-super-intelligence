@@ -74,7 +74,7 @@ class Ledger:
         if name == "CANCEL_ATTACK": aid = it.get("attackID"); return any(a["id"] == aid and a["retreating"] for a in after["outgoingAttacks"]) or all(a["id"] != aid for a in after["outgoingAttacks"])
         if name == "CANCEL_BOAT": return self._take("boat_gone")
         if name == "DELETE_UNIT": return all(u["id"] != it.get("unitId") for u in after["units"])
-        if name == "MOVE_WARSHIPS": ids = set(it.get("unitIds", [])); mv = lambda st: {u["id"]: (u["x"], u["y"]) for u in st["units"] if u["id"] in ids}; return mv(b) != mv(after)
+        if name in ("MOVE_WARSHIPS", "MOVE_WARSHIPS_N"): ids = set(it.get("unitIds", [])); mv = lambda st: {u["id"]: (u["x"], u["y"]) for u in st["units"] if u["id"] in ids}; return mv(b) != mv(after)
         pid = it.get("recipient") or it.get("targetID") or it.get("requestor") or it.get("target"); q = next((x for x in after["players"] if x["id"] == pid), None); q0 = next((x for x in b["players"] if x["id"] == pid), None)
         if name == "EMBARGO_ON": return None if q is None else bool(q["embargoedByMe"])
         if name == "EMBARGO_OFF": return None if q is None else (not q["embargoedByMe"])

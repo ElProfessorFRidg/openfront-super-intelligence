@@ -17,9 +17,19 @@ TYPES = ["STOP", "ATTACK_NEUTRAL", "ATTACK_PLAYER", "BOAT", "BUILD_City", "BUILD
          "UPGRADE", "NUKE_Atom Bomb", "NUKE_Hydrogen Bomb", "NUKE_MIRV", "BUILD_Warship", "MOVE_WARSHIPS", "CANCEL_ATTACK", "CANCEL_BOAT", "DELETE_UNIT",
          "ALLY_REQUEST", "ALLY_REJECT", "ALLY_EXTEND", "ALLY_BREAK", "TARGET_PLAYER", "DONATE_GOLD", "DONATE_TROOPS", "EMBARGO_ON", "EMBARGO_OFF",
          "EMBARGO_ALL_ON", "EMBARGO_ALL_OFF", "SPAWN", "EMOJI"]
+NT_BASE = len(TYPES)                        # 32 : types de tous les checkpoints existants (v2/v3/v4 sans escorte)
+# --- ESCORTE NAVALE (OPT-IN : OFSI_OBS=v4 ET OFSI_ESCORT=1 ; v2/v3/v4 sans escorte STRICTEMENT inchanges) : docs/PLAN_VISION_ET_INVASION.md « Espace d'actions pour l'escorte ».
+# Ajoute EN FIN de liste (indices existants inchanges) le type MOVE_WARSHIPS_N et le domaine de candidats `warship_dst` (destinations maritimes legales, adapter/escort.mts) :
+#   type -> pointeur vers une destination -> parametre = part f de MA flotte deplacable vers cette destination (grille FRACS) ; N = min(k, max(1, ceil(f * k))) navires, les N PLUS PROCHES
+#   de la destination parmi les k que le moteur accepte d'y deplacer (meme composante d'eau). Aucune regle de comportement : la politique choisit destination et part ; aucun lien automatique transport <-> navires.
+ESCORT = os.environ.get("OFSI_ESCORT", "0") == "1"
+if ESCORT and not V4: raise RuntimeError("OFSI_ESCORT=1 exige OFSI_OBS=v4 (l'escorte n'existe que dans le profil v4 ; v2/v3 inchanges)")
+ESC_TYPE, ESC_DOM, ESC_NDST, ESC_KBOAT = "MOVE_WARSHIPS_N", "warship_dst", 16, 6      # type ajoute, domaine ajoute, taille du domaine, nombre de candidats `boat` derives (cote cible + milieu de route)
+ESC_KINDS = 5                               # nature d'une destination : 0 cote cible boat, 1 milieu de route boat, 2 pres de mes cotes, 3 position d'un de mes transports, 4 cote cible d'un de mes transports
+if ESCORT: TYPES = TYPES + [ESC_TYPE]
 NT = len(TYPES)
 T = {n: i for i, n in enumerate(TYPES)}
-PARAM_TYPES = {T["ATTACK_NEUTRAL"], T["ATTACK_PLAYER"], T["BOAT"], T["DONATE_GOLD"], T["DONATE_TROOPS"], T["EMOJI"]}
+PARAM_TYPES = {T["ATTACK_NEUTRAL"], T["ATTACK_PLAYER"], T["BOAT"], T["DONATE_GOLD"], T["DONATE_TROOPS"], T["EMOJI"]} | ({T[ESC_TYPE]} if ESCORT else set())
 # EMOJI : le parametre choisit parmi les 5 emojis a EFFET DE JEU sur les nations (index plat dans emojiTable) : paix, coeur, applaudissements, clown (-10 relation), doigt d'honneur (-100)
 EMOJI_IDX = [27, 48, 16, 11, 14]
 USES_PARAM = np.zeros(NT, bool); USES_PARAM[list(PARAM_TYPES)] = True
@@ -34,10 +44,12 @@ FC = 24
 import os as _os
 SPAWNFEAT = _os.environ.get("OFSI_SPAWNFEAT", "legacy")     # "legacy" : masse/land (~1e-7, quasi invisible : DEFAUT, reproduit les benchmarks existants) ; "share" : part de masse terrestre c[2] (in [0,1]) -> a utiliser pour les modeles entraines apres le diagnostic d'apparition (journal 2026-12-02)
 DOM = [("players", N_PLAYERS), ("boat", 24)] + [("tiles_" + k, 16) for k in BUILD_KINDS] + [("upgrade", 16), ("nuke", 16), ("warship", 8), ("myatt", 8), ("myboat", 8), ("myunit", 48), ("spawn", 64)]
+NB_BASE = sum(sz for _, sz in DOM)          # banque de tous les checkpoints existants (352 en v3/v4 : 64 joueurs)
+if ESCORT: DOM = DOM + [(ESC_DOM, ESC_NDST)]  # domaine AJOUTE EN FIN : offsets existants inchanges
 OFF, o = {}, 0
 for n, sz in DOM:
     OFF[n] = (o, sz); o += sz
-NB = o                                      # 312
+NB = o                                      # 312 en v2, 352 en v3/v4, 368 avec l escorte
 DOM_ID = np.concatenate([np.full(sz, i, np.int64) for i, (n, sz) in enumerate(DOM)])
 N_UNITS, N_ATT = 48, 16
 FP, FU, FA = 28, 20, 6
@@ -125,6 +137,9 @@ def build_obs(st, costs, cands, ctx):
     for i, b in enumerate(boats): put("myboat", i, np.array([b["x"] / W, b["y"] / H], np.float32))
     for i, x in enumerate(myu): put("myunit", i, units[i, :len(UNIT_T) + 4])
     for i, c in enumerate(cands.get("spawn", [])[:64]): put("spawn", i, np.array([c[0] / W, c[1] / H, (c[2] if SPAWNFEAT == "share" else c[2] / land)], np.float32))
+    if ESCORT:
+        v4c = ctx.get("v4") or {}
+        for i, c in enumerate(cands.get(ESC_DOM, [])[:ESC_NDST]): put(ESC_DOM, i, esc_feat(c, v4c.get("warships") or [], W, H, v4c.get("range") or 130))
     # ---- masques de types et de pointeurs (exacts : fournis par le moteur) ----
     tm = np.zeros(NT, bool); pm = np.zeros((NT, NB), bool); spawn_phase = bool(st.get("spawnPhase", False))
     def ptr(t, dom, sel=None):
@@ -150,6 +165,7 @@ def build_obs(st, costs, cands, ctx):
         if u.get("Missile Silo", 0) > 0 and gold >= costs.get(nk, 1e18): ptr("NUKE_" + nk, "nuke")
     if u.get("Port", 0) > 0 and gold >= costs.get("Warship", 1e18): ptr("BUILD_Warship", "warship")
     if u.get("Warship", 0) > 0: ptr("MOVE_WARSHIPS", "warship")
+    if ESCORT: ptr(ESC_TYPE, ESC_DOM, np.array([c["nShips"] > 0 for c in cands.get(ESC_DOM, [])[:ESC_NDST]] + [False] * ESC_NDST, bool)[:ESC_NDST])      # legal ssi le moteur deplacerait >= 1 navire
     ptr("CANCEL_ATTACK", "myatt", np.array([not a["retreating"] for a in st["outgoingAttacks"][:8]] + [False] * 8, bool)[:8])
     ptr("CANCEL_BOAT", "myboat"); ptr("DELETE_UNIT", "myunit", np.array([x["type"] not in ("Transport", "Trade Ship", "Train") for x in myu] + [False] * N_UNITS, bool)[:N_UNITS])
     ptr("ALLY_REQUEST", "players", P("canAlly") | P("incomingRequest")); ptr("ALLY_REJECT", "players", P("incomingRequest"))
@@ -202,6 +218,25 @@ def _v4_extend(o, st, cands, ctx, pl):
     return o
 
 
+def esc_arch():
+    """Champ `arch.escort` d'un reseau avec l'escorte (verifie au chargement, ofsi/rl2/model.py) : constantes du contrat, independantes du processus."""
+    return {"type": ESC_TYPE, "dom": ESC_DOM, "n_dst": ESC_NDST, "nt": NT_BASE + 1, "nb": NB_BASE + ESC_NDST, "kinds": ESC_KINDS}
+
+
+def esc_feat(c, ws, W, H, rng):
+    """Caracteristiques d'une destination `warship_dst` (ESCORT) : x/W, y/H, nature one-hot (ESC_KINDS), rang du candidat/transport d'origine, navires deplacables (log), distance du plus proche / max(W,H),
+    navires de guerre adverses et propres a portee de la destination (positions VISIBLES, vue v4), 1 (present)."""
+    mx = float(max(W, H, 1)); r2 = float(rng) ** 2; x, y = c["x"], c["y"]; k = [0.0] * ESC_KINDS; k[int(c["kind"])] = 1.0
+    hos = sum(1 for w in ws if w[2] == 2 and (w[0] - x) ** 2 + (w[1] - y) ** 2 <= r2); mine = sum(1 for w in ws if w[2] == 0 and (w[0] - x) ** 2 + (w[1] - y) ** 2 <= r2)
+    return np.array([x / W, y / H] + k + [(c["ref"] + 1) / 24.0, _lc(c["nShips"]), c["d0"] / mx, _lc(hos), _lc(mine), 1.0], np.float32)
+
+
+def esc_n(param, k):
+    """Nombre de navires deplaces par MOVE_WARSHIPS_N : part f = FRACS[param] (flottant accepte : professeurs/tests) de k navires deplacables, au moins 1 ; param None -> 1."""
+    f = float(param) if isinstance(param, float) else (float(FRACS[param]) if param is not None else 0.0)
+    return int(min(k, max(1, math.ceil(f * k - 1e-9))))
+
+
 def decode(t, ptr_idx, param, st, cands, me_units):
     """(type, indice dans la banque, parametre) -> intent moteur (sans clientID) ou None."""
     name = TYPES[t]; s = st["self"]; fr = float(param) if isinstance(param, float) else (float(FRACS[param]) if param is not None else 0.0)       # param FLOTTANT = fraction continue (professeurs a ratio dynamique uniquement) ; entier = indice dans FRACS (reseau neuronal)
@@ -216,6 +251,7 @@ def decode(t, ptr_idx, param, st, cands, me_units):
     if name == "UPGRADE": c = cands["upgrade"][at("upgrade")]; return {"type": "upgrade_structure", "unit": c["type"], "unitId": c["id"], "amount": 1}
     if name.startswith("NUKE_"): return {"type": "build_unit", "unit": name[5:], "tile": cands["nuke"][at("nuke")]["tile"]}
     if name == "MOVE_WARSHIPS": return {"type": "move_warship", "unitIds": [x["id"] for x in me_units if x["type"] == "Warship"], "tile": cands["warship"][at("warship")]["tile"]}
+    if ESCORT and name == ESC_TYPE: c = cands[ESC_DOM][at(ESC_DOM)]; return {"type": "move_warship", "unitIds": list(c["ships"][:esc_n(param, len(c["ships"]))]), "tile": c["tile"]}
     if name == "CANCEL_ATTACK": return {"type": "cancel_attack", "attackID": st["outgoingAttacks"][at("myatt")]["id"]}
     if name == "CANCEL_BOAT": return {"type": "cancel_boat", "unitID": [x for x in me_units if x["type"] == "Transport"][at("myboat")]["id"]}
     if name == "DELETE_UNIT": return {"type": "delete_unit", "unitId": me_units[at("myunit")]["id"]}
