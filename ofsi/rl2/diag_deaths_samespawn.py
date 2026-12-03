@@ -23,7 +23,18 @@ def main(W=200):
                     "chutes_40": drops(X), "tuiles_d100": X[min(99, n - 1)]["tiles"], "decisions_sous_attaque_fenetre_commune": sum(1 for x in full if x["inc"])}
             agg[k + "_sous_attaque"] += r[k]["decisions_sous_attaque_fenetre_commune"]; agg[k + "_reserve_x_n"] += r[k]["reserve_moy"] * n; agg[k + "_chutes"] += r[k]["chutes_40"]
         agg["n"] += n; rows.append(r)
-    out = {"parties": rows, "total_actions": {k: dict(v) for k, v in tot.items()}, "agregats": dict(agg)}
+    # depenses d'or (baisse > 20 000 entre deux decisions, attribuee aux unites apparues a ce pas ; sinon aux actions emises), 200 premieres decisions
+    spend = {}
+    for k, fn in (("e08", lambda i: DM / S[i]["fichier"]), ("v5_meme_apparition", lambda i: DM / f"swap_v5_at_e08spawn_{i}.json")):
+        n_, amt = collections.Counter(), collections.Counter()
+        for r in rows:
+            t = T(fn(r["id"]))[:W]
+            for p, x in zip(t, t[1:]):
+                if x["gold"] < p["gold"] - 20000:
+                    built = sorted(u for u in set(x["units"]) | set(p["units"]) if x["units"].get(u, 0) > p["units"].get(u, 0) and u not in ("Transport", "Trade Ship", "Train"))
+                    key = ",".join(built) or "autre:" + ",".join(x["acts"]); n_[key] += 1; amt[key] += p["gold"] - x["gold"]
+        spend[k] = {"total": sum(amt.values()), "par_poste": {q: {"n": n_[q], "or": amt[q]} for q in sorted(amt, key=lambda q: -amt[q])}}
+    out = {"parties": rows, "total_actions": {k: dict(v) for k, v in tot.items()}, "agregats": dict(agg), "depenses_or_200": spend}
     (DM / "same_spawn_summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out["total_actions"])); print(json.dumps(out["agregats"]))
 
