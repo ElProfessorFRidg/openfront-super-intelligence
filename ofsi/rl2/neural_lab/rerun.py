@@ -77,6 +77,15 @@ PREREG_RERUN_AMENDEMENT_1 = {
         "holm_global": "inchange (les tests primaires portent sur la condition entierement corrigee ; les etapes de decomposition sont exploratoires)."},
 }
 
+PREREG_RERUN_AMENDEMENT_2 = {
+    "date": "2026-12-03",
+    "constat_de_rendement_seulement": "Run corrige e07/Europe, 15 premieres graines (statuts seulement, AUCUN contraste calcule) : 1 bifurcation, 0 mort de la politique, 9 morts de l'ADVERSAIRE "
+        "avant bifurcation, 5 sans bifurcation. Avec n_start corrige, la politique elimine l'adversaire passif du harnais avant que le critere de bifurcation soit rempli.",
+    "regle": "Comme en v1 (extension 24 -> 72 decidee sur le rendement), extension decidee sur le RENDEMENT avant toute analyse des contrastes : si un run corrige (menace e07/e08 Europe, "
+             "cible e08, naval e08) donne < 20 paires valides a 72 graines, il est etendu avec les graines 072..215 du meme prefixe (lot 2, meme code, meme spec). Les autres runs restent a 72. "
+             "Les tests primaires portent sur l'echantillon etendu ; le rendement par lot est rapporte.",
+}
+
 PRIMARY = ("value", "lo_aggr_vs_stop", "efrac_ATTACK_NEUTRAL")
 DEAD = "politique_morte_avant_bifurcation"
 
