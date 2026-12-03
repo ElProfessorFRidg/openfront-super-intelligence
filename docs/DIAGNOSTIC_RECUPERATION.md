@@ -69,3 +69,50 @@ Règle : parties **mortes** du benchmark, autres que l'id 1, **sans aucune attaq
 
 ### 0.12 Ressources
 Au plus 2 processus de rejeu à la fois. Fichiers produits : `reports/diag_recuperation/*.json`, scripts `ofsi/rl2/diag_recup*.py`. Rien n'est écrit dans `runs/`, `data/`, `benchmarks/`, `vendor/`.
+
+---
+
+## 1. Portes de fidélité
+
+<!-- PORTES -->
+
+## 2. bg74000001 (id 1) : la chute et les 100 dernières décisions (trace, P2 OK)
+
+Source : `reports/diag_recuperation/trace_1.json` (décisions 220 → 381). Le journal léger de ce rejeu tracé est identique à celui du rejeu fidèle sur les 382 décisions (tick, tuiles, troupes, or, unités, ordres).
+
+**FAIT : la chute (décisions 277 → 282).** À la décision 276, e08 a 6 772 tuiles et 590 k troupes, et aucune attaque n'arrive. Une attaque de la nation `ymsspx3h` (695 k troupes engagées vues à la décision 278) prend ensuite 6 772 → 5 456 → 2 566 → 866 → 270 → 2 tuiles en 5 décisions (environ 100 ticks). Pendant ce temps, e08 émet 4 `BUILD_Defense Post` et 1 `ALLY_REQUEST`, et aucune contre-attaque. Il ne reste alors que 2 tuiles côtières, des points de débarquement de transports situés dans la nation alliée `cdgfj0f7`. Les troupes tombent à 14,7 k.
+
+**FAIT : les décisions 282 → 324 (2 à 3 tuiles).**
+- **Voisins.** Les seuls voisins sont `cdgfj0f7`, alliée jusqu'à la décision 315, puis le bot allié `53nnwk3x`. Aucune tuile de terre neutre n'est adjacente (0 aux 43 décisions).
+- **`ATTACK_PLAYER`.** Il est masqué de 282 à 315 (0/34 décisions), car tous les voisins sont alliés. Il est autorisé de 316 à 324 (9/9), contre `cdgfj0f7`, qui n'est plus alliée et a 1,1 M troupes et 79 k tuiles, alors qu'e08 a 640 k à 765 k troupes.
+- **`ATTACK_NEUTRAL`.** Il est autorisé à toutes les décisions : le masque ne teste pas l'adjacence de terre neutre. e08 l'émet 11 fois avec 3,9 k à 12 k troupes, sans aucun effet sur les tuiles (E-a : retraite immédiate, troupes rendues).
+- **Transports.**
+  - Le transport de 17 k troupes lancé avant la chute débarque sur la tuile (2615, 275), prise au bot allié `53nnwk3x`, ce qui fait passer le territoire de 2 à 3 tuiles à la décision 302.
+  - Les `BOAT` vers `glwx4tz4` en (1822, 1018), à la décision 301 avec 246 k troupes et à la décision 302 avec 27 k, ne créent aucun transport.
+  - Les `BOAT` des décisions 303, 304 et 307 lancent 3 transports (28,8 k, 28,2 k et 86,5 k troupes) vers (2298, 1626) et (2298, 1656), de petites îles de 370 et 584 tuiles. Ces destinations passent ensuite à `6nb6yaxk`, alliée d'e08, et à `z3te3udc`.
+  - À partir de la décision 308, `BOAT` est masqué (3/3 transports). Les 3 transports sont encore en mer à la mort, 74 décisions plus tard : leur position passe de (2022, 464) à (1106, 784), une route qui contourne le continent.
+- **Distribution des types (1re sous-action, moyenne).**
+  - Décisions 282 à 315 : `ALLY_REQUEST` 0,40, `STOP` 0,28, `ATTACK_NEUTRAL` 0,23, `BOAT` 0,04.
+  - Décisions 316 à 324 : `ATTACK_PLAYER` 0,002, alors qu'il est autorisé. e08 n'émet aucun `ATTACK_PLAYER`.
+- **Décision 324 (tick 6 681).** Le moteur signale une conquête d'e08 par `cdgfj0f7` (`conquerPlayer`, 294 850 or transféré). Les 2 tuiles contiguës à `cdgfj0f7` lui sont données (E-c), et e08 reste vivant sur la tuile isolée (2615, 275). Ses troupes passent de 765 k à 352 k, soit exactement le nouveau `maxTroops` (INFÉRÉ : plafonnement par la capacité de 1 tuile + 1 ville). Aucune attaque entrante n'était visible aux décisions, l'attaque ayant commencé et fini entre deux décisions.
+
+**FAIT : les décisions 325 → 381 (1 tuile, côte océanique).**
+- **Décisions 325 à 350.** Le seul voisin est le bot allié `53nnwk3x` (72 k troupes, 3,9 k tuiles), sur 3 tuiles adjacentes. `ATTACK_PLAYER` est masqué (0/26), alors que `ALLY_BREAK` est autorisé (26/26). Après une rupture, `ATTACK_PLAYER` contre ce bot deviendrait légal : e08 a 352 k troupes, soit 4,9 fois les 72 k du bot. e08 n'émet aucun `ALLY_BREAK`. Probabilités moyennes : `STOP` 0,54, `ALLY_REQUEST` 0,28, `ATTACK_NEUTRAL` 0,18.
+- **Décisions 351 à 381.** Le voisin est devenu la nation `1w4lldwr` (non alliée ; 878 k → 1,29 M troupes, 158 k → 175 k tuiles), qui a pris le bot. `ATTACK_PLAYER` est autorisé (31/31) et les 3 tuiles adjacentes sont conquérables sans annexion prévisible (`conquetes_sans_annexion` = 3), car la tuile d'e08 a une côte océanique, ce qui exclut E-b.
+  - Probabilité moyenne d'`ATTACK_PLAYER` : 0,013. Le reste se répartit entre `ALLY_REQUEST` 0,63 (20 émissions), `STOP` 0,24 et `ATTACK_NEUTRAL` 0,11 (4 émissions sans effet).
+  - Troupes d'e08 : 352 k → 594 k, après l'`UPGRADE` de sa ville (`maxTroops` 602 k).
+- **Décision 381.** e08 émet `ALLY_REQUEST` vers `idns092o` et `ATTACK_PLAYER` contre `1w4lldwr` avec la fraction 0,684, soit 406 647 troupes contre 1,29 M (`ATTACK_PLAYER` avait une probabilité de 0,067). Au tick 7 819, 17 ticks plus tard, le moteur signale la conquête d'e08 par `1w4lldwr` (42 650 or), et e08 meurt au tick 7 822. Au moment de la mort, il a 6 navires de commerce, 3 transports (143 k troupes en mer) et environ 203 k troupes au compteur.
+
+**FAIT : code du moteur (lecture seule) lié à la décision 381.** Une nation de difficulté Medium qui a des réserves répond à une attaque entrante par `retaliate()`, qui appelle `sendAttack(attaquant)` (`NationAttackBehavior.ts`, l. 390 et 613–626). Selon E-c, la prise d'une seule tuile d'un défenseur qui a moins de 100 tuiles appelle `conquerPlayer`. **INFÉRÉ** : à 1 tuile, attaquer une nation Medium plus forte provoque une riposte, et une riposte qui prend 1 tuile est fatale. Le traceur n'enregistre pas les ticks 7 802 à 7 822 un par un, donc l'enchaînement exact de ces ticks n'est pas observé.
+
+## 3. Q1 : une sortie est-elle légalement possible à 1 tuile ?
+
+FAIT (code du moteur et masques observés), pour l'id 1 :
+1. **Attaque terrestre.** Elle est possible pendant les décisions 351 à 381 contre `1w4lldwr` : action autorisée, conquête non vide, pas d'annexion E-b à cause de la côte océanique. Pendant les décisions 325 à 350, elle demande deux actions légales successives : `ALLY_BREAK` du bot `53nnwk3x`, puis `ATTACK_PLAYER` contre lui (72 k troupes). Selon E-e, une attaque à partir d'une frontière de 1 tuile avance lentement, avec une vitesse proportionnelle à la taille de la frontière. L'issue d'un combat n'est pas prévisible par la seule lecture du code.
+2. **Terre neutre.** Elle est impossible : aucune tuile neutre adjacente, à aucune des 100 décisions (E-a).
+3. **Nouveau transport.** Il est impossible tant que 3 transports sont en mer : `BOAT` est masqué à 74/74 décisions à partir de 308. `CANCEL_BOAT` est autorisé à toutes les décisions et ferait revenir un transport. Le code `TransportShipExecution` (l. 251–256) dit qu'un transport qui revient sur une tuile d'e08 rend ses troupes, moins le malus de retraite, et libère une place. Le délai de retour n'est pas mesuré. e08 n'émet aucun `CANCEL_BOAT`.
+4. **Transports en mer.** À l'arrivée, le moteur conquiert la tuile de destination, même alliée (l. 273–275 : `conquer(dst)`, puis ajout des troupes si la cible est amie), ce qui donnerait des tuiles hors de la tuile isolée. Ces transports n'arrivent pas avant la mort.
+
+Conclusion de lecture (FAIT) : à `K_bas` (décision 325), aucune action directement légale n'a de conquête non vide sans annexion. Une sortie demande une séquence de 2 actions légales (`ALLY_BREAK` puis `ATTACK_PLAYER`) ou un `CANCEL_BOAT`. À partir de 351, une action directement légale à conquête non vide sans annexion existe à 31/31 décisions. Le pronostic d'une telle attaque contre un voisin de 1,3 M troupes n'est pas établi ici (voir § 4).
+
+<!-- RESULTATS_INTERVENTIONS -->
