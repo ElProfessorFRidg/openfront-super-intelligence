@@ -1299,3 +1299,23 @@ Source : `docs/DIAGNOSTIC_REVENUS.md`, `reports/diag_revenus/` (54 rejeux + 90 s
 - Les rollouts élève de DAgger (`data/dagger_spawn_it1`) ont été collectés sous embargo : états hors distribution (labels du professeur inchangés).
 - Le professeur v5/v2 est inchangé (il ne passe pas par `PolicyV2.act`), donc les références v5 restent valides.
 - Prochaine étape : réévaluer e08 (et e05) avec MASKSTOP=1 sur des graines NEUVES (pas bg72/bg73), en comparaison appariée avec v5 rejoué sur les mêmes graines, avant toute nouvelle conclusion sur le gap NorthAmerica ou sur les morts précoces.
+
+## 2026-12-03 — Effet isolé du correctif de décodage (MASKSTOP) : mesuré sur 108 paires, graines neuves 74 000 001+ (exploratoire)
+
+Données : `benchmarks/sel74_{v5,e08_maskstop1,e08_maskstop0}_n108.json`, comparaisons `reports/maskstop_compare.txt` (`perf/run_maskstop_eval.sh`, `perf/compare_maskstop.sh`). Mêmes 108 graines (3 cartes × 2 tailles × 18), horizon 2500, même checkpoint e08 (époque 8/12), seul le drapeau change pour la comparaison corrigé/ancien. Le plan (3 bras, comparaisons) était écrit dans les scripts avant les résultats. Graines 74 000 001+ désormais CONSOMMÉES (sélection) ; réservées finales inchangées. McNemar exact, non corrigé pour la multiplicité (3 comparaisons).
+
+| bras | victoires | survivants | morts |
+|---|---|---|---|
+| v5 (teacher5) | 51/108 | 93/108 | 15 |
+| e08 corrigé (MASKSTOP=1) | 50/108 | 83/108 | 25 |
+| e08 ancien (MASKSTOP=0) | 40/108 | 45/108 | 63 |
+
+- **Corrigé vs ancien (même checkpoint, mêmes graines)** : survie 83 vs 45 (corrigé seul 40, ancien seul 2, p < 10⁻⁸) ; victoires 50 vs 40 (15 vs 5, p = 0,041, non corrigé). Le correctif de décodage seul fait passer le taux de morts de 58 % à 23 %.
+- **e08 corrigé vs v5** : victoires 50 vs 51 (22 vs 23, p = 1,0) ; survie 83 vs 93 (11 vs 21, p = 0,11) ; part de territoire −0,013. **Non concluant, pas une égalité démontrée** (puissance ≈ 0,32–0,35 pour +10 pts ; ≈ 245–340 paires nécessaires). Ni « e08 bat v5 » ni « e08 égale v5 » ne peut être affirmé ; l'écart de survie reste défavorable.
+- **e08 ancien vs v5** : survie 45 vs 93 (p < 10⁻⁴), victoires 40 vs 51 (p = 0,099).
+- **Mise en garde** : sur ces graines v5 gagne 47 % (51/108) contre 63 % (19/30) sur bg72… : les ensembles de graines ne se comparent pas entre eux. L'ancien bras (63 morts) est plus mauvais que e08 sur bg72 (11/30 morts) : le défaut RNG corrigé change aussi le flux de décodage des premières parties par worker, donc l'ancien bras n'est pas bit-à-bit celui de l'évaluation passée.
+- **Conséquence** : l'essentiel de la « mauvaise survie » des évaluations neuronales précédentes venait du défaut de décodage à l'apparition (ordre parasite, embargo auto-infligé), pas seulement de la qualité apprise. Les anciens verdicts (e05/e07/e08 vs v5) sont à refaire avec MASKSTOP=1 ; les comparaisons de checkpoints entre eux (même défaut des deux côtés) restent valides en relatif mais sont à confirmer. Le DAgger/BC spawn devra être recollecté avec le décodage corrigé (états hors distribution sous embargo).
+
+## 2026-12-03 — STR-074 (audit mécanique du benchmark post-MASKSTOP) : faits vérifiés, tests acceptés
+- Vérifié par moi sur `sel74_e08_maskstop1_n108.json` (108 ledgers) : BOAT 6 919 sélectionnés / 1 834 acceptés (proxy) ; ATTACK_PLAYER 16 547 émis / 4 668 acceptés / 14 705 efficaces ; ATTACK_NEUTRAL 13 110 / 2 579 acceptés (efficaces 8 865) ; BUILD_City 10 215 / 9 867 ; EMBARGO_ALL_ON 2 émis (parties 15 Europe et 58 NorthAmerica), 0 accepté ; EMBARGO_OFF 10/10 ; bombes A 131 / 57 ; ALLY_REQUEST 8 472 émises, 0 acceptation attribuée ; cas bg74000001 : mort tick 7 822, 1 tuile avec 594 359/602 000 troupes, 83 600 or, 6 navires de commerce, 3 transports, maximum territorial 17 948. Tous ces chiffres concordent avec la note. Limite : « acceptées » reste un proxy du ledger (surestimation connue), pas une preuve d'effet.
+- **Acceptée.** Point précieux : un joueur à 1 tuile avec 99 % de sa réserve de troupes et aucun ordre efficace est une anomalie à expliquer (le modèle n'exploite pas la ressource, ou le moteur ne permet plus de sortie). Plan retenu : rejeu fidèle de bg74000001 avec le checkpoint exact (voie du benchmark), traces masques/candidats/transports avant la chute puis à 1 tuile, intervention légale du professeur à partir d'états identiques, mesure reconquête/survie ; audit des 2 EMBARGO_ALL_ON (phase, sous-action, masque, cible, état commercial avant/après) sans interdire un embargo stratégique ; puis confirmation sur graines inédites. Non lancé avant l'import : confié à un sous-agent CPU unique.
