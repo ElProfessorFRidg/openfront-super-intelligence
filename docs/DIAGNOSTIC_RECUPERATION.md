@@ -115,4 +115,44 @@ FAIT (code du moteur et masques observés), pour l'id 1 :
 
 Conclusion de lecture (FAIT) : à `K_bas` (décision 325), aucune action directement légale n'a de conquête non vide sans annexion. Une sortie demande une séquence de 2 actions légales (`ALLY_BREAK` puis `ATTACK_PLAYER`) ou un `CANCEL_BOAT`. À partir de 351, une action directement légale à conquête non vide sans annexion existe à 31/31 décisions. Le pronostic d'une telle attaque contre un voisin de 1,3 M troupes n'est pas établi ici (voir § 4).
 
-<!-- RESULTATS_INTERVENTIONS -->
+## 4. Interventions sur l'id 1 (CONTREFACTUEL ; 18 rejeux, P3 18/18)
+
+Source : `reports/diag_recuperation/cf_1_k<K>_<bras>.json` et `summary.json`, avec le rejeu d'origine pour référence. « surv. » = vivant à la fin du suivi (K + 300). « reconq. » = ≥ 100 tuiles pendant 25 décisions consécutives. « chute évitée » = jamais ≤ 100 tuiles.
+
+| point (état à K) | bras | surv. | reconq. | chute évitée | mort à la décision | tuiles fin | tuiles max après K | troupes engagées (M) |
+|---|---|---|---|---|---|---|---|---|
+| `K_A` = 232 (16 643 tuiles, 1,44 M) | origine e08 | 0/1 | – | 0/1 | 382 | 0 | 16 807 | 2,15 |
+| | témoin e08 (reseed 1, 2, 3) | 3/3 | – | 2/3 | –, –, – | 16 994 ; 226 236 ; 2 645 | 59 197 ; 226 236 ; 16 643 | 19,7 ; 35,9 ; 2,3 |
+| | v5 (graines 1, 2, 3) | 3/3 | – | 3/3 | –, –, – | 269 ; 2 010 ; 68 647 | 65 368 ; 16 643 ; 68 647 | 9,0 ; 5,0 ; 10,2 |
+| `K_B` = 272 (6 772 tuiles, 508 k) | origine e08 | 0/1 | – | 0/1 | 382 | 0 | 6 772 | 1,02 |
+| | témoin e08 | 0/3 | – | 0/3 | 365, 352, 541 | 0 ; 0 ; 0 | 6 772 ; 6 772 ; 19 956 | 1,1 ; 0,5 ; 4,4 |
+| | v5 | 2/3 | – | 0/3 | 565, –, – | 0 ; 54 553 ; 19 441 | 23 923 ; 55 767 ; 36 277 | 9,1 ; 15,9 ; 9,6 |
+| `K_bas` = 325 (1 tuile, 352 k) | origine e08 | 0/1 | 0/1 | – | 382 | 0 | 1 | 0,49 |
+| | témoin e08 | 0/3 | **1/3** | – | 355, 410, 420 | 0 ; 0 ; 0 | 154 ; 20 ; 852 | 0,34 ; 0,20 ; 1,07 |
+| | v5 | 0/3 | 0/3 | – | 451, 451, 451 | 0 ; 0 ; 0 | 1 ; 1 ; 1 | 0,38 ; 0,38 ; 0,38 |
+
+Variations de troupes et d'or pour les rejeux vivants à la fin du suivi :
+- `K_A`, témoin : Δtroupes −490 k, +2,96 M, +358 k ; Δor −430 k, +349 k, −351 k.
+- `K_A`, v5 : Δtroupes −815 k, −631 k, −481 k ; Δor −434 k, +127 k, +486 k.
+- `K_B`, v5 (2 rejeux vivants) : Δtroupes +409 k, −117 k ; Δor +840 k, +780 k.
+
+Les secondes de calcul par rejeu (61 à 135 s) sont dans `summary.json`.
+
+FAITS tirés des journaux de rejeu :
+- **`K_bas`, témoins e08 (RNG réinitialisé à 325).** e08 émet de lui-même le même coup que dans la partie d'origine, `ATTACK_PLAYER` contre `1w4lldwr` avec environ 68 % de ses troupes, mais à d'autres décisions.
+  - Graine 1, décision 351 : 297 k troupes contre 1,21 M. Le territoire passe de 1 à 45, 119 puis 154 tuiles. Une attaque entrante de 246 k suit, et e08 meurt à la décision 355.
+  - Graine 3, décision 382 : 408 k troupes contre 1,14 M. Le territoire passe de 1 à 69, 205 puis 340 tuiles. Après une attaque entrante de 54 k, il redescend à 244 tuiles et s'y maintient 30 décisions. Une 2e attaque, à la décision 416 (436 k troupes), porte le territoire à 852 tuiles. Une attaque entrante de 282 k suit, et e08 meurt à la décision 420.
+  - Dans le rejeu d'origine, la même attaque, à la décision 381, est suivie de la mort d'e08 17 ticks plus tard (§ 2).
+- **`K_bas`, v5 (3 graines, trajectoires identiques).** Les graines de v5 ne changent que ses tirages internes. v5 n'émet aucun `ATTACK_PLAYER` (sa règle exige troupes > 1,5 × le voisin le plus faible). Il émet 36 `ATTACK_NEUTRAL` de 8,5 k, sans effet car aucune terre neutre n'est adjacente, et 9 `BOAT` de 8,5 k. Il ne dépasse jamais 1 tuile. Il accumule 810 k troupes (`maxTroops` 852 k après des `UPGRADE`), puis meurt à la décision 451 sous une attaque entrante de 2,06 M.
+- **`K_A`.** Les 6 rejeux d'intervention (3 témoins, 3 v5) survivent jusqu'à la fin du suivi, alors que le rejeu d'origine meurt à la décision 382. Comme les témoins e08 survivent aussi (3/3), la survie à `K_A` n'est pas attribuable au changement d'agent : un autre tirage du même e08 suffit ici.
+- **`K_B`.** Les 3 témoins meurent. 2 rejeux v5 sur 3 survivent, mais tous passent par ≤ 100 tuiles (aucune chute évitée).
+
+## 5. Application des règles d'interprétation (§ 0.9) à l'id 1
+
+- **(M), 1re clause.** Elle demande, « à `K_bas` », une action légale à conquête non vide sans annexion prévisible. À la décision 325 elle-même, il n'y en a pas : le seul voisin est allié, et la sortie demande `ALLY_BREAK` puis `ATTACK_PLAYER`. Une telle action existe en revanche aux décisions 351 à 381 (31/31), et e08 ne l'utilise qu'une fois, à la décision 381. Lue strictement (la décision 325), la clause n'est pas remplie. Lue sur la phase à 1 tuile, elle l'est.
+- **(M), 2e clause.** v5 reconquiert dans 0 graine sur 3 : non remplie.
+- **(E).** Elle exige qu'aucune action légale n'ait de conquête non vide à toutes les décisions au territoire minimal (faux : 31 décisions sur 57 en ont une) et que les témoins reconquièrent 0 fois sur 3 (faux : 1/3). **(E) est donc rejeté.**
+- **Verdict selon les règles pré-enregistrées : indéterminé** si l'on retient la lecture stricte de (M) ; (M) sinon. L'écart de lecture est signalé ici et n'a pas été tranché après coup en faveur de l'une ou l'autre.
+- **FAIT (contrefactuel), hors des critères.** À 1 tuile avec ≥ 300 k troupes, le moteur permet de sortir. Le même e08, avec un autre tirage, a conquis jusqu'à 154 et 852 tuiles par une attaque terrestre contre `1w4lldwr`. Dans les 3 cas observés (origine, témoins 1 et 3), cette sortie est suivie d'une attaque du voisin et de la mort, en 0 à 38 décisions. Aucune des 6 continuations à `K_bas` ne survit jusqu'à K + 300.
+
+<!-- RESULTATS_CONFIRMATION -->
