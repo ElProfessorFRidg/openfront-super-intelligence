@@ -186,7 +186,27 @@ Labels :
 
 ## 8. Réponse honnête
 
-@@REPONSE@@
+**Question : le réseau représente-t-il la menace, la faiblesse d'une cible et le besoin d'escorte au-delà du décodage trivial de ses entrées ?**
+**Réponse : non démontré, pour les trois. Résultat négatif, et le seul que les données soutiennent.**
+
+1. **Menace : réaction comportementale GÉNÉRALISÉE, mécanisme trivial.**
+   - **[M] Ce qui est établi.** Sous une attaque massive, comparée à une attaque faible, toutes les politiques étudiées montrent les mêmes effets : la valeur monte, le log-odds agressif baisse de ≈ 2 nats, la fraction d'expansion neutre baisse, et le pointeur vise davantage l'attaquant. C'est le cas pour e07 et e08 sur Europe et NorthAmerica (Holm global, même signe) ; la valeur est aussi significative sur dagger3.
+   - **[M] Mécanisme.** Le contraste de log-odds est porté à ≥ 98 % par le **vecteur scalaire self** dès L1, et 103–127 % dès l'embedding. Ce vecteur contient directement « troupes entrantes / max » (self[17]), si bien qu'une sonde linéaire retrouve cette entrée avec R² = 1,00 depuis les entrées brutes et l'embedding.
+   - **[H]** Rien n'indique une représentation de la menace au-delà de cette entrée. La sonde `threat` est un contrôle positif ; elle se dégrade d'ailleurs au ctx final (R² 0,73), elle ne s'enrichit pas.
+2. **Cible faible : réaction forte et causale, portée par le jeton de l'adversaire.**
+   - **[M]** Quand l'adversaire vide ses troupes (e08), la politique l'attaque beaucoup plus : log-odds +30,7, pointeur sur l'adversaire +0,48, avec une fraction plus petite (−0,44). Le patching attribue 100 % de l'effet aux jetons joueurs (le ratio de troupes de l'adversaire est une entrée, `player_feat[2]`).
+   - **[M]** La sonde `faiblesse_cible` (non linéaire) ne passe pas le critère pré-enregistré : sur le split par cartes, ctx fait moins bien que les entrées brutes résumées (e08 : 0,48 contre 0,65) et ne bat pas les entrées brutes complètes (e08 : +0,009 [−0,14 ; +0,12]).
+   - **[M]** Le piège (P) est indiscernable de W à S+1 par construction. La réaction différente après le rappel ne montre aucun coût mesurable.
+3. **Escorte / invasion navale : non testable dans le profil v3.**
+   - **[F]** Il n'y a pas d'action d'escorte ni d'unités ennemies dans l'observation.
+   - **[M]** Le transport en mer n'est vu qu'à travers la baisse des troupes de l'adversaire (jetons joueurs, 28/28). La « réaction » naval − aucun à S+1 est donc une réaction de cible faible : valeur +0,11, log-odds d'attaque de l'adversaire +25,8 ; le log-odds agressif global n'est pas significatif.
+   - **[M]** À l'atterrissage, la valeur monte (+0,15) mais l'agressivité ne change pas significativement.
+4. **Risque de mort à 20 décisions** (issue future, label le plus exigeant).
+   - **[M]** Décodable (AUC 0,94), mais **pas mieux que depuis les entrées brutes résumées** : différence +0,004 à +0,006 sur le split par cartes, IC contenant 0, sur e08 et dagger3.
+   - **[M]** Le test hors distribution n'est pas informatif : 5 positifs (e08), 0 (dagger3).
+5. **Lentille jacobienne.**
+   - **[M]** Le sous-espace de ~4 directions du jeton self qui contrôle conjointement toutes les familles d'actions se réplique sur 3 checkpoints. Son ablation coûte ×330–445 en KL contre ×17–23 pour le réseau non entraîné.
+   - **[H]** C'est une propriété du goulot ctx → têtes partagées, pas la preuve d'une représentation stratégique.
 
 ## 9. Limites
 
