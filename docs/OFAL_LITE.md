@@ -90,7 +90,9 @@ Test de régression sur données réelles : `test_sel74_spawn_identity` (v5 : 0 
 
 ## 3. Test d'identité OFSI_NAVAL_TRACK (profil v3)
 
-Voir `docs/OFAL_REGISTRE.md` R-13 et `reports/ofal_lite/naval_track_identity.json`. Lecture du code [F] : le suivi n'appelle que des commandes de lecture de l'adaptateur (`boat_track`, `adapter/views4.mts:141-182`, état gardé dans une WeakMap) après `step_state` (`env2.py:138`) ; il ne modifie ni les intents ni l'observation v3 (`naval_log` n'est pas lu par `build_obs`).
+[M] `reports/ofal_lite/naval_track_identity.json` : **IDENTIQUE** sur Britannia, 20 bots, Medium, graine `ofalnav1`, 150 décisions (professeur v5, graine 1). A (suivi OFF, professeur) contre B (suivi ON, mêmes actions) : empreinte sha256 du snapshot COMPLET du moteur, hash de l'observation v3 et tick identiques à chaque décision ; décisions du professeur interrogé en B identiques à A. Témoin positif A2 (OFF, rejeu) identique à A ; témoin négatif C (un tick moteur injecté à la décision 30) détecté à la décision 30. Non-vacuité : le suivi a vu 3 transports partir (`started` 3, 149 appels) ; **aucun n'est arrivé** dans l'horizon (`done` 0) : la branche « arrivée » du suivi n'est pas couverte. Une seule partie, une carte.
+Défaut corrigé en route : la première version rejouait des actions arrondies à 1e-9 (paramètre flottant du professeur) ; le témoin positif OFF/OFF divergeait alors dès la décision 3, ce qui a révélé le défaut du script (pas du moteur).
+Lecture du code [F] : le suivi n'appelle que des commandes de lecture de l'adaptateur (`boat_track`, `adapter/views4.mts:141-182`, état gardé dans une WeakMap) après `step_state` (`env2.py:138`) ; il ne modifie ni les intents ni l'observation v3 (`naval_log` n'est pas lu par `build_obs`).
 
 ## 4. Anomalies nouvelles et anomalies connues
 
