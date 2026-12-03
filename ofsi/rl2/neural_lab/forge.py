@@ -156,6 +156,12 @@ class Executor:
 
     def snaphash(self): return self.ms.e.call("snaphash")["sha"]
 
+    def embargo_count(self):
+        """Lecture seule de l'etat deja retourne : (joueurs listes sous embargo DE la politique, joueurs listes, partenaires de commerce). None si la politique est morte."""
+        st = (self.ms.views[0].last or {}).get("state", {})
+        if "self" not in st: return None
+        pl = st.get("players", []); return {"embargo_par_moi": int(sum(bool(p.get("embargoedByMe")) for p in pl)), "listes": len(pl), "partenaires": st["self"].get("tradingPartners")}
+
     def step(self, a0, a1):
         self.obs, info = self.ms.step([a0, a1]); return info
 
@@ -163,7 +169,9 @@ class Executor:
     def setup_instance(self, seed):
         sp = self.spec; self.seed = seed; self.obs = self.ms.start(self.cfg, seed); rec = {"seed": seed}
         a0 = self.policy_act(self.obs[0], f"{seed}|setup|spawn"); a1, d = self.adv_spawn(self.obs[1], a0); rec["spawn_dist"] = d
+        rec["spawn_actions"] = [S.TYPES[t] for t, _, _ in a0]          # ENREGISTREMENT seul (rerun MASKSTOP) : ordres emis a la decision d'apparition (parasites si MASKSTOP=0)
         info = self.step(a0, a1)
+        rec["embargo_apres_apparition"] = self.embargo_count()
         if self.ms.spawn_missing or not a1: rec["status"] = "spawn_echoue"; rec["spawn_missing"] = list(self.ms.spawn_missing); return rec
         bw = sp["setup"]["bifurcate_when"]; mind = int(sp["setup"].get("min_decision", 0))
         for dcs in range(int(sp["setup"]["max_setup_decisions"])):
@@ -171,6 +179,8 @@ class Executor:
             if self.obs[1] is None: rec.update(status="adversaire_mort_avant_bifurcation", decision=dcs); return rec
             if info.get("done"): rec.update(status="partie_finie_avant_bifurcation", decision=dcs); return rec
             st0, st1 = self.ms.views[0].cur[0], self.ms.views[1].cur[0]
+            ec = self.embargo_count()
+            if ec is not None: rec["embargo_max_setup"] = max(rec.get("embargo_max_setup", 0), ec["embargo_par_moi"]); rec["embargo_dernier"] = ec
             ok = dcs >= mind and (not bw.get("adversary_can_attack_policy") or self.adv_can_attack(self.obs[1])) and st1["self"]["troops"] >= float(bw.get("adversary_min_troops_ratio", 0)) * max(1.0, st0["self"]["troops"])
             if ok and bw.get("policy_not_engaging_adversary"):
                 # critere PRE-TRAITEMENT (identique dans tous les bras) : la politique n'attaque pas deja l'adversaire et sa decision en S (graine fixe, calculee ici
