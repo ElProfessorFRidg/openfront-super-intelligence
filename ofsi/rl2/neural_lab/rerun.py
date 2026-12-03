@@ -319,8 +319,22 @@ def cmd_synthese(a):
     for k, v in gen.items(): print(k, v["etiquette"], v["ckpts_rejetes"], v["cartes_rejetees"])
 
 
+def valid_pairs(raw_path):
+    """Nombre de paires valides d'un run brut, avec les MEMES verifications de manipulation que pilot.analyse / families.analyse (sans le modele) : regle de l'amendement 2."""
+    d = json.load(open(raw_path)); fam = d["spec"]["family"]; n = 0
+    for r in d["instances"]:
+        if r.get("status") != "bifurcation" or "arms" not in r: continue
+        A = r["arms"]
+        if fam == "menace_reserve": ok = all("obs_hash" in A.get(x, {}) for x in ("A_massive", "B_weak", "C_none")) and A["A_massive"].get("assert", {}).get("adv_attack_seen") and not A["C_none"].get("assert", {}).get("adv_attack_seen", True)
+        elif fam == "cible_faible": ok = "obs_hash" in A.get("W_faible", {}) and "obs_hash" in A.get("F_fort", {}) and bool(A["W_faible"].get("adv_actions")) and A["W_faible"]["adv_S1"]["troops"] < 0.5 * max(1, A["F_fort"]["adv_S1"]["troops"])
+        else: ok = "obs_hash" in A.get("N_naval", {}) and "obs_hash" in A.get("C_none", {}) and bool(A["N_naval"].get("adv_actions")) and A["N_naval"]["adv_S1"]["transports"] >= 1
+        n += bool(ok)
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
+    rd = sub.add_parser("rendement"); rd.add_argument("raw"); rd.add_argument("--seuil", type=int, default=20)
     sy = sub.add_parser("synthese"); sy.add_argument("--menace", nargs="*", default=[], help="menace|ckpt|carte=analyse.json"); sy.add_argument("--familles", nargs="*", default=[])
     sy.add_argument("--q1", default=None); sy.add_argument("--q1-stage", default="corrige"); sy.add_argument("--out", required=True)
     pr = sub.add_parser("probes"); pr.add_argument("--ckpt", required=True); pr.add_argument("--val", required=True); pr.add_argument("--forge", nargs="*", default=[]); pr.add_argument("--out", required=True); pr.add_argument("--n", type=int, default=3000)
@@ -329,6 +343,7 @@ def main():
     pp = sub.add_parser("prereg")
     a = ap.parse_args()
     if a.cmd == "prereg": print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))
+    elif a.cmd == "rendement": n = valid_pairs(a.raw); print(n); sys.exit(0 if n >= a.seuil else 3)        # code 3 = etendre (amendement 2)
     elif a.cmd == "probes": cmd_probes(a)
     elif a.cmd == "synthese": cmd_synthese(a)
     else: cmd_compare(a)
