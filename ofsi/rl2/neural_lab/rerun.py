@@ -77,5 +77,212 @@ PREREG_RERUN_AMENDEMENT_1 = {
         "holm_global": "inchange (les tests primaires portent sur la condition entierement corrigee ; les etapes de decomposition sont exploratoires)."},
 }
 
+PRIMARY = ("value", "lo_aggr_vs_stop", "efrac_ATTACK_NEUTRAL")
+DEAD = "politique_morte_avant_bifurcation"
+
+
+def instances_of(paths):
+    """Instances (par graine) d'un ou plusieurs JSON bruts d'engine, ou de la section engine d'un rapport v1."""
+    out = {}
+    for p in paths:
+        d = json.load(open(p)); ins = d["engine"]["instances"] if "engine" in d else d["instances"]
+        for r in ins: out[r["seed"]] = r
+    return out
+
+
+def mcnemar_paired(a, b, key):
+    """a, b : dict graine -> instance ; key(instance) -> bool. Retourne comptes et p exact (graines communes)."""
+    from ofsi.rl2 import power as PW
+    common = sorted(set(a) & set(b)); x = [bool(key(a[s])) for s in common]; y = [bool(key(b[s])) for s in common]
+    b10 = sum(1 for u, v in zip(x, y) if u and not v); b01 = sum(1 for u, v in zip(x, y) if v and not u)
+    return {"n_graines": len(common), "a_oui": sum(x), "b_oui": sum(y), "a_seul": b10, "b_seul": b01, "p_mcnemar_exact": float(PW.mcnemar_exact_p(b10, b01)) if b10 + b01 else 1.0,
+            "puissance_+10pts": PW.power(len(common), 0.10, 0.3) if len(common) else None}
+
+
+def seed_table(a, b):
+    """Comparaison graine par graine : statut, decision, snaphash identiques ?"""
+    rows = []; same = {"statut": 0, "decision": 0, "snaphash": 0, "n": 0}
+    for s in sorted(set(a) & set(b)):
+        ra, rb = a[s], b[s]; same["n"] += 1
+        st = ra["status"] == rb["status"]; de = ra.get("decision") == rb.get("decision"); sh = ra.get("snaphash") == rb.get("snaphash")
+        same["statut"] += st; same["decision"] += st and de; same["snaphash"] += st and de and sh
+        rows.append({"graine": s, "a": [ra["status"], ra.get("decision")], "b": [rb["status"], rb.get("decision")], "identique": bool(st and de and sh),
+                     "b_ordres_apparition": rb.get("spawn_actions"), "b_embargo_max_setup": rb.get("embargo_max_setup")})
+    return same, rows
+
+
+def boot_diff(x, y, B=4000, seed=0):
+    """Difference de moyennes x - y, bootstrap NON apparie (echantillons independants)."""
+    x = np.array([v for v in x if v is not None and np.isfinite(v)], float); y = np.array([v for v in y if v is not None and np.isfinite(v)], float)
+    if len(x) < 3 or len(y) < 3: return {"diff": None, "ic95": [None, None]}
+    rng = np.random.default_rng(seed); bs = rng.choice(x, (B, len(x))).mean(1) - rng.choice(y, (B, len(y))).mean(1)
+    return {"diff": float(x.mean() - y.mean()), "ic95": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))], "n": [int(len(x)), int(len(y))]}
+
+
+def per_instance_contrast(an, xa="A_massive", xb="B_weak", keys=PRIMARY):
+    """{indice: {metrique: contraste}} depuis la section etats_S1 d'une analyse pilot.py."""
+    out = {}
+    for i, arms in an["etats_S1"].items():
+        out[int(i)] = {k: (arms[xa][k] - arms[xb][k]) if (arms[xa].get(k) is not None and arms[xb].get(k) is not None) else None for k in keys}
+    return out
+
+
+def cmd_compare(a):
+    old = json.load(open(a.old)); oi = instances_of([a.old]); res = {"ancien": a.old, "etapes": {}}
+    stages = [("ancien_v1", [a.old], old.get("analyse"))]
+    for spec in a.new:                                     # nom=raw1[,raw2]:analyse.json
+        name, rest = spec.split("=", 1); raws, ana = rest.split(":") if ":" in rest else (rest, None)
+        stages.append((name, raws.split(","), json.load(open(ana)) if ana else None))
+    insts = {n: instances_of(p) for n, p, _ in stages}
+    for n, _, an in stages:
+        I = insts[n]; c = collections.Counter(r["status"] for r in I.values())
+        e = {"n": len(I), "statuts": dict(c), "morts_avant_bifurcation": c.get(DEAD, 0), "bifurcations": c.get("bifurcation", 0)}
+        sa = [tuple(r.get("spawn_actions") or []) for r in I.values() if "spawn_actions" in r]
+        if sa: e["ordres_apparition"] = {" + ".join(k): v for k, v in collections.Counter(sa).most_common()}; e["parasites_a_l_apparition"] = sum(1 for x in sa if len(x) > 1)
+        em = [r.get("embargo_max_setup") for r in I.values() if "embargo_max_setup" in r]
+        if em: e["embargo_par_moi_max_setup"] = {"n": len(em), ">=10": sum(1 for x in em if x >= 10), "moyenne": float(np.mean(em))}
+        if an is not None:
+            e["n_paires_valides"] = an.get("n_paires_valides"); C = an["contrastes"]["A_massive-B_weak"]
+            e["contrastes_A-B"] = {k: {kk: C[k].get(kk) for kk in ("n", "moyenne", "ic95", "n_pos", "n_neg", "p_exact_bilateral")} for k in PRIMARY + ("p_ATTACK_PLAYER", "efrac_ATTACK_PLAYER", "p_ptr_adv_given_ATTACK_PLAYER")}
+            e["holm_principal"] = an["contrastes"].get("holm_principal")
+            e["kl_types"] = an["contrastes"]["A_massive-B_weak"].get("kl_types_support_commun")
+            pr = an.get("patching", {}); e["patching_self_par_couche_lo_aggr_mediane"] = {s: v["recup_lo_aggr"].get("mediane") for s, v in pr.get("self_token", {}).items()}
+            e["patching_groupes_lo_aggr_mediane"] = {g: v["recup_lo_aggr"].get("mediane") for g, v in pr.get("groupes_entrees", {}).items()}
+            e["patching_groupes_value_mediane"] = {g: v["recup_value"].get("mediane") for g, v in pr.get("groupes_entrees", {}).items()}
+            rj = an.get("reinjection", {}).get("comparaisons", {}); e["reinjection"] = {k: {"premiere_action_changee": v.get("premiere_action_changee"), "d_tuiles": v.get("d_tuiles", {}).get("moyenne"),
+                                                                                       "d_tuiles_ic95": v.get("d_tuiles", {}).get("ic95"), "discordantes": v.get("discordantes_vivant(a seul, b seul)")} for k, v in rj.items()}
+            st = an.get("steering", {}).get("par_couche", {}).get("L2", {}); e["steering_L2_d_lo_aggr_alpha1"] = st.get("dose_reponse_test", {}).get("1.0", {}).get("d_lo_aggr", {}).get("moyenne")
+            e["steering_L2_aleatoire_alpha1"] = st.get("controle_aleatoire_meme_norme", {}).get("1.0", {}).get("d_lo_aggr", {}).get("moyenne")
+        res["etapes"][n] = e
+    # comparaisons appariees par graine entre etapes successives et ancien vs chaque etape
+    pairs = [(stages[0][0], n) for n, _, _ in stages[1:]] + [(stages[k][0], stages[k + 1][0]) for k in range(1, len(stages) - 1)]
+    res["comparaisons_par_graine"] = {}
+    for x, y in pairs:
+        same, rows = seed_table(insts[x], insts[y])
+        res["comparaisons_par_graine"][f"{x} vs {y}"] = {"identiques": same, "morts_avant_bifurcation_mcnemar": mcnemar_paired(insts[x], insts[y], lambda r: r["status"] == DEAD),
+                                                          "bifurcation_mcnemar": mcnemar_paired(insts[x], insts[y], lambda r: r["status"] == "bifurcation"), "lignes": rows}
+    # contrastes : graines a bifurcation identique (controle) et difference des moyennes (descriptif)
+    res["contrastes_entre_etapes"] = {}
+    ana = {n: an for n, _, an in stages if an is not None}
+    for x, y in pairs:
+        if x not in ana or y not in ana: continue
+        px, py = per_instance_contrast(ana[x]), per_instance_contrast(ana[y]); ix, iy = insts[x], insts[y]
+        by_seed_x = {ix[s]["seed"]: i for s in ix for i in [ix[s]["i"]] if i in px}; by_seed_y = {iy[s]["seed"]: i for s in iy for i in [iy[s]["i"]] if i in py}
+        ident = [s for s in set(by_seed_x) & set(by_seed_y) if ix[s].get("snaphash") == iy[s].get("snaphash") and ix[s].get("decision") == iy[s].get("decision")]
+        maxdiff = max([abs(px[by_seed_x[s]][k] - py[by_seed_y[s]][k]) for s in ident for k in PRIMARY if px[by_seed_x[s]][k] is not None and py[by_seed_y[s]][k] is not None] or [None]) if ident else None
+        res["contrastes_entre_etapes"][f"{x} vs {y}"] = {"graines_a_bifurcation_identique": len(ident), "ecart_max_contraste_sur_ces_graines (controle, attendu 0)": maxdiff,
+                                                          "difference_des_moyennes_x_moins_y": {k: boot_diff([v[k] for v in px.values()], [v[k] for v in py.values()]) for k in PRIMARY}}
+    json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
+    for n, e in res["etapes"].items(): print(n, e["statuts"], e.get("n_paires_valides"))
+
+
+# ================================================================== SONDES « au-dela des entrees » (critere pre-enregistre) avec test hors distribution sur le Forge
+I_CANATTACK, I_RATIO = 15, 2          # space.player_feat : canAttack, min(4, troupes_joueur / mes_troupes) / 4
+
+
+def raw_from_batch(o):
+    """Meme baseline « entrees brutes » que data.raw_features, a partir d'un batch de tenseurs (observations Forge)."""
+    sv = o["self"].numpy(); at = o["atts"].numpy().reshape(len(sv), -1); pm = o["pmask"].numpy().astype(np.float32)[:, :, None]; pl = o["players"].numpy()
+    pmean = (pl * pm).sum(1) / np.maximum(1, pm.sum(1)); pmax = np.where(pm > 0, pl, -1).max(1); g = o["grid"].numpy().mean((2, 3))
+    return np.concatenate([sv, at, pmean, pmax, g], 1)
+
+
+def full_raw_from_batch(o):
+    """Baseline brute COMPLETE : vecteur self + tous les jetons joueurs (masques) + jetons attaques, aplatis (lineaire sur toutes les entrees non spatiales)."""
+    pm = o["pmask"].numpy().astype(np.float32)[:, :, None]; return np.concatenate([o["self"].numpy(), (o["players"].numpy() * pm).reshape(len(pm), -1), o["atts"].numpy().reshape(len(pm), -1)], 1)
+
+
+def weakness_label(players, pmask):
+    """faiblesse_cible = 1 - min sur les joueurs ATTAQUABLES de min(4, troupes / mes troupes)/4 (fonction NON lineaire des entrees ; NaN si aucun joueur attaquable)."""
+    ok = (pmask > 0) & (players[:, :, I_CANATTACK] > 0.5); r = np.where(ok, players[:, :, I_RATIO], np.inf); mn = r.min(1)
+    return np.where(np.isfinite(mn), 1.0 - mn, np.nan)
+
+
+def feats_of(m, mr, o):
+    from ofsi.rl2.neural_lab import hooks as H
+    import torch
+    with torch.no_grad(), H.Recorder(m, capture=("emb", "L1", "final"), obs=o) as rec: m.encode(o)
+    with torch.no_grad(), H.Recorder(mr, capture=("L1", "final"), obs=o) as rr: mr.encode(o)
+    with torch.no_grad(), H.Recorder(m, capture=("final",), edits={"L1": H.identity_edit()}, obs=o) as rs: m.encode(o)
+    f = {"brut_entrees": raw_from_batch(o), "brut_complet": full_raw_from_batch(o), "self_emb": rec.acts["emb"][0][:, 0].numpy(), "self_L1": rec.acts["L1"][0][:, 0].numpy(),
+         "ctx_final": rec.acts["final"][0][:, 0].numpy(), "non_entraine_L1": rr.acts["L1"][0][:, 0].numpy(), "non_entraine_final": rr.acts["final"][0][:, 0].numpy()}
+    sham_ok = bool(np.array_equal(rs.acts["final"][0][:, 0].numpy(), f["ctx_final"]))
+    return f, sham_ok
+
+
+def forge_states(paths):
+    """Observations S+1 (tous bras) des runs Forge + labels : mort dans les 20 decisions de suivi (rep 0), menace (self[17]), faiblesse_cible ; groupes = instances."""
+    from ofsi.rl2.model import collate
+    obs, lab, grp = [], {"dead_within_20": [], "threat": [], "faiblesse_cible": []}, []
+    for p in paths:
+        d = json.load(open(p)); z = np.load(d["obs_npz"]); keys = {}
+        for k in z.files:
+            i, arm, f = k.split("|"); keys.setdefault((int(i), arm), {})[f] = z[k]
+        byi = {r["i"]: r for r in d["instances"]}
+        for (i, arm), o in sorted(keys.items()):
+            if "@L" in arm: continue
+            fo = byi[i]["arms"][arm].get("follow") or []
+            if not fo: continue
+            ms = fo[0]["milestones"]; m20 = ms.get("20", ms.get(20, {}))
+            obs.append(o); grp.append(f"{os.path.basename(p)}|{i}"); lab["dead_within_20"].append(0 if m20.get("alive") else 1); lab["threat"].append(float(o["self"][17]))
+    if not obs: return None
+    o = collate(obs, "cpu"); lab["faiblesse_cible"] = weakness_label(o["players"].numpy(), o["pmask"].numpy())
+    return o, {k: np.asarray(v, float) for k, v in lab.items()}, np.asarray(grp)
+
+
+def cmd_probes(a):
+    import torch
+    from ofsi.rl2 import model as Mo
+    from ofsi.rl2.neural_lab import data as DA, probes as PR
+    from ofsi.rl2.neural_lab.pilot import load_model, provenance
+    torch.set_num_threads(1); m = load_model(a.ckpt); torch.manual_seed(0); mr = Mo.PolicyV2().eval()
+    D = DA.load_shards(os.path.join(a.val, "shard_*.npz"), os.path.join(a.val, "meta_901.json")); tm = DA.type_masks(D); from ofsi.rl2 import space as S_; keep = np.flatnonzero(~tm[:, S_.T["SPAWN"]])
+    rng = np.random.default_rng(0); idx = np.sort(rng.choice(keep, min(a.n, len(keep)), replace=False)); L = DA.labels(D, idx, (20,)); o = DA.batch(D, idx)
+    L["faiblesse_cible"] = weakness_label(D["players"][idx].astype(np.float32), np.unpackbits(D["pmask"][idx], axis=1)[:, :D["players"].shape[1]])
+    feats, sham = feats_of(m, mr, o); maps = sorted(set(L["map"].tolist())); held = maps[1::3]; tmap = np.flatnonzero(np.isin(L["map"], held))
+    res = {"provenance": provenance(a.ckpt), "val": a.val, "n_etats": int(len(idx)), "cartes": maps, "cartes_tenues_a_l_ecart": held, "sham_identique": sham, "labels": {}}
+    fo = forge_states(a.forge) if a.forge else None
+    if fo is not None:
+        of, olab, ogrp = fo; ofe, sham2 = feats_of(m, mr, of); res["forge"] = {"runs": a.forge, "n_etats": int(len(ogrp)), "n_instances": int(len(set(ogrp))), "sham_identique": sham2}
+    for lab, kind in (("dead_within_20", "bin"), ("threat", "reg"), ("faiblesse_cible", "reg")):
+        y = np.asarray(L[lab], float); ok = np.isfinite(y); r = {"n": int(ok.sum())}
+        if kind == "bin": r["positifs"] = int(y[ok].sum())
+        F_ = {k: v[ok] for k, v in feats.items()}; g = np.asarray(L["ep"])[ok]; tm_ = np.flatnonzero(np.isin(L["map"][ok], held))
+        for ref in ("brut_entrees", "brut_complet", "non_entraine_final"):
+            r[f"split_episodes_ref_{ref}"] = PR.compare_probes(F_, y[ok], g, kind, seed=0, ref=ref)
+            r[f"split_cartes_ref_{ref}"] = PR.compare_probes(F_, y[ok], g, kind, seed=0, test_idx=tm_, ref=ref)
+        r["labels_permutes_ctx_final"] = PR.probe_suite({"ctx_final": F_["ctx_final"]}, y[ok], g, kind, seed=0, n_perm=10)["ctx_final__labels_permutes"]
+        if fo is not None:
+            yt = olab[lab]; okt = np.isfinite(yt)
+            if okt.sum() >= 10 and (kind != "bin" or len(np.unique(yt[okt])) == 2):
+                for ref in ("brut_entrees", "brut_complet", "non_entraine_final"):
+                    r[f"hors_distribution_forge_ref_{ref}"] = PR.compare_probes(F_, y[ok], g, kind, seed=0, ref=ref, feats_test={k: v[okt] for k, v in ofe.items()}, y_test=yt[okt], groups_test=ogrp[okt])
+            else: r["hors_distribution_forge"] = {"note": "labels insuffisants dans les etats Forge", "n": int(okt.sum()), "positifs": int(np.nansum(yt))}
+        # critere pre-enregistre : ctx (ou L1) > brut ET > non entraine, IC de la difference excluant 0, split cartes ET hors distribution
+        crit = {}
+        for site in ("ctx_final", "self_L1"):
+            def ok_(key):
+                x = r.get(key, {}).get("par_jeu", {}).get(site, {}); return bool(x.get("diff_exclut_0") and (x.get("diff_vs_ref") or 0) > 0)
+            conds = {f"{s}_{ref}": ok_(f"{s}_ref_{ref}") for s in ("split_cartes", "hors_distribution_forge") for ref in ("brut_entrees", "brut_complet", "non_entraine_final")}
+            crit[site] = {"conditions": conds, "au_dela_des_entrees": all(conds.values())}
+        r["critere_au_dela_des_entrees"] = crit
+        res["labels"][lab] = r
+    res["note"] = ("threat est une ENTREE (self[17]) : controle positif, « au-dela » impossible par construction ; faiblesse_cible est une fonction NON lineaire des entrees "
+                   "(min sur les joueurs attaquables) ; dead_within_20 est FUTUR (jamais observe). Decodable != utilise par la politique.")
+    json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
+
+
+def main():
+    ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
+    pr = sub.add_parser("probes"); pr.add_argument("--ckpt", required=True); pr.add_argument("--val", required=True); pr.add_argument("--forge", nargs="*", default=[]); pr.add_argument("--out", required=True); pr.add_argument("--n", type=int, default=3000)
+    c = sub.add_parser("compare"); c.add_argument("--old", default="reports/neural_lab/pilot_menace_reserve_v1.json")
+    c.add_argument("--new", nargs="+", required=True, help="nom=raw1.json[,raw2.json][:analyse.json] dans l'ordre des etapes"); c.add_argument("--out", required=True)
+    pp = sub.add_parser("prereg")
+    a = ap.parse_args()
+    if a.cmd == "prereg": print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))
+    elif a.cmd == "probes": cmd_probes(a)
+    else: cmd_compare(a)
+
+
 if __name__ == "__main__":
-    print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))
+    main()
