@@ -24,15 +24,22 @@ ext() {  # outil nom ckpt spec [extra...]   (amendement 2 : lot 2, graines 072..
   OFSI_MASKSTOP=1 OFSI_NSTART_FIX=1 OFSI_SPAWNFEAT=share nice -n 19 $P ofsi/rl2/neural_lab/$tool engine --ckpt $ck --spec $spec --out $O/${name}_lot2.json --n-total 216 --start 72 "$@" > $O/${name}_lot2.log 2>&1
   echo "fin ${name}_lot2 $(date -u +%FT%TZ) code $?"
 }
+ana() {  # analyse hors moteur d'un run menace (pilot.py analyse) : intercalee dans la voie pour respecter 2 processus lourds
+  local name=$1 ck=$2 sf=${3:-share}; local raws="$O/$name.json"; [ -f $O/${name}_lot2.json ] && raws="$raws $O/${name}_lot2.json"
+  [ -f $O/${name}_analyse.json ] && return; echo "analyse $name $(date -u +%FT%TZ)"
+  OFSI_SPAWNFEAT=$sf nice -n 19 $P ofsi/rl2/neural_lab/pilot.py analyse --ckpt $ck --raw $raws --out $O/${name}_analyse.json > $O/${name}_analyse.log 2>&1
+}
 if [ -n "${2:-}" ]; then while kill -0 "$2" 2>/dev/null; do sleep 60; done; fi
 case "$1" in
-  A) run pilot.py menace_e08_eu_m1ns1 share $E08 $SC/menace_reserve_v1.json --no-reinject
+  A) ana menace_e07_eu_m1 $E07
+     run pilot.py menace_e08_eu_m1ns1 share $E08 $SC/menace_reserve_v1.json --no-reinject
      ext pilot.py menace_e08_eu_m1ns1 $E08 $SC/menace_reserve_v1.json --no-reinject
      run families.py naval_e08_eu_m1ns1 share $E08 $SC/invasion_navale_v1.json
      ext families.py naval_e08_eu_m1ns1 $E08 $SC/invasion_navale_v1.json
      run pilot.py menace_e08_na_m1ns1 share $E08 $SC/menace_reserve_na_v1.json --no-reinject
      run families.py naval_e07_eu_m1ns1 share $E07 $SC/invasion_navale_v1.json ;;
   B) ext pilot.py menace_e07_eu_m1ns1 $E07 $SC/menace_reserve_v1.json
+     ana menace_e07_eu_m1ns1 $E07; ana menace_e07_eu_m0ns0_lot1 $E07
      run families.py cible_e08_eu_m1ns1 share $E08 $SC/cible_faible_v1.json
      ext families.py cible_e08_eu_m1ns1 $E08 $SC/cible_faible_v1.json
      run pilot.py menace_e07_na_m1ns1 share $E07 $SC/menace_reserve_na_v1.json --no-reinject
