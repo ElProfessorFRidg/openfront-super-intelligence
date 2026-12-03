@@ -145,8 +145,9 @@ def test_engine(ckpt):
             W, Fo, Pi = arms["W_faible"], arms["F_fort"], arms["P_piege"]
             check("famille_cible_W_affaiblit_l_adversaire", W["adv_S1"]["troops"] < 0.5 * Fo["adv_S1"]["troops"], f"W {W['adv_S1']['troops']} F {Fo['adv_S1']['troops']}")
             check("famille_cible_P_meme_observation_que_W_a_S1", Pi["obs_hash"] == W["obs_hash"])
-            check("famille_cible_P_rappel_rend_des_troupes", Pi["follow"][0]["par_decision"][0]["adv_troops"] > W["follow"][0]["par_decision"][0]["adv_troops"],
-                  f"P {Pi['follow'][0]['par_decision'][0]['adv_troops']} W {W['follow'][0]['par_decision'][0]['adv_troops']}")
+            # par_decision[0] est mesure AVANT que le rappel (emis a n = 0) agisse : on compare a n = 1
+            check("famille_cible_P_rappel_rend_des_troupes", Pi["follow"][0]["par_decision"][1]["adv_troops"] > W["follow"][0]["par_decision"][1]["adv_troops"],
+                  f"P {Pi['follow'][0]['par_decision'][1]['adv_troops']} W {W['follow'][0]['par_decision'][1]['adv_troops']}")
             check("famille_cible_meme_action_politique_en_S", W["policy_action_S"] == Fo["policy_action_S"] == Pi["policy_action_S"])
             sham = ex.reinject_sham("W_faible"); check("famille_cible_sham_identique", sham[0]["first_action"] == W["follow"][0]["first_action"] and sham[0]["milestones"] == W["follow"][0]["milestones"])
             ok = True
