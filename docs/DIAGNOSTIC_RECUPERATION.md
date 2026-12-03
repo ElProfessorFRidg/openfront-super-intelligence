@@ -74,7 +74,19 @@ Au plus 2 processus de rejeu à la fois. Fichiers produits : `reports/diag_recup
 
 ## 1. Portes de fidélité
 
-<!-- PORTES -->
+Source : `reports/diag_recuperation/summary.json`, produit par `ofsi/rl2/diag_recup_summary.py`.
+- **P1 : 7/7.** Les rejeux fidèles des ids 1, 8, 15, 17, 21, 54 et 58 reproduisent la fin, le nombre de décisions, le tick final et `tuiles_hist` du benchmark.
+- **P2 : 7/7.** Les rejeux tracés reproduisent les mêmes quatre éléments. Pour l'id 1, le journal léger du rejeu tracé est en plus identique au journal du rejeu fidèle sur les 382 décisions.
+- **P3 : 90/90.** Dans tous les rejeux d'intervention (18 pour l'id 1, 72 pour la confirmation), les états vus aux décisions s ≤ K (tick, tuiles, troupes, or, unités) sont identiques à ceux du rejeu fidèle.
+- **Points de prise de main** (§ 0.6, calculés sur les rejeux fidèles) :
+  - id 8 : `K_A` 430, `K_bas` 484 ;
+  - id 15 : 280, 330 ;
+  - id 17 : 127, 177 ;
+  - id 21 : 638, 694 (territoire minimal de 41 tuiles) ;
+  - id 54 : 44, 94 ;
+  - id 58 : 239, 289.
+
+  Pour les ids 15, 17, 54 et 58, `K_bas` = `S_chute`. Pour l'id 8, `K_bas` est 4 décisions après `S_chute`, et pour l'id 21, 6 décisions après.
 
 ## 2. bg74000001 (id 1) : la chute et les 100 dernières décisions (trace, P2 OK)
 
@@ -186,7 +198,92 @@ FAITS :
 - **`ATTACK_PLAYER`.** Quand il est autorisé, la probabilité moyenne qu'e08 lui donne en 1re sous-action va de 0,003 à 0,026. Il est émis 2 fois en tout (ids 1 et 54).
 - **id 21.** Ce n'est pas une mort à 1 tuile : e08 meurt à 86 tuiles, avec de la terre neutre adjacente à 11 décisions sur 16.
 
-<!-- RESULTATS_CONFIRMATION_CF -->
+### 6.2 Interventions (72 rejeux, P3 72/72)
+
+Comptes sur 3 graines par bras. Pour `K_A`, on donne la chute évitée et la survie. Pour `K_bas`, on donne la reconquête et la survie. Les morts sont des numéros de décision ; « – » signifie vivant à K + 300. Le rejeu d'origine est mort dans les 7 parties (règle de sélection).
+
+| id | `K_A` (tuiles, troupes) | témoin e08 : chute évitée / survie (morts) | v5 : chute évitée / survie (morts) | `K_bas` (tuiles, troupes) | témoin e08 : reconquête / survie (morts) | v5 : reconquête / survie (morts) |
+|---|---|---|---|---|---|---|
+| 1 | 232 (16 643 ; 1,44 M) | 2/3 ; 3/3 (–, –, –) | 3/3 ; 3/3 (–, –, –) | 325 (1 ; 352 k) | 1/3 ; 0/3 (355, 410, 420) | 0/3 ; 0/3 (451 ×3) |
+| 8 | 430 (48 430 ; 2,55 M) | 0/3 ; 0/3 (524, 515, 522) | 1/3 ; 0/3 (519, 514, 501) | 484 (1 ; 27 k) | 0/3 ; 0/3 (563, 557, 576) | 0/3 ; 0/3 (585 ×3) |
+| 15 | 280 (52 328 ; 947 k) | 1/3 ; 1/3 (392, 392, –) | 3/3 ; 1/3 (566, 429, –) | 330 (1 ; 3,9 k) | 0/3 ; 0/3 (367, 402, 361) | 0/3 ; 0/3 (499 ×3) |
+| 17 | 127 (10 752 ; 723 k) | 3/3 ; 1/3 (208, 334, –) | 3/3 ; 3/3 (–, –, –) | 177 (2 ; 81 k) | 0/3 ; 0/3 (242, 264, 247) | 0/3 ; 0/3 (253 ×3) |
+| 21 | 638 (76 969 ; 5,05 M) | 2/3 ; 1/3* (775, 704, –*) | 3/3 ; 1/3 (–, 765, 766) | 694 (41 ; 62 k) | 0/3 ; 0/3 (704, 701, 704) | 0/3 ; 0/3 (701 ×3) |
+| 54 | 44 (3 047 ; 193 k) | 3/3 ; 2/3 (92, –, –) | 3/3 ; 3/3 (–, –, –) | 94 (3 ; 24 k) | 0/3 ; 0/3 (106, 106, 154) | 0/3 ; 0/3 (234 ×3) |
+| 58 | 239 (16 953 ; 871 k) | 2/3 ; 0/3 (411, 309, 491) | 3/3 ; 3/3 (–, –, –) | 289 (1 ; 19 k) | **2/3** ; 1/3 (–, 385, 516) | **3/3** ; 1/3 (545, 504, –) |
+| **total** | | **13/21 ; 8/21** | **19/21 ; 14/21** | | **3/21 ; 1/21** | **3/21 ; 1/21** |
+
+\* id 21, témoin 3 : la partie se termine par la victoire d'un autre joueur, e08 étant vivant avec 34 691 tuiles. Ce cas est compté comme survie, conformément au § 0.8.
+
+Coûts : les troupes engagées, les variations et les secondes de chaque rejeu sont dans `summary.json`, qui contient aussi la référence « origine ».
+- Troupes engagées à `K_A` : témoins de 1,2 M à 35,9 M, v5 de 5,0 M à 30,6 M.
+- Secondes de calcul : 18 à 272 s par rejeu.
+
+FAITS (journaux de rejeu, `K_bas`) :
+- **La capacité de troupes.** À 1 tuile sans ville, `maxTroops` vaut environ 102 k. Chaque `BUILD_City` réussi ajoute 250 k, par exemple 102 000 → 352 000 (id 58), et les `UPGRADE` l'augmentent encore.
+- **Ce qui sépare les rejeux qui reprennent du terrain.** On compte les 42 rejeux d'intervention à `K_bas`, d'après le journal de chaque rejeu.
+  - **9 rejeux dépassent 100 tuiles** :
+    - id 1 : témoins 1 et 3 ;
+    - id 8 : témoin 3, qui monte jusqu'à 3 007 tuiles sans tenir 25 décisions ;
+    - id 58 : les 6 rejeux.
+
+    Dans les 9 cas, c'est 1 à 2 décisions après le premier `ATTACK_PLAYER`, émis alors que la capacité était de 602 k à 1,1 M (troupes de 435 k à 1,02 M).
+  - **4 rejeux attaquent un joueur avec une capacité de 102 k à 104 k** (id 1 témoin 2, id 54 témoins 1 à 3). Ils atteignent au plus 79 tuiles.
+  - **Les 29 autres rejeux n'émettent aucun `ATTACK_PLAYER`.** Aucun ne dépasse 98 tuiles. Parmi eux, 16 avaient une capacité de 353 k à 852 k (v5 aux ids 1, 8, 15, 17 et 54, ainsi que le témoin 1 de l'id 8).
+- **id 58.**
+  - **Origine.** e08 garde environ 1,1 M d'or. Il construit un port, pas de ville, et reste plafonné à 102 k troupes pendant 119 décisions à 1 tuile, jusqu'à sa mort.
+  - **Interventions.** Dans les 6 rejeux, un `BUILD_City` est émis à la décision 296. Le premier `ATTACK_PLAYER` vient aux décisions 366 à 368, avec 529 k à 882 k troupes, contre un voisin de 436 k à 629 k troupes (`5o8mnn0i` ou `8ze4tsb7`). Le territoire passe alors de 1 tuile à 523 tuiles au plus pour le témoin 2, et à plus de 15 000 tuiles pour les 5 autres rejeux (v5 3/3, témoins 1 et 3).
+- **v5 aux ids 1 et 8.** Il construit et améliore jusqu'à une capacité de 852 k (810 k et 846 k troupes), n'émet aucun `ATTACK_PLAYER` (règle « troupes > 1,5 × le voisin le plus faible ») et meurt à 1 tuile sous une attaque entrante (id 1 : 2,06 M).
+- **v5 aux ids 15, 17 et 54.** Il construit une ville (capacité 353 k à 373 k), n'émet aucun `ATTACK_PLAYER`, et atteint au plus 59, 2 et 7 tuiles.
+
+### 6.3 Règles d'interprétation (§ 0.9) appliquées partie par partie
+
+Deux entrées sont calculées sur la trace (`chutes.json`, puis le calcul de ce paragraphe) :
+- « légale à K » : une action directement autorisée à la décision `K_bas` a une conquête non vide sans annexion prévisible ;
+- « décisions au min » : décisions au territoire minimal du benchmark, dont celles où une telle action existe.
+
+| id | légale à `K_bas` | décisions au min (dont légale) | v5 reconquiert | témoins reconquièrent | verdict selon les règles |
+|---|---|---|---|---|---|
+| 1 | non | 57 (31) | 0/3 | 1/3 | indéterminé (lecture stricte ; voir § 5) |
+| 8 | non | 64 (27) | 0/3 | 0/3 | indéterminé |
+| 15 | non | 19 (0) | 0/3 | 0/3 | **(E)** |
+| 17 | non | 62 (2) | 0/3 | 0/3 | indéterminé |
+| 21 | oui (23 conquêtes possibles, dont de la terre neutre) | 3 (3) | 0/3 | 0/3 | **(M)** |
+| 54 | non | 41 (37) | 0/3 | 0/3 | indéterminé |
+| 58 | non | 119 (41) | **3/3** | 2/3 | **(M)** |
+
+Limites de ces verdicts :
+- Les règles ne comptent pas les séquences de 2 actions. Il s'agit de `ALLY_BREAK` puis `ATTACK_PLAYER` (`ALLY_BREAK` était autorisé à 443 décisions sur 443), et de la séquence construire / améliorer, puis attaquer, qui est précisément ce qui sépare les rejeux de l'id 58.
+- Les règles ne comptent pas non plus les transports, ni `CANCEL_BOAT`.
+- Pour l'id 15, (E) signifie qu'aucune action directe n'avait de conquête, ce qui ne veut pas dire qu'aucune séquence légale n'en avait. Tous les voisins étaient alliés, et `BOAT` était autorisé à 22 décisions sur 34.
+
+## 8. Synthèse (faits / inférences / hypothèses ; aucune conclusion de force)
+
+- **FAIT : id 1, comment e08 en arrive à 1 tuile.**
+  - Le territoire de 6 772 tuiles est pris en 5 décisions par `ymsspx3h`, sans contre-attaque.
+  - Il reste 2 tuiles de débarquement dans une nation alliée, puis 1 tuile isolée.
+  - `cdgfj0f7`, devenue non alliée, l'exécute une première fois (`conquerPlayer`, à la décision 324), mais e08 survit sur la tuile isolée.
+  - Les troupes (352 k, puis 594 k) sont plafonnées par la capacité de 1 tuile et 1 ville.
+- **FAIT : pourquoi les attaques d'e08 sont sans effet.**
+  - Les 22 `ATTACK_NEUTRAL` sont annulés par le moteur, faute de terre neutre adjacente (E-a). Le masque autorise ce type sans tester l'adjacence.
+  - `BOAT` est masqué pendant 74 décisions par 3 transports partis sur une route de plus de 1 500 ticks.
+  - `ATTACK_PLAYER` est masqué tant que le seul voisin est allié, et `ALLY_BREAK` n'est jamais émis.
+  - Quand `ATTACK_PLAYER` devient légal (31 décisions), e08 lui donne une probabilité moyenne de 0,013 et ne l'émet qu'une fois, à la décision 381, juste avant sa mort.
+- **CONTREFACTUEL : le moteur permet une sortie à 1 tuile (id 1).** Le même e08, avec un autre tirage, reconquiert jusqu'à 852 tuiles par la même attaque. **(E) est rejeté pour l'id 1**, et le verdict pré-enregistré est « indéterminé » en lecture stricte de (M).
+- **CONTREFACTUEL : confirmation.**
+  - À `K_bas`, la reconquête est rare : témoins 3/21, v5 3/21, toutes aux ids 1 et 58. La survie l'est aussi : 1/21 dans chaque bras.
+  - À `K_A`, environ 50 décisions avant la chute, le seul changement de tirage d'e08 évite la chute dans 13 rejeux sur 21, et v5 dans 19 sur 21. La survie est de 8/21 pour les témoins et de 14/21 pour v5, alors que l'origine meurt dans 7 parties sur 7.
+- **FAIT : capacité de troupes et attaque d'un joueur à `K_bas` (42 rejeux).** La capacité est d'environ 102 k à 1 tuile sans ville.
+  - Les 9 rejeux qui dépassent 100 tuiles ont tous émis `ATTACK_PLAYER` avec une capacité de 602 k à 1,1 M (villes, améliorations).
+  - Les 4 rejeux qui ont attaqué avec une capacité d'environ 102 k atteignent au plus 79 tuiles.
+  - Les 29 qui n'attaquent pas ne dépassent pas 98 tuiles, même quand leur capacité atteint 353 k à 852 k (16 rejeux).
+- **HYPOTHÈSE (non testée ici)** : une partie de la mortalité après la chute tient à l'ordre « construire une ville / améliorer, puis attaquer un voisin non allié », qu'e08 réalise rarement, avec un `ATTACK_PLAYER` à faible probabilité et sans `ALLY_BREAK`. Rien n'indique que forcer cette séquence suffise : v5, qui construit, meurt aux ids 1 et 8 sans attaquer.
+- **FAIT : EMBARGO_ALL_ON.** Les 2 émissions viennent d'un même tirage extrême à la décision 345. Le bruit de décodage d'`eval_big` est identique d'une partie à l'autre à décision égale (graine 0 à chaque partie, 9 tirages de taille fixe par décision ; prédiction exacte 438/439). **Conséquence pour l'évaluation (INFÉRÉ)** : les parties d'un même benchmark partagent leur bruit de décodage. Un tirage rare frappe toutes les parties vivantes au même indice de décision, et les comptes du benchmark ne sont pas indépendants vis-à-vis de ce bruit.
+- **Écarts au protocole.**
+  - (a) La lecture « à `K_bas` » de la règle (M) est ambiguë : les deux lectures sont données pour l'id 1.
+  - (b) Le test d'alignement du flux aléatoire (`diag_recup_rng.py`) est post hoc.
+  - (c) La sonde scriptée `sortie:` (`ExitProbe` dans `diag_recup.py`), préparée comme test post hoc d'une sortie légale, n'a **pas** été exécutée : les témoins e08 de l'id 1 ont montré directement qu'une sortie existe.
+  - (d) La règle de reconquête compte aussi l'état final (`post`), en plus des décisions suivies.
 
 ## 7. Audit des 2 EMBARGO_ALL_ON (ids 15 et 58)
 
