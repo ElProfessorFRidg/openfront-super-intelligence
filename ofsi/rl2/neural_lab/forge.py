@@ -156,6 +156,8 @@ class Executor:
 
     def snaphash(self): return self.ms.e.call("snaphash")["sha"]
 
+    def extra_bifurcation_ok(self, bw): return True
+
     def embargo_count(self):
         """Lecture seule de l'etat deja retourne : (joueurs listes sous embargo DE la politique, joueurs listes, partenaires de commerce). None si la politique est morte."""
         st = (self.ms.views[0].last or {}).get("state", {})
@@ -182,6 +184,7 @@ class Executor:
             ec = self.embargo_count()
             if ec is not None: rec["embargo_max_setup"] = max(rec.get("embargo_max_setup", 0), ec["embargo_par_moi"]); rec["embargo_dernier"] = ec
             ok = dcs >= mind and (not bw.get("adversary_can_attack_policy") or self.adv_can_attack(self.obs[1])) and st1["self"]["troops"] >= float(bw.get("adversary_min_troops_ratio", 0)) * max(1.0, st0["self"]["troops"])
+            ok = ok and self.extra_bifurcation_ok(bw)            # critere supplementaire des familles derivees (families.py) ; toujours vrai ici
             if ok and bw.get("policy_not_engaging_adversary"):
                 # critere PRE-TRAITEMENT (identique dans tous les bras) : la politique n'attaque pas deja l'adversaire et sa decision en S (graine fixe, calculee ici
                 # sans etre jouee) ne le cible pas ; sinon les attaques opposees s'annulent dans le moteur et la manipulation n'est pas observable. Selection documentee.

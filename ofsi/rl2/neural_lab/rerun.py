@@ -61,5 +61,21 @@ PREREG_RERUN = {
     "etiquettes": "OBSERVE / CORRELE / CAUSAL LOCAL / GENERALISE / HYPOTHESE, comme v1.",
 }
 
+PREREG_RERUN_AMENDEMENT_1 = {
+    "date": "2026-12-03", "commit_prereg_initial": "4500943",
+    "constat_avant_toute_analyse": "Pendant le test de fumee des nouvelles familles (3 graines, aucun resultat de relance analyse), la politique e08 embargue ~53/64 joueurs dans les "
+        "3 parties Forge alors que P(EMBARGO_ALL_ON) au 1er sous-pas vaut ~3e-5 sur val_common_v3. Cause trouvee : dans MultiSession (env2_multi.py, utilise par le Forge, la ligue "
+        "et vecselfplay), n_start n'est jamais pose apres la phase d'apparition (Session.spawn_wait remet step_i a 0, MultiSession non) : l'entree self[19] = nOthersAlive/n_start "
+        "vaut ~73 au lieu de [0,1] (~250 ecarts-types hors distribution) ; la remettre a sa mediane fait tomber P(EMBARGO_ALL_ON) de 0,031 a ~0. Le pilote v1 a tourne avec ce defaut.",
+    "correctif": "OFSI_NSTART_FIX (defaut 1) dans env2_multi.py ; OFSI_NSTART_FIX=0 restitue l'ancien comportement.",
+    "plan_modifie": {
+        "analyse_principale": "condition ENTIEREMENT corrigee : OFSI_MASKSTOP=1 ET OFSI_NSTART_FIX=1, pour tous les runs de Q1-Q3 et des familles (memes graines, memes metriques, memes tests).",
+        "decomposition": "le run deja lance e07 / Europe / MASKSTOP=1 avec n_start defectueux (demarre avant la decouverte) est conserve comme bras de DECOMPOSITION : "
+                         "v1 (MASKSTOP=0, n_start defectueux) -> MASKSTOP=1 seul -> MASKSTOP=1 + NSTART_FIX ; Q1 (McNemar apparie par graine) est rapporte pour chaque etape ; "
+                         "le test primaire Q1 est v1 vs entierement corrige.",
+        "Q0": "le controle de reproduction se fait avec OFSI_MASKSTOP=0 ET OFSI_NSTART_FIX=0 (code actuel, ancien comportement).",
+        "holm_global": "inchange (les tests primaires portent sur la condition entierement corrigee ; les etapes de decomposition sont exploratoires)."},
+}
+
 if __name__ == "__main__":
-    print(json.dumps(PREREG_RERUN, indent=1, ensure_ascii=False))
+    print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))

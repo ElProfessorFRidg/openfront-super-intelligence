@@ -5,6 +5,12 @@ import numpy as np
 from ofsi.client import OFEnvProc
 from ofsi.rl2 import space as S
 from ofsi.rl2.env2 import Session, _LAND_CACHE, NAVAL_TRACK
+import os as _os
+# CORRECTIF (Neural Lab, 2026-12-03) : Session.spawn_wait remet step_i a 0 apres la phase d'apparition, ce qui fait poser n_start = 1 + nOthersAlive a la 1re
+# observation de jeu (entree self[19] = nOthersAlive / n_start, dans [0, 1] dans toutes les donnees d'entrainement). MultiSession ne le faisait pas : n_start restait 1
+# et self[19] valait nOthersAlive (~40-73, ~250 ecarts-types hors distribution) dans TOUTE partie multi-agents (Forge, ligue, vecselfplay).
+# OFSI_NSTART_FIX=0 restitue l'ancien comportement (reproduction des resultats existants).
+NSTART_FIX = _os.environ.get("OFSI_NSTART_FIX", "1") != "0"
 
 
 class _Proxy:
@@ -60,6 +66,7 @@ class MultiSession:
             r0 = e.step_state(0, agent=0); self.tick = r0["tick"]
         for i, v in enumerate(self.views):
             v.last = r0 if i == 0 else {**r0, **{k2: e.state2(i)[k2] for k2 in ("state", "costs")}}; v.step_i += 1
+            if spawn_phase and NSTART_FIX: v.step_i = 0          # comme Session.spawn_wait : la 1re observation de jeu pose n_start (voir en-tete)
         if NAVAL_TRACK and not spawn_phase:                 # OPT-IN (OFSI_NAVAL_TRACK=1, defaut en v4) : suivi des transports de chaque agent pilote, lecture seule
             for v in self.views: v._track()
         if spawn_phase: self.spawn_missing = [i for i, v in enumerate(self.views) if "self" not in v.last["state"] or v.last["state"]["self"].get("tiles", 0) == 0]     # VRAI echec d'apparition : agent absent/sans tuile a la FIN de la phase de spawn

@@ -85,6 +85,40 @@ def probe_reg(X, y, groups, seed=0, test_idx=None):
     return {"r2": r2(y[te], p), "ci95": _boot(y[te], p, groups[te], r2, seed=seed), "lam": lam, "n_train": int(len(tr)), "n_test": int(len(te)), "groups_test": int(len(np.unique(groups[te])))}
 
 
+def probe_scores(X, y, groups, kind="bin", seed=0, test_idx=None, X_test=None, y_test=None):
+    """Scores de test d'une sonde (meme procedure que probe_binary / probe_reg). Si X_test est donne : entrainement sur TOUT (X, y) et test sur (X_test, y_test)
+    (cas HORS DISTRIBUTION : jeu de test d'une autre source). Retourne (indices de test ou None, scores)."""
+    y = np.asarray(y, np.float64); groups = np.asarray(groups)
+    if X_test is not None: tr = np.arange(len(y)); te = None
+    elif test_idx is None: tr, te = group_split(groups, 0.3, seed)
+    else: te = np.asarray(test_idx); tr = np.setdiff1d(np.arange(len(y)), te)
+    lam = _inner_lam(X[tr], y[tr], groups[tr], kind); A, Bt = _std(X[tr], X[te] if X_test is None else X_test)
+    w = logreg(A, y[tr], lam) if kind == "bin" else ridge(A, y[tr], lam)
+    return te, _pred_log(w, Bt)
+
+
+def compare_probes(feats, y, groups, kind="bin", seed=0, test_idx=None, ref="brut_entrees", B=1000, feats_test=None, y_test=None, groups_test=None):
+    """Compare des sondes sur le MEME jeu de test : metrique (AUC ou R2) de chaque jeu de caracteristiques et DIFFERENCE avec la reference `ref`,
+    IC bootstrap APPARIE par groupes de test (memes tirages pour les deux sondes). feats_test / y_test / groups_test : test hors distribution
+    (entrainement sur tout feats/y). Sert au critere « au-dela des entrees » (rerun.PREREG_RERUN)."""
+    metric = auc if kind == "bin" else r2; sc = {}; te = None
+    for name, X in feats.items():
+        te, s = probe_scores(X, y, groups, kind, seed, test_idx, None if feats_test is None else feats_test[name], y_test); sc[name] = s
+    yt = np.asarray(y_test if feats_test is not None else np.asarray(y)[te], np.float64); gt = np.asarray(groups_test if feats_test is not None else np.asarray(groups)[te])
+    out = {"n_test": int(len(yt)), "groupes_test": int(len(np.unique(gt))), "par_jeu": {}}
+    if kind == "bin" and len(np.unique(yt)) < 2: out["note"] = "classe absente du test"; return out
+    rng = np.random.default_rng(seed); ug = np.unique(gt); by = {g: np.flatnonzero(gt == g) for g in ug}; boots = [np.concatenate([by[g] for g in rng.choice(ug, len(ug), replace=True)]) for _ in range(B)]
+    for name in feats:
+        v = metric(yt, sc[name]); d = {"metrique": v}
+        if name != ref and ref in sc:
+            diffs = [metric(yt[ii], sc[name][ii]) - metric(yt[ii], sc[ref][ii]) for ii in boots]; diffs = [x for x in diffs if np.isfinite(x)]
+            d["diff_vs_ref"] = float(v - metric(yt, sc[ref])); d["diff_ic95"] = [float(np.percentile(diffs, 2.5)), float(np.percentile(diffs, 97.5))] if len(diffs) > 50 else [None, None]
+            d["diff_exclut_0"] = bool(d["diff_ic95"][0] is not None and (d["diff_ic95"][0] > 0 or d["diff_ic95"][1] < 0))
+        out["par_jeu"][name] = d
+    out["ref"] = ref; out["metrique"] = "auc" if kind == "bin" else "r2"
+    return out
+
+
 def probe_suite(feats, y, groups, kind="bin", seed=0, test_idx=None, n_perm=1):
     """Applique la meme sonde a plusieurs jeux de caracteristiques (dict nom -> X) + controle « labels permutes » (permutation DANS le train et le test, par etats)."""
     f = probe_binary if kind == "bin" else probe_reg; out = {}

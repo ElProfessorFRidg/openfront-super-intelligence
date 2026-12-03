@@ -68,7 +68,7 @@ def provenance(ckpt):
     import subprocess
     git = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     return {"ckpt": ckpt, "ckpt_sha256": sha, "ckpt_sha256_fichier": ref, "sha_conforme": (ref == sha) if ref else None, "git": git, "torch": torch.__version__,
-            "env": {k: os.environ.get(k) for k in ("OFSI_OBS", "OFSI_FRACS", "OFSI_SPAWNFEAT", "OFSI_FAST", "OFSI_FASTINF", "OFSI_PACKENC", "OFSI_MASKSTOP")}, "maskstop_effectif": bool(Mo.MASKSTOP), "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            "env": {k: os.environ.get(k) for k in ("OFSI_OBS", "OFSI_FRACS", "OFSI_SPAWNFEAT", "OFSI_FAST", "OFSI_FASTINF", "OFSI_PACKENC", "OFSI_MASKSTOP", "OFSI_NSTART_FIX")}, "maskstop_effectif": bool(Mo.MASKSTOP), "nstart_fix_effectif": __import__("ofsi.rl2.env2_multi", fromlist=["x"]).NSTART_FIX, "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
 
 def jsonable(x):
