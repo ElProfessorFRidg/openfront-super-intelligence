@@ -68,7 +68,7 @@ def provenance(ckpt):
     import subprocess
     git = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     return {"ckpt": ckpt, "ckpt_sha256": sha, "ckpt_sha256_fichier": ref, "sha_conforme": (ref == sha) if ref else None, "git": git, "torch": torch.__version__,
-            "env": {k: os.environ.get(k) for k in ("OFSI_OBS", "OFSI_FRACS", "OFSI_SPAWNFEAT", "OFSI_FAST", "OFSI_FASTINF", "OFSI_PACKENC")}, "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            "env": {k: os.environ.get(k) for k in ("OFSI_OBS", "OFSI_FRACS", "OFSI_SPAWNFEAT", "OFSI_FAST", "OFSI_FASTINF", "OFSI_PACKENC", "OFSI_MASKSTOP", "OFSI_NSTART_FIX")}, "maskstop_effectif": bool(Mo.MASKSTOP), "nstart_fix_effectif": __import__("ofsi.rl2.env2_multi", fromlist=["x"]).NSTART_FIX, "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
 
 def jsonable(x):
@@ -88,7 +88,7 @@ def cmd_engine(a):
     seeds = allseeds[a.start:(a.start + a.n) if a.n else None]
     out = {"prereg": PREREG, "spec": spec, "spec_hash": F.spec_hash(spec), "provenance": prov, "instances": []}; npz = {}
     t0 = time.time()
-    out["extension"] = {"start": a.start, "n_total_declare": a.n_total or None}
+    out["extension"] = {"start": a.start, "n_total_declare": a.n_total or None}; out["reinjection_moteur"] = not getattr(a, "no_reinject", False)
     for ii, seed in enumerate(seeds, start=a.start):
         ex = F.Executor(spec, m, ckpt_sha=prov["ckpt_sha256"][:16], fast=a.fast)
         try:
@@ -102,7 +102,7 @@ def cmd_engine(a):
                     if "obs" in r:
                         for k, v in r["obs"].items(): npz[f"{ii}|{name}|{k}"] = v
                     rec["arms"][name] = {k: v for k, v in r.items() if k != "obs"}
-                if all("obs" in arms[n] for n in ("A_massive", "B_weak")):
+                if all("obs" in arms[n] for n in ("A_massive", "B_weak")) and not getattr(a, "no_reinject", False):
                     oA, oB = collate([arms["A_massive"]["obs"]], "cpu"), collate([arms["B_weak"]["obs"]], "cpu")
                     with torch.no_grad(), H.Recorder(m, capture=("L3",), obs=oA) as rA: HD.run(m, oA)
                     with torch.no_grad(), H.Recorder(m, capture=("L3",), obs=oB) as rB: HD.run(m, oB)
@@ -280,6 +280,7 @@ def cmd_analyse(a):
             nrep = sum(len(get(r, ka)) for r in pr)
             rj["comparaisons"][f"{name} @ {jal}"] = {"d_tuiles": boot_mean(dt), "d_survie_moy": boot_mean(da), "discordantes_vivant(a seul, b seul)": [b10, b01],
                                                      "mcnemar_p": float(PW.mcnemar_exact_p(b10, b01)) if b10 + b01 else None, "premiere_action_changee": f"{chg}/{nrep}"}
+    if not pr: rj["note"] = "aucune reinjection moteur dans ce run (--no-reinject)"; res["reinjection"] = rj; json.dump(jsonable(res), open(a.out, "w"), indent=1); print("ecrit", a.out); return
     rj["puissance_mcnemar"] = {f"n={len(pr) * int(raw['spec']['observe'].get('rng_reps', 1))}_gain{g}_disc0.3": PW.power(len(pr) * int(raw["spec"]["observe"].get("rng_reps", 1)), g, 0.3) for g in (0.1, 0.2, 0.3)}
     rj["note"] = "les repetitions RNG d'une meme instance ne sont pas independantes : la puissance indiquee (paires = instances x reps) est OPTIMISTE"
     res["reinjection"] = rj
@@ -427,6 +428,7 @@ def cmd_report(a):
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("engine"); e.add_argument("--ckpt", required=True); e.add_argument("--spec", default=F.DEFAULT_SPEC); e.add_argument("--out", required=True); e.add_argument("--n", type=int, default=0); e.add_argument("--fast", default=None)
+    e.add_argument("--no-reinject", action="store_true", help="sans reinjection moteur (exploratoire en v1) : divise le cout par ~2 ; a declarer dans le rapport")
     e.add_argument("--start", type=int, default=0); e.add_argument("--n-total", type=int, default=0, help="extension de l'echantillon au-dela de spec.seeds.n (meme prefixe de graines), a declarer dans le rapport")
     n = sub.add_parser("analyse"); n.add_argument("--ckpt", required=True); n.add_argument("--raw", required=True, nargs="+"); n.add_argument("--out", required=True)
     l = sub.add_parser("lens"); l.add_argument("--ckpt", required=True); l.add_argument("--val", required=True); l.add_argument("--out", required=True)

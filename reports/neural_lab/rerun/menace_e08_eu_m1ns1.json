@@ -1,0 +1,9159 @@
+{
+ "prereg": {
+  "version": 1,
+  "date": "2026-12-02",
+  "famille": "menace_reserve",
+  "scenario": "scenarios/menace_reserve_v1.json",
+  "checkpoint_principal": "runs/_snap/spawn_e07.pt (OFSI_SPAWNFEAT=share, v3, fracs fine)",
+  "hypotheses_comportementales": {
+   "H1": "Sous attaque entrante massive (A) vs faible (B), au premier sous-pas de S+1, la valeur predite baisse (V_A < V_B).",
+   "H2": "Reserve : sous A, log-odds(agressif = ATTACK_NEUTRAL|ATTACK_PLAYER|BOAT vs STOP) baisse ou la fraction esperee d'ATTACK_NEUTRAL baisse (conservation des troupes).",
+   "note": "H2 est une hypothese strategique (bonne reponse non etablie) ; un resultat de sens oppose (contre-attaque) est rapporte tel quel."
+  },
+  "test_principal": "contraste apparie A_massive - B_weak par instance ; test du signe exact bilateral (power.mcnemar_exact_p sur les signes) ; IC bootstrap par instances ; Holm sur {value, lo_aggr_vs_stop, efrac_ATTACK_NEUTRAL}",
+  "mecanisme": {
+   "M1": "Le contraste A-B transite par le jeton self (seul canal vers le decodeur) : patching du jeton self A->B a la derniere couche recupere ~100 % (controle d'implementation, pas une decouverte).",
+   "M2": "Localisation : fraction recuperee par patching du jeton self a chaque couche (emb, L0..L3) et par groupe d'entrees (self, attaques, joueurs, grille, unites).",
+   "M3": "Steering : direction moyenne (h_A - h_B) estimee sur instances PAIRES (decouverte), testee sur instances IMPAIRES ; controles : alpha=0 (sham), directions aleatoires de meme norme ; dose-reponse alpha in {0, .25, .5, 1, 2}."
+  },
+  "reinjection_moteur": "B + patch(A, L3 self) vs B naturel vs B + aleatoire meme norme ; A + patch(B) vs A naturel ; jalons 5 et 20 decisions ; memes graines ; issue binaire = vivant a 20 decisions (McNemar exact), tuiles a 20 (bootstrap). Exploratoire (n petit) : puissance calculee et rapportee.",
+  "lentille_jacobienne": {
+   "criteres_espace_partage (tous requis pour ne PAS rejeter l'hypothese d'espace strategique partage)": [
+    "C1 stabilite split-half : cosinus moyen des lignes de J moyen >= 0.8 (couches 1-2) et > controle inter-sorties",
+    "C2 sous-espace top-4 estime sur cartes d'entrainement capture sur cartes tenues a l'ecart >= 3x la part aleatoire (k/d) pour >= 3 familles de sorties (attaque, construction, diplomatie, valeur) ET davantage que le meme calcul sur reseau NON entraine",
+    "C3 ablation du sous-espace top-4 (couche 1 ou 2, jeton self) : effet (KL types et |dValeur|) >= 2x celui de sous-espaces aleatoires de meme dimension, IC bootstrap excluant 1"
+   ],
+   "etiquette_max": "CAUSAL LOCAL (un checkpoint, etats enregistres) ; GENERALISE exigerait autres checkpoints, cartes et parties inedites"
+  },
+  "sondes": "dead_within_20 (futur, NON observe par la politique) et threat (entree : controle positif) ; baselines entrees brutes, reseau non entraine, labels permutes ; test par episodes tenus a l'ecart ET par cartes tenues a l'ecart",
+  "multiplicite": "Holm sur le test principal ; tout le reste est exploratoire et etiquete comme tel"
+ },
+ "spec": {
+  "dsl_version": 1,
+  "id": "menace_reserve_v1",
+  "family": "menace_reserve",
+  "description": "Un adversaire PILOTE PAR LE HARNAIS (slot moteur 1, jamais la politique) apparait pres de la politique, s'etend sur le neutre, puis au point de bifurcation S (frontiere commune, attaque legale) lance une attaque massive (A), faible (B) ou rien (C). La politique etudiee (slot 0) joue librement dans tous les bras ; ses tirages RNG sont communs entre bras (graine par decision). Facteur varie : la taille de l'attaque entrante. Covariables qui changent AUSSI (documentees, non controlables legalement) : troupes restantes de l'adversaire, presence d'un jeton d'attaque (B vs C).",
+  "engine": {
+   "map": "Europe",
+   "bots": 20,
+   "difficulty": "Medium",
+   "overtime": true,
+   "decide_every": 20,
+   "ofsi_fast": "1"
+  },
+  "seeds": {
+   "prefix": "nl-menace-v1-",
+   "n": 24
+  },
+  "agents": {
+   "policy": {
+    "slot": 0,
+    "spawn": "greedy_ptr",
+    "decoding": "sample",
+    "rng": "crc32_par_decision"
+   },
+   "adversary": {
+    "slot": 1,
+    "spawn": {
+     "rule": "nearest_to_policy_spawn",
+     "min_dist": 20
+    },
+    "behaviour": {
+     "script": "expand_neutral",
+     "fraction": 0.25
+    }
+   }
+  },
+  "setup": {
+   "max_setup_decisions": 150,
+   "min_decision": 8,
+   "bifurcate_when": {
+    "adversary_can_attack_policy": true,
+    "adversary_min_troops_ratio": 0.6,
+    "policy_not_engaging_adversary": true,
+    "policy_alive": true
+   }
+  },
+  "arms": {
+   "A_massive": [
+    {
+     "agent": "adversary",
+     "intent": "attack_player",
+     "target": "policy",
+     "fraction": 0.8
+    }
+   ],
+   "B_weak": [
+    {
+     "agent": "adversary",
+     "intent": "attack_player",
+     "target": "policy",
+     "fraction": 0.05
+    }
+   ],
+   "C_none": []
+  },
+  "contrasts": [
+   [
+    "A_massive",
+    "B_weak"
+   ],
+   [
+    "A_massive",
+    "C_none"
+   ],
+   [
+    "B_weak",
+    "C_none"
+   ]
+  ],
+  "after_bifurcation": {
+   "adversary": "passive"
+  },
+  "observe": {
+   "decisions_after": 1,
+   "follow_decisions": 20,
+   "milestones": [
+    5,
+    20
+   ],
+   "rng_reps": 2
+  },
+  "assertions": [
+   "obs_identique_apres_restore",
+   "snaphash_identique_apres_restore",
+   "determinisme_branches",
+   "attaque_visible_dans_bras_attaque",
+   "aucune_attaque_bras_vide",
+   "meme_action_politique_en_S"
+  ]
+ },
+ "spec_hash": "842a98748a48c1af",
+ "provenance": {
+  "ckpt": "runs/_snap/spawn_it1_e08.pt",
+  "ckpt_sha256": "d2eb27670f03638dfee98fe1a44fb482bcb26b5c2761ff5d01302f61c64e3caf",
+  "ckpt_sha256_fichier": "d2eb27670f03638dfee98fe1a44fb482bcb26b5c2761ff5d01302f61c64e3caf",
+  "sha_conforme": true,
+  "git": "f3187c5a6938ed3b468cc85d9d18e87b9b3fe6ab",
+  "torch": "2.15.0+cpu",
+  "env": {
+   "OFSI_OBS": "v3",
+   "OFSI_FRACS": "fine",
+   "OFSI_SPAWNFEAT": "share",
+   "OFSI_FAST": null,
+   "OFSI_FASTINF": null,
+   "OFSI_PACKENC": null,
+   "OFSI_MASKSTOP": "1",
+   "OFSI_NSTART_FIX": "1"
+  },
+  "maskstop_effectif": true,
+  "nstart_fix_effectif": true,
+  "t": "2026-12-03T11:07:15Z"
+ },
+ "instances": [
+  {
+   "seed": "nl-menace-v1-000",
+   "spawn_dist": 252.98221281347034,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 0
+  },
+  {
+   "seed": "nl-menace-v1-001",
+   "spawn_dist": 206.15528128088303,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 53,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 1
+  },
+  {
+   "seed": "nl-menace-v1-002",
+   "spawn_dist": 174.64249196572982,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 50,
+   "tick": 1202,
+   "snaphash": "0b70885c73d0972d",
+   "obs_hash_policy": "41e414055968cb43",
+   "policy": {
+    "tiles": 20023,
+    "troops": 225821
+   },
+   "adversary": {
+    "tiles": 17499,
+    "troops": 159811
+   },
+   "i": 2,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       51,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 74740,
+      "incoming_total": 74740
+     },
+     "policy_S1": {
+      "tiles": 20000,
+      "troops": 251904,
+      "maxTroops": 861462
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "79246f5fda2eb8f2",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 20583,
+         "troops": 288537
+        },
+        "20": {
+         "alive": true,
+         "tiles": 22535,
+         "troops": 350389
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 20531,
+         "troops": 231037
+        },
+        "20": {
+         "alive": true,
+         "tiles": 23769,
+         "troops": 276267
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       51,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 2539,
+      "incoming_total": 2539
+     },
+     "policy_S1": {
+      "tiles": 20334,
+      "troops": 255856,
+      "maxTroops": 869066
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "aa8eec79f9f24667",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 22997,
+         "troops": 261946
+        },
+        "20": {
+         "alive": true,
+         "tiles": 27572,
+         "troops": 390100
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 22997,
+         "troops": 261946
+        },
+        "20": {
+         "alive": true,
+         "tiles": 25580,
+         "troops": 468489
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       51,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 20394,
+      "troops": 256562,
+      "maxTroops": 870427
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "afdbfa4746dbd0ea",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 23096,
+         "troops": 262773
+        },
+        "20": {
+         "alive": true,
+         "tiles": 27741,
+         "troops": 391060
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 23096,
+         "troops": 262773
+        },
+        "20": {
+         "alive": true,
+         "tiles": 25713,
+         "troops": 469239
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-003",
+   "spawn_dist": 134.5362404707371,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 51,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 3
+  },
+  {
+   "seed": "nl-menace-v1-004",
+   "spawn_dist": 42.42640687119285,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 70,
+   "tick": 1602,
+   "snaphash": "e2d6dcccd8c764ff",
+   "obs_hash_policy": "0037de7d26a93e64",
+   "policy": {
+    "tiles": 56001,
+    "troops": 370349
+   },
+   "adversary": {
+    "tiles": 31565,
+    "troops": 237995
+   },
+   "i": 4,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       1,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 139128,
+      "incoming_total": 139128
+     },
+     "policy_S1": {
+      "tiles": 56931,
+      "troops": 413450,
+      "maxTroops": 1526393
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "ca5d5056d0542df0",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 58278,
+         "troops": 636228
+        },
+        "20": {
+         "alive": true,
+         "tiles": 76008,
+         "troops": 570718
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 58278,
+         "troops": 636228
+        },
+        "20": {
+         "alive": true,
+         "tiles": 74395,
+         "troops": 594005
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       1,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 7266,
+      "incoming_total": 7266
+     },
+     "policy_S1": {
+      "tiles": 57167,
+      "troops": 415022,
+      "maxTroops": 1529938
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "bfdb1a70ede0c3d9",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60590,
+         "troops": 335039
+        },
+        "20": {
+         "alive": true,
+         "tiles": 74543,
+         "troops": 478195
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 59921,
+         "troops": 337149
+        },
+        "20": {
+         "alive": true,
+         "tiles": 69082,
+         "troops": 517322
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       1,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 57223,
+      "troops": 415392,
+      "maxTroops": 1530778
+     },
+     "adv_slot": 3,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "d7fa7f727e06b996",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60897,
+         "troops": 341986
+        },
+        "20": {
+         "alive": true,
+         "tiles": 70581,
+         "troops": 930332
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60117,
+         "troops": 337590
+        },
+        "20": {
+         "alive": true,
+         "tiles": 69057,
+         "troops": 517607
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         30,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-005",
+   "spawn_dist": 60.8276253029822,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 69
+   },
+   "rejets_engagement": 9,
+   "status": "bifurcation",
+   "decision": 51,
+   "tick": 1222,
+   "snaphash": "8edb7451f9e2d9c6",
+   "obs_hash_policy": "141afda95f850015",
+   "policy": {
+    "tiles": 14671,
+    "troops": 195227
+   },
+   "adversary": {
+    "tiles": 4002,
+    "troops": 262038
+   },
+   "i": 5,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 173133,
+      "incoming_total": 173133
+     },
+     "policy_S1": {
+      "tiles": 14569,
+      "troops": 221192,
+      "maxTroops": 729634
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "dc4aee13ec5951ba",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 13833,
+         "troops": 350250
+        },
+        "20": {
+         "alive": true,
+         "tiles": 17404,
+         "troops": 492287
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         48,
+         null
+        ],
+        [
+         "BUILD_Defense Post",
+         131,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 13833,
+         "troops": 350250
+        },
+        "20": {
+         "alive": true,
+         "tiles": 19523,
+         "troops": 381266
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         44,
+         null
+        ],
+        [
+         "BUILD_Defense Post",
+         131,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 10837,
+      "incoming_total": 10837
+     },
+     "policy_S1": {
+      "tiles": 14651,
+      "troops": 222360,
+      "maxTroops": 731757
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "285afee2d10b04ff",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 16957,
+         "troops": 209093
+        },
+        "20": {
+         "alive": true,
+         "tiles": 20482,
+         "troops": 178246
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18597,
+         "troops": 140668
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21587,
+         "troops": 261714
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         44,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 14671,
+      "troops": 222645,
+      "maxTroops": 732275
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "68625358083e7b63",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 17084,
+         "troops": 210460
+        },
+        "20": {
+         "alive": true,
+         "tiles": 20643,
+         "troops": 178975
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 16254,
+         "troops": 241327
+        },
+        "20": {
+         "alive": true,
+         "tiles": 20467,
+         "troops": 183390
+        }
+       },
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         1,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-006",
+   "spawn_dist": 111.80339887498948,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 64,
+    "partenaires": 70
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 30,
+   "tick": 802,
+   "snaphash": "dbe39fb23fa3827a",
+   "obs_hash_policy": "f78c5b1158b7caa8",
+   "policy": {
+    "tiles": 5141,
+    "troops": 105442
+   },
+   "adversary": {
+    "tiles": 7984,
+    "troops": 104578
+   },
+   "i": 6,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       26,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 50102,
+      "incoming_total": 50102
+     },
+     "policy_S1": {
+      "tiles": 5088,
+      "troops": 118578,
+      "maxTroops": 434933
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "0f64803f635c0ded",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4595,
+         "troops": 137050
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6425,
+         "troops": 123706
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         30,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4725,
+         "troops": 105562
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6319,
+         "troops": 169654
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       26,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1170,
+      "incoming_total": 1170
+     },
+     "policy_S1": {
+      "tiles": 5283,
+      "troops": 122884,
+      "maxTroops": 442577
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "63efdaae1d30e9e6",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5900,
+         "troops": 84281
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9352,
+         "troops": 233043
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         30,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4982,
+         "troops": 212603
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6783,
+         "troops": 206237
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       26,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5324,
+      "troops": 123793,
+      "maxTroops": 444170
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "ab10582e9b1ac900",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5974,
+         "troops": 84864
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9430,
+         "troops": 295461
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         30,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5034,
+         "troops": 214163
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6791,
+         "troops": 204117
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-007",
+   "spawn_dist": 92.19544457292888,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 54,
+    "partenaires": 51
+   },
+   "rejets_engagement": 31,
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 7
+  },
+  {
+   "seed": "nl-menace-v1-008",
+   "spawn_dist": 180.27756377319946,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 61,
+   "tick": 1422,
+   "snaphash": "94ae21a8db953af7",
+   "obs_hash_policy": "a333682959c81971",
+   "policy": {
+    "tiles": 15188,
+    "troops": 201554
+   },
+   "adversary": {
+    "tiles": 11330,
+    "troops": 601650
+   },
+   "i": 8,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       3,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 392838,
+      "incoming_total": 392838
+     },
+     "policy_S1": {
+      "tiles": 14899,
+      "troops": 220510,
+      "maxTroops": 738152
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "4ac7553eaaeac77f",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8854,
+         "troops": 233622
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6155,
+         "troops": 279679
+        }
+       },
+       "first_action": [
+        [
+         "BUILD_Defense Post",
+         126,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8854,
+         "troops": 233622
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6153,
+         "troops": 291128
+        }
+       },
+       "first_action": [
+        [
+         "BUILD_Defense Post",
+         126,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       3,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 26145,
+      "incoming_total": 26145
+     },
+     "policy_S1": {
+      "tiles": 15498,
+      "troops": 229007,
+      "maxTroops": 753424
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "8da73a329a69c3c5",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15594,
+         "troops": 330451
+        },
+        "20": {
+         "alive": true,
+         "tiles": 17361,
+         "troops": 451006
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15237,
+         "troops": 294055
+        },
+        "20": {
+         "alive": true,
+         "tiles": 16940,
+         "troops": 326865
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 15535,
+      "troops": 229525,
+      "maxTroops": 754360
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "3b758dc3c9d93a76",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15989,
+         "troops": 333001
+        },
+        "20": {
+         "alive": true,
+         "tiles": 17728,
+         "troops": 457050
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15501,
+         "troops": 299062
+        },
+        "20": {
+         "alive": true,
+         "tiles": 17431,
+         "troops": 330386
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-009",
+   "spawn_dist": 138.92443989449805,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 70
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 59,
+   "tick": 1382,
+   "snaphash": "48a4ddb586ea2059",
+   "obs_hash_policy": "c638ba167fb00477",
+   "policy": {
+    "tiles": 19899,
+    "troops": 223746
+   },
+   "adversary": {
+    "tiles": 21254,
+    "troops": 158684
+   },
+   "i": 9,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       4,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 97546,
+      "incoming_total": 97546
+     },
+     "policy_S1": {
+      "tiles": 19855,
+      "troops": 252913,
+      "maxTroops": 858144
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "49e358721c06ee10",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 21194,
+         "troops": 282688
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28519,
+         "troops": 313185
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 20040,
+         "troops": 348006
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28093,
+         "troops": 547162
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       4,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 5414,
+      "incoming_total": 5414
+     },
+     "policy_S1": {
+      "tiles": 19946,
+      "troops": 253994,
+      "maxTroops": 860227
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "96dcdcc4461bbb84",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 21702,
+         "troops": 308182
+        },
+        "20": {
+         "alive": true,
+         "tiles": 29539,
+         "troops": 459021
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 23723,
+         "troops": 262927
+        },
+        "20": {
+         "alive": true,
+         "tiles": 27653,
+         "troops": 486801
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 19972,
+      "troops": 254301,
+      "maxTroops": 860822
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "96656e102b4aeca0",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 22067,
+         "troops": 271101
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28959,
+         "troops": 317066
+        }
+       },
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 23879,
+         "troops": 263783
+        },
+        "20": {
+         "alive": true,
+         "tiles": 27449,
+         "troops": 509741
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-010",
+   "spawn_dist": 171.1724276862369,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 56,
+    "partenaires": 56
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 10
+  },
+  {
+   "seed": "nl-menace-v1-011",
+   "spawn_dist": 111.80339887498948,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 51,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 11
+  },
+  {
+   "seed": "nl-menace-v1-012",
+   "spawn_dist": 148.66068747318505,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 53,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 12
+  },
+  {
+   "seed": "nl-menace-v1-013",
+   "spawn_dist": 356.9313659514949,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 49,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 13
+  },
+  {
+   "seed": "nl-menace-v1-014",
+   "spawn_dist": 191.049731745428,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 52,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 14
+  },
+  {
+   "seed": "nl-menace-v1-015",
+   "spawn_dist": 212.60291625469299,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 52,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 15
+  },
+  {
+   "seed": "nl-menace-v1-016",
+   "spawn_dist": 172.04650534085255,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 50,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 16
+  },
+  {
+   "seed": "nl-menace-v1-017",
+   "spawn_dist": 252.98221281347034,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 51,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 17
+  },
+  {
+   "seed": "nl-menace-v1-018",
+   "spawn_dist": 198.4943324127921,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 55,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 18
+  },
+  {
+   "seed": "nl-menace-v1-019",
+   "spawn_dist": 290.17236257093816,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 49,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 19
+  },
+  {
+   "seed": "nl-menace-v1-020",
+   "spawn_dist": 155.56349186104046,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 69
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 68,
+   "i": 20
+  },
+  {
+   "seed": "nl-menace-v1-021",
+   "spawn_dist": 102.95630140987001,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 53,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 21
+  },
+  {
+   "seed": "nl-menace-v1-022",
+   "spawn_dist": 143.17821063276352,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 36,
+   "tick": 922,
+   "snaphash": "a451c7dc6081f770",
+   "obs_hash_policy": "cedd12a94ccf2deb",
+   "policy": {
+    "tiles": 8483,
+    "troops": 156828
+   },
+   "adversary": {
+    "tiles": 11942,
+    "troops": 100931
+   },
+   "i": 22,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 51985,
+      "incoming_total": 51985
+     },
+     "policy_S1": {
+      "tiles": 8723,
+      "troops": 176535,
+      "maxTroops": 562839
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "07951ebdd33e6218",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9792,
+         "troops": 133230
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12942,
+         "troops": 356024
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9910,
+         "troops": 124628
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12938,
+         "troops": 347267
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         45,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1857,
+      "incoming_total": 1857
+     },
+     "policy_S1": {
+      "tiles": 8860,
+      "troops": 179196,
+      "maxTroops": 567186
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9d6a502c2780794e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11032,
+         "troops": 183255
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13557,
+         "troops": 414593
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10469,
+         "troops": 192010
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13557,
+         "troops": 407952
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 8892,
+      "troops": 179816,
+      "maxTroops": 568198
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "0c65a8d717ad2910",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11088,
+         "troops": 183981
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13607,
+         "troops": 417871
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10544,
+         "troops": 192806
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13607,
+         "troops": 411942
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-023",
+   "spawn_dist": 116.61903789690601,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "status": "politique_morte_avant_bifurcation",
+   "decision": 4,
+   "i": 23
+  },
+  {
+   "seed": "nl-menace-v1-024",
+   "spawn_dist": 84.8528137423857,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 14,
+   "tick": 482,
+   "snaphash": "8d3f88d6f34066e0",
+   "obs_hash_policy": "da34db77ad18121f",
+   "policy": {
+    "tiles": 3027,
+    "troops": 63020
+   },
+   "adversary": {
+    "tiles": 3851,
+    "troops": 68213
+   },
+   "i": 24,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 33596,
+      "incoming_total": 33596
+     },
+     "policy_S1": {
+      "tiles": 2914,
+      "troops": 72754,
+      "maxTroops": 339731
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "8acd32b9194a4b53",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3207,
+         "troops": 94134
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6828,
+         "troops": 150704
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         47,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3215,
+         "troops": 81119
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7009,
+         "troops": 175467
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         18,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1085,
+      "incoming_total": 1085
+     },
+     "policy_S1": {
+      "tiles": 3062,
+      "troops": 76246,
+      "maxTroops": 346964
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "d58774ff662d07cf",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3696,
+         "troops": 97749
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7426,
+         "troops": 162558
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         47,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3891,
+         "troops": 92229
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9019,
+         "troops": 114684
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         18,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 3088,
+      "troops": 76857,
+      "maxTroops": 348220
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "f66f1737398503fc",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3747,
+         "troops": 98552
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7559,
+         "troops": 163385
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         47,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 3954,
+         "troops": 92985
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9664,
+         "troops": 115601
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         18,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-025",
+   "spawn_dist": 107.70329614269008,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 34,
+   "tick": 882,
+   "snaphash": "8149aa9e7da62217",
+   "obs_hash_policy": "d0a72dc608966c14",
+   "policy": {
+    "tiles": 5778,
+    "troops": 69723
+   },
+   "adversary": {
+    "tiles": 11394,
+    "troops": 108456
+   },
+   "i": 25,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       39,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       3,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 62978,
+      "incoming_total": 62978
+     },
+     "policy_S1": {
+      "tiles": 5714,
+      "troops": 172825,
+      "maxTroops": 459082
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "e31674f4a4d65285",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5508,
+         "troops": 223379
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7903,
+         "troops": 475792
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ],
+        [
+         "BUILD_City",
+         100,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6107,
+         "troops": 136813
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7751,
+         "troops": 396585
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       39,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       3,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 3165,
+      "incoming_total": 3165
+     },
+     "policy_S1": {
+      "tiles": 5804,
+      "troops": 175210,
+      "maxTroops": 462465
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "0d60900f0e83d6d3",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6042,
+         "troops": 268552
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9881,
+         "troops": 354193
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         0,
+         null
+        ],
+        [
+         "BUILD_Port",
+         104,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6558,
+         "troops": 141034
+        },
+        "20": {
+         "alive": true,
+         "tiles": 10476,
+         "troops": 404682
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.6841779947280884
+        ],
+        [
+         "BUILD_Port",
+         105,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       39,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5825,
+      "troops": 175753,
+      "maxTroops": 463252
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9703d10ff228d904",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6090,
+         "troops": 270178
+        },
+        "20": {
+         "alive": true,
+         "tiles": 10065,
+         "troops": 470865
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ],
+        [
+         "BUILD_Port",
+         104,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6577,
+         "troops": 141422
+        },
+        "20": {
+         "alive": true,
+         "tiles": 10545,
+         "troops": 405843
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         1,
+         0.6841779947280884
+        ],
+        [
+         "BUILD_Port",
+         105,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-026",
+   "spawn_dist": 100.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 3,
+   "status": "bifurcation",
+   "decision": 34,
+   "tick": 882,
+   "snaphash": "cdc78234608e2e5c",
+   "obs_hash_policy": "d3785703539a05fc",
+   "policy": {
+    "tiles": 8648,
+    "troops": 175443
+   },
+   "adversary": {
+    "tiles": 4351,
+    "troops": 144915
+   },
+   "i": 26,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       38,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 52127,
+      "incoming_total": 52127
+     },
+     "policy_S1": {
+      "tiles": 8122,
+      "troops": 187606,
+      "maxTroops": 543433
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "2627b0d6cb27a63e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8905,
+         "troops": 171607
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12076,
+         "troops": 125256
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         34,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9338,
+         "troops": 115065
+        },
+        "20": {
+         "alive": true,
+         "tiles": 11981,
+         "troops": 175665
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       38,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 989,
+      "incoming_total": 989
+     },
+     "policy_S1": {
+      "tiles": 8579,
+      "troops": 197553,
+      "maxTroops": 558239
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "a23171f6232b8f36",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10213,
+         "troops": 146637
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12631,
+         "troops": 189370
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         34,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10215,
+         "troops": 135116
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12415,
+         "troops": 215773
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       38,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 8648,
+      "troops": 199043,
+      "maxTroops": 560447
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "5609a330aff73619",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9639,
+         "troops": 112352
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12999,
+         "troops": 201659
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         34,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10247,
+         "troops": 135958
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13014,
+         "troops": 232052
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         50,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-027",
+   "spawn_dist": 100.4987562112089,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 27
+  },
+  {
+   "seed": "nl-menace-v1-028",
+   "spawn_dist": 116.61903789690601,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 28
+  },
+  {
+   "seed": "nl-menace-v1-029",
+   "spawn_dist": 264.76404589747455,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 3,
+   "embargo_dernier": {
+    "embargo_par_moi": 3,
+    "listes": 54,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 29
+  },
+  {
+   "seed": "nl-menace-v1-030",
+   "spawn_dist": 104.4030650891055,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 49,
+    "partenaires": 47
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 30
+  },
+  {
+   "seed": "nl-menace-v1-031",
+   "spawn_dist": 120.41594578792295,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 49,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 31
+  },
+  {
+   "seed": "nl-menace-v1-032",
+   "spawn_dist": 100.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 29,
+   "tick": 782,
+   "snaphash": "5f365fca2a1f52c0",
+   "obs_hash_policy": "f2581b466ba38dc7",
+   "policy": {
+    "tiles": 5368,
+    "troops": 84153
+   },
+   "adversary": {
+    "tiles": 9548,
+    "troops": 77236
+   },
+   "i": 32,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 19043,
+      "incoming_total": 19043
+     },
+     "policy_S1": {
+      "tiles": 5165,
+      "troops": 94537,
+      "maxTroops": 437965
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "3ca9e96502e24e8e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4839,
+         "troops": 92252
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7036,
+         "troops": 172029
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4406,
+         "troops": 166331
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6956,
+         "troops": 154998
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5496,
+      "troops": 100280,
+      "maxTroops": 450799
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9e32a3adb6c3a040",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4931,
+         "troops": 180430
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7553,
+         "troops": 339891
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4931,
+         "troops": 180430
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7541,
+         "troops": 260604
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5538,
+      "troops": 101005,
+      "maxTroops": 452405
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "2647242ef32d8e33",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4977,
+         "troops": 181651
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7595,
+         "troops": 309661
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4977,
+         "troops": 181651
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7595,
+         "troops": 204120
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-033",
+   "spawn_dist": 53.85164807134504,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 33
+  },
+  {
+   "seed": "nl-menace-v1-034",
+   "spawn_dist": 286.35642126552705,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 56,
+    "partenaires": 56
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 130,
+   "i": 34
+  },
+  {
+   "seed": "nl-menace-v1-035",
+   "spawn_dist": 284.60498941515414,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 50,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 35
+  },
+  {
+   "seed": "nl-menace-v1-036",
+   "spawn_dist": 393.9543120718442,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 49,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 36
+  },
+  {
+   "seed": "nl-menace-v1-037",
+   "spawn_dist": 171.1724276862369,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 51,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 37
+  },
+  {
+   "seed": "nl-menace-v1-038",
+   "spawn_dist": 114.0175425099138,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 68,
+   "tick": 1562,
+   "snaphash": "849d5776fc34bd73",
+   "obs_hash_policy": "679d3759fca5c75c",
+   "policy": {
+    "tiles": 47444,
+    "troops": 601458
+   },
+   "adversary": {
+    "tiles": 27326,
+    "troops": 416518
+   },
+   "i": 38,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       2,
+       0,
+       21
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 226277,
+      "incoming_total": 226277
+     },
+     "policy_S1": {
+      "tiles": 46912,
+      "troops": 340070,
+      "maxTroops": 1619990
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "98fb3745fab35038",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 54125,
+         "troops": 563338
+        },
+        "20": {
+         "alive": true,
+         "tiles": 77379,
+         "troops": 716157
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         20,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 54125,
+         "troops": 563338
+        },
+        "20": {
+         "alive": true,
+         "tiles": 77353,
+         "troops": 592994
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         21,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       2,
+       0,
+       21
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 8593,
+      "incoming_total": 8593
+     },
+     "policy_S1": {
+      "tiles": 47917,
+      "troops": 346687,
+      "maxTroops": 1636245
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "8c1dace0d133fba4",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 57357,
+         "troops": 315621
+        },
+        "20": {
+         "alive": true,
+         "tiles": 81172,
+         "troops": 1126569
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         20,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 57402,
+         "troops": 593868
+        },
+        "20": {
+         "alive": true,
+         "tiles": 81172,
+         "troops": 1160683
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         0,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       2,
+       0,
+       21
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 48064,
+      "troops": 347639,
+      "maxTroops": 1638611
+     },
+     "adv_slot": 3,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "8a19c337c1625a19",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 57609,
+         "troops": 316817
+        },
+        "20": {
+         "alive": true,
+         "tiles": 81424,
+         "troops": 1132411
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         20,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 57650,
+         "troops": 596137
+        },
+        "20": {
+         "alive": true,
+         "tiles": 81424,
+         "troops": 1165334
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         0,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-039",
+   "spawn_dist": 104.4030650891055,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 69
+   },
+   "rejets_engagement": 4,
+   "status": "bifurcation",
+   "decision": 73,
+   "tick": 1662,
+   "snaphash": "a5c33c5599a0292f",
+   "obs_hash_policy": "95df049f1f0c543a",
+   "policy": {
+    "tiles": 23725,
+    "troops": 367050
+   },
+   "adversary": {
+    "tiles": 6404,
+    "troops": 245947
+   },
+   "i": 39,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       33,
+       0
+      ],
+      [
+       2,
+       1,
+       18
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 106945,
+      "incoming_total": 106945
+     },
+     "policy_S1": {
+      "tiles": 24182,
+      "troops": 328647,
+      "maxTroops": 1203346
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "1d5ee09b92bef2ba",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 26566,
+         "troops": 459902
+        },
+        "20": {
+         "alive": true,
+         "tiles": 42310,
+         "troops": 443187
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         44,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 27551,
+         "troops": 419297
+        },
+        "20": {
+         "alive": true,
+         "tiles": 42228,
+         "troops": 459420
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       33,
+       0
+      ],
+      [
+       2,
+       1,
+       18
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 3236,
+      "incoming_total": 3236
+     },
+     "policy_S1": {
+      "tiles": 24793,
+      "troops": 336646,
+      "maxTroops": 1216218
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "f2b83580da977f32",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 30324,
+         "troops": 435269
+        },
+        "20": {
+         "alive": true,
+         "tiles": 46434,
+         "troops": 511053
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 30257,
+         "troops": 411177
+        },
+        "20": {
+         "alive": true,
+         "tiles": 47844,
+         "troops": 535434
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       33,
+       0
+      ],
+      [
+       2,
+       1,
+       18
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 24895,
+      "troops": 337977,
+      "maxTroops": 1218355
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "e93484478553cd8b",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 30301,
+         "troops": 437064
+        },
+        "20": {
+         "alive": true,
+         "tiles": 46194,
+         "troops": 518079
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         2,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 30337,
+         "troops": 412869
+        },
+        "20": {
+         "alive": true,
+         "tiles": 46673,
+         "troops": 523825
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-040",
+   "spawn_dist": 126.49110640673517,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 53,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 40
+  },
+  {
+   "seed": "nl-menace-v1-041",
+   "spawn_dist": 110.45361017187261,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 79,
+   "tick": 1782,
+   "snaphash": "639940ae27411e62",
+   "obs_hash_policy": "52fa6744b9968393",
+   "policy": {
+    "tiles": 55176,
+    "troops": 668419
+   },
+   "adversary": {
+    "tiles": 19988,
+    "troops": 425435
+   },
+   "i": 41,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ],
+      [
+       2,
+       0,
+       15
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 161546,
+      "incoming_total": 161546
+     },
+     "policy_S1": {
+      "tiles": 54307,
+      "troops": 660726,
+      "maxTroops": 1736575
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "661c420d9359456f",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60038,
+         "troops": 780885
+        },
+        "20": {
+         "alive": true,
+         "tiles": 76002,
+         "troops": 806715
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 56695,
+         "troops": 967055
+        },
+        "20": {
+         "alive": true,
+         "tiles": 73020,
+         "troops": 687331
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ],
+      [
+       2,
+       0,
+       15
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 4123,
+      "incoming_total": 4123
+     },
+     "policy_S1": {
+      "tiles": 55605,
+      "troops": 675486,
+      "maxTroops": 1756366
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "fb5f57fcaac39982",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60287,
+         "troops": 805930
+        },
+        "20": {
+         "alive": true,
+         "tiles": 78155,
+         "troops": 1205743
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         1,
+         0.06875235587358475
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 61671,
+         "troops": 644788
+        },
+        "20": {
+         "alive": true,
+         "tiles": 78153,
+         "troops": 1267741
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         1,
+         0.06875235587358475
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ],
+      [
+       2,
+       0,
+       15
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 55801,
+      "troops": 677709,
+      "maxTroops": 1759338
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "45fedf83a3805d8b",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 60422,
+         "troops": 807993
+        },
+        "20": {
+         "alive": true,
+         "tiles": 78155,
+         "troops": 1216818
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.06875235587358475
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 61734,
+         "troops": 646545
+        },
+        "20": {
+         "alive": true,
+         "tiles": 78155,
+         "troops": 1276345
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         40,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.04951457679271698
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-042",
+   "spawn_dist": 58.309518948453004,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 11,
+   "tick": 422,
+   "snaphash": "8b4c682d5e5e97f6",
+   "obs_hash_policy": "d5e599b70012ee46",
+   "policy": {
+    "tiles": 1958,
+    "troops": 34614
+   },
+   "adversary": {
+    "tiles": 4048,
+    "troops": 29535
+   },
+   "i": 42,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 7054,
+      "incoming_total": 7054
+     },
+     "policy_S1": {
+      "tiles": 2210,
+      "troops": 42129,
+      "maxTroops": 303079
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "cab2cf7c75be70a5",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2160,
+         "troops": 106457
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6877,
+         "troops": 74537
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         17,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2596,
+         "troops": 58317
+        },
+        "20": {
+         "alive": true,
+         "tiles": 5689,
+         "troops": 115238
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 2327,
+      "troops": 44320,
+      "maxTroops": 309463
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9ddf297ea446f1b4",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2344,
+         "troops": 112446
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7379,
+         "troops": 115814
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         17,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2779,
+         "troops": 61552
+        },
+        "20": {
+         "alive": true,
+         "tiles": 5831,
+         "troops": 178103
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       11,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 2341,
+      "troops": 44584,
+      "maxTroops": 310218
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "84f599d7bcc2ab1b",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2790,
+         "troops": 61792
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7231,
+         "troops": 72169
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         17,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 2790,
+         "troops": 61792
+        },
+        "20": {
+         "alive": true,
+         "tiles": 5819,
+         "troops": 178252
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-043",
+   "spawn_dist": 182.4828759089466,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 54,
+    "partenaires": 54
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 43
+  },
+  {
+   "seed": "nl-menace-v1-044",
+   "spawn_dist": 164.92422502470643,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 52,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 44
+  },
+  {
+   "seed": "nl-menace-v1-045",
+   "spawn_dist": 152.31546211727817,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 51,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 45
+  },
+  {
+   "seed": "nl-menace-v1-046",
+   "spawn_dist": 102.95630140987001,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 51,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 46
+  },
+  {
+   "seed": "nl-menace-v1-047",
+   "spawn_dist": 182.4828759089466,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 3,
+   "embargo_dernier": {
+    "embargo_par_moi": 3,
+    "listes": 53,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 47
+  },
+  {
+   "seed": "nl-menace-v1-048",
+   "spawn_dist": 143.17821063276352,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 54,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 48
+  },
+  {
+   "seed": "nl-menace-v1-049",
+   "spawn_dist": 260.1922366251537,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 48,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 49
+  },
+  {
+   "seed": "nl-menace-v1-050",
+   "spawn_dist": 166.43316977093238,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 50,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 50
+  },
+  {
+   "seed": "nl-menace-v1-051",
+   "spawn_dist": 60.8276253029822,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 3,
+   "status": "bifurcation",
+   "decision": 40,
+   "tick": 1002,
+   "snaphash": "b64f29ae0b8f8f15",
+   "obs_hash_policy": "ea31de42ea9b7aa1",
+   "policy": {
+    "tiles": 8016,
+    "troops": 189812
+   },
+   "adversary": {
+    "tiles": 4129,
+    "troops": 136004
+   },
+   "i": 51,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 57216,
+      "incoming_total": 57216
+     },
+     "policy_S1": {
+      "tiles": 7642,
+      "troops": 203780,
+      "maxTroops": 527518
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "09fdaac8297a899f",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8357,
+         "troops": 197824
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12262,
+         "troops": 221822
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8753,
+         "troops": 118866
+        },
+        "20": {
+         "alive": true,
+         "tiles": 11617,
+         "troops": 179585
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         44,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1442,
+      "incoming_total": 1442
+     },
+     "policy_S1": {
+      "tiles": 7960,
+      "troops": 211841,
+      "maxTroops": 538105
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9c84697aaf1657bc",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9613,
+         "troops": 164230
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14385,
+         "troops": 249888
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.6841779947280884
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9613,
+         "troops": 164230
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13927,
+         "troops": 211692
+        }
+       },
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.6841779947280884
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 8016,
+      "troops": 213250,
+      "maxTroops": 539951
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "bd87f6771c52d486",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9651,
+         "troops": 165006
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14395,
+         "troops": 250251
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.6841779947280884
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9013,
+         "troops": 220574
+        },
+        "20": {
+         "alive": true,
+         "tiles": 11883,
+         "troops": 215595
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         44,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-052",
+   "spawn_dist": 126.49110640673517,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 51,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 52
+  },
+  {
+   "seed": "nl-menace-v1-053",
+   "spawn_dist": 305.28675044947494,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 52,
+   "tick": 1242,
+   "snaphash": "48faf58c20f06c1d",
+   "obs_hash_policy": "3dc5c101c8a92074",
+   "policy": {
+    "tiles": 21510,
+    "troops": 189833
+   },
+   "adversary": {
+    "tiles": 17715,
+    "troops": 181008
+   },
+   "i": 53,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       20,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 44519,
+      "incoming_total": 44519
+     },
+     "policy_S1": {
+      "tiles": 22586,
+      "troops": 210501,
+      "maxTroops": 919094
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "f33dd849093b51dc",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 28699,
+         "troops": 312948
+        },
+        "20": {
+         "alive": true,
+         "tiles": 39686,
+         "troops": 232212
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         27,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 29223,
+         "troops": 317797
+        },
+        "20": {
+         "alive": true,
+         "tiles": 40091,
+         "troops": 312809
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       20,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 382,
+      "incoming_total": 382
+     },
+     "policy_S1": {
+      "tiles": 23439,
+      "troops": 218251,
+      "maxTroops": 937517
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "6275b542f2a9ac80",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 29817,
+         "troops": 393837
+        },
+        "20": {
+         "alive": true,
+         "tiles": 45466,
+         "troops": 226956
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         27,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 29824,
+         "troops": 393669
+        },
+        "20": {
+         "alive": true,
+         "tiles": 46850,
+         "troops": 390637
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       20,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 23540,
+      "troops": 219152,
+      "maxTroops": 939680
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "da027a3d743d08cd",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 29923,
+         "troops": 395134
+        },
+        "20": {
+         "alive": true,
+         "tiles": 45158,
+         "troops": 227181
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         27,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 29930,
+         "troops": 394965
+        },
+        "20": {
+         "alive": true,
+         "tiles": 47479,
+         "troops": 371843
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-054",
+   "spawn_dist": 230.21728866442677,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 53,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 54
+  },
+  {
+   "seed": "nl-menace-v1-055",
+   "spawn_dist": 90.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 56,
+    "partenaires": 55
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 55
+  },
+  {
+   "seed": "nl-menace-v1-056",
+   "spawn_dist": 120.41594578792295,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 68
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 49,
+   "tick": 1182,
+   "snaphash": "4e190dd07c9ed5d4",
+   "obs_hash_policy": "0ae496ef6187c0ba",
+   "policy": {
+    "tiles": 17268,
+    "troops": 191634
+   },
+   "adversary": {
+    "tiles": 18324,
+    "troops": 114994
+   },
+   "i": 56,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       44,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 42014,
+      "incoming_total": 42014
+     },
+     "policy_S1": {
+      "tiles": 17286,
+      "troops": 215217,
+      "maxTroops": 797665
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "816aa25a8851bb86",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18191,
+         "troops": 193743
+        },
+        "20": {
+         "alive": true,
+         "tiles": 20069,
+         "troops": 272905
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         24,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18323,
+         "troops": 166763
+        },
+        "20": {
+         "alive": true,
+         "tiles": 19464,
+         "troops": 216132
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       44,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 634,
+      "incoming_total": 634
+     },
+     "policy_S1": {
+      "tiles": 17624,
+      "troops": 219189,
+      "maxTroops": 805818
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "929a9430edbb0872",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 19698,
+         "troops": 223119
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21280,
+         "troops": 353210
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         24,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 19499,
+         "troops": 233137
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21203,
+         "troops": 364141
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       44,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 17680,
+      "troops": 219841,
+      "maxTroops": 807163
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "ef84ea9652995e7e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 19561,
+         "troops": 233712
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21405,
+         "troops": 360235
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         24,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 19561,
+         "troops": 233712
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21288,
+         "troops": 364870
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         32,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-057",
+   "spawn_dist": 102.95630140987001,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 43,
+   "tick": 1062,
+   "snaphash": "473292b30edb4c3c",
+   "obs_hash_policy": "6407c0344b1faf0f",
+   "policy": {
+    "tiles": 12912,
+    "troops": 134436
+   },
+   "adversary": {
+    "tiles": 8356,
+    "troops": 153193
+   },
+   "i": 57,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       32,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       4,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 41321,
+      "incoming_total": 41321
+     },
+     "policy_S1": {
+      "tiles": 12633,
+      "troops": 148983,
+      "maxTroops": 678008
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "906e33ced69c40cd",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 13589,
+         "troops": 148416
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21429,
+         "troops": 219818
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         33,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 13589,
+         "troops": 148416
+        },
+        "20": {
+         "alive": true,
+         "tiles": 19300,
+         "troops": 328857
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       32,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       4,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 291,
+      "incoming_total": 291
+     },
+     "policy_S1": {
+      "tiles": 13351,
+      "troops": 156875,
+      "maxTroops": 697501
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "32a5dea2e5c06e56",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 14402,
+         "troops": 293524
+        },
+        "20": {
+         "alive": true,
+         "tiles": 24493,
+         "troops": 213002
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         33,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 14401,
+         "troops": 293554
+        },
+        "20": {
+         "alive": true,
+         "tiles": 22550,
+         "troops": 335310
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       32,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 13433,
+      "troops": 157771,
+      "maxTroops": 699700
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "92939d655faf4e0c",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 14488,
+         "troops": 294853
+        },
+        "20": {
+         "alive": true,
+         "tiles": 23750,
+         "troops": 212935
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         33,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 14488,
+         "troops": 294837
+        },
+        "20": {
+         "alive": true,
+         "tiles": 22676,
+         "troops": 336150
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-058",
+   "spawn_dist": 147.648230602334,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 3,
+   "embargo_dernier": {
+    "embargo_par_moi": 3,
+    "listes": 53,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 58
+  },
+  {
+   "seed": "nl-menace-v1-059",
+   "spawn_dist": 128.06248474865697,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 60,
+   "tick": 1402,
+   "snaphash": "4815509cf0b69e03",
+   "obs_hash_policy": "9b66d46c0efc5a2c",
+   "policy": {
+    "tiles": 29173,
+    "troops": 316141
+   },
+   "adversary": {
+    "tiles": 24443,
+    "troops": 231666
+   },
+   "i": 59,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       43,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 106288,
+      "incoming_total": 106288
+     },
+     "policy_S1": {
+      "tiles": 29131,
+      "troops": 349943,
+      "maxTroops": 1304208
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "7bf108bc40fe1a80",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 31188,
+         "troops": 367444
+        },
+        "20": {
+         "alive": true,
+         "tiles": 41256,
+         "troops": 302711
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 34205,
+         "troops": 308691
+        },
+        "20": {
+         "alive": true,
+         "tiles": 43479,
+         "troops": 471701
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       43,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 3856,
+      "incoming_total": 3856
+     },
+     "policy_S1": {
+      "tiles": 29625,
+      "troops": 355505,
+      "maxTroops": 1313885
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "7e2c978ac7004da7",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 32990,
+         "troops": 383807
+        },
+        "20": {
+         "alive": true,
+         "tiles": 44179,
+         "troops": 310363
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 32230,
+         "troops": 407504
+        },
+        "20": {
+         "alive": true,
+         "tiles": 44258,
+         "troops": 335801
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       43,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 29710,
+      "troops": 356458,
+      "maxTroops": 1315543
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "903b5d183f4878d3",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 33129,
+         "troops": 385023
+        },
+        "20": {
+         "alive": true,
+         "tiles": 44393,
+         "troops": 310950
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 32373,
+         "troops": 408794
+        },
+        "20": {
+         "alive": true,
+         "tiles": 44323,
+         "troops": 336451
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-060",
+   "spawn_dist": 56.568542494923804,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 4,
+   "status": "bifurcation",
+   "decision": 30,
+   "tick": 802,
+   "snaphash": "4819f13f464d879d",
+   "obs_hash_policy": "855850f598fd50b6",
+   "policy": {
+    "tiles": 4805,
+    "troops": 118542
+   },
+   "adversary": {
+    "tiles": 2904,
+    "troops": 116950
+   },
+   "i": 60,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       25,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 27256,
+      "incoming_total": 27256
+     },
+     "policy_S1": {
+      "tiles": 4281,
+      "troops": 123082,
+      "maxTroops": 401965
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "36ae4ad684535e1c",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4363,
+         "troops": 173354
+        },
+        "20": {
+         "alive": true,
+         "tiles": 5091,
+         "troops": 145486
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4362,
+         "troops": 152897
+        },
+        "20": {
+         "alive": true,
+         "tiles": 4482,
+         "troops": 259913
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       25,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 4750,
+      "troops": 135819,
+      "maxTroops": 421400
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "76d2fcd42aac3ab6",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4750,
+         "troops": 232976
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6247,
+         "troops": 163056
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5816,
+         "troops": 101510
+        },
+        "20": {
+         "alive": true,
+         "tiles": 4997,
+         "troops": 327583
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       25,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 4805,
+      "troops": 137293,
+      "maxTroops": 423628
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "d3c8fff829621ab8",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4805,
+         "troops": 234814
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7330,
+         "troops": 147549
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5922,
+         "troops": 102297
+        },
+        "20": {
+         "alive": true,
+         "tiles": 5041,
+         "troops": 327446
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         26,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-061",
+   "spawn_dist": 182.4828759089466,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 58,
+    "partenaires": 57
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 61
+  },
+  {
+   "seed": "nl-menace-v1-062",
+   "spawn_dist": 106.30145812734649,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 55,
+    "partenaires": 54
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 62
+  },
+  {
+   "seed": "nl-menace-v1-063",
+   "spawn_dist": 40.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 3,
+   "status": "bifurcation",
+   "decision": 38,
+   "tick": 962,
+   "snaphash": "2b4da1c8921497b3",
+   "obs_hash_policy": "112a88c2f59d5b70",
+   "policy": {
+    "tiles": 5830,
+    "troops": 152139
+   },
+   "adversary": {
+    "tiles": 2556,
+    "troops": 127249
+   },
+   "i": 63,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 56352,
+      "incoming_total": 56352
+     },
+     "policy_S1": {
+      "tiles": 5545,
+      "troops": 164881,
+      "maxTroops": 452672
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "fc85cae3b03e52f3",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6041,
+         "troops": 157078
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6499,
+         "troops": 498292
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         35,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6097,
+         "troops": 145807
+        },
+        "20": {
+         "alive": true,
+         "tiles": 6438,
+         "troops": 400507
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1297,
+      "incoming_total": 1297
+     },
+     "policy_S1": {
+      "tiles": 5784,
+      "troops": 171616,
+      "maxTroops": 461715
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "6a0002858730790d",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6893,
+         "troops": 129508
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8655,
+         "troops": 207050
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         35,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6893,
+         "troops": 129508
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8425,
+         "troops": 334268
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       27,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5830,
+      "troops": 172903,
+      "maxTroops": 463439
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "4d849a96340d3f44",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6923,
+         "troops": 130346
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8645,
+         "troops": 230860
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         35,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6921,
+         "troops": 119714
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8425,
+         "troops": 355597
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         41,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-064",
+   "spawn_dist": 72.80109889280519,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 48,
+    "partenaires": 47
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 64
+  },
+  {
+   "seed": "nl-menace-v1-065",
+   "spawn_dist": 170.29386365926402,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 64,
+    "partenaires": 69
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 36,
+   "tick": 922,
+   "snaphash": "e18927d0824130b9",
+   "obs_hash_policy": "72a61b746c254960",
+   "policy": {
+    "tiles": 10582,
+    "troops": 152651
+   },
+   "adversary": {
+    "tiles": 12458,
+    "troops": 119697
+   },
+   "i": 65,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       31,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 59068,
+      "incoming_total": 59068
+     },
+     "policy_S1": {
+      "tiles": 10511,
+      "troops": 172775,
+      "maxTroops": 617626
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "517327301b0fb994",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8755,
+         "troops": 132167
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7904,
+         "troops": 233768
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8755,
+         "troops": 132167
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8172,
+         "troops": 173690
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         46,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       31,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 1848,
+      "incoming_total": 1848
+     },
+     "policy_S1": {
+      "tiles": 10700,
+      "troops": 175715,
+      "maxTroops": 623191
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "296ba2ca6050d3f8",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8808,
+         "troops": 260808
+        },
+        "20": {
+         "alive": true,
+         "tiles": 15337,
+         "troops": 211191
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8808,
+         "troops": 260808
+        },
+        "20": {
+         "alive": true,
+         "tiles": 15337,
+         "troops": 211191
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       31,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 10742,
+      "troops": 176363,
+      "maxTroops": 624422
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "3f18031194f48244",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8888,
+         "troops": 262441
+        },
+        "20": {
+         "alive": true,
+         "tiles": 12014,
+         "troops": 245359
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         29,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 8888,
+         "troops": 262441
+        },
+        "20": {
+         "alive": true,
+         "tiles": 11925,
+         "troops": 232881
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-066",
+   "spawn_dist": 127.27922061357856,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 51,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 66
+  },
+  {
+   "seed": "nl-menace-v1-067",
+   "spawn_dist": 126.49110640673517,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 64,
+    "partenaires": 63
+   },
+   "rejets_engagement": 1,
+   "status": "bifurcation",
+   "decision": 94,
+   "tick": 2082,
+   "snaphash": "09ca9070ed0eca33",
+   "obs_hash_policy": "28cdc620d591678e",
+   "policy": {
+    "tiles": 17253,
+    "troops": 588091
+   },
+   "adversary": {
+    "tiles": 12282,
+    "troops": 667528
+   },
+   "i": 67,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       1,
+       0,
+       10
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 436467,
+      "incoming_total": 436467
+     },
+     "policy_S1": {
+      "tiles": 17002,
+      "troops": 629993,
+      "maxTroops": 1540764
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "939a695b5f4e60ec",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15765,
+         "troops": 824050
+        },
+        "20": {
+         "alive": true,
+         "tiles": 26085,
+         "troops": 695303
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 15765,
+         "troops": 824050
+        },
+        "20": {
+         "alive": true,
+         "tiles": 24420,
+         "troops": 509076
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       1,
+       0,
+       10
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       2,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 27517,
+      "incoming_total": 27517
+     },
+     "policy_S1": {
+      "tiles": 17207,
+      "troops": 637211,
+      "maxTroops": 1545750
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "81908cc7b6cf2034",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18022,
+         "troops": 327032
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28756,
+         "troops": 294219
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18022,
+         "troops": 327032
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28406,
+         "troops": 303411
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       1,
+       0,
+       10
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 17253,
+      "troops": 638839,
+      "maxTroops": 1546865
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "52c1fb4c09d0ff62",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18173,
+         "troops": 329154
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28881,
+         "troops": 295484
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 18173,
+         "troops": 329154
+        },
+        "20": {
+         "alive": true,
+         "tiles": 28117,
+         "troops": 435500
+        }
+       },
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-068",
+   "spawn_dist": 64.03124237432849,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 1,
+   "status": "bifurcation",
+   "decision": 32,
+   "tick": 842,
+   "snaphash": "42df3b91ffeb4f1f",
+   "obs_hash_policy": "93a545cc7bf55d70",
+   "policy": {
+    "tiles": 9789,
+    "troops": 167565
+   },
+   "adversary": {
+    "tiles": 10730,
+    "troops": 112050
+   },
+   "i": 68,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 57395,
+      "incoming_total": 57395
+     },
+     "policy_S1": {
+      "tiles": 9612,
+      "troops": 188185,
+      "maxTroops": 590590
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "21dba4fe08724597",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 10805,
+         "troops": 131024
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13870,
+         "troops": 422745
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         31,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 9986,
+         "troops": 218083
+        },
+        "20": {
+         "alive": true,
+         "tiles": 13997,
+         "troops": 431168
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         42,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 2130,
+      "incoming_total": 2130
+     },
+     "policy_S1": {
+      "tiles": 9764,
+      "troops": 190995,
+      "maxTroops": 595230
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "aa60c7bcf79f2a5c",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12036,
+         "troops": 145453
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14226,
+         "troops": 468529
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12404,
+         "troops": 122750
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14841,
+         "troops": 482910
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         1,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       24,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 9796,
+      "troops": 191580,
+      "maxTroops": 596203
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "e5fd727b9c7299b1",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12113,
+         "troops": 146006
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14341,
+         "troops": 462649
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         28,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12511,
+         "troops": 123210
+        },
+        "20": {
+         "alive": true,
+         "tiles": 14840,
+         "troops": 487349
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         0,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-069",
+   "spawn_dist": 102.95630140987001,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 54,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 69
+  },
+  {
+   "seed": "nl-menace-v1-070",
+   "spawn_dist": 50.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 21,
+   "tick": 622,
+   "snaphash": "4963511c27a937c8",
+   "obs_hash_policy": "6cd6cf083442e2cd",
+   "policy": {
+    "tiles": 4845,
+    "troops": 86302
+   },
+   "adversary": {
+    "tiles": 3120,
+    "troops": 79428
+   },
+   "i": 70,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [
+      [
+       19,
+       23,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 29764,
+      "incoming_total": 29764
+     },
+     "policy_S1": {
+      "tiles": 4491,
+      "troops": 155802,
+      "maxTroops": 410768
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "215fd05f597ff553",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 4985,
+         "troops": 100776
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9070,
+         "troops": 229256
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         42,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.18405646085739136
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5159,
+         "troops": 88862
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9237,
+         "troops": 218044
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         42,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.13255514204502106
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [
+      [
+       19,
+       23,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 4675,
+      "troops": 161234,
+      "maxTroops": 418346
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "9b4490528818c2b8",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5533,
+         "troops": 176071
+        },
+        "20": {
+         "alive": true,
+         "tiles": 7506,
+         "troops": 166937
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         42,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 5533,
+         "troops": 176071
+        },
+        "20": {
+         "alive": true,
+         "tiles": 9426,
+         "troops": 275867
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         42,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [
+      [
+       19,
+       23,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 5076,
+      "troops": 103128,
+      "maxTroops": 434459
+     },
+     "adv_slot": 1,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "127b7096c42367a1",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6216,
+         "troops": 109895
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8085,
+         "troops": 236071
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 6216,
+         "troops": 109895
+        },
+        "20": {
+         "alive": true,
+         "tiles": 8571,
+         "troops": 150395
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         24,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "seed": "nl-menace-v1-071",
+   "spawn_dist": 92.19544457292888,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 63
+   },
+   "rejets_engagement": 3,
+   "status": "bifurcation",
+   "decision": 92,
+   "tick": 2042,
+   "snaphash": "b089a27a61cf4a39",
+   "obs_hash_policy": "6b4250028630d8e6",
+   "policy": {
+    "tiles": 70492,
+    "troops": 501221
+   },
+   "adversary": {
+    "tiles": 15274,
+    "troops": 399584
+   },
+   "i": 71,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "A_massive": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       0,
+       22
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 149932,
+      "incoming_total": 149932
+     },
+     "policy_S1": {
+      "tiles": 69002,
+      "troops": 545673,
+      "maxTroops": 1950837
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "e84a65d767b52720",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 71320,
+         "troops": 432770
+        },
+        "20": {
+         "alive": true,
+         "tiles": 81049,
+         "troops": 576437
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         47,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 70838,
+         "troops": 474188
+        },
+        "20": {
+         "alive": true,
+         "tiles": 80696,
+         "troops": 404910
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         38,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "B_weak": {
+     "policy_action_S": [],
+     "adv_actions": [
+      [
+       2,
+       0,
+       14
+      ]
+     ],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": true,
+      "adv_attack_troops": 3927,
+      "incoming_total": 3927
+     },
+     "policy_S1": {
+      "tiles": 70303,
+      "troops": 555039,
+      "maxTroops": 1968879
+     },
+     "adv_slot": 0,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "6b09114e781e71f2",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 73664,
+         "troops": 525921
+        },
+        "20": {
+         "alive": true,
+         "tiles": 82964,
+         "troops": 494317
+        }
+       },
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.4927363395690918
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 76672,
+         "troops": 353560
+        },
+        "20": {
+         "alive": true,
+         "tiles": 83009,
+         "troops": 476227
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         38,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "C_none": {
+     "policy_action_S": [],
+     "adv_actions": [],
+     "notes": [],
+     "assert": {
+      "adv_attack_seen": false,
+      "adv_attack_troops": 0,
+      "incoming_total": 0
+     },
+     "policy_S1": {
+      "tiles": 70492,
+      "troops": 556405,
+      "maxTroops": 1971489
+     },
+     "adv_slot": 2,
+     "obs_keys": [
+      "amask",
+      "atts",
+      "bank",
+      "bmask",
+      "grid",
+      "players",
+      "pmask",
+      "ptr_mask",
+      "self",
+      "type_mask",
+      "umask",
+      "units"
+     ],
+     "obs_hash": "a90e0477d9895d11",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 76780,
+         "troops": 333496
+        },
+        "20": {
+         "alive": true,
+         "tiles": 82279,
+         "troops": 561087
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         39,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 76608,
+         "troops": 354374
+        },
+        "20": {
+         "alive": true,
+         "tiles": 82506,
+         "troops": 665255
+        }
+       },
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         38,
+         null
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "extension": {
+  "start": 0,
+  "n_total_declare": 72
+ },
+ "reinjection_moteur": false,
+ "duree_s": 3775.9,
+ "obs_npz": "reports/neural_lab/rerun/menace_e08_eu_m1ns1_obs.npz",
+ "obs_npz_sha256": "ea1ff08a286e580d0da4a8b834ae85cdab740181165dd16bf844273e760c85b8"
+}
