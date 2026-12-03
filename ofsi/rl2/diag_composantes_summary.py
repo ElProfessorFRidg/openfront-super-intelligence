@@ -60,6 +60,17 @@ def main():
             if b != a or (i, "ctrl", s) not in by: continue
             c = by[(i, "ctrl", s)]; up += r["vivant_fin_suivi"] and not c["vivant_fin_suivi"]; dn += (not r["vivant_fin_suivi"]) and c["vivant_fin_suivi"]
         print(f"  {a:<8} {up} / {dn}")
+    print("\nfenetre fixe : 100 premieres decisions apres K1 (sommes sur toutes les graines ; n = decisions observees ; reserve = moyenne des moyennes)")
+    for a in ARMS:
+        rr = [r for r in rows if r["bras"] == a]
+        if not rr: continue
+        W = [r["fenetre_100"] for r in rr]
+        print(f"  {a:<8} n={sum(w['n'] for w in W):>4}  sous attaque {sum(w['sous_attaque'] for w in W):>4}  ATTACK_PLAYER {sum(w['ATTACK_PLAYER'] for w in W):>4}  ATTACK_NEUTRAL {sum(w['ATTACK_NEUTRAL'] for w in W):>4}  BOAT {sum(w['BOAT'] for w in W):>3}  BUILD_City {sum(w['BUILD_City'] for w in W):>3}  "
+              f"Defense Post {sum(w['BUILD_Defense Post'] for w in W):>3}  reserve {sum(w['reserve_moy'] for w in W) / len(W):.2f}  villes_fin_moy {sum(w['villes_fin'] for w in W) / len(W):.1f}")
+    print("\nissues par bras (fin du suivi)")
+    for a in ARMS:
+        c = collections.Counter(r["fin"] for r in rows if r["bras"] == a)
+        if c: print(f"  {a:<8} {dict(c)}")
     print("\ncompteurs d'intervention (sommes sur les rejeux du bras)")
     for a in ARMS:
         c = collections.Counter()
