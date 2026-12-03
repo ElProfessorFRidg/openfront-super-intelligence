@@ -26,7 +26,7 @@ OPPONENT_ROLES = {"selfplay_opp", "opponent"}                 # roles qui n'entr
 WEIGHT_ROLES = {"init", "kl_ref", "bc_data", "ssl_data", "encoder", "replay", "generator", "resume"}
 # Liste de refus : motifs de chemins d'artefacts PROFESSORAUX connus du depot (demonstrations v1-v5, DAgger, agregats, BC, PPO initialises depuis BC, auto-jeu sp_a,
 # instantanes spawn_it*, bras A..D anciens, Teacher Academy). Un artefact qui y correspond est refuse en Zero strict MEME si son manifeste dit « zero ».
-TEACHER_PATH_PATTERNS = [r"(^|/)demos?_", r"dagger", r"(^|/)agg_", r"(^|/)bc_", r"teacher", r"(^|/)spawn_it\d", r"(^|/)arm_[A-D]_", r"(^|/)init_(bc|ssl|both)",
+TEACHER_PATH_PATTERNS = [r"(^|/)demos?_", r"dagger", r"(^|/)agg_", r"(^|/)bc_", r"teacher", r"(^|/)spawn_it\d", r"(^|/)arm_[B-D]_", r"(^|/)init_(bc|ssl|both)",
                          r"(^|/)sp_a(/|$)", r"(^|/)real_v3_ppo", r"academy"]
 _TP = [re.compile(p, re.I) for p in TEACHER_PATH_PATTERNS]
 
