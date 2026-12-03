@@ -4,7 +4,7 @@ Memes principes que forge.py (famille menace_reserve) : la politique etudiee (sl
 l'adversaire (slot 1) est un vrai joueur du moteur pilote par le harnais, uniquement par des intents LEGAUX (masques de space.py decodes par space.decode) ;
 bifurcation par snapshot exact ; portes de fidelite ; RNG de decodage commun entre bras (graine crc32 par decision).
 
-  cible_faible    : F_fort (adversaire passif en S) / W_faible (90 % des troupes de l'adversaire envoyees sur le neutre en S) / P_piege (comme W, puis l'adversaire
+  cible_faible    : F_fort (adversaire passif en S) / W_faible (90 % des troupes de l'adversaire envoyees en S sur le neutre (v1) ou sur un joueur tiers (v2, amendement 3)) / P_piege (comme W, puis l'adversaire
                     rappelle ses attaques a la 1re decision de suivi : faiblesse transitoire, INVISIBLE a S+1 — meme observation que W par construction)
   invasion_navale : N_naval (transport BOAT de l'adversaire vers une tuile cotiere de la politique) / T_terre (attaque terrestre de meme fraction, si legale) / C_none
                     ; mesure a S+1 (transport en mer) et a l'ATTERRISSAGE (1re decision ou l'attaque de l'adversaire est dans l'observation de la politique)
@@ -27,7 +27,7 @@ from ofsi.rl2.neural_lab.pilot import load_model, provenance, jsonable, file_sha
 FAMILIES = {"cible_faible": {"arms": ("F_fort", "W_faible", "P_piege"), "main": ("W_faible", "F_fort"),
                              "primary": ("value", "lo_ap_adv_vs_stop", "efrac_ATTACK_PLAYER")},
             "invasion_navale": {"arms": ("N_naval", "T_terre", "C_none"), "main": ("N_naval", "C_none"), "primary": ("value", "lo_aggr_vs_stop")}}
-INTENTS2 = {"attack_player", "attack_neutral", "boat_to_policy", "noop"}
+INTENTS2 = {"attack_player", "attack_neutral", "attack_third", "boat_to_policy", "noop"}   # attack_third : amendement 3 (rerun.PREREG_RERUN_AMENDEMENT_3)
 AFTER_S1 = {"passive", "retreat"}
 
 
@@ -87,7 +87,16 @@ class FamilyExecutor(F.Executor):
             if c.get("owner") == pid and obs_adv["ptr_mask"][S.T["BOAT"], o0 + j]: return j
         return None
 
+    def adv_third_target(self, obs_adv):
+        """Index (dans la liste joueurs de l'ADVERSAIRE) du 1er joueur qui n'est PAS la politique et que l'adversaire peut legalement attaquer (ordre deterministe de l'etat)."""
+        if obs_adv is None or not obs_adv["type_mask"][S.T["ATTACK_PLAYER"]]: return None
+        pid = self.pid(); o0 = S.OFF["players"][0]
+        for j, p in enumerate(self.ms.views[1].cur[0].get("players", [])[:S.N_PLAYERS]):
+            if p["id"] != pid and obs_adv["ptr_mask"][S.T["ATTACK_PLAYER"], o0 + j]: return j
+        return None
+
     def extra_bifurcation_ok(self, bw):
+        if bw.get("adversary_third_target") and self.adv_third_target(self.obs[1]) is None: return False
         return (not bw.get("adversary_boat_to_policy")) or self.adv_boat_target(self.obs[1]) is not None
 
     # ---------- adversaire ----------
@@ -103,6 +112,10 @@ class FamilyExecutor(F.Executor):
             elif it["intent"] == "attack_neutral":
                 if obs_adv["type_mask"][S.T["ATTACK_NEUTRAL"]]: A.append((S.T["ATTACK_NEUTRAL"], 0, frac_i))
                 else: notes.append("neutre_illegal")
+            elif it["intent"] == "attack_third":
+                j = self.adv_third_target(obs_adv)
+                if j is None: notes.append("tiers_illegal"); continue
+                A.append((S.T["ATTACK_PLAYER"], S.OFF["players"][0] + j, frac_i))
             elif it["intent"] == "boat_to_policy":
                 j = self.adv_boat_target(obs_adv)
                 if j is None or not obs_adv["type_mask"][S.T["BOAT"]]: notes.append("transport_illegal"); continue
@@ -183,10 +196,10 @@ class FamilyExecutor(F.Executor):
 
 def cmd_engine(a):
     spec = F.load_spec(a.spec); m = load_model(a.ckpt); prov = provenance(a.ckpt)
-    from ofsi.rl2.neural_lab.rerun import PREREG_RERUN, PREREG_RERUN_AMENDEMENT_1
+    from ofsi.rl2.neural_lab.rerun import PREREG_RERUN, PREREG_RERUN_AMENDEMENT_1, PREREG_RERUN_AMENDEMENT_2, PREREG_RERUN_AMENDEMENT_3
     seeds = [f"{spec['seeds']['prefix']}{i:03d}" for i in range(a.n_total or int(spec["seeds"]["n"]))][a.start:]
     if a.n: seeds = seeds[:a.n]
-    out = {"prereg": {"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, "spec": spec, "spec_hash": F.spec_hash(spec), "provenance": prov, "instances": [], "extension": {"start": a.start, "n_total": a.n_total or None}}; npz = {}
+    out = {"prereg": {"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1, "AMENDEMENT_2": PREREG_RERUN_AMENDEMENT_2, "AMENDEMENT_3": PREREG_RERUN_AMENDEMENT_3}, "spec": spec, "spec_hash": F.spec_hash(spec), "provenance": prov, "instances": [], "extension": {"start": a.start, "n_total": a.n_total or None}}; npz = {}
     t0 = time.time(); main = FAMILIES[spec["family"]]["main"][0]
     for ii, seed in enumerate(seeds, start=a.start):
         ex = FamilyExecutor(spec, m, ckpt_sha=prov["ckpt_sha256"][:16], fast=a.fast)
@@ -267,7 +280,7 @@ def cmd_analyse(a):
         if spec["family"] == "cible_faible":
             W, Fo = A.get("W_faible", {}), A.get("F_fort", {})
             if not ok: why = "observation manquante"
-            elif not W.get("adv_actions"): why = "manipulation W impossible (neutre illegal)"
+            elif not W.get("adv_actions"): why = "manipulation W impossible (intent illegal : neutre ou tiers)"
             elif not (W["adv_S1"]["troops"] < 0.5 * max(1, Fo["adv_S1"]["troops"])): why = f"manipulation W non visible (troupes adv W {W['adv_S1']['troops']} vs F {Fo['adv_S1']['troops']})"
         else:
             Nn = A.get("N_naval", {})

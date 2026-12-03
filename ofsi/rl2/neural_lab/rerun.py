@@ -86,6 +86,20 @@ PREREG_RERUN_AMENDEMENT_2 = {
              "Les tests primaires portent sur l'echantillon etendu ; le rendement par lot est rapporte.",
 }
 
+PREREG_RERUN_AMENDEMENT_3 = {
+    "date": "2026-12-03",
+    "constat_de_manipulation_seulement": "Run cible_faible_v1 corrige (e08, Europe, 72 graines) : 21 bifurcations, 0 paire valide. Dans les 21, l'ordre ATTACK_NEUTRAL de l'adversaire "
+        "(90 %) est emis (masque permissif : space.py n'exige pas de frontiere avec le neutre) mais n'est PAS execute par le moteur : troupes et tuiles de l'adversaire identiques "
+        "en W et F a S+1, tuiles de l'adversaire figees pendant tout le suivi (plus de terre neutre adjacente). Avec n_start corrige, la politique remplit la carte plus vite. "
+        "Aucun contraste calcule (0 paire). L'extension (amendement 2) a ete arretee apres 1 minute : elle ne peut produire aucune paire valide avec cette manipulation.",
+    "regle": "Nouvelle spec scenarios/cible_faible_v2.json (memes graines nl-cible-v1-000..071, meme mise en place, memes bras, memes contrastes, memes tests primaires et memes "
+             "exclusions) ; seule change la MANIPULATION : en S, W_faible et P_piege font envoyer par l'adversaire 90 % de ses troupes sur un joueur TIERS (intent attack_third : "
+             "1er joueur de la liste de l'adversaire, autre que la politique, legal dans son masque ATTACK_PLAYER), au lieu du neutre ; P_piege rappelle ses attaques a S+1 "
+             "comme avant. Critere de bifurcation additionnel, PRE-TRAITEMENT et identique dans tous les bras : un tel tiers existe (adversary_third_target). Covariable nouvelle : "
+             "le tiers attaque voit une attaque entrante (son jeton joueur peut changer dans l'observation de la politique) ; rapportee par la difference d'observation par groupe. "
+             "Amendement 2 inchange (extension a 216 graines si < 20 paires valides). Les resultats cible_faible_v1 (0 paire) sont rapportes tels quels.",
+}
+
 PRIMARY = ("value", "lo_aggr_vs_stop", "efrac_ATTACK_NEUTRAL")
 DEAD = "politique_morte_avant_bifurcation"
 
@@ -313,7 +327,7 @@ def cmd_synthese(a):
         ok = len(signs) == 1 and len({t["ckpt"] for t in rej}) >= 2 and len({t["carte"] for t in rej}) >= 2
         gen[" | ".join(key)] = {"runs": len(rows), "rejets": len(rej), "ckpts_rejetes": sorted({t["ckpt"] for t in rej}), "cartes_rejetees": sorted({t["carte"] for t in rej}), "meme_signe": len(signs) <= 1,
                                 "etiquette": "GENERALISE" if ok else ("CAUSAL LOCAL" if rej else "OBSERVE / non concluant")}
-    res = {"prereg": {"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, "runs": runs, "n_tests_primaires": len(tests), "tests_primaires_holm_global": tests, "generalisation": gen}
+    res = {"prereg": {"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1, "AMENDEMENT_2": PREREG_RERUN_AMENDEMENT_2, "AMENDEMENT_3": PREREG_RERUN_AMENDEMENT_3}, "runs": runs, "n_tests_primaires": len(tests), "tests_primaires_holm_global": tests, "generalisation": gen}
     json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
     for t in tests: print(f"{t['run']:<40} {t['contraste']:<28} {t['metrique']:<22} moy={t['moyenne']} p={t['p']} padj={t['p_ajuste_global']:.3g} {t['etiquette'][:12]}")
     for k, v in gen.items(): print(k, v["etiquette"], v["ckpts_rejetes"], v["cartes_rejetees"])
@@ -342,7 +356,7 @@ def main():
     c.add_argument("--new", nargs="+", required=True, help="nom=raw1.json[,raw2.json][:analyse.json] dans l'ordre des etapes"); c.add_argument("--out", required=True)
     pp = sub.add_parser("prereg")
     a = ap.parse_args()
-    if a.cmd == "prereg": print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))
+    if a.cmd == "prereg": print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1, "AMENDEMENT_2": PREREG_RERUN_AMENDEMENT_2, "AMENDEMENT_3": PREREG_RERUN_AMENDEMENT_3}, indent=1, ensure_ascii=False))
     elif a.cmd == "rendement": n = valid_pairs(a.raw); print(n); sys.exit(0 if n >= a.seuil else 3)        # code 3 = etendre (amendement 2)
     elif a.cmd == "probes": cmd_probes(a)
     elif a.cmd == "synthese": cmd_synthese(a)

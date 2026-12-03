@@ -47,9 +47,33 @@ def test_families_dsl():
     bad = copy.deepcopy(sp); del bad["arms"]["P_piege"]; check("dsl_famille_refuse_bras_manquant", any("bras attendus" in e for e in FA.validate(bad)))
     bad = copy.deepcopy(sp); bad["family"] = "menace_reserve"; check("dsl_famille_refuse_famille_inconnue", any("famille inconnue" in e for e in FA.validate(bad)))
     bad = copy.deepcopy(sp); bad["agents"]["policy"]["driver"] = "instrumentation_script"; check("dsl_famille_refuse_pilote_scripte", any("librement" in e for e in FA.validate(bad)))
+    v2 = F.load_spec(SC / "cible_faible_v2.json"); check("dsl_famille_cible_faible_v2_valide", FA.validate(v2) == [], str(FA.validate(v2)))
+    check("dsl_cible_v2_ne_change_que_la_manipulation_et_le_critere_tiers (amendement 3)",
+          {k for k in sp if sp[k] != v2[k]} == {"id", "description", "arms", "setup"} and v2["seeds"] == sp["seeds"] and v2["contrasts"] == sp["contrasts"]
+          and {k: v for k, v in v2["setup"]["bifurcate_when"].items() if k != "adversary_third_target"} == sp["setup"]["bifurcate_when"]
+          and v2["arms"]["F_fort"] == sp["arms"]["F_fort"] and all(v2["arms"][a]["at_S"][0]["intent"] == "attack_third" and v2["arms"][a].get("after_S1") == sp["arms"][a].get("after_S1") for a in ("W_faible", "P_piege")))
+    check("rerun_prereg_amendement_3_present", "attack_third" in RR.PREREG_RERUN_AMENDEMENT_3["regle"])
     check("dsl_menace_v1_toujours_valide_pour_forge", F.validate(F.load_spec(SC / "menace_reserve_v1.json")) == [])
     check("dsl_menace_na_v1_ne_differe_que_par_la_carte", (lambda a, b: {k for k in a if a[k] != b[k]} == {"id", "engine"} and {k for k in a["engine"] if a["engine"][k] != b["engine"][k]} == {"map"})(
         F.load_spec(SC / "menace_reserve_v1.json"), F.load_spec(SC / "menace_reserve_na_v1.json")))
+
+
+def test_attack_third():
+    """intent attack_third (amendement 3) sur un executeur factice : 1er joueur de la liste de l'adversaire autre que la politique ET legal ; jamais la politique ; None si aucun."""
+    import types
+    ex = FA.FamilyExecutor.__new__(FA.FamilyExecutor); pl = [{"id": "POL"}, {"id": "X"}, {"id": "Y"}]
+    view0 = types.SimpleNamespace(cur=({"self": {"id": "POL"}}, None, {})); view1 = types.SimpleNamespace(cur=({"self": {"id": "ADV"}, "players": pl}, None, {}))
+    ex.ms = types.SimpleNamespace(views=[view0, view1]); o0 = S.OFF["players"][0]; tA = S.T["ATTACK_PLAYER"]
+    obs = {"type_mask": np.zeros(S.NT, bool), "ptr_mask": np.zeros((S.NT, S.NB), bool)}; obs["type_mask"][tA] = True
+    obs["ptr_mask"][tA, o0 + 0] = True; obs["ptr_mask"][tA, o0 + 2] = True                   # politique legale, X illegal, Y legal
+    check("attack_third_choisit_le_1er_tiers_legal_jamais_la_politique", ex.adv_third_target(obs) == 2, str(ex.adv_third_target(obs)))
+    A, notes = ex.adv_arm(obs, [{"agent": "adversary", "intent": "attack_third", "fraction": 0.9}])
+    check("attack_third_action_ATTACK_PLAYER_sur_le_tiers", A == [(tA, o0 + 2, F.frac_index(0.9))] and notes == [], f"{A} {notes}")
+    obs["ptr_mask"][tA, o0 + 2] = False
+    A, notes = ex.adv_arm(obs, [{"agent": "adversary", "intent": "attack_third", "fraction": 0.9}])
+    check("attack_third_aucun_tiers_legal_note_et_pas_d_action", A == [] and notes == ["tiers_illegal"] and ex.adv_third_target(obs) is None)
+    ex.obs = [None, obs]
+    check("bifurcation_refusee_sans_tiers_si_critere_demande", ex.extra_bifurcation_ok({"adversary_third_target": True}) is False and ex.extra_bifurcation_ok({}) is True)
 
 
 def test_lo_ap_adv_and_obs_diff():
@@ -133,7 +157,7 @@ def test_engine(ckpt):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--engine", action="store_true"); ap.add_argument("--ckpt", default=None); a = ap.parse_args()
-    test_compare_probes(); test_families_dsl(); test_lo_ap_adv_and_obs_diff(); test_rerun_compare_helpers(); test_synthese()
+    test_compare_probes(); test_families_dsl(); test_attack_third(); test_lo_ap_adv_and_obs_diff(); test_rerun_compare_helpers(); test_synthese()
     if a.engine: test_engine(a.ckpt)
     n_ok = sum(1 for _, v in RES if v); n_ko = sum(1 for _, v in RES if v is False)
     print(f"BILAN : {n_ok} PASS, {n_ko} FAIL"); sys.exit(1 if n_ko else 0)
