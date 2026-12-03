@@ -127,12 +127,14 @@ class FamilyExecutor(F.Executor):
     # ---------- suivi ----------
     def _follow2(self, key, after_S1="passive", first_edits=None, capture_landing=False, capture_at=None):
         ob = self.spec["observe"]; ms_ = set(int(x) for x in ob.get("milestones", [5, 20])); out = {"milestones": {}, "n_attaques_sur_adv": 0, "landing_n": None, "par_decision": []}
-        first = None; alive = True; cap = {}
+        first = None; alive = True; cap = {}; tr0 = self.adv_state()["transports"]; out["transport_fin_n"] = None
         for n in range(int(ob["follow_decisions"])):
             if self.obs[0] is None: alive = False; break
-            inc = self.incoming_from_adv(); aslot = self.adv_slot_in_policy()
+            inc = self.incoming_from_adv(); aslot = self.adv_slot_in_policy(); tr = self.adv_state()["transports"]
             if inc > 0 and out["landing_n"] is None: out["landing_n"] = n
-            if capture_landing and inc > 0 and "obs" not in cap: cap = {"n": n, "obs": copy.deepcopy(self.obs[0]), "adv_slot": aslot, "incoming": inc}
+            fin = tr0 >= 1 and tr < tr0                     # le transport de l'adversaire a disparu (debarque, coule ou rappele) : evenement observable ou non par la politique
+            if fin and out["transport_fin_n"] is None: out["transport_fin_n"] = n
+            if capture_landing and (inc > 0 or fin) and "obs" not in cap: cap = {"n": n, "obs": copy.deepcopy(self.obs[0]), "adv_slot": aslot, "incoming": inc}
             if capture_at is not None and n == capture_at and "obs" not in cap: cap = {"n": n, "obs": copy.deepcopy(self.obs[0]), "adv_slot": aslot, "incoming": inc}
             a0 = self.policy_act(self.obs[0], f"{key}|{n}", edits=first_edits if n == 0 else None)
             if n == 0: first = a0
@@ -140,7 +142,7 @@ class FamilyExecutor(F.Executor):
             a1 = self.adv_retreat(self.obs[1]) if (n == 0 and after_S1 == "retreat") else self.adv_behaviour(self.obs[1], "passive")
             info = self.step(a0, a1)
             st = self.ms.views[0].last["state"]; alive = "self" in st and bool(st["self"]["alive"]); ad = self.adv_state()
-            out["par_decision"].append({"n": n, "inc_adv": inc, "attaque_adv": hit, "tiles": int(st["self"]["tiles"]) if alive else 0, "adv_tiles": ad["tiles"], "adv_troops": ad["troops"]})
+            out["par_decision"].append({"n": n, "inc_adv": inc, "attaque_adv": hit, "tiles": int(st["self"]["tiles"]) if alive else 0, "adv_tiles": ad["tiles"], "adv_troops": ad["troops"], "adv_transports": ad["transports"]})
             if n + 1 in ms_: out["milestones"][n + 1] = {"alive": alive, "tiles": int(st["self"]["tiles"]) if alive else 0, "troops": int(round(st["self"]["troops"])) if alive else 0, "adv_tiles": ad["tiles"], "adv_troops": ad["troops"]}
             if not alive or info.get("done"): break
         for k in ms_:
@@ -168,7 +170,7 @@ class FamilyExecutor(F.Executor):
                 fo, cap = self._follow2(f"{self.seed}|F{rep}", arm.get("after_S1", "passive"), capture_landing=capL, capture_at=capA)
                 r["follow"].append(fo)
                 if cap: r["obs_L"] = cap.pop("obs"); r["landing"] = cap
-                if capL: landing_n = fo["landing_n"]
+                if capL: landing_n = (r.get("landing") or {}).get("n")
             res[name] = r
         return res
 
