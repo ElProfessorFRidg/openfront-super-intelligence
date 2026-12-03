@@ -14,7 +14,7 @@ if [ ! -f $M/bc.done ]; then
   touch $M/bc.done
 fi
 LAST=$(ls runs/bc_v5_spawn_it2b/ckpt_e*.pt | sort | tail -1)
-cp "$LAST" runs/_snap/spawn_it2b_last.pt; sha256sum runs/_snap/spawn_it2b_last.pt > runs/_snap/spawn_it2b_last.pt.sha256
+cp "$LAST" runs/_snap/spawn_it2b_last.pt; sha256sum runs/_snap/spawn_it2b_last.pt | cut -d" " -f1 > runs/_snap/spawn_it2b_last.pt.sha256
 A="--maps Europe,NorthAmerica,Asia --bots 20,100 --games 18 --horizon 2500 --workers 4 --seed0 75000000"
 [ -f benchmarks/sel75_it2b_n108.json ] || python ofsi/rl2/eval_big.py --agent spawngreedy:runs/_snap/spawn_it2b_last.pt $A --out benchmarks/sel75_it2b_n108.json
 { python ofsi/rl2/compare_big.py --mde 0.10 benchmarks/sel75_v5_n108.json benchmarks/sel75_it2b_n108.json; python ofsi/rl2/compare_big.py --mde 0.10 benchmarks/sel75_it2_n108.json benchmarks/sel75_it2b_n108.json; python ofsi/rl2/compare_big.py --mde 0.10 benchmarks/sel75_e08_n108.json benchmarks/sel75_it2b_n108.json; } > reports/pipeline_it2b_compare.txt 2>&1

@@ -22,7 +22,7 @@ if [ ! -f $M/bc.done ]; then
   touch $M/bc.done
 fi
 LAST=$(ls runs/bc_v5_spawn_it2/ckpt_e*.pt | sort | tail -1)
-cp "$LAST" runs/_snap/spawn_it2_last.pt; sha256sum runs/_snap/spawn_it2_last.pt > runs/_snap/spawn_it2_last.pt.sha256
+cp "$LAST" runs/_snap/spawn_it2_last.pt; sha256sum runs/_snap/spawn_it2_last.pt | cut -d" " -f1 > runs/_snap/spawn_it2_last.pt.sha256
 A="--maps Europe,NorthAmerica,Asia --bots 20,100 --games 18 --horizon 2500 --workers 4 --seed0 75000000"
 [ -f benchmarks/sel75_it2_n108.json ] || python ofsi/rl2/eval_big.py --agent spawngreedy:runs/_snap/spawn_it2_last.pt $A --out benchmarks/sel75_it2_n108.json
 [ -f benchmarks/sel75_v5_n108.json ] || python ofsi/rl2/eval_big.py --agent teacher5 $A --out benchmarks/sel75_v5_n108.json
