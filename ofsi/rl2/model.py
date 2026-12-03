@@ -78,7 +78,7 @@ class PolicyV2(nn.Module):
         self.ptr_q, self.ptr_k = nn.Linear(d, d), nn.Linear(d, d)
         self.param_head = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, len(S.FRACS)))
         self.register_buffer("uses_param", torch.as_tensor(S.USES_PARAM))
-        self.register_buffer("param_valid", torch.as_tensor(S.param_valid_table()))     # [NT, len(FRACS)] domaine legal du parametre par type
+        self.register_buffer("param_valid", torch.as_tensor(S.param_valid_table()), persistent=False)     # [NT, len(FRACS)] domaine legal du parametre par type
         no_ptr = torch.zeros(S.NT, dtype=torch.bool); no_ptr[list(S.NO_PTR)] = True
         self.register_buffer("no_ptr", no_ptr)
         # --- PROFIL v4 (OPT-IN) : modules AJOUTES (aucun module v3 renomme ni redimensionne -> les poids v3 se copient tels quels, voir obs_v4.warm_start) ---
