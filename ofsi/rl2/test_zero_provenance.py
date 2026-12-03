@@ -121,6 +121,14 @@ def test_checkpoint_cite_un_parent_absent_du_manifeste(tmp_path):
     rep = L.check_artifact(str(z)); assert "INCOHERENT" in types(rep) and not rep["zero_strict"]
 
 
+def test_checkpoint_bc_renomme_avec_manifeste_zero_forge(tmp_path):
+    """Defaut injecte : un checkpoint BC (champ `pretrain` comme e08) renomme « zero_* » avec un manifeste forge et une empreinte d'init COHERENTE avec la graine declaree."""
+    z = tmp_path / "zero_k.pt"; save_ckpt(z, 61, extra={"pretrain": {"epoch": 8, "val": 1.97}})
+    fp = {"seed": 99, "arch": arch(), "sha256": L.random_init_fingerprint(arch(), 99)}                    # empreinte valide pour la graine 99 (mais pas les poids reels)
+    L.write_manifest(str(z), "checkpoint", "zero", [{"ref": "builtin:random_init", "role": "init"}], init_fingerprint=fp)
+    rep = L.check_artifact(str(z)); assert "INCOHERENT" in types(rep) and not rep["zero_strict"]
+
+
 def test_adversaire_professoral_variante_zero_tadv(tmp_path):
     t = tmp_path / "v5like.pt"; save_ckpt(t, 41); L.write_manifest(str(t), "checkpoint", "teacher", [{"ref": "builtin:teacher5", "role": "generator"}])
     z = tmp_path / "zero_i.pt"; fp = save_ckpt(z, 42)

@@ -147,12 +147,12 @@ def _ckpt_embedded_parents(ref):
     try:
         import torch
         pl = torch.load(artifact_path(ref), map_location="cpu", weights_only=False)
-    except Exception: return out, None
+    except Exception: return out, None, False
     r = pl.get("ref") or {}
     for k in ("source", "path"):
         if r.get(k): out.append(r[k])
     emb = pl.get("lineage")
-    return out, emb
+    return out, emb, pl.get("pretrain") is not None                     # champ ecrit par pretrain.py (BC/SSL) : le checkpoint vient d'un jeu de donnees
 
 
 def trace(ref, inspect_ckpt=True, via_opp=False):
@@ -185,7 +185,9 @@ def trace(ref, inspect_ckpt=True, via_opp=False):
         if m.get("lineage") != "zero": bad("PROFESSEUR" if m.get("lineage") == "teacher" else ("ADVERSAIRE" if m.get("lineage") == "zero_tadv" else "INCONNU"), r, f"{r} : lignee declaree {m.get('lineage')!r}")
         refs = {_norm(p["ref"]) for p in m.get("parents", [])}
         if inspect_ckpt and m.get("kind") in ("checkpoint", "encoder") and str(r).endswith(".pt"):
-            emb, emb_lin = _ckpt_embedded_parents(r)
+            emb, emb_lin, pretrained = _ckpt_embedded_parents(r)
+            if pretrained and not any(p.get("role") in ("bc_data", "ssl_data", "encoder", "init", "resume") for p in m.get("parents", []) if not p["ref"].startswith("builtin:")):
+                bad("INCOHERENT", r, f"{r} : checkpoint issu de pretrain.py (champ `pretrain`) sans jeu de donnees ni parent declare dans le manifeste")
             for e in emb:
                 if _norm(e) not in refs and _norm(e) != _norm(r): bad("INCOHERENT", r, f"{r} : le checkpoint cite {e} absent des parents du manifeste")
             if emb_lin is not None and emb_lin.get("lineage") not in (None, m.get("lineage")): bad("INCOHERENT", r, f"{r} : lignee embarquee {emb_lin.get('lineage')!r} != manifeste {m.get('lineage')!r}")
