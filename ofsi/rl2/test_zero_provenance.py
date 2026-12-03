@@ -162,5 +162,20 @@ def test_ppo2_refuse_de_demarrer_si_contamine(tmp_path):
     assert not (tmp_path / "refus" / "ckpt_latest.pt").exists() and not (tmp_path / "refus" / "metrics.jsonl").exists()
 
 
+def test_controle_integrite_collecte_detecte_ordre_parasite():
+    """Le compteur d'integrite de ppo2 (utilise par le test de fumee) n'est pas vacuo : ordre parasite apres SPAWN (defaut MASKSTOP=0) et pointeur illegal detectes ; temoin propre a 0."""
+    import collections, numpy as np
+    from ofsi.rl2 import space as S
+    from ofsi.rl2.ppo2 import integ_scan
+    tm = np.zeros(S.NT, bool); tm[S.T["SPAWN"]] = True; pm = np.zeros((S.NT, S.NB), bool); pm[S.T["SPAWN"], S.OFF["spawn"][0]] = True
+    o = {"type_mask": tm, "ptr_mask": pm}; sp, st, emb = S.T["SPAWN"], S.T["STOP"], S.T["EMBARGO_ALL_ON"]; p0 = S.OFF["spawn"][0]
+    c = collections.Counter(); integ_scan([o], np.array([[sp, st, st]]), np.array([[p0, 0, 0]]), c)
+    assert c["spawn_decisions"] == 1 and c["spawn_extra"] == 0 and c["mask_viol_type"] == 0 and c["mask_viol_ptr"] == 0           # temoin : SPAWN seul
+    c = collections.Counter(); integ_scan([o], np.array([[sp, emb, st]]), np.array([[p0, 0, 0]]), c)
+    assert c["spawn_extra"] == 1 and c["mask_viol_type"] == 1                                                                           # defaut injecte : ordre parasite
+    c = collections.Counter(); integ_scan([o], np.array([[sp, st, st]]), np.array([[p0 + 1, 0, 0]]), c)
+    assert c["mask_viol_ptr"] == 1                                                                                                      # defaut injecte : pointeur hors masque
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

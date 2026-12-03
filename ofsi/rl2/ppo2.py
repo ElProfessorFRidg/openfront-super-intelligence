@@ -161,7 +161,7 @@ def main():
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
         while (rd / "PAUSE").exists(): time.sleep(1)
         if a.max_decisions and steps_total >= a.max_decisions: print("budget atteint", flush=True); upd -= 1; break
-        t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval(); integ = collections.Counter()
+        t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval(); integ = collections.Counter({k: 0 for k in ("decisions", "spawn_decisions", "subactions", "mask_viol_type", "mask_viol_ptr", "spawn_extra", "nonfinite_lp_train")})
         if INFER_THREADS: train_threads = torch.get_num_threads(); torch.set_num_threads(INFER_THREADS)      # collecte seulement (voir INFER_THREADS)
         for t in range(T):
             batch = collate(obs, dev)
@@ -184,7 +184,7 @@ def main():
         ret = adv + val; B = T * N; flat = [R["obs"][t][i] for t in range(T) for i in range(N)]
         types, ptrs, params = (torch.stack(R[k]).reshape(B, S.M_SUB) for k in ("types", "ptrs", "params")); old_lp = torch.stack(R["logp"]).reshape(B); adv_f = adv.reshape(B); ret_f = ret.reshape(B)
         integ["nonfinite_logp"] = int((~torch.isfinite(old_lp)).sum()); integ["nonfinite_val"] = int((~torch.isfinite(val)).sum()); integ["nonfinite_adv"] = int((~torch.isfinite(adv_f)).sum()); integ["nonfinite_rew"] = int((~torch.isfinite(rew)).sum())
-        integ["logp_min"] = float(old_lp.min()); integ["adv_raw_std"] = float(adv_f.std())
+        integ["logp_min"] = float(old_lp.min()); integ["adv_raw_std"] = float(adv_f.std()); _vr = float(ret.var()); integ["value_ev"] = (1.0 - float((ret - val).var()) / _vr) if _vr > 1e-12 else None      # variance expliquee de la critique (diagnostic STR-081)
         adv_f = (adv_f - adv_f.mean()) / (adv_f.std() + 1e-8); st = collections.defaultdict(list); model.train(); t_upd = time.time()
         for ep in range(a.epochs):
             perm = torch.randperm(B)
