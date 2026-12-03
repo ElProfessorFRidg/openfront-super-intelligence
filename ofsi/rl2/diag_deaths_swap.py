@@ -10,7 +10,7 @@ def main():
     e08 = {p["spec"]["_id"]: p for p in json.loads((ROOT / "benchmarks/sel_sg_it1_e08_n30.json").read_text())["parties"]}
     v5 = {p["spec"]["_id"]: p for p in json.loads((ROOT / "benchmarks/long_v5_n30.json").read_text())["parties"]}
     rows = []
-    for p in sorted(DM.glob("swap_*.json")):
+    for p in sorted(DM.glob("swap_*_at_*.json")):
         d = json.loads(p.read_text()); i = d["spec"]["_id"]; who = "e08" if "swap_e08" in p.name else "v5"
         forced = next((x["spawn_force"] for x in d["trajectoire"] if "spawn_force" in x), None); acc = (d.get("integrite") or {}).get("spawn_acceptee")
         tr = [x for x in d["trajectoire"] if "tick" in x]; o = (e08 if who == "e08" else v5)[i]
