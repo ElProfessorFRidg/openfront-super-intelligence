@@ -316,7 +316,8 @@ def family(arms, look, prereg=None):
             sens_ok = _reject(h, Ssens[hid][:jr], lev, pr) is not None
             row["garde_fou_survie"] = {"regression_significative": gf_reg is not None, "diff_survie": ds, "marge": pr["marge_garde_fou_survie"]}
             row["robustesse"] = {"paires_crash": crash_pairs, "seuil": math.floor(pr["crash_max_fraction"] * pr["regards_paires"][jr - 1]), "sensibilite_crash_defaite_rejette": sens_ok}
-            if gf_reg is not None: row.update(verdict="NEGATIF", motif=f"critere principal rejete au regard {jr} mais REGRESSION SIGNIFICATIVE DE SURVIE (garde-fou)")
+            if why == "regression" and sl <= jr: row.update(verdict="NEGATIF", motif=f"regression significative des victoires au regard {sl} (prioritaire sur tout rejet)")
+            elif gf_reg is not None: row.update(verdict="NEGATIF", motif=f"critere principal rejete au regard {jr} mais REGRESSION SIGNIFICATIVE DE SURVIE (garde-fou)")
             elif ds < -pr["marge_garde_fou_survie"]: row.update(verdict="NON_CONCLUANT", motif=f"garde-fou survie : perte ponctuelle {100 * ds:+.1f} pts < -{100 * pr['marge_garde_fou_survie']:.0f} pts")
             elif not crash_ok or not sens_ok: row.update(verdict="NON_CONCLUANT", motif="robustesse : " + ("crashs au-dela du seuil" if not crash_ok else "le rejet ne tient pas si crash = defaite"))
             elif not confirm: row.update(verdict="EXPLORATOIRE", motif="rejet obtenu avec des seuils NON pre-enregistres : sans valeur confirmatoire")
