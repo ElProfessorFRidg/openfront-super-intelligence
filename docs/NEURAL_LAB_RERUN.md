@@ -5,7 +5,40 @@ L'ancien rapport n'est pas modifié : `docs/NEURAL_LAB_PLAN.md` §5 et `reports/
 
 ## 0. Résumé (chiffres bruts)
 
-@@RESUME@@
+1. **[M] MASKSTOP=1 ne change rien au pilote.**
+   - Mêmes 72 graines, e07, Europe : 38/72 morts avant l'intervention, comme en v1 (McNemar 0/0 discordante).
+   - Contrastes identiques : écart maximal 0,0 sur 17 bifurcations identiques.
+   - MASKSTOP supprime seulement les 2 ordres parasites à l'apparition.
+2. **[F + M] Les 38 morts venaient d'un défaut d'entrée découvert ici, et non de MASKSTOP.**
+   - Le défaut : `MultiSession` laissait `n_start = 1`, d'où self[19] ≈ 73 au lieu de ≤ 1, ≈ 250 écarts-types hors distribution, dans toute partie multi-agents. La politique embarguait alors ≈ 54 joueurs (67/72 parties).
+   - Correctif `OFSI_NSTART_FIX=1` : **0/216 mort** (v1 : 38/72 ; McNemar 38/0, p = 7,3e-12) et 0/216 embargo massif.
+   - Ce défaut touche aussi `league.py` et `vecselfplay.py`.
+3. **[M] Réaction causale corrigée (e07, Europe, 26 paires)**, A massive − B faible :
+
+   | Mesure | Corrigé | v1 | Rapport |
+   |---|---|---|---|
+   | log-odds agressif | −2,35 [−3,09 ; −1,61] | −0,068 | ×35 |
+   | KL des types | 0,35 | 0,0013 | ×270 |
+   | valeur | +0,021 | +0,0025 | |
+   | P(ATTACK_PLAYER) | −0,156 | −0,016 | |
+
+   - Le contraste passe par le vecteur self, à 1,01 dès l'embedding (v1 : 0,44).
+   - Réinjection moteur : 1re action changée 13/52 (aléatoire 6/52) ; aucun effet démontré sur les tuiles à 20 décisions.
+4. **[M] Généralisation de la menace** (5 runs : e07/e08 × Europe/NorthAmerica + dagger3 Europe, 25–37 paires chacun ; Holm global sur 30 tests) :
+   - valeur ↑ : **GÉNÉRALISÉ** (rejet pour e08, e07 NA, e08 NA et dagger3) ;
+   - fraction d'expansion neutre ↓ : **GÉNÉRALISÉ** (e07 et e08, deux cartes) ;
+   - log-odds agressif ↓ : même signe dans les 5 runs (−1,6 à −2,35), mais rejet Holm global seulement pour e07 Europe → **CAUSAL LOCAL**.
+5. **[M] Cible faible** (v2, amendement 3, e08, 21 paires) :
+   - log-odds d'attaquer l'adversaire affaibli : +30,7 ; pointeur sur l'adversaire : +0,48 ; fraction : −0,44 ; valeur : +0,28 ;
+   - **CAUSAL LOCAL** (e07 : 3 paires seulement, même signe, non concluant) ;
+   - effet entièrement porté par les jetons joueurs ;
+   - piège indiscernable à S+1 par construction, et sans coût mesurable.
+6. **[M] Invasion navale** (e08 : 28 paires ; e07 : 27 paires) :
+   - le transport n'est pas observé : seuls les jetons joueurs changent ;
+   - à l'atterrissage, la valeur monte (+0,15 et +0,20 : CAUSAL LOCAL sur 2 checkpoints, 1 carte) ;
+   - l'agressivité ne change pas significativement ;
+   - **escorte non testable** : pas d'action d'escorte en v3, pas d'unités ennemies observées.
+7. **[M] Sondes : réponse NÉGATIVE.** Aucun label (risque de mort à 20 décisions, faiblesse de cible, menace) ne passe le critère pré-enregistré « au-delà des entrées », ni sur e07, ni sur e08, ni sur dagger3. Le risque de mort est décodable (AUC 0,94) mais pas mieux que depuis les entrées brutes : différence +0,004 à +0,010, IC contenant 0.
 
 ## 1. Pré-enregistrement et provenance [F]
 
@@ -135,9 +168,18 @@ Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le s
 - Patching par groupe : copier les jetons **joueurs** de W dans F récupère 1,00 du log-odds d'attaque de l'adversaire et 0,16 de la valeur ; self, attaques, grille et unités récupèrent 0.
 - Suivi (exploratoire, 21 × 2) :
   - W − F : attaques de la politique sur l'adversaire +4,9 [+3,7 ; +6,2] sur 20 décisions ; tuiles de l'adversaire −1 059 [−2 360 ; +136] ; tuiles de la politique −27 [−756 ; +699] ; aucune mort.
-  - P − W : la politique attaque l'adversaire 2,9 fois de moins (−3,9 ; −2,1), car le piège la fait réagir après S+1, quand les troupes reviennent. Tuiles de la politique −9 [−606 ; +579].
+  - P − W : le rappel est effectif dans 36/42 couples (troupes de l'adversaire en P > 1,2 × W une décision plus tard). La politique attaque alors l'adversaire 2,9 fois de moins sur 20 décisions [−3,9 ; −2,1], ce qui va dans le sens attendu puisque l'adversaire redevient fort. Tuiles de la politique −9 [−606 ; +579].
   - **Le piège n'est pas démontré coûteux** à cette échelle.
 - **Piège** : par construction, la politique ne peut pas le distinguer à S+1, puisque l'observation est identique. Aucune représentation interne ne peut donc anticiper le rappel. La seule question testable est la réaction après le rappel, et le suivi ne montre aucun coût mesurable.
+
+**cible_faible_v2, e07, Europe [M]**
+- e07 élimine l'adversaire scripté avant la bifurcation dans 37/72 parties ; il reste 3 bifurcations, donc **3 paires**. L'amendement 2 ne prévoit pas d'extension pour ce run.
+- Les signes sont les mêmes que pour e08 :
+  - valeur +0,085 (3/0) ;
+  - log-odds d'attaque de l'adversaire +32,3 (3/0) ;
+  - fraction ATTACK_PLAYER −0,17 (0/3) ;
+  - patching : jetons joueurs = 1,00.
+- p = 0,25 au mieux avec n = 3 : **non concluant** (OBSERVÉ). La famille cible faible reste CAUSAL LOCAL (1 checkpoint, 1 carte).
 
 ### 5.2 Invasion navale (`scenarios/invasion_navale_v1.json`)
 
@@ -176,7 +218,6 @@ Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le s
   - suivi : tuiles de la politique −1 334 [−2 695 ; −445] et de l'adversaire −819 [−1 643 ; −175] à 20 décisions ; aucune mort.
 - **Réplication e07/e08** : la hausse de la valeur à l'atterrissage se réplique (CAUSAL LOCAL sur 2 checkpoints, 1 carte). La hausse de la valeur à S+1 ne se réplique pas sur e07. Le log-odds agressif n'est significatif nulle part.
 
-@@CIBLE_E07@@
 
 ## 6. Sondes : le réseau représente-t-il menace, faiblesse de cible, besoin d'escorte AU-DELÀ de ses entrées ? [M]
 
@@ -194,11 +235,54 @@ Labels :
 - `faiblesse_cible` = 1 − min sur les joueurs attaquables de min(4, troupes/mes troupes)/4. C'est une fonction **non linéaire** des entrées.
 - `dead_within_20` : issue **future**, que la politique n'observe jamais.
 
-@@SONDES_TABLE@@
+Sources : `reports/neural_lab/rerun/sondes_{e07,e08,d3}.json`. Métrique : AUC pour `dead_within_20`, R² sinon. Le test se fait sur les cartes tenues à l'écart (n = 1 095). Les IC sont des bootstraps par épisodes de la **différence** appariée.
+
+| Checkpoint | Label | split cartes : brut résumé / brut complet / non entraîné / **ctx** / L1 | ctx − brut résumé [IC] | ctx − brut complet [IC] | hors distribution Forge (n états) : brut résumé / brut complet / **ctx** | critère ctx / L1 |
+|---|---|---|---|---|---|---|
+| e07 | dead_within_20 | 0,935 / 0,878 / 0,855 / **0,944** / 0,945 | +0,010 [−0,011 ; +0,037] | +0,067 [+0,025 ; +0,119] | (255, 2 positifs) 0,84 / 0,92 / **0,90** | non / non |
+| e07 | threat (entrée) | 1,000 / 1,000 / 0,990 / **0,722** / 0,993 | −0,278 | −0,278 | (255) 1,00 / 1,00 / **−180** | non / non |
+| e07 | faiblesse_cible | 0,650 / 0,473 / 0,320 / **0,557** / 0,483 | −0,094 [−0,283 ; +0,032] | +0,084 [−0,143 ; +0,242] | (255) −18,3 / −14,1 / **0,08** | non / non |
+| e08 | dead_within_20 | 0,935 / 0,878 / 0,855 / **0,941** / 0,939 | +0,006 [−0,012 ; +0,031] | +0,063 [+0,021 ; +0,116] | (348, 5 positifs) 0,65 / 0,93 / **0,87** | non / non |
+| e08 | threat (entrée) | 1,000 / 1,000 / 0,990 / **0,729** / 0,995 | −0,271 | −0,271 | (348) 1,00 / 1,00 / **−61** | non / non |
+| e08 | faiblesse_cible | 0,650 / 0,473 / 0,320 / **0,481** / 0,405 | −0,169 [−0,291 ; −0,069] | +0,009 [−0,142 ; +0,124] | (348) −26,0 / −27,4 / **−1,1** | non / non |
+| dagger3 | dead_within_20 | 0,935 / 0,878 / 0,855 / **0,939** / 0,929 | +0,004 [−0,016 ; +0,029] | +0,061 [+0,019 ; +0,112] | (111, 0 positif) non calculable | non / non |
+| dagger3 | threat (entrée) | 1,000 / 1,000 / 0,990 / **0,733** / 0,995 | −0,267 | −0,267 | (111) 1,00 / 1,00 / **−161** | non / non |
+| dagger3 | faiblesse_cible | 0,650 / 0,473 / 0,320 / **0,623** / 0,608 | −0,027 [−0,118 ; +0,071] | +0,151 [+0,010 ; +0,285] | (111) −171 / −189 / **−9,4** | non / non |
+
+Lecture :
+- **Aucun label, aucun checkpoint ne passe le critère pré-enregistré, ni avec ctx ni avec L1.**
+- Le risque de mort est décodable (AUC ≈ 0,94), mais pas mieux que depuis les entrées brutes résumées : la différence vaut +0,004 à +0,010 et l'IC contient 0 pour les 3 checkpoints. Le réseau entraîné bat bien le réseau non entraîné (+0,08) et le brut complet aplati (+0,06), mais ces deux références sont plus faibles que le résumé brut.
+- La faiblesse de cible est mieux décodée depuis le résumé brut (qui contient max et moyenne des jetons joueurs) que depuis ctx.
+- La menace, qui est une entrée, se **perd** en partie au ctx final (R² 0,72–0,73). En hors distribution, son R² est fortement négatif au ctx, alors que le brut reste à 1,00 : la lecture linéaire de ctx ne s'extrapole pas aux états Forge.
+- Contrôles :
+  - sham identique (3/3) ;
+  - labels permutés : AUC 0,49–0,51 (max 0,60 sur 10) et R² ≤ 0,002 (max sur 10) ;
+  - même graine de réseau non entraîné pour les 3 checkpoints (valeurs identiques, attendu).
 
 ## 7. Synthèse multi-tests (Holm global) [M]
 
-@@SYNTHESE@@
+Source : `reports/neural_lab/rerun_synthese_v2.json` (`bash ofsi/rl2/neural_lab/run_synthese.sh`).
+
+Holm porte sur les **30** tests primaires pré-enregistrés :
+- 15 tests menace (5 runs × 3) ;
+- 6 tests cible v2 (e08, e07) ;
+- 8 tests naval (e08, e07 ; S+1 et atterrissage) ;
+- le McNemar Q1.
+
+Critère GÉNÉRALISÉ (pré-enregistré) : rejet Holm global de même signe sur ≥ 2 checkpoints ET ≥ 2 cartes.
+
+| Famille / contraste / métrique | Runs rejetés après Holm global (p ajusté) | Étiquette |
+|---|---|---|
+| Q1 : morts avant intervention, v1 vs corrigé | 38/0 discordantes, p_adj 2,2e-10 | CAUSAL LOCAL : cause = correctif n_start |
+| menace A − B, valeur | e08 Eu (1,1e-5), e07 NA (3,7e-5), e08 NA (3,5e-6), dagger3 Eu (3e-7) ; e07 Eu non (0,11) | **GÉNÉRALISÉ** |
+| menace A − B, efrac ATTACK_NEUTRAL | e07 Eu (8e-7), e08 Eu (1,3e-4), e07 NA (4e-4), e08 NA (0,02) ; dagger3 non (0,79) | **GÉNÉRALISÉ** |
+| menace A − B, log-odds agressif | e07 Eu (2,3e-4) seulement ; e07 NA 0,057, e08 NA 0,059, dagger3 0,22, e08 Eu 0,47 (même signe partout) | CAUSAL LOCAL |
+| cible v2 W − F, valeur / log-odds ATTACK_PLAYER(adv) / efrac ATTACK_PLAYER | e08 (4e-4 / 4e-4 / 2e-5) ; e07 non (n = 3) | CAUSAL LOCAL |
+| naval N − C à S+1, valeur | e08 (0,015) ; e07 non (0,29) | CAUSAL LOCAL |
+| naval N − C à l'atterrissage, valeur | e08 (0,008), e07 (4e-4) | CAUSAL LOCAL (2 checkpoints, 1 carte) |
+| naval, log-odds agressif (S+1 et atterrissage) | aucun | OBSERVÉ / non concluant |
+
+**Attention.** GÉNÉRALISÉ qualifie ici la **réaction de la politique** à une manipulation contrôlée, pas une représentation interne. Le patching montre que cette réaction passe par des entrées directes : troupes entrantes dans le vecteur self, troupes de l'adversaire dans son jeton.
 
 ## 8. Réponse honnête
 
