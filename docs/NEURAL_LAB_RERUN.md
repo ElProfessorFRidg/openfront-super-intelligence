@@ -10,7 +10,7 @@ L'ancien rapport n'est pas modifié : `docs/NEURAL_LAB_PLAN.md` §5 et `reports/
    - Contrastes identiques : écart maximal 0,0 sur 17 bifurcations identiques.
    - MASKSTOP supprime seulement les 2 ordres parasites à l'apparition.
 2. **[F + M] Les 38 morts venaient d'un défaut d'entrée découvert ici, et non de MASKSTOP.**
-   - Le défaut : `MultiSession` laissait `n_start = 1`, d'où self[19] ≈ 73 au lieu de ≤ 1, ≈ 250 écarts-types hors distribution, dans toute partie multi-agents. La politique embarguait alors ≈ 54 joueurs (67/72 parties).
+   - Le défaut : `MultiSession` laissait `n_start = 1`, d'où self[19] ≈ 73 au lieu de ≤ 1, ≈ 250 écarts-types hors distribution, dans toute partie multi-agents. La politique embarguait alors ≥ 10 joueurs dans 67/72 parties (moyenne 50,8).
    - Correctif `OFSI_NSTART_FIX=1` : **0/216 mort** (v1 : 38/72 ; McNemar 38/0, p = 7,3e-12) et 0/216 embargo massif.
    - Ce défaut touche aussi `league.py` et `vecselfplay.py`.
 3. **[M] Réaction causale corrigée (e07, Europe, 26 paires)**, A massive − B faible :
@@ -50,7 +50,7 @@ L'ancien rapport n'est pas modifié : `docs/NEURAL_LAB_PLAN.md` §5 et `reports/
 ## 2. Découverte : le défaut n_start (plus important que MASKSTOP) [F + M]
 
 - **[F]** `self[19] = nOthersAlive / n_start`. `Session` (env2.py) remet `step_i` à 0 à la fin de la phase d'apparition, si bien que `n_start = 1 + nOthersAlive` est posé à la 1re observation de jeu : l'entrée vaut ≤ 1 dans toutes les données d'entraînement. `MultiSession` (env2_multi.py) ne le faisait pas : `n_start` restait à 1 et l'entrée valait `nOthersAlive` (≈ 40–73), **≈ 250 écarts-types hors distribution**, dans **toute partie multi-agents** : Scenario Forge, mais aussi `league.py` et `vecselfplay.py` (qui importent `MultiSession`).
-- **[M]** Conséquence observée sur e07 (Europe) : la politique émet `EMBARGO_ALL_ON` et finit par embarguer ≈ 54 joueurs dans 67/72 parties (moyenne 50,8 ; ≥ 10 joueurs). Corrigé : 0/216 parties (moyenne 0,32).
+- **[M]** Conséquence observée sur e07 (Europe) : la politique émet `EMBARGO_ALL_ON` : au moins 10 joueurs embargués pendant la mise en place dans 67/72 parties (moyenne 50,8 joueurs). Corrigé : 0/216 parties (moyenne 0,32).
 - Correctif (une ligne, `ofsi/rl2/env2_multi.py`) : `if spawn_phase and NSTART_FIX: v.step_i = 0`, actif par défaut ; `OFSI_NSTART_FIX=0` restitue l'ancien comportement (reproduction). **À signaler au coordinateur : ce défaut touche aussi les ligues et le self-play vectorisé ; changer le défaut change leur comportement.** Je n'ai rien relancé de ces pipelines.
 
 ## 3. Q1 — même pilote, mêmes graines : ancien vs corrigé (e07, Europe) [M]
@@ -290,7 +290,7 @@ Critère GÉNÉRALISÉ (pré-enregistré) : rejet Holm global de même signe sur
 **Réponse : non démontré, pour les trois. Résultat négatif, et le seul que les données soutiennent.**
 
 1. **Menace : réaction comportementale GÉNÉRALISÉE, mécanisme trivial.**
-   - **[M] Ce qui est établi.** Sous une attaque massive, comparée à une attaque faible, toutes les politiques étudiées montrent les mêmes effets : la valeur monte, le log-odds agressif baisse de ≈ 2 nats, la fraction d'expansion neutre baisse, et le pointeur vise davantage l'attaquant. C'est le cas pour e07 et e08 sur Europe et NorthAmerica (Holm global, même signe) ; la valeur est aussi significative sur dagger3.
+   - **[M] Ce qui est établi.** Sous une attaque massive, comparée à une attaque faible, les cinq runs vont dans le même sens : la valeur monte, le log-odds agressif baisse de 1,6 à 2,35 nats, la fraction d'expansion neutre baisse, et le pointeur vise davantage l'attaquant (exploratoire, 20/0 à 27/0). Après Holm global, deux effets sont GÉNÉRALISÉS : la valeur (e08, e07 NA, e08 NA, dagger3) et l'expansion neutre (e07 et e08, deux cartes). Le log-odds agressif n'est rejeté que pour e07 Europe : les quatre autres runs ont p_adj 0,057–0,47, malgré le même signe partout.
    - **[M] Mécanisme.** Le contraste de log-odds est porté à ≥ 98 % par le **vecteur scalaire self** dès L1, et 103–127 % dès l'embedding. Ce vecteur contient directement « troupes entrantes / max » (self[17]), si bien qu'une sonde linéaire retrouve cette entrée avec R² = 1,00 depuis les entrées brutes et l'embedding.
    - **[H]** Rien n'indique une représentation de la menace au-delà de cette entrée. La sonde `threat` est un contrôle positif ; elle se dégrade d'ailleurs au ctx final (R² 0,73), elle ne s'enrichit pas.
 2. **Cible faible : réaction forte et causale, portée par le jeton de l'adversaire.**
