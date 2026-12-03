@@ -37,6 +37,8 @@ PREREG = {
                "it2": "spawngreedy:runs/_snap/spawn_it2_last.pt", "it2b": "spawngreedy:runs/_snap/spawn_it2b_last.pt"},
     "marge_ni_victoire": 0.13,
     "regle_marge": {"discordance": 0.42, "niveau": "alpha/4", "puissance_visee": 0.80, "grille": [0.05, 0.20, 0.01], "vrai_ecart": 0.0},
+    "ni_calibration": {"regle": "plus grand facteur f (pas 0,005) tel que la taille EXACTE du plan NI sequentiel a la frontiere <= niveau de Holm, pour toute discordance d des grilles [0,14 ; 1,00] pas 0,01 et [0,135 ; 0,995] pas 0,01",
+                       "facteurs": {"4": 0.94, "3": 0.84, "2": 0.955, "1": 0.925}},
     "marge_garde_fou_survie": 0.10,
     "alpha_garde_fou_bilateral": 0.05,
     "alpha_negatif_bilateral": 0.0125,
@@ -185,9 +187,19 @@ def _bc(st, key): return st[key][1], st[key][2]
 def _t(prereg, upto): N = prereg["regards_paires"][-1]; return [n / N for n in prereg["regards_paires"][:upto]]
 
 
+def ni_nominal(lev, prereg):
+    """Niveau NOMINAL des bornes normales du test NI pour le niveau de Holm `lev` = alpha/k : lev * facteur_k (calibration exacte pre-enregistree, le score
+    de Tango etant legerement liberal pour certaines discordances) ; niveau hors table (prereg modifie) : lev tel quel."""
+    k = round(prereg["alpha_unilateral_famille"] / lev); f = (prereg["ni_calibration"].get("facteurs") or {}).get(str(k))
+    return lev * f if (f is not None and abs(prereg["alpha_unilateral_famille"] / k - lev) < 1e-12) else lev
+
+
+def ni_bounds(lev, prereg): return P.gs_bounds_normal(tuple(_t(prereg, len(prereg["regards_paires"]))), float(ni_nominal(lev, prereg)), prereg["depense"])
+
+
 def ni_reject(stats_list, lev, prereg):
-    """Premier regard ou H0 : Delta_victoire <= -marge est rejetee (score de Tango >= c_j au niveau unilateral lev), ou None."""
-    cs = P.gs_bounds_normal(tuple(_t(prereg, len(prereg["regards_paires"]))), float(lev), prereg["depense"]); m = prereg["marge_ni_victoire"]
+    """Premier regard ou H0 : Delta_victoire <= -marge est rejetee (score de Tango >= c_j, bornes au niveau nominal calibre de lev), ou None."""
+    cs = ni_bounds(lev, prereg); m = prereg["marge_ni_victoire"]
     for j, st in enumerate(stats_list):
         b, c = _bc(st, "w")
         if st["n"] > 0 and float(P.tango_z(b, c, st["n"], -m)) >= cs[j]: return j + 1
@@ -290,7 +302,7 @@ def family(arms, look, prereg=None):
             res["hypotheses"].append(row); continue
         sl, why = stops[hid]; n_used = rejected[hid]["regard"] if hid in rejected else len(used(hid))
         lev_h = rejected[hid]["niveau_unilateral"] if hid in rejected else lev_cur
-        cj = cs_all(lev_h)[n_used - 1]; stu = used(hid)[-1]; b, c = _bc(stu, "w")
+        cj = (ni_bounds(lev_h, pr) if h["type"] == "ni" else cs_all(lev_h))[n_used - 1]; stu = S[hid][n_used - 1]; b, c = _bc(stu, "w")
         row["test"] = {"niveau_unilateral_holm": lev_h, "regard_analyse": n_used, "c_j": cj,
                        "ic_repete_diff_victoire": P.score_rci(b, c, stu["n"], cj) if stu["n"] else None}
         if h["type"] == "ni":
@@ -355,6 +367,24 @@ def choose_margin(prereg=None):
     return None
 
 
+def ni_size_max(lev_nominal, prereg=None, grids=None):
+    """Taille EXACTE maximale (sur les grilles de discordance) du plan NI sequentiel a la frontiere Delta = -marge, bornes au niveau nominal donne."""
+    pr = PREREG if prereg is None else prereg; m = pr["marge_ni_victoire"]
+    grids = grids or [[round(0.14 + 0.01 * i, 4) for i in range(87)], [round(0.135 + 0.01 * i, 4) for i in range(87)]]
+    return max((P.ni_sequential(pr["regards_paires"], m, d, -m, lev_nominal, pr["depense"])["puissance"], d) for g in grids for d in g if m <= d <= 1)
+
+
+def calibrate_ni(prereg=None):
+    """Regle de calibration pre-enregistree (PREREG['ni_calibration']['regle']) : pour chaque niveau de Holm alpha/k, plus grand facteur f (pas 0,005, depuis 1)
+    tel que ni_size_max(f alpha/k) <= alpha/k. Calcul deterministe (~1 min de CPU par niveau) ; resultat fige dans PREREG."""
+    pr = PREREG if prereg is None else prereg; a = pr["alpha_unilateral_famille"]; out = {}
+    for k in range(len([h for h in pr["hypotheses"] if h["type"] in ("ni", "sup")]), 0, -1):
+        L = a / k; f = 1.0
+        while ni_size_max(L * f, pr)[0] > L: f = round(f - 0.005, 3)
+        out[str(k)] = f
+    return out
+
+
 def plan(sel74_dir=None):
     pr = PREREG; a = pr["alpha_unilateral_famille"]; looks = pr["regards_paires"]; out = {"prereg_sha256": PREREG_SHA256}
     if sel74_dir:
@@ -375,13 +405,17 @@ def plan(sel74_dir=None):
                 grid.append({"discordance": d, "niveau": f"alpha/{k}", "marge": m, "puissance": r["puissance"], "effectif_moyen": r["effectif_moyen"]})
     out["puissance_ni"] = grid
     m = pr["marge_ni_victoire"]
-    out["puissance_ni_marge_vrai_ecart"] = [{"discordance": 0.42, "vrai_ecart": g, "niveau": f"alpha/{k}",
-                                             "puissance": P.ni_sequential(looks, m, 0.42, g, a / k, pr["depense"], tuple(pr["futilite"]["ni"]))["puissance"]}
-                                            for g in (-0.05, 0.0, 0.05) for k in (4, 1)]
+    out["ni_calibration_facteurs"] = pr["ni_calibration"]["facteurs"]
+    out["bornes_ni_calibrees"] = {f"{k}": list(ni_bounds(a / k, pr)) for k in (4, 3, 2, 1)}
+    out["puissance_ni_marge_vrai_ecart"] = [{"discordance": d, "vrai_ecart": g, "niveau": f"alpha/{k}",
+                                             "puissance": P.ni_sequential(looks, m, d, g, ni_nominal(a / k, pr), pr["depense"], tuple(pr["futilite"]["ni"]))["puissance"],
+                                             "puissance_sans_futilite": P.ni_sequential(looks, m, d, g, ni_nominal(a / k, pr), pr["depense"])["puissance"]}
+                                            for d in (0.30, 0.42, 0.50) for g in (-0.05, 0.0, 0.05) for k in (4, 1)]
     sizes = []
     for k in (4, 1):
         for d in (0.13, 0.2, 0.3, 0.42, 0.5, 0.6, 0.8, 1.0):
-            sizes.append({"niveau": a / k, "discordance": d, "taille_exacte": P.ni_sequential(looks, m, d, -m, a / k, pr["depense"])["puissance"]})
+            sizes.append({"niveau": a / k, "discordance": d, "taille_exacte_non_calibree": P.ni_sequential(looks, m, d, -m, a / k, pr["depense"])["puissance"],
+                          "taille_exacte_calibree": P.ni_sequential(looks, m, d, -m, ni_nominal(a / k, pr), pr["depense"])["puissance"]})
     out["taille_exacte_ni_frontiere"] = sizes
     sup = []
     for d in (0.30, 0.42):
@@ -407,8 +441,10 @@ def _print_plan(o):
     for k, v in o["bornes_ni_normales"].items(): print(f"  bornes NI (O'Brien-Fleming, niveau unilateral alpha/{k}) : " + " / ".join(f"{x:.3f}" for x in v))
     print(f"  marge choisie par la regle : {o['marge_choisie']}")
     for r in o["puissance_ni"]: print(f"  NI d={r['discordance']:.2f} {r['niveau']:8s} marge {r['marge']:.2f} : puissance {r['puissance']:.3f} effectif moyen {r['effectif_moyen']:.0f}")
-    for r in o["puissance_ni_marge_vrai_ecart"]: print(f"  NI marge retenue, d=0.42, vrai ecart {100 * r['vrai_ecart']:+.0f} pts, {r['niveau']} : puissance {r['puissance']:.3f}")
-    print("  taille exacte NI a la frontiere : " + ", ".join(f"[niv {s['niveau']:.5f} d {s['discordance']:.2f}] {s['taille_exacte']:.5f}" for s in o["taille_exacte_ni_frontiere"]))
+    print(f"  calibration NI (facteurs du niveau nominal par nombre k d'hypotheses actives) : {o['ni_calibration_facteurs']}")
+    for k, v in o["bornes_ni_calibrees"].items(): print(f"  bornes NI CALIBREES (alpha/{k}) : " + " / ".join(f"{x:.3f}" for x in v))
+    for r in o["puissance_ni_marge_vrai_ecart"]: print(f"  NI marge retenue (calibree), d={r['discordance']:.2f}, vrai ecart {100 * r['vrai_ecart']:+.0f} pts, {r['niveau']} : puissance {r['puissance']:.3f} (sans futilite {r['puissance_sans_futilite']:.3f})")
+    for s in o["taille_exacte_ni_frontiere"]: print(f"  taille exacte NI a la frontiere, niveau {s['niveau']:.5f}, d {s['discordance']:.2f} : non calibree {s['taille_exacte_non_calibree']:.5f}, calibree {s['taille_exacte_calibree']:.5f}")
     for r in o["puissance_sup_mcnemar_sequentiel"]: print(f"  SUP d={r['discordance']:.2f} gain +{100 * r['gain']:.0f} pts niveau {r['niveau_unilateral']:.5f} : puissance (plan previsionnel) {r['puissance_plan_previsionnel']:.3f}, effectif moyen H1 {r['effectif_moyen_H1']:.0f}, bornes k {r['bornes_k']} sur D attendus {r['D_attendus']}")
     for r in o["garde_fou_faux_veto"]: print(f"  garde-fou : P(veto ponctuel | ecart de survie nul, d=0,30) a n={r['n']} : {r['P_veto_ponctuel_survie_si_ecart_nul_d030']:.4f}")
 
@@ -417,7 +453,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Regles de decision pre-enregistrees it2/it2b (docs/PREREGISTRATION_IT2.md)")
     ap.add_argument("--look", type=int); ap.add_argument("--arm", action="append", default=[], help="nom=fichier1[,fichier2,...] (un fichier eval_big par bloc)")
     ap.add_argument("--plan", action="store_true"); ap.add_argument("--sel74-dir", default=str(pathlib.Path(__file__).resolve().parents[2] / "benchmarks"))
+    ap.add_argument("--calibrate", action="store_true", help="recalcule la calibration NI pre-enregistree (~4 min CPU) et la compare a PREREG")
     ap.add_argument("--json", action="store_true"); a = ap.parse_args(argv)
+    if a.calibrate:
+        c = calibrate_ni(); print(json.dumps({"calcule": c, "prereg": PREREG["ni_calibration"]["facteurs"], "identique": c == PREREG["ni_calibration"]["facteurs"]})); return 0
     if a.plan:
         o = plan(a.sel74_dir); print(json.dumps(o, indent=1, default=float)) if a.json else _print_plan(o); return 0
     if a.look is None or not a.arm: ap.error("--look et au moins deux --arm requis (ou --plan)")

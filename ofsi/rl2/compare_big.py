@@ -77,8 +77,35 @@ def mde_line(b, c, n, mde, alpha=0.05, target=0.8):
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true"); ap.add_argument("--allow-horizon-mismatch", action="store_true", help="force une comparaison a horizons differents (a etiqueter NON COMPARABLE)")
     ap.add_argument("--mde", type=float, default=None, help="gain absolu minimal d'interet (fraction, 0 < G <= 1) : signale une puissance insuffisante (additif, sans effet sur le test)")
-    ap.add_argument("--mde-power", type=float, default=0.8); ap.add_argument("--mde-alpha", type=float, default=0.05); a = ap.parse_args(argv)
+    ap.add_argument("--mde-power", type=float, default=0.8); ap.add_argument("--mde-alpha", type=float, default=0.05)
+    ap.add_argument("--decision-rules", default=None, metavar="HYP", help="ADDITIF (STR-078) : ajoute APRES la sortie habituelle le verdict pre-enregistre de l'hypothese HYP "
+                    "(it2_vs_v5, it2b_vs_v5, it2_vs_e08, it2b_vs_e08, it2_vs_it2b ; docs/PREREGISTRATION_IT2.md) via ofsi/rl2/decision_rules.py ; code 7 si REFUS")
+    ap.add_argument("--look", type=int, default=1, help="avec --decision-rules : numero du regard (1, 2, 3 = 108, 216, 324 paires)")
+    ap.add_argument("--dr-ref-more", nargs="*", default=[], help="avec --decision-rules : blocs supplementaires du bras REF (76 M, 77 M)")
+    ap.add_argument("--dr-cand-more", nargs="*", default=[], help="avec --decision-rules : blocs supplementaires du bras CAND")
+    a = ap.parse_args(argv)
     if a.mde is not None and not 0 < a.mde <= 1: ap.error("--mde est une FRACTION dans ]0, 1] (0.10 = 10 points)")
+    if a.decision_rules is None: return _compare(a)
+    rc = 0
+    try: _compare(a)
+    finally: rc = decision_block(a)
+    if rc: raise SystemExit(rc)
+
+
+def decision_block(a):
+    """Verdict pre-enregistre (decision_rules.verdict) imprime APRES la sortie habituelle ; import paresseux ; retourne 7 si REFUS, 0 sinon."""
+    import pathlib
+    if str(pathlib.Path(__file__).resolve().parents[2]) not in sys.path: sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+    from ofsi.rl2 import decision_rules as DR
+    try: _, res = DR.verdict([a.ref] + list(a.dr_ref_more), [a.cand] + list(a.dr_cand_more), a.look, a.decision_rules)
+    except DR.Refus as e:
+        print(f"REGLES DE DECISION : REFUS : {e}", flush=True); return DR.Refus.code
+    h = next(x for x in DR.PREREG["hypotheses"] if a.decision_rules in (x["id"], x["nom"]))
+    res = dict(res, hypotheses=[x for x in res["hypotheses"] if x["id"] == h["id"]])
+    print(DR.format_report(res), flush=True); return 0
+
+
+def _compare(a):
     dr, dc = json.load(open(a.ref)), json.load(open(a.cand)); check_profiles(dr, dc, a.allow_profile_mismatch); check_horizon(dr, dc, a.allow_horizon_mismatch)
     for w in identity_warnings(dr, dc): print("identite differente (non bloquant) : " + w)
     R, C = load(a.ref), load(a.cand); ids = sorted(set(R) & set(C))
