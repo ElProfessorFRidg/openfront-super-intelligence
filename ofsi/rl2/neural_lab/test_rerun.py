@@ -133,7 +133,7 @@ def test_engine(ckpt):
     check("nstart_fix_0_reproduit_ancien_defaut", vals[False][0] > 1.5 and vals[False][1] == 1, str(vals[False]))
     if not ckpt: print("SKIP familles moteur (--ckpt absent)"); return
     m = load_model(ckpt)
-    sp = F.load_spec(SC / "cible_faible_v1.json"); sp["setup"]["max_setup_decisions"] = 60; ok = False
+    sp = F.load_spec(SC / "cible_faible_v2.json"); sp["setup"]["max_setup_decisions"] = 60; ok = False   # v2 (amendement 3) : la manipulation v1 par le neutre est inexecutable une fois la terre neutre epuisee
     for k in range(6):
         ex = FA.FamilyExecutor(sp, m)
         try:
