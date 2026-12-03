@@ -13,12 +13,13 @@ Bras (--arm) :
   city    : economie : si BUILD_City est legal (masque de type du moteur : or suffisant ET tuile candidate) et qu'e08 n'en emet pas, on ajoute un BUILD_City (tuile choisie au hasard parmi les candidates
             legales, RNG PRIVE) ; si la decision a deja M_SUB=3 ordres, on remplace le dernier ordre qui n'est ni attaque, ni bateau, ni construction (sinon on s'abstient) (composante (c))
   all     : hold + cap5 + city (bras de controle de somme, NON demande par le protocole minimal)
+  city2   : POST HOC (ajoute apres avoir constate que `city` ne s'applique presque jamais) : en plus de `city`, les BUILD_* autres que City et UPGRADE sont supprimes (l'or n'est depense qu'en villes)
 Usage : OFSI_OBS=v3 OFSI_FRACS=fine OFSI_SPAWNFEAT=share python ofsi/rl2/diag_composantes.py --id 19 --k1 93 --arm hold --seed 1 --out reports/diag_composantes/runs/c_19_k93_hold_s1.json.gz"""
 import sys, os, json, time, pathlib, argparse, gzip, random
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 E08 = "spawngreedy:runs/_snap/spawn_it1_e08.pt"
-ARMS = ("ctrl", "capped", "cap5", "hold", "city", "all")
+ARMS = ("ctrl", "capped", "cap5", "hold", "city", "all", "city2")
 RESERVED_MAPS = ("GiantWorldMap", "Australia", "MiddleEast")
 
 
@@ -43,7 +44,7 @@ def main():
         except Exception as e: log.append({"erreur_log": str(e)[:100]})
         return r
     E2.Session.apply = apply
-    events = []; counts = {}
+    events = []; counts = {}; costs_vus = []
     def cnt(k, n=1): counts[k] = counts.get(k, 0) + n
 
     class Component:
@@ -89,7 +90,13 @@ def main():
                         else: cnt("cap5_" + nm + "_deja_sous_la_borne")
                     new.append((t, ptr, par))
                 out = new
-            if arm in ("city", "all"):
+            if arm == "city2":                                                         # POST HOC (ajoute apres avoir vu que `city` ne s'applique presque jamais, l'or etant < au cout d'une ville) : l'or n'est plus depense qu'en villes
+                keep = []
+                for t, ptr, par in out:
+                    if (S.TYPES[t].startswith("BUILD_") and S.TYPES[t] != "BUILD_City") or S.TYPES[t] == "UPGRADE": cnt("city2_depense_autre_supprimee_" + S.TYPES[t]); continue
+                    keep.append((t, ptr, par))
+                out = keep
+            if arm in ("city", "all", "city2"):
                 Tc = S.T["BUILD_City"]
                 if obs["type_mask"][Tc] and not any(t == Tc for t, _, _ in out):
                     sl = [int(x) for x in np.flatnonzero(obs["ptr_mask"][Tc])]; ptr = self.rng.choice(sl); prot = {S.T["ATTACK_NEUTRAL"], S.T["ATTACK_PLAYER"], S.T["BOAT"]}
@@ -99,14 +106,18 @@ def main():
                         if j is not None: out[j] = (Tc, ptr, 0); cnt("city_remplace")
                         else: cnt("city_impossible_decision_pleine")
                     events.append({"n": self.n, "k": "city", "or": round(float(s["gold"]))})
-                elif not obs["type_mask"][Tc]: cnt("city_non_legal")
+                elif not obs["type_mask"][Tc]:                                         # journalisation seule (aucun effet sur la decision) : pourquoi BUILD_City n'est pas legal
+                    cnt("city_non_legal"); cost = costs.get("City")
+                    if cost is None or float(s["gold"]) < float(cost): cnt("city_non_legal_or_insuffisant")
+                    else: cnt("city_non_legal_sans_tuile")
+                    if cost is not None: costs_vus.append(float(cost))
             return out
     ER.SwitchAgent = Component
     agent = f"switch:0:{a.agent}|{('capped:' + a.agent.split(':', 1)[1]) if a.arm == 'capped' else a.agent}"
     t0 = time.time(); r = EB.play((spec, agent, a.horizon)); dt = round(time.time() - t0)
     res = {"protocole": "diag_composantes", "id": a.id, "K1": a.k1, "bras": a.arm, "graine_decodage": a.seed, "horizon": a.horizon, "agent_demande": a.agent, "agent_eval": agent, "rng": "corrige (defaut)", "spec": spec, "secondes": dt,
            "resultat": {k: r.get(k) for k in ("end", "win", "steps", "tick", "spawn", "tuiles_hist", "tuiles_max_observees", "rang", "part_territoire", "ledger", "error")}, "integrite": r.get("integrite"),
-           "composante": {"compteurs": counts, "evenements": events[:200], "n_evenements": len(events)}, "trajectoire": log}
+           "composante": {"cout_city_vu_min_max": ([min(costs_vus), max(costs_vus)] if costs_vus else None), "compteurs": counts, "evenements": events[:200], "n_evenements": len(events)}, "trajectoire": log}
     p = pathlib.Path(a.out); p.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(res, default=lambda o: float(o) if hasattr(o, "__float__") else str(o)).encode()
     with (gzip.open(p, "wb") if p.suffix == ".gz" else open(p, "wb")) as f: f.write(data)

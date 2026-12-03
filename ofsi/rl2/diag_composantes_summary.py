@@ -5,7 +5,7 @@ import json, gzip, pathlib, collections, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]; DC = ROOT / "reports/diag_composantes"; DM = ROOT / "reports/diag_morts"
 KEYS = ("tick", "tiles", "troops", "gold", "units")
-ARMS = ("ctrl", "capped", "cap5", "hold", "city", "all")
+ARMS = ("ctrl", "capped", "cap5", "hold", "city", "all", "city2")
 
 
 def load(p): return json.loads((gzip.open(p, "rb") if str(p).endswith(".gz") else open(p, "rb")).read())
