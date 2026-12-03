@@ -63,6 +63,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--id", type=int, required=True); ap.add_argument("--maps", default="Europe,NorthAmerica,Asia"); ap.add_argument("--bots", default="20,100")
     ap.add_argument("--games", type=int, default=5); ap.add_argument("--seed0", type=int, default=72000000); ap.add_argument("--horizon", type=int, default=400); ap.add_argument("--warm", action="store_true"); ap.add_argument("--out", required=True)
     ap.add_argument("--world-every", type=int, default=10, help="releve du monde entier toutes les W decisions (0 = jamais)")
+    ap.add_argument("--spawn-only", action="store_true", help="CONTREFACTUEL (pas une lecture seule) : a la decision d'apparition, ne transmettre au moteur que l'ordre SPAWN (les autres actions emises sont jetees APRES le decodage : le flux RNG de l'agent est inchange)")
     ap.add_argument("--spawn-at", default=None, help="X,Y : force l'apparition sur le candidat le plus proche (meme redirection que diag_deaths.py)"); a = ap.parse_args()
     if a.seed0 >= 82000000: sys.exit("graines reservees (>= 82 000 001) interdites")
     from ofsi.rl2 import eval_big as EB, env2 as E2
@@ -76,6 +77,11 @@ def main():
             if cands and any(x[0] == S.T["SPAWN"] for x in actions):
                 j = min(range(len(cands)), key=lambda j: (cands[j][0] - sx) ** 2 + (cands[j][1] - sy) ** 2)
                 actions = [((t, o0 + j, par) if t == S.T["SPAWN"] else (t, p, par)) for t, p, par in actions]; log.append({"spawn_force": [cands[j][0], cands[j][1]], "demande": [sx, sy]})
+        if a.spawn_only and (self.cur[0].get("spawnPhase")):
+            from ofsi.rl2 import space as S
+            kept = [x for x in actions if x[0] == S.T["SPAWN"]]
+            if len(kept) != len(actions): log.append({"spawn_only_jete": [S.TYPES[x[0]] for x in actions if x[0] != S.T["SPAWN"]]})
+            actions = kept
         r = orig_apply(self, actions); ctr["n"] += 1
         try:
             from ofsi.rl2 import space as S
@@ -91,7 +97,7 @@ def main():
         for part in a.agent.split("|"):
             if part.endswith(".pt"): make_agent(part.split(":", 1)[1] if ":" in part else part)
     t0 = time.time(); r = EB.play((spec, a.agent, a.horizon)); dt = round(time.time() - t0)
-    res = {"agent_demande": a.agent, "spawn_at": a.spawn_at, "warm": a.warm, "rng_legacy": os.environ.get("OFSI_RNG_LEGACY", "") == "1", "spec": spec, "secondes": dt, "world_every": a.world_every,
+    res = {"agent_demande": a.agent, "spawn_at": a.spawn_at, "warm": a.warm, "rng_legacy": os.environ.get("OFSI_RNG_LEGACY", "") == "1", "spawn_only": a.spawn_only, "spec": spec, "secondes": dt, "world_every": a.world_every,
            "resultat": {k: r.get(k) for k in ("end", "win", "steps", "tick", "spawn", "tuiles_hist", "tuiles_max_observees", "error")}, "integrite": r.get("integrite"), "trajectoire": log, "monde": wlog}
     p = pathlib.Path(a.out); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(res, default=lambda o: float(o) if hasattr(o, "__float__") else str(o)), encoding="utf-8")
     print(a.agent, "id", a.id, spec["map"], spec["bots"], "->", r.get("end"), "decisions", r.get("steps"), "tick", r.get("tick"), f"{dt}s", (r.get("error") or "")[:300], flush=True)

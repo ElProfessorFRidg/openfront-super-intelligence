@@ -28,5 +28,10 @@ def jobs(horizon=400):
     return out
 
 
+def jobs_cf():
+    """CONTREFACTUEL (pas une lecture seule) : e08 a sa propre apparition, mais seul l'ordre SPAWN est transmis au moteur a la decision d'apparition (--spawn-only)."""
+    return [(f"rev_e08_spawnonly_{i}.json", i, E08, ["--spawn-only"], "OFSI_RNG_LEGACY=1" if i in (2, 4) else "") for i in IDS]
+
+
 if __name__ == "__main__":
-    for o, i, ag, opt, env in jobs(): print(env or "-", ag, i, o, *opt)
+    for o, i, ag, opt, env in (jobs_cf() if sys.argv[1:] == ["cf"] else jobs()): print(env or "-", ag, i, o, *opt)

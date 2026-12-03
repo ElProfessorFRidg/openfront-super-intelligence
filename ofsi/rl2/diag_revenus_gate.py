@@ -19,7 +19,7 @@ def check(p):
 
 
 def main():
-    files = [pathlib.Path(f) for f in sys.argv[1:]] or sorted((RV / "runs").glob("rev_*.json"))
+    files = [pathlib.Path(f) for f in sys.argv[1:]] or sorted(f for f in (RV / "runs").glob("rev_*.json") if f.stem[4:].rsplit("_", 1)[0] in REF)
     rows = [check(p) for p in files]; (RV / "gate.json").write_text(json.dumps(rows, indent=1))
     for r in rows: print(r["fichier"], "compares", r["etats_compares"], "identiques" if r["identiques"] else "ECART " + json.dumps(r["premier_ecart"]))
     print("portes passees", sum(r["identiques"] for r in rows), "sur", len(rows))

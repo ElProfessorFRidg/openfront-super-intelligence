@@ -91,8 +91,9 @@ def at(run, d):
 
 def main():
     ids = sorted({int(p.stem.rsplit("_", 1)[1]) for p in RUNS.glob("rev_*.json")}); out = {"fenetre_max_decisions": W, "paires": []}
-    tot = {k: collections.defaultdict(lambda: collections.Counter()) for k in ("A", "B")}
-    for pair, (ka, kb) in (("A", ("e08_own", "v5_at_e08")), ("B", ("e08_at_v5", "v5_own"))):
+    tot = {k: collections.defaultdict(lambda: collections.Counter()) for k in ("A", "B", "C", "D")}
+    # C et D : CONTREFACTUEL (e08_spawnonly = e08 a sa apparition, seul l'ordre SPAWN transmis au moteur) ; "e08" = premier terme de la paire, "v5" = second terme (dans C : e08 sans embargo ; dans D : v5 meme apparition)
+    for pair, (ka, kb) in (("A", ("e08_own", "v5_at_e08")), ("B", ("e08_at_v5", "v5_own")), ("C", ("e08_own", "e08_spawnonly")), ("D", ("e08_spawnonly", "v5_at_e08"))):
         for i in ids:
             ra, rb = load(ka, i), load(kb, i)
             if ra is None or rb is None: continue
@@ -119,13 +120,27 @@ def main():
                 t["decisions_avec_port"] += s["decisions_avec_port"]; t["decisions_port_sans_navire"] += s["decisions_port_sans_navire"]; t["niveau_port_decisions"] += s["niveau_port_decisions"]; t["plancher_recu_sans_navire_propre"] += s["paiements_commerce"]["plancher_recu_sans_navire_propre"]
                 t["paiements_n"] += s["paiements_commerce"]["decisions_avec_paiement"]; t["autres_avec_elimination"] += s["autres_positifs_avec_elimination"]; t["autres_sans_elimination"] += s["autres_positifs_sans_elimination"]; t["autres_negatifs"] += s["autres_negatifs"]
                 for k in ("navires_commerce", "ports", "niveaux_ports", "villes", "usines", "tuiles", "troupes", "voisins_frontaliers", "voisins_nations", "nations_vivantes", "allies", "sous_attaque_part", "partenaires_commerce_ratio", "nations_embargo_contre_moi", "nations_commerce_possible", "nations_listees", "nations_relation_hostile", "nations_relation_amicale"): t["moy_" + k] += s["moy"][k] * s["decisions"]
+    # verification de la formule du travail : sur tous les pas ou ni commerce, ni train, ni piraterie, ni elimination d'un joueur, le gain du pas vaut EXACTEMENT 100 x ticks
+    chk = collections.Counter()
+    for f in sorted(RUNS.glob("rev_*.json")):
+        rows = econ_rows(json.loads(f.read_text()))
+        for a_, b_ in zip(rows, rows[1:]):
+            if b_["trade"] == a_["trade"] and b_["train"] == a_["train"] and b_["piracy"] == a_["piracy"] and b_["nOthers"] == a_["nOthers"] and a_["alive"] and b_["alive"]:
+                chk["pas_sans_autre_source"] += 1; chk["egal_100_par_tick"] += int(b_["earned"] - a_["earned"] == 100 * (b_["tick"] - a_["tick"]))
+    out["verification_formule_travail"] = dict(chk)
+    cnt = collections.defaultdict(collections.Counter)      # parties avec au moins un revenu de commerce / de train dans la fenetre
+    for r in out["paires"]:
+        for w in ("e08", "v5"):
+            c = cnt[r["paire"] + "_" + w]; c["parties"] += 1; c["commerce_positif"] += int(r[w]["gagne"]["commerce"] > 0); c["trains_positifs"] += int(r[w]["gagne"]["trains"] > 0)
+    out["parties_avec_revenu"] = {k: dict(v) for k, v in cnt.items()}
     out["totaux"] = {p: {w: dict(c) for w, c in d.items()} for p, d in tot.items()}
     for p in out["totaux"]:
         for w, c in out["totaux"][p].items():
             for k in [k for k in c if k.startswith("moy_")]: c[k] = round(c[k] / max(1, c["decisions"]), 2)
     (RV / "summary.json").write_text(json.dumps(out, indent=1))
     L = []
-    for pair, title in (("A", "A : apparition d'e08 (e08_own vs v5_at_e08)"), ("B", "B : apparition de v5 (e08_at_v5 vs v5_own)")):
+    for pair, title in (("A", "A : apparition d'e08 (e08_own vs v5_at_e08)"), ("B", "B : apparition de v5 (e08_at_v5 vs v5_own)"), ("C", "C (contrefactuel) : e08_own [1er] vs e08 sans les ordres parasites a l'apparition [2e]"),
+                        ("D", "D (contrefactuel) : e08 sans ordres parasites [1er] vs v5 meme apparition [2e]")):
         L.append(f"== {title} ==")
         L.append("id   fen | gagne e08 (commerce/trains/pirat/travail/autres) | gagne v5 (idem) | villes ports usines navires fin e08 | v5")
         for r in [r for r in out["paires"] if r["paire"] == pair]:
