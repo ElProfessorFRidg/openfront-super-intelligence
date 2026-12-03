@@ -76,7 +76,64 @@ Lecture : dans le régime corrigé, la réaction (moins d'agression) passe presq
 
 ## 5. Nouvelles familles [M]
 
-@@FAMILLES@@
+Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le slot 1, politique libre, snapshot, RNG commun, portes de fidélité, sham). Contrastes au 1er sous-pas à S+1, Holm par famille, puis Holm global (§7). Suivi 20–30 décisions × 2 répétitions RNG : EXPLORATOIRE.
+
+### 5.1 Cible faible / piège
+
+**v1 : manipulation inexécutable [M]**
+- Run v1 (e08, 72 graines, voir `scenarios/cible_faible_v1.json`) : 21 bifurcations, **0 paire valide**.
+- L'adversaire ordonne ATTACK_NEUTRAL à 90 % et l'ordre passe le masque de `space.py`, qui n'exige pas de frontière avec le neutre. Mais le moteur ne l'exécute jamais : les troupes de l'adversaire sont identiques en W et F à S+1 (21/21), et ses tuiles restent figées pendant tout le suivi.
+- Cause : plus de terre neutre adjacente. Avec n_start corrigé, la politique remplit la carte bien plus vite.
+- Données gardées : `rerun/cible_e08_eu_m1ns1*`. L'extension a été arrêtée après 1 min.
+
+**v2 (amendement 3, pré-enregistré avant tout run v2, commit 038bbfd)**
+- Seule la manipulation change : l'adversaire envoie 90 % de ses troupes sur un joueur **tiers** au lieu du neutre.
+- Le critère pré-traitement exige l'existence d'un tel tiers.
+- Graines, bras, contrastes, tests primaires et exclusions sont identiques à v1.
+
+**cible_faible_v2, e08, Europe [M]**
+- Instances : 21 bifurcations, 21/21 paires valides, 0 exclusion. Troupes de l'adversaire à S+1 : W ≈ 7 % de F. Sham 21/21, fidélité 21/21.
+
+| Contraste (n = 21) | valeur | log-odds ATTACK_PLAYER(adversaire) vs STOP | fraction espérée ATTACK_PLAYER | Holm famille |
+|---|---|---|---|---|
+| W_faible − F_fort | **+0,278 [+0,226 ; +0,329]**, 20/1, p 2,1e-5 | **+30,7 [+21,1 ; +40,6]**, 20/1, p 2,1e-5 | **−0,440 [−0,491 ; −0,396]**, 0/21, p 9,5e-7 | 3/3 rejets |
+| P_piege − W_faible | 0 (observations identiques 21/21, par construction) | 0 | 0 | — |
+
+- Exploratoire, W − F :
+  - P(ATTACK_PLAYER) +0,086 (20/1) ;
+  - P(pointeur = adversaire | ATTACK_PLAYER) **+0,48** [+0,29 ; +0,67], 15/0 ;
+  - fraction espérée ATTACK_NEUTRAL −0,17 (0/21).
+  - Lecture : quand l'adversaire se vide, la politique l'attaque beaucoup plus souvent, avec une fraction plus petite, et sa valeur monte.
+- Observations W ≠ F : jetons joueurs 21/21 (l'adversaire, et aussi le tiers attaqué : covariable), self 3/21, attaques 2/21, grille 3/21.
+- Patching par groupe : copier les jetons **joueurs** de W dans F récupère 1,00 du log-odds d'attaque de l'adversaire et 0,16 de la valeur ; self, attaques, grille et unités récupèrent 0.
+- Suivi (exploratoire, 21 × 2) :
+  - W − F : attaques de la politique sur l'adversaire +4,9 [+3,7 ; +6,2] sur 20 décisions ; tuiles de l'adversaire −1 059 [−2 360 ; +136] ; tuiles de la politique −27 [−756 ; +699] ; aucune mort.
+  - P − W : la politique attaque l'adversaire 2,9 fois de moins (−3,9 ; −2,1), car le piège la fait réagir après S+1, quand les troupes reviennent. Tuiles de la politique −9 [−606 ; +579].
+  - **Le piège n'est pas démontré coûteux** à cette échelle.
+- **Piège** : par construction, la politique ne peut pas le distinguer à S+1, puisque l'observation est identique. Aucune représentation interne ne peut donc anticiper le rappel. La seule question testable est la réaction après le rappel, et le suivi ne montre aucun coût mesurable.
+
+### 5.2 Invasion navale (`scenarios/invasion_navale_v1.json`)
+
+**e08, Europe [M]**
+- Instances : 35 bifurcations, 28 paires valides (7 exclues : aucun transport en mer à S+1). Sham 35/35, fidélité 35/35.
+- Atterrissage observé (attaque de l'adversaire visible dans l'observation de la politique, répétition 0) : 22/28, décision médiane ≈ 13 après S. T_terre jouable : 13/28.
+
+| Contraste | valeur | log-odds agressif vs STOP | Holm famille |
+|---|---|---|---|
+| N_naval − C_none à S+1 (n = 28) | **+0,108 [+0,049 ; +0,172]**, 23/5, p 9e-4 | +0,67 [+0,15 ; +1,42], 15/13, p 0,85 | rejet / non rejet |
+| N_naval − C_none à l'atterrissage (n = 23) | **+0,151 [+0,081 ; +0,224]**, 20/3, p 5e-4 | −1,61 [−3,42 ; −0,05], 9/14, p 0,40 | rejet / non rejet |
+
+- Observations N ≠ C à S+1 : **uniquement les jetons joueurs (28/28)** et la banque de candidats ; self 0/28, attaques 0/28, unités 0/28.
+  - Le transport en mer n'est **pas observé** : v3 n'encode pas les unités ennemies.
+  - La politique ne voit que la baisse des troupes de l'adversaire, qui a embarqué ses troupes.
+  - Patching : jetons joueurs = 1,00 (valeur et log-odds) ; tous les autres groupes = 0.
+- Exploratoire :
+  - log-odds ATTACK_PLAYER(adversaire) vs STOP **+25,8** (13/0, là où le pointeur est légal) : réaction de « cible faible », la même que §5.1 ;
+  - à l'atterrissage, P(BUILD Defense Post) +0,030 (15/1, p 5e-4) et P(ATTACK_NEUTRAL) −0,10 (4/19) ;
+  - suivi 20 décisions, N − C : tuiles de la politique −568 [−1 092 ; −79] ; aucune mort ; attaques de la politique sur l'adversaire +0,70.
+- **Escorte : non testable.** L'action d'escorte n'existe que dans le profil v4 avec `OFSI_ESCORT=1` (`space.py`, l. 21–26), alors que les trois checkpoints étudiés sont v3. De plus, l'observation v3 ne contient que les unités propres (`st["units"]`) et aucune unité ennemie. Aucune « représentation du besoin d'escorte » ne peut être mesurée. Ce n'est pas un résultat négatif, c'est une question hors du périmètre du modèle.
+
+@@FAMILLES_E07@@
 
 ## 6. Sondes : le réseau représente-t-il menace, faiblesse de cible, besoin d'escorte AU-DELÀ de ses entrées ? [M]
 
