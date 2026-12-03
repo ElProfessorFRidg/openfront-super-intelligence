@@ -32,6 +32,11 @@ T = {n: i for i, n in enumerate(TYPES)}
 PARAM_TYPES = {T["ATTACK_NEUTRAL"], T["ATTACK_PLAYER"], T["BOAT"], T["DONATE_GOLD"], T["DONATE_TROOPS"], T["EMOJI"]} | ({T[ESC_TYPE]} if ESCORT else set())
 # EMOJI : le parametre choisit parmi les 5 emojis a EFFET DE JEU sur les nations (index plat dans emojiTable) : paix, coeur, applaudissements, clown (-10 relation), doigt d'honneur (-100)
 EMOJI_IDX = [27, 48, 16, 11, 14]
+def param_valid_table():
+    """[NT, len(FRACS)] bool : indices de parametre LEGAUX par type (STR-082). Defaut : tous ; EMOJI : len(EMOJI_IDX) premiers."""
+    v = [[True] * len(FRACS) for _ in range(NT)]
+    v[T["EMOJI"]] = [i < len(EMOJI_IDX) for i in range(len(FRACS))]
+    return v
 USES_PARAM = np.zeros(NT, bool); USES_PARAM[list(PARAM_TYPES)] = True
 NO_PTR = {T["STOP"], T["ATTACK_NEUTRAL"], T["EMBARGO_ALL_ON"], T["EMBARGO_ALL_OFF"]}
 BUILD_KINDS = ["City", "Port", "Defense Post", "Factory", "SAM Launcher", "Missile Silo"]

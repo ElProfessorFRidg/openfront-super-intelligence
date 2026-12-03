@@ -246,7 +246,7 @@ Un enregistrement par proposition contient : professeur@version, `lineage = teac
 | Famille | Pourquoi elle | Écart prouvé (FAIT) | Ce qui manque |
 |---|---|---|---|
 | Prévention d'effondrement / réserve | 11 morts sur 11 : attaque terrestre d'une nation plus forte (`DIAGNOSTIC_MORTS_PRECOCES.md:38`). Le paquet v5 est celui qui a fait gagner la survie (`JOURNAL.md:686`). | v5 59/66 contre v2 39/66. Au point K_A, chute évitée 19/21 pour v5 contre 13/21 pour les témoins. À 1 tuile, aucune politique ne reconquiert (3/21 des deux côtés). | Une option de sortie à petit territoire ; abandon des ordres nuls. |
-| Économie / améliorations | v5 1 116 UPGRADE contre 220 pour e08 (sel74). | L'écart d'or vient à 92 % du commerce, causé par l'embargo parasite (`DIAGNOSTIC_REVENUS.md:6-9`). L'écart d'UPGRADE est **en aval** du revenu. | Une règle d'amélioration fondée sur l'effet exact (+250 k de max par niveau de ville ; une chance de navire par niveau de port, seulement avec des partenaires). |
+| Économie / améliorations | v5 1 116 UPGRADE contre 220 pour e08 (sel74). | L'écart d'or vient à 92 % du commerce, causé par l'embargo parasite (`DIAGNOSTIC_REVENUS.md:6-9`). L'écart d'UPGRADE est **peut-être** en aval du revenu : HYPOTHÈSE NON MESURÉE sur sel74 post-MASKSTOP (DIAGNOSTIC_REVENUS étudie les anciennes morts n=11 et une intervention spawn-only ; les 220 ordres persistent sans embargo parasite au spawn ; STR-083 §C). | Une règle d'amélioration fondée sur l'effet exact (+250 k de max par niveau de ville ; une chance de navire par niveau de port, seulement avec des partenaires). |
 | Naval / escorte | 0 navire de guerre chez v5 (0 décision sur 207 676 démos, 0 sur sel74). Places de transport pleines à 1 tuile. | Seule preuve sur l'issue des transports : le scénario instrumenté (overrides, pilote scripté). Le profil naval v4 a nui (−0,125). | Des états authentiques avec danger visible. L'utilité de l'escorte n'est pas établie. |
 
 ## 4. Fiches pilotes (texte complet : `ofsi/rl2/academy/specs/*.json`)
@@ -433,7 +433,7 @@ Ce qui **n'existe pas** et que les fiches demandent :
 - Un « généraliste » ou arbitre entre compétences, ou des quotas de fréquence par type pour « couvrir les 32 types ». La couverture n'est pas un objectif. TARGET_PLAYER, ALLY_REJECT, EMBARGO_ON et EMOJI n'ont **aucune** fiche, car leur seul usage mesuré est nuisible ou cosmétique.
 - Compter un hybride v5 + compétence comme une victoire neuronale. Il est de lignée `teacher` et exclu de Zero.
 - Réutiliser les graines 72-77 M ou ≥ 80 M pour régler les fiches.
-- Conclure que l'écart d'UPGRADE (1 116 contre 220) est une cause de défaite. D'après `DIAGNOSTIC_REVENUS`, c'est un effet du revenu.
+- Conclure que l'écart d'UPGRADE (1 116 contre 220) est une cause de défaite. Le lien avec le revenu est une hypothèse (STR-083 §C), non une conclusion mesurée sur sel74 corrigé.
 
 ## 6. Code, tests, reproduction
 

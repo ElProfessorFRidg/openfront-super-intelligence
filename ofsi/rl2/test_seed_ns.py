@@ -23,6 +23,13 @@ def test_legacy_default_unchanged():
     assert episode_seed("w", 1) == "w00000001"
 
 
+def test_selfplay_namespace():
+    from ofsi.rl2.vecselfplay import selfplay_seed
+    assert selfplay_seed("", 1) == "sp00000001"                      # legacy inchange
+    a = {selfplay_seed("s0u0-", c) for c in range(1, 50)}; b = {selfplay_seed("s0u157-", c) for c in range(1, 50)}; c = {selfplay_seed("s1u0-", c) for c in range(1, 50)}
+    assert len(a) == 49 and not (a & b) and not (a & c) and not (b & c)    # STR-083 B : deux runs / reprises / graines d'entrainement ne collisionnent plus
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"): f(); print("ok", k)

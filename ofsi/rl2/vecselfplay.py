@@ -8,15 +8,20 @@ from ofsi.rl2.vecenv2 import potential, WIN_R, LOSS_R, SHAPE
 from ofsi.rl2.league import NeuralAgent
 
 
+def selfplay_seed(ns, counter):
+    return f"{ns}sp{counter:08d}"      # ns='' : format legacy sp%08d
+
+
 class VecSelfPlay2:
-    def __init__(self, n, cfg_fn, opp_ckpt, max_steps=1500, decide_every=20, opp_sample=True):
+    def __init__(self, n, cfg_fn, opp_ckpt, max_steps=1500, decide_every=20, opp_sample=True, seed_ns=""):
+        self.seed_ns = seed_ns      # STR-083 B : namespace de graines moteur ('' = legacy sp%08d, collisions possibles entre runs/reprises)
         self.n, self.cfg_fn, self.max_steps = n, cfg_fn, max_steps; self.ms = [MultiSession(2, decide_every, max_steps) for _ in range(n)]
         self.sess = [m.views[0] for m in self.ms]; self.opp = NeuralAgent(opp_ckpt, sample=opp_sample); self.pool = ThreadPoolExecutor(max_workers=n)
         self.pot = [0.0] * n; self.ep_ret = [0.0] * n; self.steps = [0] * n; self.cfg = [None] * n; self.all_obs = [None] * n; self.counter = 0
         self.obs = list(self.pool.map(self._start, range(n)))
 
     def _start(self, i):
-        self.counter += 1; cfg = self.cfg_fn(); self.cfg[i] = cfg; obs = self.ms[i].start(cfg, cfg.get("_seed") or f"sp{self.counter:08d}"); self.all_obs[i] = obs
+        self.counter += 1; cfg = self.cfg_fn(); self.cfg[i] = cfg; obs = self.ms[i].start(cfg, cfg.get("_seed") or selfplay_seed(self.seed_ns, self.counter)); self.all_obs[i] = obs
         self.pot[i] = 0.0; self.ep_ret[i] = 0.0; self.steps[i] = 0; return obs[0]
 
     def _one(self, i, actions):

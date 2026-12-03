@@ -34,6 +34,7 @@ def v4_arch():
     return {"obs": "v4", "views": list(V4_VIEWS), "grid_ch": S.G1C, "nv": S.NV, "n_naval": S.N_NAV, "fn": S.FN, "boatx": [S.BOATX_OFF, S.BOATX]}
 
 
+PARAMMASK = _os.environ.get("OFSI_PARAMMASK", "1") != "0"    # STR-082 : masque de parametres PAR TYPE (EMOJI : 5 indices valides sur 24). "0" = decodage legacy (rejeux)
 MASKSTOP = _os.environ.get("OFSI_MASKSTOP", "1") != "0"      # defaut ON : OFSI_MASKSTOP=0 restitue l'ancien decodage (checkpoints/benchmarks existants)
 
 class PolicyV2(nn.Module):
@@ -77,6 +78,7 @@ class PolicyV2(nn.Module):
         self.ptr_q, self.ptr_k = nn.Linear(d, d), nn.Linear(d, d)
         self.param_head = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, len(S.FRACS)))
         self.register_buffer("uses_param", torch.as_tensor(S.USES_PARAM))
+        self.register_buffer("param_valid", torch.as_tensor(S.param_valid_table()))     # [NT, len(FRACS)] domaine legal du parametre par type
         no_ptr = torch.zeros(S.NT, dtype=torch.bool); no_ptr[list(S.NO_PTR)] = True
         self.register_buffer("no_ptr", no_ptr)
         # --- PROFIL v4 (OPT-IN) : modules AJOUTES (aucun module v3 renomme ni redimensionne -> les poids v3 se copient tels quels, voir obs_v4.warm_start) ---
@@ -177,7 +179,9 @@ class PolicyV2(nn.Module):
             p = torch.where(has_ptr, p, torch.zeros_like(p))        # sans pointeur : indice 0 FORCE avant tout usage (sinon echantillonnage != reevaluation)
             lpp = pd.log_prob(p); enp = pd.entropy()
             sel = bank[torch.arange(B, device=dev), p]
-            par_l = self.param_head(torch.cat([q + temb, sel], -1)).float(); prd = _cat(par_l)
+            par_l = self.param_head(torch.cat([q + temb, sel], -1)).float()
+            if PARAMMASK: par_l = par_l.masked_fill(~self.param_valid[t], NEG)        # meme domaine pour echantillonnage, glouton, forcage par l'enseignant, logp/entropie
+            prd = _cat(par_l)
             if actions is None: pr = par_l.argmax(-1) if (greedy or greedy_params) else prd.sample()
             else: pr = actions["params"][:, k]
             lpr = prd.log_prob(pr); enr = prd.entropy(); has_par = alive & self.uses_param[t]
