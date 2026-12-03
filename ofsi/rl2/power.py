@@ -297,6 +297,126 @@ def mde_check(b, c, n_pairs, mde, alpha=0.05, target=0.8):
             "D_requis": dreq, "n_requis_stable": ss["n_stable"], "p": mcnemar_exact_p(b, c)}
 
 
+# ---------------------------------------------------------------- NON-INFERIORITE appariee (ADDITIF, STR-078 ; docs/PREREGISTRATION_IT2.md)
+# Rien ci-dessous ne modifie les fonctions precedentes ni leurs sorties (compare_big --mde inchange).
+
+def _phi_vec(x):
+    """Densite normale standard (vectorisee)."""
+    return np.exp(-0.5 * np.asarray(x, float) ** 2) / math.sqrt(2 * math.pi)
+
+
+_erfc_vec = np.frompyfunc(math.erfc, 1, 1)
+
+
+def _sf_vec(x):
+    """1 - Phi(x) (vectorisee, exacte via math.erfc)."""
+    return _erfc_vec(np.asarray(x, float) / math.sqrt(2)).astype(float) / 2
+
+
+def tango_z(b, c, n, delta0):
+    """Statistique du SCORE pour la difference appariee (Nam 1997 ; Tango 1998), H0 : Delta = p10 - p01 = delta0 (cand - ref, fraction).
+    b = cand-seul, c = ref-seul, n = paires. Variance sous H0 au maximum de vraisemblance CONTRAINT (p10 = p01 + delta0) :
+    p01~ = (B + sqrt(B^2 - 8 n c dl (1 + dl))) / (4 n), dl = -delta0, B = b + c + 2 n dl - b dl + c dl ; Z = (b - c - n delta0) / sqrt(n (2 p01~ - dl - dl^2)).
+    delta0 = 0 redonne le z de McNemar (b - c) / sqrt(b + c). Vectorisee (b, c tableaux numpy). Z grand = favorable a cand."""
+    b = np.asarray(b, float); c = np.asarray(c, float); n = float(n); dl = -float(delta0)
+    B = b + c + 2 * n * dl - b * dl + c * dl
+    p01 = (B + np.sqrt(np.maximum(B * B - 8 * n * c * dl * (1 + dl), 0.0))) / (4 * n)
+    var = 2 * p01 - dl - dl * dl; num = b - c - n * float(delta0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = num / np.sqrt(n * np.maximum(var, 1e-300))
+    return np.where(var > 1e-12, z, np.where(num > 0, np.inf, np.where(num < 0, -np.inf, 0.0)))
+
+
+@lru_cache(maxsize=256)
+def gs_bounds_normal(t_tuple, alpha, kind="obf", ngrid=2001):
+    """Bornes UNILATERALES (superieures) c_j d'un plan sequentiel de groupe NORMAL a depense d'alpha prefixee (Lan-DeMets ; `spending`) :
+    P_H0(Z_1 < c_1, ..., Z_{j-1} < c_{j-1}, Z_j >= c_j) = alpha(t_j) - alpha(t_{j-1}), Z_j = S(t_j)/sqrt(t_j), S mouvement brownien (correlations sqrt(t_i/t_j)).
+    Integration numerique deterministe (recurrence d'Armitage-McPherson-Rowe sur grille, trapezes) ; verifiee dans les tests contre les valeurs publiees
+    (O'Brien-Fleming de Lan-DeMets, alpha unilateral 0,025, 3 regards egaux : 3,71 / 2,51 / 1,99) et par simulation. alpha = niveau UNILATERAL."""
+    t = [float(x) for x in t_tuple]
+    if any(b <= a for a, b in zip(t, t[1:])) or not 0 < t[0] or t[-1] > 1 + 1e-12: raise ValueError("t_j strictement croissants dans ]0, 1]")
+    cum = [spending(x, alpha, kind) for x in t]
+    if t[-1] >= 1 - 1e-12: cum[-1] = alpha
+    cs = [_N.inv_cdf(1 - cum[0]) if cum[0] > 0 else math.inf]
+    lo = -10 * math.sqrt(t[-1]); hi0 = min(cs[0], 12.0) * math.sqrt(t[0])
+    u = np.linspace(lo, hi0, ngrid); f = _phi_vec(u / math.sqrt(t[0])) / math.sqrt(t[0])
+    w = np.full(ngrid, (hi0 - lo) / (ngrid - 1)); w[0] /= 2; w[-1] /= 2
+    for j in range(1, len(t)):
+        dt = t[j] - t[j - 1]; sd = math.sqrt(dt); target = cum[j] - cum[j - 1]; wf = w * f
+        rej = lambda cc: float((wf * _sf_vec((cc * math.sqrt(t[j]) - u) / sd)).sum())
+        a, bb = -10.0, 20.0
+        for _ in range(80):
+            m = (a + bb) / 2
+            if rej(m) > target: a = m
+            else: bb = m
+        cj = (a + bb) / 2; cs.append(cj)
+        if j < len(t) - 1:
+            hi = min(cj, 12.0) * math.sqrt(t[j]); s = np.linspace(lo, hi, ngrid)
+            f = (_phi_vec((s[:, None] - u[None, :]) / sd) / sd) @ wf; u = s
+            w = np.full(ngrid, (hi - lo) / (ngrid - 1)); w[0] /= 2; w[-1] /= 2
+    return tuple(cs)
+
+
+def score_rci(b, c, n, crit):
+    """Intervalle (repete) par INVERSION du score de Tango : {delta0 : -crit < Z(delta0) < crit}. Avec crit = borne c_j du regard j (niveau unilateral
+    alpha_loc), c'est l'IC repete de Jennison-Turnbull (bilateral 1 - 2 alpha_loc) ; avec crit = 1,96 un IC 95 % a taille fixe. Retourne (bas, haut)."""
+    f = lambda d0: float(tango_z(b, c, n, d0))
+
+    def solve(target):  # Z decroissant en delta0 ; cherche Z(delta0) = target
+        a, bb = -1.0 + 1e-9, 1.0 - 1e-9
+        if f(a) <= target: return a
+        if f(bb) >= target: return bb
+        for _ in range(100):
+            m = (a + bb) / 2
+            if f(m) > target: a = m
+            else: bb = m
+        return (a + bb) / 2
+    return (solve(crit), solve(-crit))
+
+
+def _trinomial(m, p10, p01):
+    """P(delta_b = i, delta_c = k) pour m paires (trinomiale), tableau (m+1) x (m+1), zero hors i + k <= m."""
+    i = np.arange(m + 1)[:, None]; k = np.arange(m + 1)[None, :]; r = m - i - k; ok = r >= 0
+    lf = _lfact(max(m, 64)); rr = np.where(ok, r, 0)
+    lg = lambda p, x: np.where(x > 0, x * (math.log(p) if p > 0 else -np.inf), 0.0)
+    with np.errstate(invalid="ignore"):
+        lp = lf[m] - lf[i] - lf[k] - lf[rr] + lg(p10, i) + lg(p01, k) + lg(1 - p10 - p01, rr)
+    return np.where(ok, np.exp(lp), 0.0)
+
+
+def _conv2(a, b):
+    s = (a.shape[0] + b.shape[0] - 1, a.shape[1] + b.shape[1] - 1)
+    return np.maximum(np.fft.irfft2(np.fft.rfft2(a, s) * np.fft.rfft2(b, s), s), 0.0)
+
+
+def ni_sequential(looks_n, margin, discord, gain, alpha, kind="obf", futility_looks=(), futility="ni"):
+    """Probabilites EXACTES (enumeration de la loi trinomiale des (b, c) cumules, convolution par blocs ; aucune simulation) d'un plan sequentiel
+    de NON-INFERIORITE apparie : au regard j (n_j paires), rejet de H0 : Delta <= -margin si tango_z(b, c, n_j, -margin) >= c_j (gs_bounds_normal, t_j = n_j / N).
+    Futilite NON contraignante aux regards `futility_looks` (indices 1..K) : « ni » = Delta_chapeau = (b - c)/n <= -margin ; « sup » = b <= c.
+    gain = vrai Delta (cand - ref) ; gain = -margin donne la TAILLE exacte du test (erreur de type I) a la frontiere de H0 pour cette discordance.
+    Retourne puissance (rejet cumule), rejet et futilite par regard, effectif moyen, bornes c_j."""
+    p10, p01 = _cells(gain, discord); N = looks_n[-1]; cs = gs_bounds_normal(tuple(n / N for n in looks_n), float(alpha), kind)
+    st = np.ones((1, 1)); prev = 0; out = []; tot = 0.0; ess = 0.0
+    for j, n in enumerate(looks_n):
+        st = _conv2(st, _trinomial(n - prev, p10, p01)); prev = n
+        b = np.arange(n + 1)[:, None]; c = np.arange(n + 1)[None, :]; valid = (b + c) <= n
+        R = valid & (tango_z(b, c, n, -margin) >= cs[j]); pr = float(st[R].sum()); st[R] = 0.0
+        pf = 0.0
+        if (j + 1) in futility_looks:
+            F = valid & (((b - c) / n <= -margin) if futility == "ni" else (b <= c)); pf = float(st[F].sum()); st[F] = 0.0
+        tot += pr; ess += n * (pr + pf); out.append({"regard": j + 1, "n": n, "c_j": cs[j], "rejet": pr, "futilite": pf, "rejet_cumule": tot})
+    ess += N * float(st.sum())
+    return {"marge": margin, "discordance": discord, "gain": gain, "alpha_unilateral": alpha, "kind": kind, "regards": out, "puissance": tot, "effectif_moyen": ess,
+            "futilite_regards": list(futility_looks)}
+
+
+def ni_fixed_power(n, margin, discord, gain, alpha, crit=None):
+    """Puissance exacte d'un test de NI a taille FIXE (rejet si tango_z >= crit, crit = z_{1-alpha} par defaut), pour verification croisee."""
+    crit = _N.inv_cdf(1 - alpha) if crit is None else crit; p10, p01 = _cells(gain, discord); P = _trinomial(n, p10, p01)
+    b = np.arange(n + 1)[:, None]; c = np.arange(n + 1)[None, :]
+    return float(P[((b + c) <= n) & (tango_z(b, c, n, -margin) >= crit)].sum())
+
+
 # ---------------------------------------------------------------- CLI
 
 def _fmt(x, nd=3): return "—" if x is None else (f"{x:.{nd}f}" if isinstance(x, float) else str(x))
@@ -317,7 +437,21 @@ def main(argv=None):
     ap.add_argument("--wilson", nargs=2, type=int, metavar=("K", "N"), help="IC 95 %% Wilson et Clopper-Pearson de k/n")
     ap.add_argument("--paired", nargs=4, type=int, metavar=("N11", "N10", "N01", "N00"), help="IC 95 %% Newcombe de la difference appariee + McNemar")
     ap.add_argument("--holm", help="liste de p-values : correction de Holm")
+    ap.add_argument("--ni-margin", type=float, default=None, help="ADDITIF : plan sequentiel de NON-INFERIORITE (score de Tango, bornes normales de --sequential, regards --looks-n) ; "
+                    "--alpha est alors UNILATERAL ; --gain = vrai ecart (0 = agents egaux ; -marge = taille exacte)")
+    ap.add_argument("--ni-futility", default="", help="regards (indices 1..K) de futilite non contraignante « Delta_chapeau <= -marge » (ex. 2)")
     ap.add_argument("--json", action="store_true"); a = ap.parse_args(argv)
+    if a.ni_margin is not None:
+        if not (a.sequential and a.looks_n): ap.error("--ni-margin exige --sequential et --looks-n")
+        ln = [int(x) for x in a.looks_n.split(",")]; fl = tuple(int(x) for x in a.ni_futility.split(",") if x.strip())
+        res = [ni_sequential(ln, a.ni_margin, a.discord, float(g), a.alpha, a.sequential, fl) for g in a.gain.split(",")]
+        if a.json: print(json.dumps(res, indent=1, default=float))
+        else:
+            for r in res:
+                print(f"NI marge {100 * r['marge']:.1f} pts, discordance {r['discordance']:.3f}, vrai ecart {100 * r['gain']:+.1f} pts, alpha unilateral {r['alpha_unilateral']:.5f}, {r['kind']}, futilite {r['futilite_regards']} : "
+                      f"P(rejet) = {r['puissance']:.4f}, effectif moyen {r['effectif_moyen']:.0f}")
+                for L in r["regards"]: print(f"    regard {L['regard']} n={L['n']} c_j={L['c_j']:.4f} rejet {L['rejet']:.4f} futilite {L['futilite']:.4f} cumule {L['rejet_cumule']:.4f}")
+        return {"ni": res}
     out = {}
     if a.mcnemar: out["mcnemar"] = {"b": a.mcnemar[0], "c": a.mcnemar[1], "p": mcnemar_exact_p(*a.mcnemar)}
     if a.wilson: out["ic"] = {"k": a.wilson[0], "n": a.wilson[1], "wilson": wilson(*a.wilson), "clopper_pearson": clopper_pearson(*a.wilson)}
