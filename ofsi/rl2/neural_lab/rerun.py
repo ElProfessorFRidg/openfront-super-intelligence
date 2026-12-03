@@ -272,8 +272,48 @@ def cmd_probes(a):
     json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
 
 
+# ================================================================== SYNTHESE : Holm GLOBAL sur les tests primaires pre-enregistres + critere GENERALISE
+def cmd_synthese(a):
+    from ofsi.rl2 import power as PW
+    tests, runs = [], {}
+    for spec in a.menace:                                   # nom|ckpt|carte=analyse.json
+        name, p = spec.split("=", 1); _, ck, carte = name.split("|"); an = json.load(open(p)); C = an["contrastes"]["A_massive-B_weak"]
+        runs[name] = {"famille": "menace", "ckpt": ck, "carte": carte, "n_paires": an.get("n_paires_valides"), "statuts": an.get("statuts")}
+        for k in PRIMARY:
+            tests.append({"run": name, "famille": "menace", "ckpt": ck, "carte": carte, "contraste": "A_massive-B_weak", "metrique": k, "moyenne": C[k].get("moyenne"), "ic95": C[k].get("ic95"),
+                          "signes(+,-)": [C[k].get("n_pos"), C[k].get("n_neg")], "p": C[k].get("p_exact_bilateral")})
+    for spec in a.familles:
+        name, p = spec.split("=", 1); _, ck, carte = name.split("|"); an = json.load(open(p))
+        runs[name] = {"famille": an["famille"], "ckpt": ck, "carte": carte, "n_paires": an.get("n_paires_valides"), "statuts": an.get("statuts"), "exclusions": len(an.get("exclusions", []))}
+        for t in an["tests_primaires"]:
+            C = an["contrastes"][t["contraste"]][t["metrique"]]
+            tests.append({"run": name, "famille": an["famille"], "ckpt": ck, "carte": carte, "contraste": t["contraste"], "metrique": t["metrique"], "moyenne": C.get("moyenne"), "ic95": C.get("ic95"),
+                          "signes(+,-)": [C.get("n_pos"), C.get("n_neg")], "p": t["p"]})
+    if a.q1:
+        q = json.load(open(a.q1)); k = next(kk for kk in q["comparaisons_par_graine"] if kk.startswith("ancien_v1 vs ") and kk.endswith(a.q1_stage)); m = q["comparaisons_par_graine"][k]["morts_avant_bifurcation_mcnemar"]
+        tests.append({"run": k, "famille": "menace", "ckpt": "e07", "carte": "Europe", "contraste": "Q1 morts avant bifurcation (v1 vs corrige)", "metrique": "mcnemar", "moyenne": None, "ic95": None,
+                      "signes(+,-)": [m["a_seul"], m["b_seul"]], "p": m["p_mcnemar_exact"]})
+    hol = PW.holm([t["p"] if t["p"] is not None else 1.0 for t in tests], 0.05)
+    for t, h in zip(tests, hol):
+        t["rejet_holm_global"] = bool(h["rejet"]); t["p_ajuste_global"] = h["p_ajuste"]
+        t["etiquette"] = "CAUSAL LOCAL" if t["rejet_holm_global"] else "OBSERVE (non significatif apres Holm global : non concluant)"
+    gen = {}
+    for key in sorted({(t["famille"], t["contraste"], t["metrique"]) for t in tests if t["metrique"] != "mcnemar"}):
+        rows = [t for t in tests if (t["famille"], t["contraste"], t["metrique"]) == key]; rej = [t for t in rows if t["rejet_holm_global"]]
+        signs = {np.sign(t["moyenne"]) for t in rej if t["moyenne"] is not None}
+        ok = len(signs) == 1 and len({t["ckpt"] for t in rej}) >= 2 and len({t["carte"] for t in rej}) >= 2
+        gen[" | ".join(key)] = {"runs": len(rows), "rejets": len(rej), "ckpts_rejetes": sorted({t["ckpt"] for t in rej}), "cartes_rejetees": sorted({t["carte"] for t in rej}), "meme_signe": len(signs) <= 1,
+                                "etiquette": "GENERALISE" if ok else ("CAUSAL LOCAL" if rej else "OBSERVE / non concluant")}
+    res = {"prereg": {"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, "runs": runs, "n_tests_primaires": len(tests), "tests_primaires_holm_global": tests, "generalisation": gen}
+    json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False); print("ecrit", a.out)
+    for t in tests: print(f"{t['run']:<40} {t['contraste']:<28} {t['metrique']:<22} moy={t['moyenne']} p={t['p']} padj={t['p_ajuste_global']:.3g} {t['etiquette'][:12]}")
+    for k, v in gen.items(): print(k, v["etiquette"], v["ckpts_rejetes"], v["cartes_rejetees"])
+
+
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
+    sy = sub.add_parser("synthese"); sy.add_argument("--menace", nargs="*", default=[], help="menace|ckpt|carte=analyse.json"); sy.add_argument("--familles", nargs="*", default=[])
+    sy.add_argument("--q1", default=None); sy.add_argument("--q1-stage", default="corrige"); sy.add_argument("--out", required=True)
     pr = sub.add_parser("probes"); pr.add_argument("--ckpt", required=True); pr.add_argument("--val", required=True); pr.add_argument("--forge", nargs="*", default=[]); pr.add_argument("--out", required=True); pr.add_argument("--n", type=int, default=3000)
     c = sub.add_parser("compare"); c.add_argument("--old", default="reports/neural_lab/pilot_menace_reserve_v1.json")
     c.add_argument("--new", nargs="+", required=True, help="nom=raw1.json[,raw2.json][:analyse.json] dans l'ordre des etapes"); c.add_argument("--out", required=True)
@@ -281,6 +321,7 @@ def main():
     a = ap.parse_args()
     if a.cmd == "prereg": print(json.dumps({"PREREG_RERUN": PREREG_RERUN, "AMENDEMENT_1": PREREG_RERUN_AMENDEMENT_1}, indent=1, ensure_ascii=False))
     elif a.cmd == "probes": cmd_probes(a)
+    elif a.cmd == "synthese": cmd_synthese(a)
     else: cmd_compare(a)
 
 

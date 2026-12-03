@@ -75,6 +75,22 @@ def test_rerun_compare_helpers():
     check("rerun_prereg_amendement_present", "correctif" in RR.PREREG_RERUN_AMENDEMENT_1 and RR.PREREG_RERUN["version"] == 2)
 
 
+def test_synthese():
+    import types
+    with tempfile.TemporaryDirectory() as td:
+        def fake(path, mean, p):
+            C = {k: {"moyenne": mean, "ic95": [mean - 0.01, mean + 0.01], "n_pos": 0, "n_neg": 20, "p_exact_bilateral": p} for k in RR.PRIMARY}
+            json.dump({"contrastes": {"A_massive-B_weak": C}, "n_paires_valides": 20, "statuts": {}}, open(path, "w"))
+        specs = []
+        for j, (ck, carte, mean, p) in enumerate((("e07", "Europe", -0.05, 1e-6), ("e08", "NorthAmerica", -0.04, 1e-6), ("d3", "Europe", 0.01, 0.5))):
+            f = os.path.join(td, f"a{j}.json"); fake(f, mean, p); specs.append(f"menace|{ck}|{carte}={f}")
+        out = os.path.join(td, "s.json"); RR.cmd_synthese(types.SimpleNamespace(menace=specs, familles=[], q1=None, q1_stage="x", out=out)); s = json.load(open(out))
+        check("synthese_holm_global_nombre_de_tests", s["n_tests_primaires"] == 9)
+        g = s["generalisation"]["menace | A_massive-B_weak | value"]
+        check("synthese_generalise_si_2_ckpts_et_2_cartes_meme_signe", g["etiquette"] == "GENERALISE" and g["rejets"] == 2, json.dumps(g))
+        check("synthese_non_significatif_etiquete_observe", all(t["etiquette"].startswith("OBSERVE") for t in s["tests_primaires_holm_global"] if t["ckpt"] == "d3"))
+
+
 def test_engine(ckpt):
     from ofsi.rl2 import env2_multi as EM
     from ofsi.rl2.neural_lab.pilot import load_model
@@ -117,7 +133,7 @@ def test_engine(ckpt):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--engine", action="store_true"); ap.add_argument("--ckpt", default=None); a = ap.parse_args()
-    test_compare_probes(); test_families_dsl(); test_lo_ap_adv_and_obs_diff(); test_rerun_compare_helpers()
+    test_compare_probes(); test_families_dsl(); test_lo_ap_adv_and_obs_diff(); test_rerun_compare_helpers(); test_synthese()
     if a.engine: test_engine(a.ckpt)
     n_ok = sum(1 for _, v in RES if v); n_ko = sum(1 for _, v in RES if v is False)
     print(f"BILAN : {n_ok} PASS, {n_ko} FAIL"); sys.exit(1 if n_ko else 0)
