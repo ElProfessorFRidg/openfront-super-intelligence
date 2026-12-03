@@ -160,7 +160,23 @@ Même mise en place que la menace (Europe, 20 bots, adversaire scripté sur le s
   - suivi 20 décisions, N − C : tuiles de la politique −568 [−1 092 ; −79] ; aucune mort ; attaques de la politique sur l'adversaire +0,70.
 - **Escorte : non testable.** L'action d'escorte n'existe que dans le profil v4 avec `OFSI_ESCORT=1` (`space.py`, l. 21–26), alors que les trois checkpoints étudiés sont v3. De plus, l'observation v3 ne contient que les unités propres (`st["units"]`) et aucune unité ennemie. Aucune « représentation du besoin d'escorte » ne peut être mesurée. Ce n'est pas un résultat négatif, c'est une question hors du périmètre du modèle.
 
-@@FAMILLES_E07@@
+**e07, Europe [M]** (2e checkpoint, même spec)
+- Instances : 31 bifurcations, 39 morts de l'adversaire avant la bifurcation, 27 paires valides (4 exclues). Sham 31/31, fidélité 31/31.
+- Atterrissage observé : 19/27. T_terre jouable : 3/27.
+
+| Contraste | valeur | log-odds agressif vs STOP | Holm famille |
+|---|---|---|---|
+| N_naval − C_none à S+1 (n = 27) | −0,0006 [−0,011 ; +0,009], 19/7, p 0,029 | +0,13 [+0,01 ; +0,34], 15/12, p 0,70 | non rejet (p_adj 0,087) / non rejet |
+| N_naval − C_none à l'atterrissage (n = 21) | **+0,197 [+0,109 ; +0,282]**, 20/1, p 2,1e-5 | +0,82 [−0,72 ; +2,14], 13/8, p 0,38 | rejet / non rejet |
+
+- Observations N ≠ C à S+1 : de nouveau surtout les jetons joueurs (25/27) ; self 2/27, attaques et unités 0/27. Patching : jetons joueurs = 1,00.
+- Exploratoire :
+  - fraction espérée ATTACK_PLAYER −0,036 (0/14) ;
+  - log-odds d'attaque de l'adversaire +17,4 (3/0, n = 3 seulement) ;
+  - suivi : tuiles de la politique −1 334 [−2 695 ; −445] et de l'adversaire −819 [−1 643 ; −175] à 20 décisions ; aucune mort.
+- **Réplication e07/e08** : la hausse de la valeur à l'atterrissage se réplique (CAUSAL LOCAL sur 2 checkpoints, 1 carte). La hausse de la valeur à S+1 ne se réplique pas sur e07. Le log-odds agressif n'est significatif nulle part.
+
+@@CIBLE_E07@@
 
 ## 6. Sondes : le réseau représente-t-il menace, faiblesse de cible, besoin d'escorte AU-DELÀ de ses entrées ? [M]
 
