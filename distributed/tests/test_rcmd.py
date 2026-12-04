@@ -7,6 +7,10 @@ from distributed.tests.test_runtime_remote import Base
 from distributed.worker import worker as WK
 
 
+WIN = sys.platform.startswith("win")
+K, CODE = ("cmd", "echo bonjour & exit /b 3") if WIN else ("sh", "echo bonjour; exit 3")
+
+
 class RCmd(Base):
     def worker(self, allow):
         pkg = pathlib.Path(self.tmp) / f"pkg{int(allow)}"; pkg.mkdir()
@@ -25,12 +29,12 @@ class RCmd(Base):
         self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "2.7"})
         with self.assertRaises(HTTPError): self.rd.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": "sh", "code": "echo x"})      # lecture seule
         with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": "rm", "code": "x"})           # type inconnu
-        cid = self.adm.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": "sh", "code": "echo bonjour; exit 3", "timeout": 10})["history"][0]["id"]
+        cid = self.adm.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": K, "code": CODE, "timeout": 10})["history"][0]["id"]
         w = self.worker(False); r = self.wk.post("/api/v1/worker/heartbeat", {}); self.assertEqual(r["remote_cmd"]["id"], cid)
         w.on_command(r); c = self.wait_status(cid); self.assertEqual(c["status"], "refused"); self.assertIn("DESACTIVEES", c["output"])
         # limits_want (tableau de bord) ne peut pas l'activer
         w.apply_limits_want({"allow_remote_commands": True}); self.assertFalse(w.cfg["allow_remote_commands"])
-        cid = self.adm.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": "sh", "code": "echo bonjour; exit 3", "timeout": 10})["history"][0]["id"]
+        cid = self.adm.post(f"/api/v1/x/rcmd/{self.wid}", {"kind": K, "code": CODE, "timeout": 10})["history"][0]["id"]
         w2 = self.worker(True); w2.on_command(self.wk.post("/api/v1/worker/heartbeat", {}))
         c = self.wait_status(cid); self.assertEqual((c["status"], c["exit_code"]), ("done", 3)); self.assertIn("bonjour", c["output"])
         self.assertTrue(any("echo bonjour" in json.loads(e["data"])["code"] for e in self.events("remote_command_sent")))
