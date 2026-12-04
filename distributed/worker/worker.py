@@ -18,7 +18,7 @@ from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "2.4"                                  # 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "2.5"                                  # 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -203,10 +203,37 @@ class Worker:
             if lim != getattr(self, "_sent_limits", None): body["limits"] = lim; self._sent_limits = lim
         return body
 
+    def _lim_delta(self):
+        """`limits` a joindre a un heartbeat s'il a change (mode modifie depuis le tableau de bord pendant une tache) ; {} sinon."""
+        lim = self.limits()
+        with self._slock:
+            if lim != getattr(self, "_sent_limits", None): self._sent_limits = lim; return {"limits": lim}
+        return {}
+
     def check_autostart(self, force=False):
         if force or not self.autostart or time.time() - self.autostart_t > 300:
             self.autostart = AS.status(self.pkg); self.autostart_t = time.time()
         return self.autostart
+
+    PERF_KEYS = ("profile", "slots", "max_cores", "max_ram_gb", "use_gpu", "max_task_hours", "night_hours", "night_profile", "day_profile", "extreme_optin")
+
+    def apply_limits_want(self, want):
+        """Mode et performances choisis depuis le tableau de bord : fusionnes dans worker-data/limits.json (None = retour au defaut du PC). Sans redemarrage :
+        limits() relit le fichier ; les garde-fous mesures (batterie, temperature, charge) peuvent encore REDUIRE le profil (profiles.resolve)."""
+        f = self.base / "limits.json"
+        try: cur = json.loads(f.read_text()) if f.exists() else {}
+        except ValueError: cur = {}
+        new = dict(cur)
+        for k, v in want.items():
+            if k not in self.PERF_KEYS: continue
+            if v is None: new.pop(k, None)
+            else: new[k] = v
+        if new == cur: return False
+        tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(new, indent=1)); os.replace(tmp, f)
+        log("mode / performances modifies depuis le tableau de bord : " + ", ".join(f"{k}={want[k]}" for k in want if k in self.PERF_KEYS))
+        try: self.effective()
+        except Exception: pass
+        return True
 
     def apply_autostart(self, want):
         """Etat voulu par l'interface ('on'/'off'), reapplique tant que le coordinateur le redemande ; le resultat est rapporte au prochain appel."""
@@ -222,6 +249,7 @@ class Worker:
         self.apply_autostart(r.get("autostart_want")); self.start_diagnose(r.get("diagnose"))
         if r.get("runtime_install"): self.rt.start(r["runtime_install"])
         self.rt.maybe_report()
+        if isinstance(r.get("limits_want"), dict): self.apply_limits_want(r["limits_want"])
         if r.get("agent_update") and self.agent_update(r["agent_update"]):
             self.restarting = True; log("nouvel agent installe : redemarrage du worker pour le charger (~30 s)"); self.stop_evt.set(); return True
         cmd = r.get("command")
@@ -423,7 +451,7 @@ class Worker:
                     if prog and time.time() - last_plog > 30:
                         last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
                     body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
-                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart()}
+                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}
                     try:
                         r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
                         cmd = r.get("task_command") or ""
@@ -509,7 +537,7 @@ class Worker:
             if why or self.server_paused:
                 if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
                 try:
-                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
+                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
                     self.server_paused = r.get("command") == "pause"
                     if self.on_command(r): break
                 except (OSError, HTTPError): pass
@@ -568,7 +596,7 @@ class Worker:
                     if time.time() - last_hb >= self.cfg["poll_s"]:
                         last_hb = time.time()
                         try:
-                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
+                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
                             self.server_paused = r.get("command") == "pause"; self.on_command(r)
                         except (OSError, HTTPError, Fatal): pass
                 else: idle_logged = ""

@@ -18,7 +18,7 @@ export function pcMenu(anchor, id) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return;
   const items = [{ label: 'Détails de la machine', icon: 'server', run: () => openMachine(id) }, { label: 'Moteur : statut, installer, réparer…', icon: 'cog', run: () => openRuntime(id) }];
   if (session.write) items.push({ label: 'Créer une tâche pour ce PC', icon: 'plus', run: () => createTask(id).catch(e => toast(e.message, 'err')) }, { label: w.paused ? 'Reprendre' : 'Mettre en pause', icon: w.paused ? 'play' : 'pause', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', id) },
-    { label: 'Limites…', icon: 'cog', run: () => workerControl('pc-limits', id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Mettre à jour le worker', icon: 'refresh', run: () => agentUpdate(id) }, { label: 'Renommer…', icon: 'cog', run: () => workerControl('pc-rename', id) }, { label: w.canary ? 'Désactiver le mode canari' : 'Activer le mode canari', icon: 'bolt', run: () => workerControl(w.canary ? 'pc-canary-off' : 'pc-canary-on', id) }, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
+    { label: 'Mode et performances…', icon: 'bolt', run: () => perfDialog(id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Mettre à jour le worker', icon: 'refresh', run: () => agentUpdate(id) }, { label: 'Renommer…', icon: 'cog', run: () => workerControl('pc-rename', id) }, { label: w.canary ? 'Désactiver le mode canari' : 'Activer le mode canari', icon: 'bolt', run: () => workerControl(w.canary ? 'pc-canary-off' : 'pc-canary-on', id) }, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
   menu(anchor, items);
 }
 export async function openMachine(id) {
@@ -119,4 +119,36 @@ export function mount(root) {
   q('#am').onclick = addMachine; root.addEventListener('click', e => { if (e.target.closest('[data-act=add]')) addMachine(); const rb = e.target.closest('[data-act=rt]'); if (rb) openRuntime(rb.dataset.id) });
   draw(); drawAgent(q('#au')); let lastAu = Date.now();
   return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')) } } }, destroy() { } };
+}
+
+/* ---------- mode et performances (ext_perf) : le tableau de bord choisit, le PC applique et rapporte son profil EFFECTIF ---------- */
+const PERF_P = { eco: 'Éco (¼ des cœurs, sans GPU)', balanced: 'Équilibré (tous les cœurs moins 2, GPU)', high: 'Élevé (tous les cœurs physiques, GPU)', extreme: 'Extrême (tous les threads, machine dédiée)', night: 'Nuit / jour (élevé la nuit, éco le jour)', custom: 'Personnalisé (valeurs ci-dessous)' };
+export async function perfDialog(id) {
+  const { dialog } = await import('../ui.js');
+  let V; try { V = await api('/api/v1/x/perf/' + encodeURIComponent(id)) } catch (e) { toast(e.message, 'err'); return }
+  const cur = { ...(V.reported || {}), ...(V.want || {}) }, e = V.effective || {}, val = k => cur[k] ?? '';
+  const opt = (k, v, l) => `<option value="${esc(v)}" ${String(cur[k] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
+  const d = dialog({ title: 'Mode et performances · ' + V.name, wide: true, body: `<form id="pf">
+    ${V.supported ? '' : `<p class="warn">Agent ${esc(V.agent || '?')} : le réglage à distance demande l’agent 2.5 (mise à jour automatique en cours, ou relancer OFSI-Setup).</p>`}
+    <div class="card" style="margin-bottom:12px"><b>Ce que fait le PC maintenant</b><p class="sub">${e.profile ? `Profil effectif <b>${esc(e.profile)}</b>${e.requested && e.requested !== e.profile ? ' (demandé : ' + esc(e.requested) + ')' : ''} · ${esc(e.cores ?? '?')} cœurs · RAM ${e.max_ram_gb ? esc(e.max_ram_gb) + ' Go' : 'sans plafond'} · GPU ${e.use_gpu ? 'oui' : 'non'} · ${esc(e.slots ?? 1)} emplacement(s)` : 'non rapporté (PC hors ligne ou agent ancien)'}</p>
+      ${(e.reasons || []).length ? `<p class="sub">${e.reduced ? '<span class="warn">Réduit par le PC</span> : ' : ''}${(e.reasons || []).map(esc).join(' · ')}</p>` : ''}
+      ${V.want ? `<p class="sub warn">Réglage envoyé, en attente d’application par le PC.</p>` : ''}</div>
+    <div class="ff"><label class="f">Mode<select name="profile"><option value="">Par défaut du PC (historique)</option>${Object.entries(PERF_P).map(([k, l]) => opt('profile', k, l)).join('')}</select></label>
+      <label class="f">Emplacements (tâches en parallèle)<input name="slots" type="number" min="1" max="8" value="${esc(val('slots'))}" placeholder="1"></label>
+      <label class="f">Cœurs maximum<input name="max_cores" type="number" min="1" max="512" value="${esc(val('max_cores'))}" placeholder="selon le mode"></label>
+      <label class="f">RAM maximum (Go)<input name="max_ram_gb" type="number" min="0.5" max="4096" step="0.5" value="${esc(val('max_ram_gb'))}" placeholder="selon le mode"></label>
+      <label class="f">Durée maximale d’une tâche (h)<input name="max_task_hours" type="number" min="0.1" max="720" step="0.5" value="${esc(val('max_task_hours'))}"></label>
+      <label class="f">Plage de nuit (mode Nuit)<input name="night_hours" placeholder="22-7" value="${esc(val('night_hours'))}"></label>
+      <label class="f" style="align-content:end"><span><input name="use_gpu" type="checkbox" ${cur.use_gpu !== false ? 'checked' : ''}> Autoriser le GPU</span></label>
+      <label class="f" style="align-content:end"><span><input name="extreme_optin" type="checkbox" ${cur.extreme_optin ? 'checked' : ''}> Autoriser le mode Extrême (PC dédié)</span></label></div>
+    <p class="sub">Le PC applique sans redémarrer. Ses garde-fous (batterie, température, utilisateur actif, RAM libre) peuvent seulement <b>réduire</b> le mode choisi ; la raison s’affiche ci-dessus.</p>
+    <p id="ps" role="status"></p><footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">${V.want ? '<button class="btn" type="button" data-cancel>Annuler la demande</button>' : ''}<button class="btn" type="button" data-x>Retour</button><button class="btn pri" type="submit">Appliquer au PC</button></footer></form>` });
+  const f = d.el.querySelector('#pf'); f.querySelector('[data-x]').onclick = d.close;
+  const c = f.querySelector('[data-cancel]'); if (c) c.onclick = async () => { try { await api('/api/v1/x/perf/' + encodeURIComponent(id) + '/cancel', {}); toast('Demande annulée.', 'ok'); d.close() } catch (er) { toast(er.message, 'err') } };
+  f.onsubmit = async ev => {
+    ev.preventDefault(); const fd = new FormData(f), b = { profile: fd.get('profile') || null, use_gpu: fd.has('use_gpu'), extreme_optin: fd.has('extreme_optin'), night_hours: (fd.get('night_hours') || '').trim() || null };
+    for (const n of ['slots', 'max_cores', 'max_ram_gb', 'max_task_hours']) b[n] = fd.get(n) ? Number(fd.get(n)) : null;
+    const st = f.querySelector('#ps');
+    try { const r = await api('/api/v1/x/perf/' + encodeURIComponent(id), b); toast(r.message || 'Réglage envoyé.', 'ok'); d.close() } catch (er) { st.textContent = er.message; st.className = 'err' }
+  };
 }

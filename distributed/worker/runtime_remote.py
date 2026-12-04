@@ -51,7 +51,16 @@ def system_report(w):
     return {"runtime": rt, "engine": {"ok": bool(hw.get("engine")), "error": redact(hw.get("engine_error", ""), w.pkg)},
             "gpus": [{"name": g.get("name", ""), "driver": g.get("driver", ""), "vram_gb": g.get("vram_gb")} for g in hw.get("gpus", [])[:4]],
             "autostart": w.check_autostart(), "launch": dep.get("mode", "inconnu"), "agent": getattr(w, "AGENT", ""), "exe": exe,
-            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w)}
+            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w), "profile": _profile(w)}
+
+
+def _profile(w):
+    """Profil EFFECTIF (apres garde-fous) : ce que le PC fait reellement, pour le tableau de bord."""
+    try:
+        e = w.effective(); lim = w.limits()
+        return {"requested": e.get("requested"), "profile": e.get("profile"), "cores": e.get("cores"), "max_ram_gb": e.get("max_ram_gb"), "use_gpu": e.get("use_gpu"),
+                "reduced": bool(e.get("reduced")), "reasons": [str(x)[:120] for x in (e.get("reasons") or [])[:4]], "slots": int(lim.get("slots") or 1)}
+    except Exception: return {}
 
 
 def _launch_info(w):

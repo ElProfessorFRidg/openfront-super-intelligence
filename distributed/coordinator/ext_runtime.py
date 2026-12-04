@@ -136,6 +136,11 @@ def _clean_system(b):
                           "per_user_install": bool(li.get("per_user_install")), "other_accounts": num(li.get("other_accounts")),
                           "other_accounts_with_ofsi": num(li.get("other_accounts_with_ofsi")),
                           "machine_wide": [_red(str(x), 80) for x in (li.get("machine_wide") or [])[:5]], "error": _red(li.get("error") or "", 80)} if li else {}
+    pr = b.get("profile") if isinstance(b.get("profile"), dict) else {}
+    nn = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    out["profile"] = {"requested": _red(pr.get("requested") or "", 16), "profile": _red(pr.get("profile") or "", 16), "cores": nn(pr.get("cores")), "max_ram_gb": nn(pr.get("max_ram_gb")),
+                      "use_gpu": bool(pr.get("use_gpu")), "reduced": bool(pr.get("reduced")), "reasons": [_red(x, 120) for x in (pr.get("reasons") or [])[:4]],
+                      "slots": nn(pr.get("slots"))} if pr else {}
     out["t"] = time.time(); return out
 
 

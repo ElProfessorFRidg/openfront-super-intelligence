@@ -37,7 +37,7 @@ function runtimeLines(w) {
   return h`<div class="rt-lines" data-rt="${w.id}"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:baseline"><span class="dim">Moteur :</span> <span class="${st.k}" data-rt-state>${st.label}</span>
     <span style="margin-left:auto"></span>${!r && !st.active ? h`<span class="sub" title="L’installation à distance demande l’agent 1.8 ou plus récent">agent trop ancien : relancez OFSI-Setup sur le PC</span>` : h`<button class="btn sm admin-only" data-act="rt" data-id="${w.id}" data-k="rt-${w.id}">${st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur'}</button>`}</div>
     ${st.detail ? h`<div class="sub mono" style="overflow-wrap:anywhere">${st.detail.slice(0, 160)}</div>` : ''}
-    <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div></div>`;
+    <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div>${perfLine(w)}</div>`;
 }
 const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
 export function machineCard(w, { full = false, write = false } = {}) {
@@ -64,3 +64,9 @@ export function machineCard(w, { full = false, write = false } = {}) {
   </article>`;
 }
 export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);
+
+const PERF_SHORT = { eco: 'Éco', balanced: 'Équilibré', high: 'Élevé', extreme: 'Extrême', night: 'Nuit/jour', custom: 'Personnalisé', legacy: 'par défaut' };
+export function perfLine(w) {
+  const e = w.system?.profile || {}; if (!e.profile) return '';
+  return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${e.slots ?? 1} emplacement(s)${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
+}

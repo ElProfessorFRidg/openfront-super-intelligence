@@ -349,7 +349,10 @@ class Handler(BaseHTTPRequestHandler):
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
-            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.heartbeat(w["id"], b)
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
+            if isinstance(b.get("limits"), dict):                      # mode modifie pendant une tache (tableau de bord) : limites a jour sans attendre un claim
+                with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            r = app.planner.heartbeat(w["id"], b)
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
