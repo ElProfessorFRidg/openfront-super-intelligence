@@ -4,7 +4,7 @@ Jamais de pip/npm global, jamais de PATH global modifie. Modes : en ligne (telec
 Chaque etape est idempotente et marquee dans install.json : la reparation ne refait QUE l'etape defectueuse."""
 import hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
-from distributed.common import bundle as B
+from distributed.common import bundle as B, engine_links
 from distributed.common.protocol import hidden_kwargs
 from distributed.exe import core, transfer
 
@@ -16,7 +16,9 @@ ENGINE_COMMIT = "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a"
 STEPS = ["venv", "pip", "node", "engine", "npm"]
 DISK_NEED_GB = {"cpu": 4.0, "cuda": 9.0}
 # Matrice driver -> etiquette de roue CUDA. Point de depart documente, PAS une promesse : le choix est toujours valide par un vrai calcul GPU apres installation (sinon repli CPU).
-CUDA_MATRIX = [(570, "cu128"), (560, "cu126"), (525, "cu121")]
+CUDA_MATRIX = [(580, "cu132"), (580, "cu130"), (570, "cu129"), (570, "cu128"), (560, "cu126"), (525, "cu121")]   # (pilote minimal, variante), du plus recent au plus ancien
+# La variante retenue doit AUSSI exister pour la version de torch du verrou et le Python cible : torch 2.15 n'est publie qu'en cpu et cu132 (verifie sur
+# download.pytorch.org le 2026-12-02) ; choisir cu128 bloquait l'installation (retour d'un vrai PC Windows).
 BLACKWELL_MIN_DRIVER = 570              # RTX 50xx (capacite 12.x) : exige une roue cu128+ et un pilote >= 570
 
 
@@ -50,17 +52,83 @@ def nvidia_gpus():
     return out
 
 
-def choose_variant(gpus=None, force=None):
-    """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Aucun GPU NVIDIA / pilote trop ancien : CPU explicite (jamais de promesse AMD/DirectML/ROCm)."""
+def locked_torch_version(lock_text=None):
+    t = lock_text if lock_text is not None else lock_path().read_text(encoding="utf-8")
+    m = re.search(r"(?m)^torch==([\d.]+)", t); return m.group(1) if m else None
+
+
+def platform_wheel_tag():
+    import platform as _pf
+    m = _pf.machine().lower()
+    if core.IS_WINDOWS: return "win_amd64" if m in ("amd64", "x86_64") else "win_arm64"
+    if sys.platform == "darwin": return "macosx"
+    return "manylinux" + ("_2_28_x86_64" if m in ("x86_64", "amd64") else "_2_28_aarch64")
+
+
+_IDX = {}
+
+
+def wheel_available(variant, torch_version, py_tag, plat=None, proxy="", fetch=None):
+    """True/False si la roue torch==<version>+<variant> existe pour <py_tag> (ex. cp315) et la plateforme ; None si on ne peut pas le savoir (hors ligne)."""
+    if not (torch_version and py_tag): return None
+    plat = plat or platform_wheel_tag(); key = variant
+    if key not in _IDX:
+        try:
+            if fetch: html = fetch(f"{torch_index(variant)}/torch/")
+            else:
+                import urllib.request, threading
+                req = urllib.request.Request(f"{torch_index(variant)}/torch/", headers={"User-Agent": "ofsi-setup"})
+                op = urllib.request.build_opener(*( [urllib.request.ProxyHandler({"https": proxy, "http": proxy})] if proxy and proxy != "none" else []))
+                box = {}
+                def get():
+                    try:
+                        with op.open(req, timeout=12) as r: box["html"] = r.read().decode("utf-8", "replace")
+                    except Exception as e: box["err"] = e
+                th = threading.Thread(target=get, daemon=True); th.start(); th.join(25)       # plafond STRICT : un proxy qui ne repond pas ne bloque jamais l'installation
+                if "html" not in box: return None
+                html = box["html"]
+            _IDX[key] = html.replace("%2B", "+")
+        except Exception: return None
+    want = re.compile(r"torch-" + re.escape(torch_version) + r"\+" + re.escape(variant) + r"-" + re.escape(py_tag) + r"-" + re.escape(py_tag) + r"-[^\"'#<>]*" + re.escape(plat))
+    return bool(want.search(_IDX[key]))
+
+
+def python_tag(py):
+    """'cp315' pour l'interpreteur donne (None si inconnu)."""
+    if not py: return None
+    try:
+        from distributed.exe import setupx
+        v = setupx.probe_python(py).get("version", "")
+        a, b = v.split(".")[:2]; return f"cp{a}{b}"
+    except Exception: return None
+
+
+def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, available=None, log=None, proxy=""):
+    """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Variante CUDA la plus recente que le PILOTE supporte ET qui est REELLEMENT publiee pour la version de
+    torch verrouillee et le Python cible ; sinon CPU explicite (jamais de promesse AMD/DirectML/ROCm). `available(variant)` injectable (tests)."""
     if force: return {"variant": force, "reason": "choix explicite"}
     gpus = nvidia_gpus() if gpus is None else gpus
     if not gpus: return {"variant": "cpu", "reason": "aucun GPU NVIDIA detecte"}
     drv = min(g["driver_major"] for g in gpus); blackwell = any((g["cc"] or 0) >= 12 for g in gpus)
+    if log: log(f"     GPU : {gpus[0].get('name', '?')} ; pilote NVIDIA {drv}")
+    tv = torch_version or locked_torch_version()
+    if py_tag is None and available is None:
+        try: py_tag = python_tag(_pick_python(core.Home(core.default_home()), {}))
+        except Exception: py_tag = None
+    avail = available or (lambda v: wheel_available(v, tv, py_tag, proxy=proxy))
+    skipped = []
     for need, tag in CUDA_MATRIX:
-        if drv >= need:
-            if blackwell and need < BLACKWELL_MIN_DRIVER: break
-            return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})"}
-    return {"variant": "cpu", "reason": f"pilote NVIDIA {drv} trop ancien pour la matrice CUDA" + (" (RTX 50xx : pilote >= 570 requis)" if blackwell else "") + " : repli CPU explicite"}
+        if drv < need: continue
+        if blackwell and need < BLACKWELL_MIN_DRIVER: continue
+        if log: log(f"     PyTorch {tv} publie en {tag} pour {py_tag or 'ce Python'} ? (verification en ligne)")
+        ok = avail(tag)
+        if log: log("       -> " + ("oui" if ok else "non" if ok is False else "inconnu (hors ligne / proxy)"))
+        if ok is False: skipped.append(tag); continue
+        return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})" + (f" ; non publiees pour torch {tv}/{py_tag} : {', '.join(skipped)}" if skipped else "") + ("" if ok else " (disponibilite non verifiee : hors ligne)")}
+    newest = CUDA_MATRIX[0]
+    why = (f"aucune variante CUDA publiee pour torch {tv} et {py_tag or 'ce Python'} compatible avec le pilote {drv}" if skipped or drv >= newest[0]
+           else f"pilote NVIDIA {drv} trop ancien (torch {tv} exige {newest[1]}, pilote >= {newest[0]}) : mettez a jour le pilote NVIDIA pour utiliser le GPU")
+    return {"variant": "cpu", "reason": why + " : repli CPU explicite" + (" (RTX 50xx : pilote >= 570 requis)" if blackwell and drv < BLACKWELL_MIN_DRIVER else "")}
 
 
 def is_cuda(variant): return variant != "cpu"
@@ -101,10 +169,31 @@ def node_asset(): p, ext = node_platform(); return f"node-v{NODE_VERSION}-{p}.{e
 
 
 def _run(cmd, cwd=None, env=None, timeout=3600, log=None):
-    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, **hidden_kwargs())
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, **hidden_kwargs())
     if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={r.returncode}")
     if r.returncode != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
+
+
+def _run_stream(cmd, cwd=None, env=None, timeout=7200, log=None, keep=(), every=30):
+    """Comme _run, mais AFFICHE l'avancement (lignes utiles + « toujours en cours » toutes les 30 s) : PyTorch CUDA pese plusieurs Go, une installation
+    muette ressemblait a un blocage (retour d'un vrai PC). Erreur = exception avec la fin de la sortie."""
+    import threading, collections
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **hidden_kwargs())
+    tail = collections.deque(maxlen=60); t0 = time.time(); last = [time.time()]; out = print if log is None else log
+    def pump():
+        for line in p.stdout:
+            line = line.rstrip(); tail.append(line)
+            if line and (not keep or line.lstrip().startswith(keep)): out("     " + line[:160]); last[0] = time.time()
+    th = threading.Thread(target=pump, daemon=True); th.start()
+    while th.is_alive():
+        th.join(timeout=5)
+        if time.time() - t0 > timeout: p.kill(); raise RuntimeError(f"{' '.join(str(c) for c in cmd[:4])} : delai depasse ({timeout} s)")
+        if th.is_alive() and time.time() - last[0] >= every: out(f"     ... toujours en cours ({int(time.time() - t0)} s ; gros telechargement possible, ne fermez pas la fenetre)"); last[0] = time.time()
+    rc = p.wait()
+    if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={rc} ({int(time.time() - t0)} s)")
+    if rc != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : " + "\n".join(list(tail)[-12:])[-1200:])
+    return "\n".join(tail)
 
 
 def safe_extract(archive, dest, strip=0):
@@ -162,9 +251,11 @@ class Installer:
     # ------------------------------------------------------------------ utilitaires
     def _env(self):
         env = dict(os.environ); env["PIP_PROGRESS_BAR"] = "off"; env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"; env["PYTHONUTF8"] = "1"
+        env["PYTHONUNBUFFERED"] = "1"                    # sortie de pip lue ligne a ligne (sinon tamponnee par blocs : rien ne s'affichait)
         for k in ("PYTHONPATH", "PYTHONHOME"): env.pop(k, None)
         if self.proxy and self.proxy != "none": env["HTTPS_PROXY"] = env["HTTP_PROXY"] = self.proxy
-        if self.cafile: env["SSL_CERT_FILE"] = env["PIP_CERT"] = str(self.cafile)
+        if self.cafile:                                  # proxy d'entreprise qui inspecte TLS : la meme autorite pour pip, Node/npm et git
+            env["SSL_CERT_FILE"] = env["PIP_CERT"] = env["NODE_EXTRA_CA_CERTS"] = env["npm_config_cafile"] = env["GIT_SSL_CAINFO"] = str(self.cafile)
         return env
 
     def _save(self, step=None, **kw):
@@ -177,11 +268,14 @@ class Installer:
 
     # ------------------------------------------------------------------ etapes
     def step_venv(self):
-        py = self.base_python or _pick_python(self.home, self.cfg) or self._standalone_python()
-        if not py: raise RuntimeError("aucun Python >= 3.10 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
+        bundled = self._standalone_python() if (self.bundle and (self.bundle / "python").is_dir()) else None      # Full Setup : SON Python (les roues sont faites pour lui)
+        reuse = None if (self.base_python or bundled) else self.python_with_torch()
+        if reuse: self.log(f"     PyTorch {reuse[1]} deja installe dans {reuse[0]} : reutilise (aucun telechargement de PyTorch)")
+        py = self.base_python or bundled or (reuse[0] if reuse else None) or _pick_python(self.home, self.cfg) or self._standalone_python()
+        if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
-        _run([py, "-m", "venv", str(self.p.venv)], env=self._env(), log=self.log)
+        _run([py, "-m", "venv", *(["--system-site-packages"] if reuse else []), str(self.p.venv)], env=self._env(), log=self.log)
         self._save("venv", base_python=py)
 
     def _standalone_python(self):
@@ -204,10 +298,10 @@ class Installer:
 
     def step_pip(self):
         lock = lock_for_variant(self.lock_text, self.variant); lf = self.p.root / "lock.txt"; lf.write_text(lock, encoding="utf-8")
-        cmd = [str(self.p.py), "-m", "pip", "install", "--no-input", "-r", str(lf)]
+        cmd = [str(self.p.py), "-u", "-m", "pip", "install", "--no-input", "-r", str(lf)] + (["--log", self.pip_log] if getattr(self, "pip_log", None) else [])   # journal pip complet (diagnostic)
         if self.bundle: cmd += ["--no-index", "--find-links", str(self.bundle / "wheels")]
         elif is_cuda(self.variant) or "+cpu" in self.lock_text: cmd += ["--extra-index-url", torch_index(self.variant)]
-        _run(cmd, env=self._env(), log=self.log); self._save("pip")
+        _run_stream(cmd, env=self._env(), log=self.log, keep=("Collecting", "Downloading", "Installing", "Successfully", "ERROR", "error:")); self._save("pip")
 
     def step_node(self):
         asset = node_asset(); arch = self.p.root / "dl" / asset
@@ -266,6 +360,7 @@ class Installer:
         else: cmd += ["--cache", str(self.p.root / "dl" / "npm-cache")]
         try: _run(cmd, cwd=str(self.p.engine), env=env, log=self.log)
         finally: shutil.rmtree(self.p.root / "dl" / "npm-cache-offline", ignore_errors=True)
+        engine_links.repair(self.p.engine, self.log)
         self._save("npm")
 
     # ------------------------------------------------------------------ orchestration
@@ -278,11 +373,80 @@ class Installer:
     def verify_bundle(self, public_key="", allow_unsigned=False):
         return verify_bundle(self.bundle, self.variant, public_key or self.public_key or self.cfg.get("public_key", ""), allow_unsigned or self.allow_unsigned or bool(self.cfg.get("allow_unsigned_bundle")))
 
+    # ------------------------------------------------------------------ reutilisation de l'existant (aucun telechargement si deja present sur le PC)
+    def donors(self):
+        """Ce qui existe DEJA sur ce PC, a la MEME version epinglee : autres runtimes OFSI (node/npm/moteur/dependances), et clones du projet
+        (`vendor/openfront-engine` dont le commit git est exactement ENGINE_COMMIT : moteur + node_modules). Liste de dicts {nom, node, npm, engine, steps}."""
+        out = []; rt = self.home.root / "runtime"; roots = []
+        if rt.is_dir(): roots += [d for d in sorted(rt.iterdir()) if d.is_dir() and d.resolve() != self.p.root.resolve()]
+        for r in roots:
+            m = core.read_json(r / "install.json", None) or {}
+            if m.get("node") == NODE_VERSION and m.get("engine") == ENGINE_COMMIT:
+                out.append({"nom": f"runtime {r.name}", "node": r / "node", "npm": r / "npm", "engine": r / "vendor" / "openfront-engine", "steps": {k for k, v in m.get("steps", {}).items() if v.get("ok")}})
+        hm = pathlib.Path.home(); cands = [pathlib.Path(x.strip()) for x in (os.environ.get("OFSI_REUSE_DIRS") or "").split(os.pathsep) if x.strip()]
+        for base in (hm, hm / "Documents", hm / "Desktop", hm / "Downloads", hm / "source" / "repos", pathlib.Path("C:/") if core.IS_WINDOWS else hm / "src"):
+            for name in ("openfront-super-intelligence", "OpenFront-SI", "ofsi"):
+                cands.append(base / name)
+        seen = set()
+        for c in cands:
+            e = c / "vendor" / "openfront-engine"
+            try:
+                key = str(e.resolve())
+                if key in seen or not (e / "package.json").is_file(): continue
+                seen.add(key); head = (e / ".git" / "HEAD").read_text(encoding="utf-8").strip() if (e / ".git" / "HEAD").is_file() else ""
+            except OSError: continue
+            if head == ENGINE_COMMIT:                                                    # commit verifie : moteur officiel exactement a la version epinglee
+                out.append({"nom": f"clone {c}", "node": None, "npm": None, "engine": e, "steps": {"engine"} | ({"npm"} if (e / "node_modules").is_dir() else set())})
+        return out
+
+    def _reuse(self, step):
+        """Copie locale (rapide) depuis ce qui existe deja au lieu de telecharger : node+npm, moteur, ou moteur avec ses dependances (npm)."""
+        for d in self.donors():
+            if step not in d["steps"]: continue
+            try:
+                if step == "node":
+                    nb = d["node"] / ("node.exe" if core.IS_WINDOWS else "bin/node") if d["node"] else None
+                    if not (nb and nb.exists() and d["npm"] and (d["npm"] / "bin" / "npm-cli.js").exists()): continue
+                    for a, b in ((d["node"], self.p.node), (d["npm"], self.p.npm_dir)):
+                        if b.exists(): shutil.rmtree(b)
+                        shutil.copytree(a, b, symlinks=True)
+                elif step in ("engine", "npm"):
+                    if not (d["engine"] / "package.json").exists() or (step == "npm" and not (d["engine"] / "node_modules").is_dir()): continue
+                    if step == "engine" and self.p.engine.exists(): shutil.rmtree(self.p.engine)
+                    if not self.p.engine.exists():
+                        self.p.engine.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copytree(d["engine"], self.p.engine, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+                    engine_links.repair(self.p.engine, self.log)          # copytree ne garde pas les jonctions Windows de npm : liens recrees
+                else: continue
+            except OSError as e: self.log(f"     reutilisation depuis {d['nom']} impossible ({e}) : telechargement"); continue
+            if self._step_healthy(step): self.log(f"     deja present sur ce PC ({d['nom']}) : copie locale, rien a telecharger"); self._save(step, **{f"{step}_reused_from": d["nom"][:120]}); return True
+        return False
+
+    def python_with_torch(self):
+        """Un Python du PC qui a DEJA la version de PyTorch voulue (meme version, meme variante cpu/cuXXX) : on le reutilise (venv --system-site-packages),
+        rien a telecharger pour PyTorch. None sinon."""
+        tv = locked_torch_version(self.lock_text)
+        if not tv: return None
+        from distributed.exe import setupx
+        for c in setupx.python_candidates("", self.cfg.get("python", "")):
+            pth = c["path"]
+            if c["source"] == "self" and core.FROZEN: continue
+            try:
+                if os.path.realpath(pth).startswith(str(self.home.root.resolve())): continue
+                if not setupx.probe_python(pth).get("ok"): continue
+                r = subprocess.run([pth, "-c", "import torch;print(torch.__version__)"], capture_output=True, text=True, timeout=90, **hidden_kwargs())
+            except (OSError, subprocess.SubprocessError): continue
+            v = (r.stdout or "").strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else ""
+            base, _, suf = v.partition("+")
+            if base == tv and (suf == self.variant or (self.variant == "cpu" and suf in ("", "cpu"))): return pth, v
+        return None
+
     def install(self, only=None, force=False):
         self.preflight(); done = []
         for s in (only or STEPS):
             if not force and self.meta.get("steps", {}).get(s, {}).get("ok") and self._step_healthy(s): continue
             t = time.time(); self.log(f"[{s}] ...")
+            if s in ("node", "engine", "npm") and not self.bundle and self._reuse(s): done.append({"step": s, "seconds": round(time.time() - t, 1), "reused": True}); continue
             getattr(self, "step_" + s)(); done.append({"step": s, "seconds": round(time.time() - t, 1)})
         res = self.smoke(); self._save(smoke=res, installed=core.now_iso())
         return {"ok": res["ok"], "variant": self.variant, "root": str(self.p.root), "steps": done, "smoke": res}
@@ -292,6 +456,8 @@ class Installer:
 
     def smoke(self):
         """Tests REELS : Python/numpy/torch (calcul CPU, et GPU si variante CUDA), Node, tsx du moteur. Un echec GPU est signale (repli CPU conseille), jamais masque."""
+        try: engine_links.repair(self.p.engine, self.log)           # runtime installe par une version precedente (liens npm casses) : repare sur place
+        except OSError as e: self.log(f"     reparation des liens du moteur impossible : {e}")
         r = {"ok": True, "checks": []}
         def chk(name, ok, detail): r["checks"].append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]}); r["ok"] = r["ok"] and bool(ok)
         try:

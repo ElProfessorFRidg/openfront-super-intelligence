@@ -50,7 +50,7 @@ class WorkerSide(unittest.TestCase):
 
 class Coordinator(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk()
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def hello(self, wid, deploy=None):
         body = {"hw": {}, "agent": "1.5"}

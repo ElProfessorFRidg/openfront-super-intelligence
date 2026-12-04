@@ -40,7 +40,7 @@ def finish(app, wid, task, outcome="succeeded", **kw):
 
 class Guards(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app)
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_unconfirmed_checkpoint_is_never_kept(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
@@ -75,7 +75,7 @@ class Guards(unittest.TestCase):
 class Pulse(unittest.TestCase):
     """Taches sans metrics.jsonl (eval, script...) : le coordinateur enregistre un point « pouls » (au plus 1/60 s), sans jamais prendre sa place quand le worker envoie ses metriques."""
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app)
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _rows(self, tid): return [json.loads(r["row"]) for r in self.app.store.q("SELECT row FROM metrics WHERE task_id=? ORDER BY id", (tid,))]
 
@@ -96,7 +96,7 @@ class Pulse(unittest.TestCase):
 
 class Failures(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app); self.w2 = enroll(self.app, "W2")
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_classification(self):
         c = incidents.classify
@@ -104,6 +104,9 @@ class Failures(unittest.TestCase):
         self.assertEqual(c("ConnectionResetError: [WinError 10054]")[0], "network"); self.assertEqual(c("ModuleNotFoundError: No module named torch")[0], "env")
         self.assertEqual(c("loss is nan at step 4")[0], "diverge"); self.assertEqual(c("", 137)[0], "oom"); self.assertEqual(c("boum")[0], "crash")
         self.assertEqual(c("ssl.SSLError: CERTIFICATE_VERIFY_FAILED")[0], "network")
+        # un chemin de venv dans une trace (C:\\...\\.venv\\Scripts\\python.exe) ne doit PAS classer l'erreur en « env » (bug reel du 2026-12-02 : toutes les erreurs l'etaient)
+        self.assertEqual(c('File "C:\\OFSI\\runtime\\cu132\\.venv\\Lib\\site-packages\\x.py", line 3\nKeyError: obs')[0], "crash")
+        self.assertEqual(c("/home/u/.venv/bin/python: boum")[0], "crash"); self.assertEqual(c("echec de creation du venv")[0], "env")
         for k in incidents.CLASSES: self.assertIn(k, incidents.POLICY)
 
     def test_network_retries_with_backoff_not_immediately(self):
@@ -190,7 +193,7 @@ class PublisherGate(unittest.TestCase):
     def setUp(self):
         self.app, self.tmp = mk(); self.remote = pathlib.Path(self.tmp) / "remote.git"; subprocess.run(["git", "init", "--bare", "-q", str(self.remote)], check=True)
         self.pub = Publisher(self.app.store, str(self.remote), "ofsi-distributed-results", "", pathlib.Path(self.tmp) / "pub")
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_secret_quarantined_clean_published_unknown_visibility_blocks(self):
         with self.app.store.tx() as db:
@@ -212,7 +215,7 @@ class PublisherGate(unittest.TestCase):
 
 class PrivateStoreTests(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.priv = pathlib.Path(self.tmp) / "private"
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_sync_verifies_by_redownload_and_unpins_report(self):
         ps = PrivateStore(self.app.store, LocalDirBackend(self.priv)); a = put_art(self.app, os.urandom(5000)); self.assertFalse(ps.releasable(a))
@@ -259,7 +262,7 @@ class PrivateStoreTests(unittest.TestCase):
 
 class Pilot(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app)
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_default_is_dry_run_and_applies_nothing(self):
         self.assertEqual(pilot.get_config(self.app.store)["mode"], "dry")
@@ -320,7 +323,7 @@ class HttpApi(unittest.TestCase):
         cls.app, cls.tmp = mk(); cls.srv = make_server(cls.app, "127.0.0.1", 0); threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.admin = Client(f"http://127.0.0.1:{cls.srv.server_address[1]}", ADMIN)
     @classmethod
-    def tearDownClass(cls): cls.srv.shutdown(); cls.srv.server_close(); cls.app.store.db.close(); shutil.rmtree(cls.tmp, ignore_errors=True)
+    def tearDownClass(cls): cls.srv.shutdown(); cls.srv.server_close(); cls.app.store.close(); shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_pilot_endpoints(self):
         p = self.admin.get("/api/v1/pilot"); self.assertEqual(p["config"]["mode"], "dry"); self.assertIn("workers", p["state"])
@@ -337,7 +340,7 @@ if __name__ == "__main__":
 
 class LateAndThrottle(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.a = enroll(self.app, "A"); self.b = enroll(self.app, "B")
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_late_result_kept_only_when_nobody_holds_the_task(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.a, "t1")
@@ -385,7 +388,7 @@ class LateAndThrottle(unittest.TestCase):
             self.assertEqual(call("mauvais" * 4, {"X-Forwarded-For": "203.0.113.50"}), 429)
             self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.50"}), 200)          # un jeton VALIDE n'est jamais bloque (audit : sinon deni de service sur admin/workers)
             self.assertEqual(call(ADMIN, {"X-Forwarded-For": "203.0.113.77"}), 200)          # un autre client n'est pas affecte
-        finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+        finally: srv.shutdown(); srv.server_close(); app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
 
 
 class Migration(unittest.TestCase):

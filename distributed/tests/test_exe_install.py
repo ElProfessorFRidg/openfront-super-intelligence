@@ -214,12 +214,14 @@ class RuntimeTests(TmpHome):
 
 class VariantTests(unittest.TestCase):
     def test_matrix(self):
+        """Logique pilote -> variante seule (disponibilite des roues supposee : testee a part dans VariantAvailabilityTests)."""
+        A = lambda v: True; cv = lambda gp, **k: runtime.choose_variant(gp, py_tag="cp312", torch_version="2.15.0", available=A, **k)
         g = lambda drv, cc: [{"name": "g", "driver": float(drv), "driver_major": drv, "cc": cc}]
-        self.assertEqual(runtime.choose_variant([])["variant"], "cpu"); self.assertEqual(runtime.choose_variant(g(575, 12.0))["variant"], "cu128"); self.assertEqual(runtime.choose_variant(g(561, 8.9))["variant"], "cu126")
-        self.assertEqual(runtime.choose_variant(g(530, 7.5))["variant"], "cu121"); self.assertEqual(runtime.choose_variant(g(470, 7.5))["variant"], "cpu")
-        self.assertEqual(runtime.choose_variant(g(551, 12.0))["variant"], "cpu"); self.assertEqual(runtime.choose_variant(g(551, 12.0), force="cu126")["variant"], "cu126")
-        self.assertEqual(runtime.choose_variant([{"driver_major": 575, "cc": 8.9, "name": "a"}, {"driver_major": 530, "cc": 8.0, "name": "b"}])["variant"], "cu121")      # le plus ancien pilote decide
-        self.assertEqual(runtime.choose_variant([{"driver_major": 530, "cc": 12.0, "name": "a"}])["variant"], "cpu")                 # Blackwell + pilote ancien : repli CPU explicite, pas de roue qui ne tournerait pas
+        self.assertEqual(runtime.choose_variant([])["variant"], "cpu"); self.assertEqual(cv(g(590, 12.0))["variant"], "cu132"); self.assertEqual(cv(g(575, 12.0))["variant"], "cu129")
+        self.assertEqual(cv(g(561, 8.9))["variant"], "cu126"); self.assertEqual(cv(g(530, 7.5))["variant"], "cu121"); self.assertEqual(cv(g(470, 7.5))["variant"], "cpu")
+        self.assertEqual(cv(g(551, 12.0))["variant"], "cpu"); self.assertEqual(cv(g(551, 12.0), force="cu126")["variant"], "cu126")
+        self.assertEqual(cv([{"driver_major": 575, "cc": 8.9, "name": "a"}, {"driver_major": 530, "cc": 8.0, "name": "b"}])["variant"], "cu121")      # le plus ancien pilote decide
+        self.assertEqual(cv([{"driver_major": 530, "cc": 12.0, "name": "a"}])["variant"], "cpu")                 # Blackwell + pilote ancien : repli CPU explicite
         self.assertEqual(runtime.lock_for_variant("torch==2.15.0+cpu\nnumpy==1\n", "cu128"), "torch==2.15.0+cu128\nnumpy==1\n")
     def test_pins_match_ofsi_sh(self):
         s = (pathlib.Path(__file__).resolve().parents[2] / "ofsi.sh").read_text(); self.assertIn(runtime.ENGINE_COMMIT, s); self.assertIn(runtime.NODE_VERSION, s)
@@ -599,3 +601,400 @@ class DoubleClickTests(TmpHome):
         try: rc = cli.main([], default_cmd="supervise")
         finally: cli._mod = real; sys.stdin = real_stdin; os.chdir(old_cwd); (os.environ.pop("OFSI_HOME") if old_home is None else os.environ.__setitem__("OFSI_HOME", old_home))
         self.assertIn("wizard", called, "OFSI-Worker sur un PC non configure doit ouvrir l'assistant au lieu d'echouer")
+
+
+class RelaunchTests(TmpHome):
+    def setUp(self):
+        super().setUp()
+        from distributed.exe import autostart
+        self._au = (autostart.current, autostart.apply); self.au_applied = []
+        autostart.current = lambda h: "login" if self.au_applied else "manual"; autostart.apply = lambda h, m, d=False, c=False: self.au_applied.append(m) or {"ok": True}
+    def tearDown(self):
+        from distributed.exe import autostart
+        autostart.current, autostart.apply = self._au; super().tearDown()
+
+    """Retour utilisateur : relancer OFSI-Setup sur un PC deja installe redemandait le code de connexion. Il doit seulement verifier et demarrer."""
+    def _tty(self):
+        class T:
+            def isatty(self): return True
+            def readline(self): raise AssertionError("aucune question ne doit etre posee")
+        return T()
+
+    def test_relaunch_on_installed_pc_asks_nothing_and_starts_worker(self):
+        from distributed.exe import cli, supervisor
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://ofsi.exemple.fr", "name": "PC-salon"})
+        core.write_json_atomic(self.home.data / "state.json", {"worker_id": "w_abc", "token": "wkr_x"})
+        rt = self.home.root / "runtime" / "cpu"; rt.mkdir(parents=True); core.write_json_atomic(rt / "install.json", {"installed": "x", "smoke": {"ok": True}})
+        started = []; real_status, real_start = supervisor.status, supervisor.start_background
+        supervisor.status = lambda h: {"running": False, "paused": False, "state": "stopped"}; supervisor.start_background = lambda h: started.append(str(h.root)) or {"ok": True}
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.home.root); real_stdin = sys.stdin; sys.stdin = self._tty()
+        import io, contextlib, builtins
+        real_input = builtins.input; builtins.input = lambda p="": (_ for _ in ()).throw(AssertionError("question posee : " + p))
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out): rc = cli.main([], default_cmd="setup")
+        finally:
+            supervisor.status, supervisor.start_background = real_status, real_start; sys.stdin = real_stdin; builtins.input = real_input
+            os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertEqual(rc, 0); self.assertEqual(started, [str(self.home.root)]); txt = out.getvalue()
+        self.assertIn("deja installe", txt); self.assertIn("PC-salon", txt); self.assertIn("enregistree (w_abc)", txt); self.assertNotIn("CODE DE CONNEXION", txt)
+        self.assertEqual(self.au_applied, ["login"], "le demarrage automatique doit etre garanti a chaque lancement"); self.assertIn("Demarrage auto : active", txt); self.assertIn("FERMER cette fenetre", txt)
+
+    def test_relaunch_with_interrupted_runtime_finishes_install_first(self):
+        from distributed.exe import cli, supervisor, setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://ofsi.exemple.fr", "name": "PC"}); core.write_json_atomic(self.home.data / "state.json", {"worker_id": "w1", "token": "t"})
+        (self.home.root / "runtime" / "cu128" / ".venv").mkdir(parents=True)                 # installation interrompue pendant pip (cas reel)
+        calls = []; rs, rb, ri = supervisor.status, supervisor.start_background, setupx.install_runtime
+        supervisor.status = lambda h: {"running": False, "paused": False, "state": "stopped"}; supervisor.start_background = lambda h: calls.append("start") or {"ok": True}
+        setupx.install_runtime = lambda h, *a, **k: calls.append("runtime" + ("+gpu-detache" if k.get("detach_gpu") else "")) or {"ok": True, "variant": "cu132"}
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.home.root); real_stdin = sys.stdin; sys.stdin = self._tty()
+        import io, contextlib
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): rc = cli.main([], default_cmd="setup")
+        finally:
+            supervisor.status, supervisor.start_background, setupx.install_runtime = rs, rb, ri; sys.stdin = real_stdin
+            os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertEqual(rc, 0); self.assertEqual(calls, ["runtime+gpu-detache", "start"], "runtime termine AVANT le worker ; etape GPU detachee (la fenetre peut etre fermee)")
+
+    def test_first_launch_still_runs_the_wizard(self):
+        from distributed.exe import cli
+        called = {}; real = cli._mod
+        cli._mod = lambda n: type("M", (), {"main": staticmethod(lambda a: called.setdefault("wizard", True) or 0)}) if n == "wizard" else real(n)
+        old = os.environ.get("OFSI_HOME"); os.environ["OFSI_HOME"] = str(self.tmp / "neuf"); real_stdin = sys.stdin; sys.stdin = self._tty()
+        try: cli.main([], default_cmd="setup")
+        finally: cli._mod = real; sys.stdin = real_stdin; os.environ.pop("OFSI_HOME") if old is None else os.environ.__setitem__("OFSI_HOME", old)
+        self.assertTrue(called.get("wizard"))
+
+
+class VariantAvailabilityTests(unittest.TestCase):
+    """Retour d'un vrai PC Windows : installation bloquee sur pip car la variante choisie (cu128) n'existe pas pour torch 2.15 (publie seulement cpu/cu132)."""
+    INDEX = {"cu132": "torch-2.15.0%2Bcu132-cp315-cp315-win_amd64.whl torch-2.15.0%2Bcu132-cp312-cp312-win_amd64.whl",
+             "cu130": "torch-2.11.0%2Bcu130-cp312-cp312-win_amd64.whl", "cu128": "torch-2.11.0%2Bcu128-cp314-cp314-win_amd64.whl", "cu126": ""}
+    def setUp(self): runtime._IDX.clear()
+    def avail(self, py):
+        return lambda v: runtime.wheel_available(v, "2.15.0", py, "win_amd64", fetch=lambda url: self.INDEX.get(url.rstrip("/").split("/")[-2], ""))
+    def gpu(self, drv, cc=8.9): return [{"name": "RTX", "driver_major": drv, "cc": cc}]
+
+    def test_recent_driver_gets_the_only_published_cuda_variant(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp315", torch_version="2.15.0", available=self.avail("cp315")); self.assertEqual(r["variant"], "cu132")
+
+    def test_old_driver_falls_back_to_cpu_with_actionable_reason(self):
+        r = runtime.choose_variant(self.gpu(572), py_tag="cp315", torch_version="2.15.0", available=self.avail("cp315"))
+        self.assertEqual(r["variant"], "cpu"); self.assertIn("repli CPU", r["reason"])
+
+    def test_never_picks_an_unpublished_variant(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp313", torch_version="2.15.0", available=self.avail("cp313")); self.assertEqual(r["variant"], "cpu")
+        self.assertIn("aucune variante CUDA publiee", r["reason"])
+
+    def test_offline_keeps_driver_choice_and_says_so(self):
+        r = runtime.choose_variant(self.gpu(590), py_tag="cp315", torch_version="2.15.0", available=lambda v: None)
+        self.assertEqual(r["variant"], "cu132"); self.assertIn("non verifiee", r["reason"])
+
+    def test_lock_torch_version_and_real_regex(self):
+        self.assertEqual(runtime.locked_torch_version("numpy==2\ntorch==2.15.0+cpu\n"), "2.15.0")
+        self.assertTrue(self.avail("cp315")("cu132")); self.assertFalse(self.avail("cp315")("cu128"))
+
+    def test_pip_progress_is_streamed(self):
+        lines = []
+        runtime._run_stream([sys.executable, "-c", "print('Collecting torch');print('bruit');print('Downloading torch (2.5 GB)')"], log=lines.append, keep=("Collecting", "Downloading"))
+        self.assertTrue(any("Collecting torch" in l for l in lines) and any("Downloading" in l for l in lines)); self.assertFalse(any(l.startswith("     ") and "bruit" in l for l in lines))
+        with self.assertRaises(RuntimeError): runtime._run_stream([sys.executable, "-c", "import sys;print('ERROR: rien');sys.exit(1)"], log=lambda *a: None)
+
+
+class FullSetupTests(TmpHome):
+    """Full Setup GPU : bundle `bundle/` a cote de l'EXE detecte automatiquement ; son Python embarque est prioritaire sur celui du PC."""
+    def test_sibling_bundle_detected_and_bundled_python_preferred(self):
+        from distributed.exe import wizard
+        pkg = self.tmp / "OFSI-Full-Setup-cu132"; (pkg / "bundle" / "python").mkdir(parents=True)
+        (pkg / "bundle" / "bundle.json").write_text(json.dumps({"product": "ofsi-bundle", "variant": "cu132", "files": []}))
+        old = sys.argv[0]
+        try: sys.argv[0] = str(pkg / "OFSI-Setup.exe"); sb = wizard.sibling_bundle()
+        finally: sys.argv[0] = old
+        self.assertEqual((sb["variant"], sb["signed"]), ("cu132", False)); self.assertEqual(pathlib.Path(sb["path"]), pkg / "bundle")
+        ins = runtime.Installer(self.home, "cu132", {}, str(pkg / "bundle"), log=lambda *a: None, lock="x==1\n")
+        picked = []
+        ins._standalone_python = lambda: "BUNDLED-PY"; real = runtime._pick_python; runtime._pick_python = lambda h, c: "SYSTEM-PY"
+        real_run = runtime._run; runtime._run = lambda cmd, **k: picked.append(cmd[0]) or ""
+        try: ins.step_venv()
+        finally: runtime._pick_python = real; runtime._run = real_run
+        self.assertEqual(picked, ["BUNDLED-PY"], "un Full Setup doit utiliser SON Python (les roues sont faites pour lui), pas celui du PC")
+
+
+class GpuDetachTests(TmpHome):
+    def test_gpu_stage_runs_in_a_detached_process_and_switches_worker(self):
+        from distributed.exe import setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr"})
+        spawned = []; rs = setupx.start_gpu_upgrade; setupx.start_gpu_upgrade = lambda h, v: spawned.append(v) or {"ok": True, "pid": 4242}
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): return {"ok": True, "variant": s.var, "root": str(s.p.root)}
+        real = (runtime.Installer, runtime.choose_variant); runtime.Installer = FI; runtime.choose_variant = lambda **k: {"variant": "cu132", "reason": "t"}
+        ready = []
+        try:
+            import io, contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): r = setupx.install_runtime(self.home, on_ready=lambda x: ready.append(x["variant"]), detach_gpu=True)
+        finally: runtime.Installer, runtime.choose_variant = real; setupx.start_gpu_upgrade = rs
+        self.assertEqual((ready, spawned), (["cpu"], ["cu132"])); self.assertIn("FERMER cette fenetre", out.getvalue()); self.assertTrue(r["gpu_background"]["ok"])
+
+    def test_detached_upgrade_switches_runtime_and_restarts_worker(self):
+        from distributed.exe import setupx, supervisor
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr", "runtime_root": str(self.home.root / "runtime" / "cpu")})
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): return {"ok": True, "variant": s.var, "root": str(s.p.root)}
+        ev = []; real = (runtime.Installer, supervisor.status, supervisor.request_stop, supervisor.start_background)
+        runtime.Installer = FI; supervisor.status = lambda h: {"running": True}; supervisor.request_stop = lambda h, w=60: ev.append("stop") or {"ok": True}; supervisor.start_background = lambda h: ev.append("start") or {"ok": True}
+        try:
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()): r = setupx.gpu_upgrade(self.home, "cu132")
+        finally: runtime.Installer, supervisor.status, supervisor.request_stop, supervisor.start_background = real
+        self.assertTrue(r["ok"]); self.assertEqual(ev, ["stop", "start"]); self.assertTrue(core.read_json(self.home.config, {})["runtime_root"].endswith("cu132"))
+
+
+class StagedRuntimeTests(TmpHome):
+    """Retour utilisateur : installer d'abord le moteur + PyTorch CPU (rapide, PC operationnel), puis CUDA ; reutiliser ce qui existe deja sur le PC."""
+    def _fake(self, results):
+        calls = []
+        class FI:
+            def __init__(s, home, var, cfg, bundle, log=None): s.var = var; s.p = type("P", (), {"root": home.root / "runtime" / var})()
+            def install(s): calls.append(s.var); return {**results[s.var], "variant": s.var, "root": str(s.p.root)}
+        return FI, calls
+
+    def _run(self, results, target="cu132"):
+        from distributed.exe import setupx
+        self.home.ensure(); core.write_json_atomic(self.home.config, {"coordinator": "https://x.fr"})
+        FI, calls = self._fake(results); ev = []
+        real = (runtime.Installer, runtime.choose_variant); runtime.Installer = FI; runtime.choose_variant = lambda **k: {"variant": target, "reason": "test"}
+        try:
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()):
+                r = setupx.install_runtime(self.home, on_ready=lambda r: ev.append(("ready", r["variant"])), on_upgrade=lambda r: ev.append(("upgrade", r["variant"])))
+        finally: runtime.Installer, runtime.choose_variant = real
+        return r, calls, ev, (core.read_json(self.home.config, {}) or {}).get("runtime_root", "")
+
+    def test_cpu_first_then_gpu_then_switch(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}, "cu132": {"ok": True}})
+        self.assertEqual(calls, ["cpu", "cu132"]); self.assertEqual(ev, [("ready", "cpu"), ("upgrade", "cu132")]); self.assertTrue(root.endswith("cu132"))
+
+    def test_gpu_failure_keeps_working_cpu(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}, "cu132": {"ok": False, "smoke": {"checks": [{"name": "cuda_compute", "ok": False, "detail": "pilote trop ancien"}]}}})
+        self.assertEqual(ev, [("ready", "cpu")]); self.assertTrue(root.endswith("cpu")); self.assertTrue(r["ok"]); self.assertIn("gpu_failed", r)
+
+    def test_cpu_target_is_single_install(self):
+        r, calls, ev, root = self._run({"cpu": {"ok": True}}, target="cpu"); self.assertEqual(calls, ["cpu"])
+
+    def test_node_engine_deps_reused_from_existing_runtime(self):
+        donor = self.home.root / "runtime" / "cpu"; exe = "node.exe" if os.name == "nt" else "bin/node"
+        (donor / "node" / exe).parent.mkdir(parents=True, exist_ok=True); (donor / "node" / exe).write_text("x")
+        (donor / "npm" / "bin").mkdir(parents=True); (donor / "npm" / "bin" / "npm-cli.js").write_text("x")
+        eng = donor / "vendor" / "openfront-engine"; (eng / "node_modules" / "tsx").mkdir(parents=True); (eng / "package.json").write_text("{}")
+        core.write_json_atomic(donor / "install.json", {"node": runtime.NODE_VERSION, "engine": runtime.ENGINE_COMMIT, "steps": {s: {"ok": True} for s in ("node", "engine", "npm")}})
+        ins = runtime.Installer(self.home, "cu132", {}, None, log=lambda *a: None, lock="x==1\n")
+        for s in ("node", "engine", "npm"): self.assertTrue(ins._reuse(s), s)
+        self.assertTrue((ins.p.node / exe).exists()); self.assertTrue((ins.p.engine / "node_modules" / "tsx").is_dir())
+        __import__("shutil").rmtree(ins.p.root)                                                   # seul donneur restant : la version epinglee DIFFERENTE ci-dessous
+        other = runtime.Installer(self.home, "cu130", {}, None, log=lambda *a: None, lock="x==1\n")
+        core.write_json_atomic(donor / "install.json", {"node": "0.0.1", "engine": runtime.ENGINE_COMMIT, "steps": {"node": {"ok": True}}})
+        self.assertFalse(other._reuse("node"), "jamais de reutilisation d'une autre version epinglee")
+
+
+class ReuseExistingTests(TmpHome):
+    """Retour utilisateur : chercher PyTorch et le moteur deja installes sur le PC avant de telecharger."""
+    def test_engine_reused_from_project_clone_only_at_pinned_commit(self):
+        clone = self.tmp / "clone"; e = clone / "vendor" / "openfront-engine"; (e / "node_modules" / "tsx").mkdir(parents=True); (e / "package.json").write_text("{}")
+        (e / ".git").mkdir(); (e / ".git" / "HEAD").write_text(runtime.ENGINE_COMMIT + "\n")
+        old = os.environ.get("OFSI_REUSE_DIRS"); os.environ["OFSI_REUSE_DIRS"] = str(clone)
+        try:
+            ins = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertTrue(ins._reuse("engine")); self.assertTrue(ins._reuse("npm")); self.assertTrue((ins.p.engine / "node_modules" / "tsx").is_dir()); self.assertFalse((ins.p.engine / ".git").exists())
+            (e / ".git" / "HEAD").write_text("0" * 40 + "\n"); __import__("shutil").rmtree(ins.p.root)
+            ins2 = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertFalse(ins2._reuse("engine"), "un moteur a un autre commit n'est jamais reutilise")
+        finally: os.environ.pop("OFSI_REUSE_DIRS") if old is None else os.environ.__setitem__("OFSI_REUSE_DIRS", old)
+
+    def test_python_with_matching_torch_is_reused(self):
+        from distributed.exe import setupx
+        bindir = self.tmp / "fakepy"; bindir.mkdir()
+        def fake(ver):
+            p = bindir / f"py{ver.replace('.', '_').replace('+', '_')}"
+            p.write_text(f"#!/bin/sh\ncase \"$2\" in *torch*) echo {ver};; *) echo '3.13.1 64 x86_64';; esac\n"); p.chmod(0o755); return str(p)
+        good, other = fake("2.15.0+cu132"), fake("2.11.0+cu128")
+        real = setupx.python_candidates; setupx.python_candidates = lambda *a: [{"path": other, "source": "path"}, {"path": good, "source": "path"}]
+        try:
+            ins = runtime.Installer(self.home, "cu132", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertEqual(ins.python_with_torch(), (good, "2.15.0+cu132"))
+            ins_cpu = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n"); self.assertIsNone(ins_cpu.python_with_torch())
+        finally: setupx.python_candidates = real
+    if os.name == "nt": test_python_with_matching_torch_is_reused = unittest.skip("script shell factice")(test_python_with_matching_torch_is_reused)
+
+
+class DownloadProbeTests(TmpHome):
+    """Retour utilisateur : pip doit passer par la MEME route que la connexion au serveur, avec un diagnostic lisible dans le journal."""
+    def test_reachable_and_unreachable_are_classified(self):
+        from distributed.exe import connect
+        c = FakeCoordinator(); env = {"NO_PROXY": "127.0.0.1"}
+        try: ok = connect.probe_download(c.url + "/nimporte", env=env, allow_system=False)
+        finally: c.close()
+        self.assertTrue(ok["ok"]); self.assertEqual(ok["route"], "direct"); self.assertIn("http", ok["routes"][0])
+        ko = connect.probe_download(f"http://127.0.0.1:{free_port()}/", env=env, allow_system=False, timeout=3)
+        self.assertFalse(ko["ok"]); self.assertEqual(ko["routes"][0]["code"], "NET_TCP_REFUSED"); self.assertTrue(ko["diagnostic"]["action"])
+        via = connect.probe_download("http://127.0.0.1:9/", proxy=f"http://127.0.0.1:{free_port()}", allow_system=False, timeout=3)
+        self.assertEqual(via["routes"][0]["route"], "explicit"); self.assertEqual(via["routes"][0]["code"], "NET_PROXY_FAIL")
+
+
+class AutostartRunKeyFallbackTests(unittest.TestCase):
+    """PC d'entreprise : schtasks /Create -> « Acces refuse » (mesure le 2026-12-02) ; repli sur la cle Run de l'utilisateur, etat reel relu."""
+    def test_schtasks_denied_falls_back_to_run_key(self):
+        from unittest import mock
+        import subprocess as sp, tempfile
+        from distributed.exe import autostart as au, core as C
+        calls = []; reg = {}
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[:2] == ["schtasks", "/Create"]: return sp.CompletedProcess(cmd, 1, "", "Erreur : Acces refuse.")
+            if cmd[:2] == ["schtasks", "/Query"]: return sp.CompletedProcess(cmd, 1, "", "introuvable")
+            if cmd[:2] == ["reg", "add"]: reg["v"] = cmd[cmd.index("/d") + 1]; return sp.CompletedProcess(cmd, 0, "OK", "")
+            if cmd[:2] == ["reg", "query"]: return sp.CompletedProcess(cmd, 0 if "v" in reg else 1, "", "")
+            if cmd[:2] == ["reg", "delete"]: reg.pop("v", None); return sp.CompletedProcess(cmd, 0, "", "")
+            return sp.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "IS_WINDOWS", True), mock.patch.object(au.subprocess, "run", fake_run):
+            home = C.Home(d)
+            self.assertEqual(au.current(home), "manual")
+            r = au.apply(home, "login", False, True)
+            self.assertTrue(r["ok"], r); self.assertEqual(r["results"][-1]["fallback"], "run_key")
+            self.assertIn("start --autostart --home", reg["v"]); self.assertEqual(au.current(home), "login")
+            self.assertTrue(au.apply(home, "manual")["ok"]); self.assertEqual(au.current(home), "manual")
+
+    def test_autostart_start_never_pauses(self):
+        from unittest import mock
+        from distributed.exe import cli, core as C
+        with mock.patch.object(cli, "_main", return_value=0), mock.patch.object(C, "pause_before_close") as pb, mock.patch.object(cli.sys, "argv", ["OFSI-Setup.exe", "start", "--autostart"]):
+            cli.main(); pb.assert_not_called()
+        with mock.patch.object(cli, "_main", return_value=0), mock.patch.object(C, "pause_before_close") as pb, mock.patch.object(cli.sys, "argv", ["OFSI-Setup.exe"]):
+            cli.main(); pb.assert_called_once()
+
+
+class RelaunchUpdatesWorkerTests(unittest.TestCase):
+    def test_outdated_copy_detected_and_replaced(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); new = pathlib.Path(d) / "dl" / "OFSI-Setup.exe"; new.parent.mkdir(); new.write_bytes(b"v2" * 100)
+            binf = pathlib.Path(d) / "bin" / ("OFSI-Setup.exe" if core.IS_WINDOWS else "OFSI-Setup")
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)):
+                self.assertTrue(core.installed_copy_outdated(home))                 # pas de copie installee
+                core.install_self(home); self.assertFalse(core.installed_copy_outdated(home))
+                new.write_bytes(b"v3" * 100); self.assertTrue(core.installed_copy_outdated(home))   # meme taille, contenu different
+            self.assertFalse(core.installed_copy_outdated(home))                    # hors EXE compile : jamais
+
+
+class InstallSelfLockedTests(unittest.TestCase):
+    def test_running_exe_is_renamed_not_overwritten(self):
+        """Windows : WinError 5 en ecrasant bin/OFSI-Setup.exe en cours d'execution (mesure le 2026-12-02) -> l'ancien est renomme."""
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); new = pathlib.Path(d) / "dl" / "OFSI-Setup.exe"; new.parent.mkdir(); new.write_bytes(b"new")
+            dst = pathlib.Path(d) / "bin" / ("OFSI-Setup.exe" if core.IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(); dst.write_bytes(b"old")
+            real = os.replace; n = {"c": 0}
+            def locked(a, b):
+                if str(a).endswith(".part") and n["c"] == 0: n["c"] += 1; raise PermissionError(5, "Acces refuse")
+                return real(a, b)
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)), mock.patch.object(core.os, "replace", locked):
+                core.install_self(home)
+            self.assertEqual(dst.read_bytes(), b"new"); olds = list(dst.parent.glob(dst.name + ".old-*")); self.assertEqual(len(olds), 1)
+            with mock.patch.object(core, "FROZEN", True), mock.patch.object(core.sys, "executable", str(new)):
+                core.install_self(home)
+            self.assertEqual(list(dst.parent.glob(dst.name + ".old-*")), [])        # nettoye au lancement suivant
+
+
+class WorkerAutostartUnderExeTests(unittest.TestCase):
+    """Worker lance par l'EXE : l'etat du demarrage auto vient de distributed.exe.autostart (affiche « non pris en charge » auparavant, 2026-12-02)."""
+    def test_status_and_apply_delegate_to_exe(self):
+        from unittest import mock
+        from distributed.worker import autostart as WA
+        from distributed.exe import autostart as EA
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "bin").mkdir(); (pathlib.Path(d) / "bin" / "OFSI-Setup.exe").write_bytes(b"x")
+            self.assertIsNotNone(WA._exe_home(d))
+            desc = lambda m: {"mode": m, "via": [], "detail": "", "problems": []}
+            with mock.patch.object(EA, "describe", return_value=desc("login")): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "user")
+            with mock.patch.object(EA, "describe", return_value=desc("manual")): self.assertEqual(WA._exe_status(WA._exe_home(d))["mode"], "none")
+            with mock.patch.object(EA, "apply", return_value={"ok": True}) as ap, mock.patch.object(EA, "describe", return_value=desc("login")):
+                self.assertEqual(WA.apply(d, "on")["mode"], "user"); self.assertEqual(ap.call_args[0][1], "login")
+            (pathlib.Path(d) / "autostart.ps1").write_text("#"); self.assertIsNone(WA._exe_home(d))   # paquet historique : autostart.ps1 reste utilise
+
+
+class AutostartDescribeTests(unittest.TestCase):
+    """Etat reel du demarrage auto : tache desactivee, cle Run desactivee dans le Gestionnaire des taches, ancienne tache."""
+    def _run(self, answers):
+        import subprocess as sp
+        def fake(cmd, **kw):
+            for key, (rc, out) in answers.items():
+                if key in " ".join(cmd): return sp.CompletedProcess(cmd, rc, out, "")
+            return sp.CompletedProcess(cmd, 1, "", "introuvable")
+        return fake
+
+    def test_states(self):
+        from unittest import mock
+        from distributed.exe import autostart as au, core as C
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "IS_WINDOWS", True):
+            home = C.Home(d)
+            cases = [({}, "manual", [], []),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Principals><Principal><UserId>S-1-5-21-1</UserId></Principal></Principals><Settings><Enabled>true</Enabled><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd></IdleSettings></Settings></Task>")}, "login", ["tache planifiee"], []),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Settings><Enabled>false</Enabled></Settings></Task>")}, "manual", [], ["tache planifiee presente mais DESACTIVEE"]),
+                     ({"/TN OpenFrontSI-Supervisor": (0, "<Task><Principals><Principal><UserId>S-1-5-18</UserId></Principal></Principals><Settings><Enabled>true</Enabled></Settings></Task>")}, "boot", ["tache planifiee"], []),
+                     ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x start --autostart")}, "login", ["cle Run (ouverture de session)"], []),
+                     ({"query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run ": (0, "OpenFrontSI REG_SZ x"), "StartupApproved": (0, "OpenFrontSI    REG_BINARY    030000000000")}, "manual", [], ["cle Run DESACTIVEE dans le Gestionnaire des taches (onglet Demarrage)"]),
+                     ({"/TN OpenFrontSI-Worker": (0, "ok")}, "manual", ["ancienne tache OpenFrontSI-Worker"], [])]
+            for answers, mode, via, problems in cases:
+                with mock.patch.object(au.subprocess, "run", self._run(answers)):
+                    r = au.describe(home)
+                self.assertEqual((r["mode"], r["via"], r["problems"]), (mode, via, problems), answers)
+
+
+class DoubleClickDetectionTests(unittest.TestCase):
+    def test_piped_output_never_counts_as_double_click(self):
+        """EXE onefile lance par un programme qui lit sa sortie (updater, auto-test) : jamais de « Appuyez sur Entree » qui casserait le JSON (CI 2026-12-04)."""
+        from unittest import mock
+        with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.object(core, "FROZEN", True), \
+             mock.patch.object(core.sys, "stdout", io.StringIO()), mock.patch.object(core.sys, "stdin", io.StringIO()):
+            self.assertFalse(core.launched_by_double_click())
+
+
+class LaunchDiagTests(unittest.TestCase):
+    """Diagnostic du lancement : journal (qui, session, mecanisme), instantane, resume pour le tableau de bord, rendu console."""
+    def test_record_snapshot_summary_render(self):
+        from unittest import mock
+        from distributed.exe import launchdiag as LD
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); home.ensure()
+            with mock.patch.dict(os.environ, {LD.HOW_ENV: "ouverture de session (cle Run du compte)"}): LD.record(home, role="superviseur")
+            LD.record(home)
+            h = LD.history(home)
+            self.assertEqual(len(h), 2); self.assertEqual(h[0]["how"], "ouverture de session (cle Run du compte)"); self.assertTrue(h[1]["how"].startswith("direct"))
+            self.assertIn("user", h[0]); self.assertIn("session", h[0]); self.assertEqual(h[0]["role"], "superviseur")
+            snap = LD.snapshot(home); txt = LD.render(snap)
+            self.assertIn("Diagnostic du lancement", txt); self.assertIn("Derniers lancements", txt); self.assertIn("cle Run du compte", txt)
+            sm = LD.summary(home); self.assertNotIn("error", sm); self.assertEqual(sm["last_launch"]["how"][:6], "direct")
+            for _ in range(LD.MAX_LINES + 20): LD.record(home)
+            self.assertLessEqual(len((pathlib.Path(d) / "logs" / "launch.log").read_text().splitlines()), LD.MAX_LINES)
+
+    def test_dashboard_keeps_only_sanitized_launch_info(self):
+        from distributed.coordinator import ext_runtime as X
+        c = X._clean_system({"launch_info": {"user": "eleve", "session": 2, "admin": False, "last_launch": {"t": "2026-12-04T08:00:00", "how": "tache planifiee", "user": "eleve", "session": 2},
+                                              "per_user_install": True, "other_accounts": 3, "other_accounts_with_ofsi": 1, "machine_wide": [], "chemin": "C:\\\\Users\\\\x"}})
+        li = c["launch_info"]; self.assertEqual(li["other_accounts"], 3); self.assertTrue(li["per_user_install"]); self.assertNotIn("chemin", li)
+        self.assertEqual(X._clean_system({})["launch_info"], {})
+
+
+class DiagLaunchCliTests(unittest.TestCase):
+    def test_cli_diag_launch_prints_and_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "worker.json").write_text('{"coordinator": "https://x", "name": "PC"}')
+            out = io.StringIO()
+            from contextlib import redirect_stdout
+            with redirect_stdout(out): rc = cli._main(["--home", d, "diag-launch"])
+            self.assertEqual(rc, 0); self.assertIn("Diagnostic du lancement", out.getvalue())
+            out = io.StringIO()
+            with redirect_stdout(out): rc = cli._main(["--home", d, "--json", "diag-launch"])
+            self.assertEqual(rc, 0); self.assertIn("autostart_this_account", json.loads(out.getvalue()))

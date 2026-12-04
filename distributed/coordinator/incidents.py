@@ -13,10 +13,10 @@ RULES = [
     ("disk", re.compile(r"(?i)No space left|ENOSPC|disk full|espace disque|\[Errno 28\]|WinError 112|PermissionError.*(data|runs)"), "machine"),
     ("network", re.compile(r"(?i)ConnectionResetError|ConnectionRefused|TimeoutError|timed out|Temporary failure in name resolution|getaddrinfo|SSLError|CERTIFICATE_VERIFY|ProxyError|407 Proxy|WinError 10054|WinError 10060|EAI_AGAIN|ECONNRESET|ETIMEDOUT"), "machine"),
     ("version", re.compile(r"(?i)incompatible (?:protocol|version)|protocole|compat(?:ibility)? mismatch|version .* absente|unknown action|schema"), "commun"),
-    ("env", re.compile(r"(?i)ModuleNotFoundError|ImportError|No module named|npm ERR|tsx|node: command not found|Cannot find module|python.*not found|venv|ENOENT.*(node|npm|python)"), "machine"),
-    ("engine", re.compile(r"(?i)openfront|engine|moteur|GameRunner|Configuration invalide|map .* not found"), "commun"),
+    ("env", re.compile(r"(?i)ModuleNotFoundError|ImportError|No module named|npm ERR|Cannot find package 'tsx'|tsx: not found|node: command not found|Cannot find module|python.*not found|(?<![\w.\\/])venv\b(?![\\/])|ENOENT.*(node|npm|python)"), "machine"),
     ("diverge", re.compile(r"(?i)\bnan\b|loss is nan|diverg|inf\b.*(?:loss|grad)|exploding gradient"), "scientifique"),
     ("data", re.compile(r"(?i)checkpoint .*(?:invalid|corrompu|corrupt)|sha256|hash mismatch|unpickl|invalid dataset|donnees invalides|truncated|EOFError"), "scientifique"),
+    ("engine", re.compile(r"(?i)openfront|engine|moteur|GameRunner|Configuration invalide|map .* not found"), "commun"),
     ("timeout", re.compile(r"(?i)deadline|lease|bail|watchdog|hung|no progress"), "machine"),
 ]
 POLICY = {   # retry, base backoff (s), exclure la machine, action humaine necessaire apres epuisement

@@ -5,7 +5,7 @@ import argparse, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PRODUCTS = ["Lite", "Connect", "Setup", "Manager", "Worker", "Updater"]
 LITE_HIDDEN = ["distributed.exe.wizard", "distributed.exe.autostart", "distributed.exe.lite", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.runtime", "distributed.exe.updater", "distributed.exe.supervisor", "distributed.exe.setupx", "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519", "distributed.exe.core", "distributed.exe.connect"]
-HIDDEN = ["distributed.exe.connect", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.wizard", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
+HIDDEN = ["distributed.exe.connect", "distributed.exe.launchdiag", "distributed.exe.setupx", "distributed.exe.supervisor", "distributed.exe.manager", "distributed.exe.autostart", "distributed.exe.updater", "distributed.exe.runtime", "distributed.exe.remote", "distributed.exe.transfer", "distributed.exe.winservice", "distributed.exe.sbom", "distributed.exe.nativegui", "distributed.exe.wizard", "distributed.exe.secrets", "tkinter", "tkinter.ttk",
           "distributed.worker.worker", "distributed.worker.runners", "distributed.worker.hw", "distributed.worker.synthetic_task", "distributed.worker.selftest_task",
           "distributed.common.protocol", "distributed.common.bundle", "distributed.common.ed25519"]
 
@@ -35,12 +35,12 @@ def smoke(path):
     return info
 
 
-def full_setup(out, variant, secret_file=None):
+def full_setup(out, variant, secret_file=None, python_archive=None):
     """Full Setup hors ligne : ZIP = OFSI-Setup + bundle signe (roues, Node, moteur, cache npm) + scripts d'installation. Aucun telechargement a l'installation."""
     import zipfile
     from distributed.exe import runtime, sbom
     bdir = out / f"bundle-{variant}"; t = time.time()
-    m = runtime.build_bundle(bdir, variant, secret_hex=(open(secret_file).read().strip() if secret_file else None))
+    m = runtime.build_bundle(bdir, variant, secret_hex=(open(secret_file).read().strip() if secret_file else None), python_archive=python_archive)   # Python autonome embarque : les roues correspondent toujours
     (bdir.parent / f"bundle-{variant}.sbom.cdx.json").write_text(json.dumps(sbom.bundle_sbom(bdir), indent=1), encoding="utf-8")
     plat = f"{'windows' if os.name == 'nt' else 'linux'}-{platform.machine().lower().replace('amd64', 'x86_64')}"
     zname = out / f"OFSI-Full-Setup-{variant}-{plat}.zip"; setup = out / ("OFSI-Setup.exe" if os.name == "nt" else "OFSI-Setup")  # (inclus par la boucle ci-dessous)
@@ -62,6 +62,7 @@ def full_setup(out, variant, secret_file=None):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default="dist-exe"); ap.add_argument("--only", nargs="*", choices=PRODUCTS); ap.add_argument("--no-smoke", action="store_true")
+    ap.add_argument("--python-archive", help="Full Setup : archive Python autonome (python-build-standalone, meme version que celle qui construit les roues) embarquee dans le bundle")
     ap.add_argument("--full-setup", nargs="*", metavar="VARIANT", help="construit aussi le(s) Full Setup hors ligne (ex: cpu, cu128) : bundle + OFSI-Setup dans un ZIP")
     ap.add_argument("--release-key", help="cle privee Ed25519 (hex) : produit aussi release/<plateforme>/ (index + manifeste signes + paquet) pour OFSI-Lite/Updater")
     ap.add_argument("--secret-key-file", help="cle privee Ed25519 (hex) pour signer les bundles")
@@ -79,7 +80,7 @@ def main():
     if a.release_key:
         from distributed.exe import release
         print("release:", release.make_release(out, out / "release", open(a.release_key).read().strip()))
-    for v in (a.full_setup or []): built.append(full_setup(out, v, a.secret_key_file))
+    for v in (a.full_setup or []): built.append(full_setup(out, v, a.secret_key_file, a.python_archive))
     (out / "SHA256SUMS.txt").write_text("".join(f"{b['sha256']}  {b['name']}\n" for b in built), encoding="utf-8")
     (out / "build-info.json").write_text(json.dumps({"platform": platform.platform(), "python": platform.python_version(), "machine": platform.machine(), "signed": False, "files": built}, indent=1), encoding="utf-8")
     print("EXE non signes (Authenticode absent) : SmartScreen/antivirus peuvent avertir ; verifier SHA256SUMS.txt.")

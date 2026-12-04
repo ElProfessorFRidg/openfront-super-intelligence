@@ -29,7 +29,7 @@ class Registry(unittest.TestCase):
     def enroll(self):
         tok = self.app.store.create_enroll("t", uses=0); wid, _ = self.app.store.enroll(tok, "W", {"cores": 8, "ram_gb": 32, "os": "linux", "engine": True, "torch": True}); return wid
 
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_sync_lineage_unknowns_and_immutability(self):
         code, r = call(self.app, "GET", "/api/v1/x/registry"); self.assertEqual(r["n"], 2)

@@ -1,5 +1,5 @@
 """Client Python du démon OpenFront headless (un processus Node par environnement)."""
-import json, os, subprocess, pathlib
+import json, os, subprocess, pathlib, threading, collections
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 def _find_node():
@@ -14,16 +14,46 @@ ENGINE = ROOT / "vendor/openfront-engine"
 _N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS") in ("v3", "v4") else 24))      # DOIT rester coherent avec ofsi/rl2/space.py
 
 
+_LINKS_OK = set(); _LINKS_LOCK = threading.Lock()
+
+
+def _repair_links(engine):
+    """Liens npm d'espaces de travail du moteur (node_modules/@openfront/* -> packages/*) verifies/repares UNE fois par processus, AVANT de lancer Node :
+    sous Windows, un agent worker ancien pouvait les laisser casses (« Cannot find package '@openfront/engine' / 'resources' »). Le correctif vit dans le
+    code de la VERSION, donc il s'applique quel que soit l'agent installe sur le PC (auto-test canari compris)."""
+    key = str(engine)
+    if key in _LINKS_OK: return
+    with _LINKS_LOCK:
+        if key in _LINKS_OK: return
+        try:
+            import sys
+            if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
+            from distributed.common import engine_links
+            fixed = engine_links.repair(engine)
+            if fixed: print(f"[ofsi] liens du moteur repares : {', '.join(fixed)}", flush=True, file=sys.stderr)
+            _LINKS_OK.add(key)
+        except Exception as e:                                  # jamais bloquant : Node signalera l'erreur exacte ; on reverifiera au prochain demarrage
+            import sys; print(f"[ofsi] verification des liens du moteur impossible : {type(e).__name__}: {e}", flush=True, file=sys.stderr)
+
+
 class OFEnvProc:
     def __init__(self):
         engine = ENGINE.resolve(strict=True)
+        _repair_links(engine)
         env = dict(os.environ)
         # TOUJOURS la tsconfig du moteur (useDefineForClassFields=false ; sans elle le moteur plante sous Windows), chemin absolu resolu (jonction Windows) : une valeur relative heritee du lanceur ne suffit pas.
         env["TSX_TSCONFIG_PATH"] = str(engine / "tsconfig.json")
         daemon = os.environ.get("OFSI_DAEMON", "osi/daemon.mts")      # perf/diff_engine.py : copie gelee de l'adaptateur de reference (osi_ref/) ; defaut inchange
         self.p = subprocess.Popen([str(NODE), "--import", "tsx", daemon], cwd=engine, stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
-        self._id = 0
+                                  stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.PIPE), text=True, encoding="utf-8", errors="replace", bufsize=1, env=env)
+        self._id = 0; self.err_tail = collections.deque(maxlen=40)
+        if self.p.stderr is not None:                         # stderr du moteur : dernieres lignes gardees en memoire (cause exacte si le demon meurt), jamais un fichier qui grossit
+            threading.Thread(target=self._pump_err, daemon=True).start()
+
+    def _pump_err(self):
+        try:
+            for line in self.p.stderr: self.err_tail.append(line.rstrip()[:500])
+        except (OSError, ValueError): pass
 
     def call(self, cmd, **kw):
         self._id += 1
@@ -42,7 +72,11 @@ class OFEnvProc:
         """Lit la prochaine reponse JSON ; toute ligne parasite (bruit du moteur sur stdout) est ignoree et comptee, jamais fatale."""
         while True:
             line = self.p.stdout.readline()
-            if not line: raise RuntimeError("démon terminé (relancer avec OFSI_STDERR=1 ; cause connue : tsconfig du moteur non appliquee, voir adapter/fieldcheck.mts)")
+            if not line:
+                try: self.p.wait(timeout=3)
+                except Exception: pass
+                tail = "\n".join(list(getattr(self, "err_tail", ()))[-25:])
+                raise RuntimeError(f"démon terminé (code {self.p.poll()})" + (f" ; sortie d'erreur du moteur :\n{tail}" if tail else " (relancer avec OFSI_STDERR=1 ; cause connue : tsconfig du moteur non appliquee, voir adapter/fieldcheck.mts)"))
             s = line.lstrip()
             if s.startswith("{"):
                 try: return json.loads(s)
