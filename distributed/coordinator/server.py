@@ -185,8 +185,10 @@ class App:
             key = r["params"].get("compare_key") or f"{r['params'].get('agent_a_sha', '')[:8]}_vs_{r['params'].get('agent_b_sha', '')[:8]}"
             g = groups.setdefault(key, {"shards": 0, "done": 0, "n": 0, "a_wins": 0, "b_wins": 0, "b_only": 0, "a_only": 0, "machines": set(), "versions": set(), "missing": []})
             g["shards"] += 1
-            if r["status"] == "succeeded" and r["result"]:
-                res = r["result"]; g["done"] += 1
+            res = r["result"] if isinstance(r["result"], dict) else {}
+            usable = r["status"] == "succeeded" and not res.get("truncated") and not res.get("invalid_result") and type(res.get("n")) is int and res["n"] > 0
+            if usable:                      # STR-077C (B2b) : un fragment tronque/invalide/sans parties n'est jamais compte comme fait (complete=False)
+                g["done"] += 1
                 for k in ("n", "a_wins", "b_wins", "b_only", "a_only"): g[k] += int(res.get(k, 0))
                 g["machines"].add(r["lease_worker"] or res.get("worker", "")); g["versions"].add(r["resolved"].get("version", ""))
             else: g["missing"].append(f"{r['id']}:{r['status']}")
