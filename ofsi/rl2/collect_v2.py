@@ -1,14 +1,14 @@
 """Collecte de trajectoires du professeur v2 (observations v2 completes + actions + recompenses + issue d'episode), en fragments compresses.
 Stockage compact : float16 + masques empaquetes (quota disque : ~10 Ko/decision compresse). Les trajectoires PERDANTES sont conservees (WorldModel, analyse d'erreurs)."""
-import sys, time, json, pathlib, argparse, random
+import os, sys, time, json, pathlib, argparse, random
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
 from ofsi.rl2.vecenv2 import VecEnv2
 from ofsi.rl2.teacher_v2 import TeacherV2
 from ofsi.rl2 import space as S
 
-F16 = ("self", "players", "units", "atts", "bank", "grid")
-BOOL = ("pmask", "umask", "amask", "bmask", "type_mask")
+F16 = ("self", "players", "units", "atts", "bank", "grid") + (S.V4_F16 if S.V4 else ())      # v4 (OPT-IN) : vues et jetons navals en plus ; v2/v3 inchanges
+BOOL = ("pmask", "umask", "amask", "bmask", "type_mask") + (("nmask",) if S.V4 else ())
 
 
 def pack(o):
@@ -18,7 +18,7 @@ def pack(o):
 
 def unpack(shard, idx):
     o = {k: shard[k][idx].astype(np.float32) for k in F16}
-    for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)): o[k] = np.unpackbits(shard[k][idx])[:n].astype(bool)
+    for k, n in (("pmask", S.N_PLAYERS), ("umask", S.N_UNITS), ("amask", S.N_ATT), ("bmask", S.NB), ("type_mask", S.NT)) + ((("nmask", S.N_NAV),) if S.V4 else ()): o[k] = np.unpackbits(shard[k][idx])[:n].astype(bool)
     o["ptr_mask"] = np.unpackbits(shard["ptr_mask"][idx])[:S.NT * S.NB].reshape(S.NT, S.NB).astype(bool); return o
 
 
@@ -47,7 +47,7 @@ def main():
         lock[0] += 1; c = {"map": rng.choice(maps), "bots": rng.choice(bots), "difficulty": rng.choice(diffs)}
         if a.overtime: c["overtime"] = True
         return c
-    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps); tp = json.loads(a.teacher_params); TCls = TeacherV2
+    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps, seed_ns=(f"c{a.seed}-" if os.environ.get("OFSI_COLLECT_SEED_NS", "1") == "1" else "w")); tp = json.loads(a.teacher_params); TCls = TeacherV2
     if a.teacher == "v5":
         from ofsi.rl2.teacher_v5 import TeacherV5 as TCls
     teachers = [TCls(seed=a.seed * 1000 + i, **tp) for i in range(a.envs)]

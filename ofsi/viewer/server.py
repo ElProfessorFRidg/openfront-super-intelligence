@@ -42,6 +42,19 @@ def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
 
+
+_FAST_ALL = ["border", "inter", "land", "grid", "build", "spawn", "view", "boat", "ghost"]
+
+
+def viewer_fast(raw):
+    """STR-065 : la voie « view » du moteur neutralise les mises a jour de rendu et le daemon refuse alors la commande viewer. Le processus de visualisation retire donc `view` de la voie effective
+    (non defini / "1" / "all" -> toutes les optimisations SAUF view ; liste -> la liste privee de view ; "0"/vide -> reference). Les autres processus (entrainement) ne sont pas modifies."""
+    r = (raw if raw is not None else "1").strip()
+    if r in ("", "0"): return r
+    sel = _FAST_ALL if r in ("1", "all") else [k.strip() for k in r.split(",") if k.strip()]
+    return ",".join(k for k in sel if k != "view") or "0"
+
+
 class WorkerMgr:
     def __init__(self): self.proc = None; self.port = None; self.env_key = None; self.lock = threading.RLock(); self.ready = False
     def alive(self): return self.ready and self.proc is not None and self.proc.poll() is None
@@ -50,7 +63,7 @@ class WorkerMgr:
         with self.lock:
             if self.alive() and key == self.env_key: return self.port
             self.kill(); self.ready = False
-            env = {**os.environ, **envvars}; self.port = free_port()
+            env = {**os.environ, **envvars, "OFSI_FAST": viewer_fast(os.environ.get("OFSI_FAST"))}; self.port = free_port()
             self.proc = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "ofsi.viewer.worker", "--port", str(self.port)], cwd=str(ROOT), env=env, stdout=None if os.environ.get("OFSI_VIEWER_DEBUG") else subprocess.DEVNULL,
                                          stderr=None if os.environ.get("OFSI_VIEWER_DEBUG") else subprocess.DEVNULL); self.env_key = key
             for _ in range(200):                                       # attente du port (import de torch compris)

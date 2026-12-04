@@ -1,0 +1,58 @@
+{
+ "lineage": "teacher",
+ "zero_strict": false,
+ "violations": [
+  {
+   "type": "PROFESSEUR",
+   "ref": "runs/bc_v5_dagger3/ckpt_latest.pt",
+   "msg": "runs/bc_v5_dagger3/ckpt_latest.pt : chemin d'artefact professoral connu (liste de refus) (role None)",
+   "via": "init"
+  },
+  {
+   "type": "INCONNU",
+   "ref": "runs/bc_v5_dagger3/ckpt_latest.pt",
+   "msg": "runs/bc_v5_dagger3/ckpt_latest.pt : aucun manifeste de lignee (runs/bc_v5_dagger3/ckpt_latest.pt.lineage.json) : provenance non tracable (role None)",
+   "via": "init"
+  },
+  {
+   "type": "PROFESSEUR",
+   "ref": "data/demos_v5/shard_*.npz",
+   "msg": "data/demos_v5/shard_*.npz : chemin d'artefact professoral connu (liste de refus) (role None)",
+   "via": "bc_data"
+  },
+  {
+   "type": "ABSENT",
+   "ref": "data/demos_v5/shard_*.npz",
+   "msg": "data/demos_v5/shard_*.npz : artefact introuvable (role None)",
+   "via": "bc_data"
+  },
+  {
+   "type": "INCONNU",
+   "ref": "data/demos_v5/shard_*.npz",
+   "msg": "data/demos_v5/shard_*.npz : aucun manifeste de lignee (data/demos_v5.lineage.json) : provenance non tracable (role None)",
+   "via": "bc_data"
+  }
+ ],
+ "ecarts": [
+  "bc_coef > 0 : imitation auxiliaire (interdite en Z0 meme sur donnees Zero ; bras distinct)"
+ ],
+ "parents": [
+  {
+   "ref": "runs/bc_v5_dagger3/ckpt_latest.pt",
+   "role": "init"
+  },
+  {
+   "ref": "data/demos_v5/shard_*.npz",
+   "role": "bc_data"
+  },
+  {
+   "ref": "builtin:official_bots",
+   "role": "opponent"
+  }
+ ],
+ "env_ofsi": {
+  "OFSI_FRACS": "fine",
+  "OFSI_OBS": "v3",
+  "OFSI_SPAWNFEAT": "share"
+ }
+}

@@ -1,0 +1,17 @@
+# Pré-enregistrement it3 — couverture de fin de partie (écrit AVANT toute donnée it3, 2026-12-04)
+
+**Contexte (faits, voir JOURNAL 2026-12-04) :** it2/it2b/e08 sont nettement sous v5 en boucle fermée (survie 76–82/108 contre 97/108). Hors ligne, l'imitation par type d'action est calibrée pour BUILD_City/ATTACK_PLAYER (docs/DIAGNOSTIC_BC_PAR_TYPE.md). Fait de couverture : la collecte DAgger a `max_steps = 1000` alors que l'évaluation joue jusqu'à 2 500 pas (61/108 parties v5 > 1 000 pas) et n'inclut pas la carte Asia (carte tenue à l'écart, `realistic.HOLDOUT_MAPS` : elle le RESTE).
+
+**Hypothèse H5 (confirmatoire).** Entraîner l'élève sur des états de FIN de partie (collecte longue, élève it2b) améliore la performance en boucle fermée par rapport à it2b. Elle peut être fausse : l'estimation illustrative de l'agent attribue au plus ≈ 12 % du déficit UPGRADE/NUKE/BUILD_City à la durée seule.
+
+**Bras.** it3 = BC (même recette que it2b : 12 époques, loser-weight 1.0, EMA 0.999, patience 4) sur `demos_v5 + spawn_v5 + dagger_spawn_it2 + dagger_late_it3`, où `dagger_late_it3` = collecte DAgger `--student runs/_snap/spawn_it2b_last.pt --beta 0.5 --max-steps 2500 --decisions 60000 --seed 714`, mêmes cartes que it2 (SANS Asia), bots 20,50,100,200, Medium. Témoins : it2b (checkpoint `spawn_it2b_last.pt`) et v5 (teacher5), ré-évalués sur les MÊMES graines neuves. Dernier époque retenu (règle fixée ici ; aucune sélection sur graines d'évaluation).
+
+**Évaluation.** Graines **78 000 001+** (jamais consommées ; réservées finales 82 M+ intactes), cartes Europe/NorthAmerica/Asia × bots 20,100 × 45 parties par cellule = **270 parties appariées**, horizon 2 500, Medium, décodage `hash`, drapeaux d'intégrité ON, manifestes identiques hors agent. Cartes d'évaluation = cartes d'entraînement (généralisation intra-carte sur graines neuves, PAS cartes tenues à l'écart ; Asia reste une carte non vue à l'entraînement pour it3 comme pour it2b : à rapporter par carte).
+
+**Analyse primaire.** it3 vs it2b, McNemar exact bilatéral sur deux co-primaires (survie, victoires), correction de Holm (α = 0,05) ; une seule analyse à 270 paires (aucun regard intermédiaire, aucune extension de graines). **SUCCÈS de H5 :** au moins une co-primaire rejetée dans le sens it3 > it2b ET l'autre non dégradée (différence ≥ −5 points). Sinon : H5 non confirmée, résultat conservé. **Puissance :** ~270 paires pour détecter +10 points à 80 % pour une discordance ≈ 0,32 (power.py, compare_big --mde) ; si la discordance observée est plus faible, le résultat non significatif est « incertain », PAS une égalité.
+
+**Secondaire (exploratoire, non confirmatoire) :** it3 vs v5 (Newcombe 95 %, McNemar brut étiqueté exploratoire), répartition par carte, morts précoces (tick), débit par type d'action (UPGRADE, BUILD_City, NUKE) pour tester le mécanisme.
+
+**Interdits :** pas de sélection de checkpoint sur ces graines ; pas de changement de recette après regard sur les résultats ; si la collecte/BC échoue pour une raison technique, le bras est relancé à l'identique (jamais « réparé » après coup sur les résultats).
+
+**Amendement A1 (2026-12-04, AVANT toute donnée it3 ; la collecte démarrée une minute plus tôt a été tuée et supprimée, 0 shard écrit) :** Asia est RETIRÉE de la collecte (version initiale du pré-enregistrement l'incluait par erreur ; contraire à `realistic.HOLDOUT_MAPS`). H5 ne teste donc que la couverture de fin de partie.
