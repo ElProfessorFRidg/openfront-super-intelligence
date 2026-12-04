@@ -45,3 +45,37 @@ class RCmd(Base):
 
 
 if __name__ == "__main__": unittest.main()
+
+
+class RemoteEnable(RCmd):
+    def setUp(self):
+        super().setUp(); import os; self._env = {k: os.environ.get(k) for k in ("OFSI_RCMD_ENABLE", "OFSI_RCMD_PIN")}
+
+    def tearDown(self):
+        import os
+        for k, v in self._env.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+        super().tearDown()
+
+    def test_two_server_safeguards_pin_lockout_and_local_never(self):
+        import os
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "2.8"})
+        os.environ.pop("OFSI_RCMD_ENABLE", None); os.environ["OFSI_RCMD_PIN"] = "secret-123"
+        with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "secret-123"})    # interrupteur de prod absent
+        os.environ["OFSI_RCMD_ENABLE"] = "1"
+        with self.assertRaises(HTTPError): self.rd.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "secret-123"})     # lecture seule
+        with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "faux"})          # code faux
+        v = self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "secret-123"}); self.assertTrue(v["pending"]["on"])
+        r = self.wk.post("/api/v1/worker/heartbeat", {}); self.assertEqual(r["rcmd_enable"], {"on": True})
+        w = self.worker(False); (w.pkg / "worker.json").write_text(json.dumps({"coordinator": self.url}))
+        w.on_command(r); self.assertIs(w.cfg["allow_remote_commands"], True); self.assertIs(json.loads((w.pkg / "worker.json").read_text())["allow_remote_commands"], True)
+        # verrou local : jamais activable a distance
+        w.cfg["allow_remote_commands"] = "never"; from distributed.worker.remote_cmd import set_enabled
+        self.assertFalse(set_enabled(w, True)); self.assertEqual(w.cfg["allow_remote_commands"], "never")
+        # 5 codes faux -> blocage, meme avec le bon code
+        for _ in range(5):
+            with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "x"})
+        with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "secret-123"})
+        self.assertTrue(self.events("remote_command_enable_denied"))
+        self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": False})                                                              # desactiver : toujours permis

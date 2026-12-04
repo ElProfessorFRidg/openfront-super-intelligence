@@ -86,6 +86,11 @@ class Store:
         if dst.exists(): dst = snap / (dst.stem + "_" + secrets.token_hex(2) + ".sqlite3")
         self.db.execute(f"VACUUM INTO '{dst}'"); return {"file": str(dst), "pending": pend}
 
+    def close(self):
+        """Ferme la base SOUS le verrou des requetes : fermer une connexion sqlite pendant qu'un autre thread l'utilise fait planter Python
+        (erreur de segmentation, observee en CI quand un test fermait la base pendant qu'un thread du serveur repondait encore)."""
+        with self.lock: self.db.close()
+
     # ---------- transactions ----------
     def tx(self):
         store = self

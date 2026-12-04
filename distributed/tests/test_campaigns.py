@@ -45,7 +45,7 @@ def task(app, tid): return app.store.q1("SELECT * FROM tasks WHERE id=?", (tid,)
 class Base(unittest.TestCase):
     def setUp(self):
         self.app, self.tmp = mk(); self.w = enroll(self.app); self.init = art(self.app, b"checkpoint init " * 50)
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
 
 class Validation(Base):
@@ -63,7 +63,7 @@ class Validation(Base):
         app, tmp = mk(approved=False)
         try:
             sha = art(app, b"z" * 300); self.assertIn("aucune version approuvee disponible", C.validate(app.store, spec(sha))["errors"])
-        finally: app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+        finally: app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
 
     def test_budget_bounded(self):
         v = C.validate(self.app.store, spec(self.init, budget={"games": 5, "decisions": 10000, "seconds": 600}))

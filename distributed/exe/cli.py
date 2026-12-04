@@ -51,7 +51,7 @@ def build_parser():
     p = P("wizard", help="assistant d'installation guide (questions, test de connexion, installation, demarrage)"); p.add_argument("--answers", help="fichier JSON de reponses (sans question)")
     P("version", help="version et protocole")
     p = P("supervise", help="(interne) boucle du superviseur au premier plan"); p.add_argument("--launched-by", default="", help="(interne) mecanisme qui lance (journal des lancements)")
-    p = P("remote-commands", help="autoriser/interdire les commandes a distance du tableau de bord SUR CE PC (local uniquement)"); p.add_argument("state", nargs="?", choices=["on", "off"])
+    p = P("remote-commands", help="autoriser/interdire les commandes a distance du tableau de bord SUR CE PC (local uniquement)"); p.add_argument("state", nargs="?", choices=["on", "off", "never"])
     p = P("diag-launch", help="diagnostic du lancement : compte, session, demarrage auto de ce compte et de la machine, comptes du PC, derniers lancements")
     p = sub.add_parser("worker-run", help="(interne) execute le worker Python embarque"); p.add_argument("rest", nargs=argparse.REMAINDER)
     return ap
@@ -240,11 +240,11 @@ def dispatch(a, home, as_json):
         cfg = core.read_json(home.config, None)
         if cfg is None: core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent : installer d'abord."); return core.EXIT_CONFIG
         if a.state:
-            cfg["allow_remote_commands"] = a.state == "on"; core.write_json_atomic(home.config, cfg)
+            cfg["allow_remote_commands"] = {"on": True, "off": False, "never": "never"}[a.state]; core.write_json_atomic(home.config, cfg)
             sup = _mod("supervisor")
             if sup.status(home)["running"]: sup.stop_for_restart(home); sup.start_background(home)          # pris en compte tout de suite (worker relance)
-        on = bool(cfg.get("allow_remote_commands"))
-        core.emit({"ok": True, "allow_remote_commands": on}, as_json, ("ACTIVEES" if on else "desactivees") + " : commandes a distance depuis le tableau de bord sur ce PC"
+        v = cfg.get("allow_remote_commands"); on = v is True
+        core.emit({"ok": True, "allow_remote_commands": v}, as_json, ("ACTIVEES" if on else "INTERDITES (verrou local : jamais activables depuis l'interface)" if v == "never" else "desactivees (activables depuis l'interface avec le code secret du serveur)") + " : commandes a distance sur ce PC"
                   + (" (PowerShell/cmd/Python executes avec les droits de ce compte ; desactiver : OFSI-Setup remote-commands off)" if on else ""))
         return core.EXIT_OK
     if c in ("status", "start", "supervise", "stop", "pause", "resume", "diag-launch"):

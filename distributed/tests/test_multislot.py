@@ -35,7 +35,7 @@ class SlotCap(unittest.TestCase):
 
 class PlannerSlots(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app, cores=8); self.pl = self.app.planner
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def sub(self, *tasks): self.pl.submit({"experiment": {"id": "e"}, "tasks": list(tasks)})
 

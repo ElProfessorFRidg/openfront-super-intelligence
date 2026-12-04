@@ -15,7 +15,22 @@ KINDS = ("powershell", "cmd", "sh", "python")
 
 
 def allowed(w):
-    return bool(w.cfg.get("allow_remote_commands"))
+    return w.cfg.get("allow_remote_commands") is True                   # "never" = verrou local : jamais, meme depuis l'interface
+
+
+def set_enabled(w, on, log=print):
+    """Activation/desactivation demandee depuis l'interface (verifiee cote serveur : interrupteur de prod + code secret). Le verrou local « never »
+    du PC l'emporte toujours ; desactiver est toujours accepte. Persiste dans worker.json."""
+    import json
+    if w.cfg.get("allow_remote_commands") == "never" and on:
+        log("activation a distance de la console REFUSEE : verrou local (OFSI-Setup remote-commands never)"); return False
+    if allowed(w) == on: return False
+    w.cfg["allow_remote_commands"] = bool(on); f = pathlib.Path(w.pkg) / "worker.json"
+    try:
+        cfg = json.loads(f.read_text(encoding="utf-8-sig")); cfg["allow_remote_commands"] = bool(on)
+        tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(cfg, indent=1), encoding="utf-8"); os.replace(tmp, f)
+    except (OSError, ValueError) as e: log(f"console a distance : worker.json non mis a jour ({e}) ; reglage valable jusqu'au redemarrage")
+    log("console a distance " + ("ACTIVEE depuis le tableau de bord" if on else "desactivee depuis le tableau de bord")); return True
 
 
 def _cmd(kind, code, w):

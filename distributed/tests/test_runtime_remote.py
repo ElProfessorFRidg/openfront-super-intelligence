@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
         self.adm = Client(self.url, ADMIN, proxy="none"); self.rd = Client(self.url, READ, proxy="none"); self.wk = Client(self.url, self.wt, proxy="none"); self.wk2 = Client(self.url, self.wt2, proxy="none")
 
     def tearDown(self):
-        self.srv.shutdown(); self.srv.server_close(); self.app.stop.set(); self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+        self.srv.shutdown(); self.srv.server_close(); self.app.stop.set(); self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def events(self, typ): return [e for e in self.app.store.q("SELECT type,attention,data FROM events") if e["type"] == typ]
 

@@ -4,7 +4,7 @@
 POST /api/v1/x/rcmd/<pc>   {kind, code, timeout}  -> commande en file (kv rcmd.<id>), livree avec la prochaine reponse claim/heartbeat
 GET  /api/v1/x/rcmd/<pc>   historique des 20 dernieres commandes de ce PC (texte, statut, sortie)
 Chaque envoi et chaque resultat creent un evenement (texte exact de la commande) : tout est trace."""
-import hashlib, secrets, time
+import hashlib, hmac, os, secrets, time
 from .store import L
 
 KINDS = ("powershell", "cmd", "sh", "python")
@@ -22,12 +22,45 @@ def _hist(s, wid): return s.kv_get("rcmd.w." + wid) or []
 def _save(s, wid, h): s.kv_set("rcmd.w." + wid, h[-KEEP:])
 
 
+PIN_FAILS_MAX = 5; PIN_WINDOW_S = 900; MIN_AGENT_ENABLE = (2, 8)
+
+
+def remote_enable_available():
+    """Activation depuis l'interface possible seulement si la PROD l'autorise : OFSI_RCMD_ENABLE=1 ET un code OFSI_RCMD_PIN (>= 8 caracteres)."""
+    return os.environ.get("OFSI_RCMD_ENABLE") == "1" and len(os.environ.get("OFSI_RCMD_PIN", "")) >= 8
+
+
+def _pin_ok(app, pin):
+    s = app.store; now = time.time(); fails = [t for t in (s.kv_get("rcmd.pinfails") or []) if now - t < PIN_WINDOW_S]
+    if len(fails) >= PIN_FAILS_MAX: return False, "trop de codes faux : activation bloquee 15 min"
+    if hmac.compare_digest(str(pin or "").encode(), os.environ.get("OFSI_RCMD_PIN", "").encode()): s.kv_set("rcmd.pinfails", []); return True, ""
+    s.kv_set("rcmd.pinfails", fails + [now]); return False, f"code faux ({len(fails) + 1}/{PIN_FAILS_MAX})"
+
+
+def r_enable(app, req):
+    """Active/desactive la console d'un PC DEPUIS L'INTERFACE. Desactiver : toujours permis. Activer : interrupteur de prod + code secret."""
+    s = app.store; wid = req["match"].group(1); b = req["body"] or {}; on = bool(b.get("on"))
+    w = s.q1("SELECT id,agent FROM workers WHERE id=? AND revoked=0", (wid,))
+    if not w: return 404, {"error": "PC inconnu ou revoque"}
+    if on:
+        if not remote_enable_available(): return 403, {"error": "activation a distance interdite par le serveur (OFSI_RCMD_ENABLE / OFSI_RCMD_PIN absents de la configuration Coolify)"}
+        ok, why = _pin_ok(app, b.get("pin"))
+        if not ok:
+            with s.tx() as db: s.event(db, "remote_command_enable_denied", "warning", worker=wid, attention=True, why=why)
+            return 403, {"error": why}
+        if _vk(w["agent"]) < MIN_AGENT_ENABLE: return 409, {"error": f"agent {w['agent'] or '?'} : l'activation a distance demande l'agent 2.8"}
+    s.kv_set("rcmd.want." + wid, {"on": on, "t": time.time()})
+    with s.tx() as db: s.event(db, "remote_command_enable", "warning" if on else "info", worker=wid, attention=on, on=on)
+    return 200, {**view(app, wid), "message": ("Activation" if on else "Desactivation") + " envoyee : appliquee au prochain contact du PC (~20 s)."}
+
+
 def view(app, wid):
     s = app.store; w = s.q1("SELECT id,name,online,agent FROM workers WHERE id=?", (wid,))
     if not w: return None
     sysd = (s.kv_get("rt.w." + wid, {}) or {}).get("system") or {}
     return {"worker": wid, "name": w["name"], "online": bool(w["online"]), "agent": w["agent"] or "", "supported": _vk(w["agent"]) >= MIN_AGENT,
-            "enabled": bool(sysd.get("remote_commands")), "kinds": KINDS, "history": list(reversed(_hist(s, wid)))}
+            "enabled": bool(sysd.get("remote_commands")), "locked": bool(sysd.get("remote_commands_locked")), "kinds": KINDS,
+            "remote_enable_available": remote_enable_available(), "pending": s.kv_get("rcmd.want." + wid), "history": list(reversed(_hist(s, wid)))}
 
 
 def r_send(app, req):
@@ -51,6 +84,11 @@ def r_get(app, req):
 
 def worker_response(app, worker_id, resp):
     s = app.store; h = _hist(s, worker_id); now = time.time(); changed = False
+    want = s.kv_get("rcmd.want." + worker_id)
+    if want:
+        sysd = (s.kv_get("rt.w." + worker_id, {}) or {}).get("system") or {}
+        if bool(sysd.get("remote_commands")) == bool(want["on"]) or now - want.get("t", 0) > EXPIRE_S: s.kv_set("rcmd.want." + worker_id, None)   # applique (ou expire)
+        else: resp["rcmd_enable"] = {"on": bool(want["on"])}
     for c in h:
         if c["status"] in ("pending", "sent") and now - c["t"] > EXPIRE_S: c["status"] = "expired"; changed = True
     nxt = next((c for c in h if c["status"] == "pending" or (c["status"] == "sent" and now - c.get("sent_t", 0) > 60 and c["sends"] < 3)), None)
@@ -73,5 +111,5 @@ def r_result(app, req):
     return 200, {"ok": True}
 
 
-ROUTES = [("POST", r"/api/v1/x/rcmd/([\w-]+)", r_send), ("GET", r"/api/v1/x/rcmd/([\w-]+)", r_get)]
+ROUTES = [("POST", r"/api/v1/x/rcmd/([\w-]+)", r_send), ("GET", r"/api/v1/x/rcmd/([\w-]+)", r_get), ("POST", r"/api/v1/x/rcmd/([\w-]+)/enable", r_enable)]
 WORKER_ROUTES = [("POST", r"/api/v1/worker/rcmd/result", r_result)]

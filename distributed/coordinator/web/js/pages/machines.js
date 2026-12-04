@@ -159,7 +159,11 @@ export async function consoleDialog(id) {
   let V; try { V = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)) } catch (e) { toast(e.message, 'err'); return }
   const hist = v => (v.history || []).map(c => `<div class="card" style="padding:8px"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><pre class="json" style="white-space:pre-wrap;max-height:90px">${esc(c.code)}</pre>${c.output ? `<pre class="json" style="white-space:pre-wrap;max-height:260px">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
   const d = dialog({ title: 'Console à distance · ' + V.name, wide: true, body: `
-    ${!V.enabled ? `<p class="warn">Désactivée sur ce PC. Par sécurité, elle ne s’active que sur le PC lui-même : <code>OFSI-Setup remote-commands on</code> (dans un terminal). Le tableau de bord ne peut pas l’activer.</p>` : ''}
+    ${V.locked ? `<p class="err">Interdite par un verrou local sur ce PC (<code>OFSI-Setup remote-commands never</code>) : impossible de l’activer à distance.</p>`
+      : !V.enabled ? (V.remote_enable_available ? `<form id="en" class="card" style="padding:10px"><b>Activer la console sur ce PC depuis l’interface</b><p class="sub">Protégé par deux sécurités du serveur : l’interrupteur <code>OFSI_RCMD_ENABLE</code> et le code secret <code>OFSI_RCMD_PIN</code> (Coolify → variables de l’application). 5 codes faux = blocage 15 min.</p><div class="row" style="gap:8px"><input name="pin" type="password" autocomplete="off" placeholder="Code secret" required style="max-width:220px"><button class="btn pri" type="submit">Activer</button></div><p id="es" role="status"></p></form>`
+        : `<p class="warn">Désactivée sur ce PC. Pour l’activer depuis l’interface, définir <code>OFSI_RCMD_ENABLE=1</code> et <code>OFSI_RCMD_PIN</code> dans Coolify ; ou sur le PC : <code>OFSI-Setup remote-commands on</code>.</p>`)
+      : `<p class="ok">Console activée sur ce PC. <button class="btn sm" type="button" data-off>Désactiver</button></p>`}
+    ${V.pending ? `<p class="sub warn">${V.pending.on ? 'Activation' : 'Désactivation'} envoyée, en attente du PC.</p>` : ''}
     ${!V.supported ? `<p class="warn">Agent ${esc(V.agent || '?')} : la console demande l’agent 2.7 (mise à jour automatique).</p>` : ''}
     <form id="rc"><div class="ff"><label class="f">Type<select name="kind">${V.kinds.map(k => `<option value="${k}">${{ powershell: 'PowerShell', cmd: 'Invite de commandes (cmd)', sh: 'Shell (Linux)', python: 'Python du runtime' }[k] || k}</option>`).join('')}</select></label>
       <label class="f">Durée max (s)<input name="timeout" type="number" min="1" max="900" value="120"></label></div>
@@ -171,5 +175,8 @@ export async function consoleDialog(id) {
   const poll = async () => { if (!alive) return; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); d.el.querySelector('#rh').innerHTML = hist(v) } catch { } timer = setTimeout(poll, 2500) };
   f.onsubmit = async ev => { ev.preventDefault(); const st = f.querySelector('#rs');
     try { const r = await api('/api/v1/x/rcmd/' + encodeURIComponent(id), { kind: f.kind.value, code: f.code.value, timeout: Number(f.timeout.value) }); st.textContent = r.message; st.className = 'ok'; poll() } catch (e) { st.textContent = e.message; st.className = 'err' } };
+  const en = d.el.querySelector('#en'); if (en) en.onsubmit = async ev => { ev.preventDefault(); const st = en.querySelector('#es');
+    try { const r = await api('/api/v1/x/rcmd/' + encodeURIComponent(id) + '/enable', { on: true, pin: en.pin.value }); st.textContent = r.message; st.className = 'ok'; en.pin.value = '' } catch (e) { st.textContent = e.message; st.className = 'err' } };
+  const off = d.el.querySelector('[data-off]'); if (off) off.onclick = async () => { try { const r = await api('/api/v1/x/rcmd/' + encodeURIComponent(id) + '/enable', { on: false }); toast(r.message, 'ok') } catch (e) { toast(e.message, 'err') } };
   poll();
 }
