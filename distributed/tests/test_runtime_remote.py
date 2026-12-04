@@ -125,7 +125,7 @@ class FakeInstaller:
 class WorkerSide(Base):
     def setUp(self):
         super().setUp(); RR.FLUSH_S = 0.1
-        self.pkg = pathlib.Path(self.tmp) / "pkg"; self.pkg.mkdir()
+        self.pkg = pathlib.Path(self.tmp) / "pkg"; self.pkg.mkdir(); self.pkg = self.pkg.resolve()      # Windows : chemin long (C:\Users\RUNNER~1 -> runneradmin), comme Home() le resout
         cfg = {"coordinator": self.url, "work_dir": str(self.pkg / "worker-data"), "proxy": "none", "runtime_root": "", "name": "PC-A", "_dir": str(self.pkg)}
         (self.pkg / "worker.json").write_text(json.dumps({k: v for k, v in cfg.items() if k != "_dir"}))
         self.w = WK.Worker(cfg); self.w.state.update(worker_id=self.wid, token=self.wt); self.w.client.token = self.wt
