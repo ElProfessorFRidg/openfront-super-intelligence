@@ -1,4 +1,6 @@
 import os
+from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import json
@@ -18,6 +20,8 @@ ENGINE_DIR = ROOT / "vendor" / "openfront-engine"
 SAFE_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 DIFFICULTIES = {"Easy", "Medium", "Hard", "Impossible"}
 STEP_LINE = re.compile(r"Decision (\d+)(?:/(\d+))?")
+ERROR_LINE = re.compile(r"\b(?:traceback|\w*(?:error|exception)|fatal|failed|erreur)\b", re.I)
+TRACEBACK_HEADER = "Traceback (most recent call last):"
 RUN_TOKEN = secrets.token_urlsafe(24)
 
 
@@ -69,15 +73,31 @@ class ReplayJobs:
         self.lock = threading.Lock()
         self.process = None
         self.stopping = False
+        self.logs = deque(maxlen=500)
+        self.log_id = 0
+        self.job_id = 0
+        self.log_session = secrets.token_hex(8)
         self.state = {"status": "ready", "message": "Choisis tes reglages, puis lance une partie."}
 
     def snapshot(self):
         with self.lock:
             return dict(self.state)
 
+    def record(self, message, level="info"):
+        # Called with the job lock held, alongside the associated state update.
+        self.log_id += 1
+        self.logs.append({"id": self.log_id, "time": datetime.now(timezone.utc).isoformat(),
+                          "level": level, "message": message[-8192:]})
+
+    def journal(self, cursor):
+        with self.lock:
+            return {"session": self.log_session, "job": self.job_id, "cursor": self.log_id,
+                    "dropped": bool(cursor and self.logs and cursor < self.logs[0]["id"] - 1),
+                    "logs": [row for row in self.logs if row["id"] > cursor]}
+
     def spawn(self, game):
         name = "game-" + game["map"].lower()[:20] + "-" + secrets.token_hex(4)
-        command = [sys.executable, "-X", "utf8", "-B", str(ASSETS / "portable.py"), "replay",
+        command = [sys.executable, "-u", "-X", "utf8", "-B", str(ASSETS / "portable.py"), "replay",
                    "--map", game["map"], "--difficulty", game["difficulty"], "--bots", str(game["bots"]),
                    "--seed", game["seed"], "--device", game["device"], "--replay-name", name,
                    "--enhanced", "--live"]
@@ -98,29 +118,42 @@ class ReplayJobs:
             if self.process is not None:
                 raise RuntimeError("Une partie est deja en cours.")
             self.stopping = False
-            process, name = self.spawn(game)
+            self.logs.clear()
+            self.job_id += 1
+            try:
+                process, name = self.spawn(game)
+            except OSError as error:
+                self.state = {"status": "error", "message": f"Lancement impossible : {error}"}
+                self.record(self.state["message"], "error")
+                raise
             self.state = {"status": "running", "message": "Chargement du champion et de la carte...",
-                          "step": 0, "limit": 0, "attempt": 1, "stopping": False, "replay": None, "live_name": name}
+                          "step": 0, "limit": 0, "attempt": 1, "stopping": False, "replay": None,
+                          "live_name": name, "seed": game["seed"]}
+            self.record(f"Lancement · {game['map']} · {game['difficulty']} · graine {game['seed']}")
             threading.Thread(target=self.track, args=(process, name, game), daemon=True).start()
 
     def track(self, process, name, game):
         while True:
             tail = ""
+            traceback_active = False
             assert process.stdout is not None
             with process.stdout:
                 for line in process.stdout:
-                    line = line.strip()
-                    if not line:
+                    line = line.rstrip("\r\n")
+                    if not line.strip():
                         continue
                     tail = line
-                    if line.startswith(("Rapport", "Rejeu")):
-                        continue
+                    if line.startswith(TRACEBACK_HEADER):
+                        traceback_active = True
                     with self.lock:
-                        if not self.stopping:
+                        self.record(line, "error" if traceback_active or ERROR_LINE.search(line) else "info")
+                        if not self.stopping and not line.startswith(("Rapport", "Rejeu")):
                             self.state["message"] = line
                             if match := STEP_LINE.search(line):
                                 self.state["step"] = int(match[1])
                                 self.state["limit"] = int(match[2] or 0)
+                    if traceback_active and not line.startswith(TRACEBACK_HEADER) and ERROR_LINE.match(line):
+                        traceback_active = False
             code = process.wait()
             result = {}
             if code == 0:
@@ -148,23 +181,31 @@ class ReplayJobs:
                 self.state["replay"] = name
             if self.stopping:
                 self.state.update(status="stopped", stopping=False, message="Arret demande.")
+                self.record(self.state["message"])
                 return False
             if result.get("win") is True and result.get("end") == "win":
                 self.state.update(status="won", message="Victoire confirmee par le moteur.")
+                self.record(self.state["message"])
                 return False
             if result.get("end") in {"dead", "loss_winner_other"}:
                 if game["retry"]:
+                    seed = secrets.token_hex(4)
                     try:
-                        _, self.pending_name = self.spawn(dict(game, seed=secrets.token_hex(4)))
+                        _, self.pending_name = self.spawn(dict(game, seed=seed))
                     except OSError as error:
                         self.state.update(status="error", message=f"Relance impossible : {error}")
+                        self.record(self.state["message"], "error")
                         return False
                     self.state.update(message="Defaite. Nouvelle partie avec une autre graine.",
-                                      attempt=self.state["attempt"] + 1, step=0, limit=0, live_name=self.pending_name)
+                                      attempt=self.state["attempt"] + 1, step=0, limit=0,
+                                      live_name=self.pending_name, seed=seed)
+                    self.record(f"Défaite · tentative {self.state['attempt']} · graine {seed}", "warning")
                     return True
                 self.state.update(status="lost", message="Defaite. Le rejeu est disponible.")
+                self.record(self.state["message"], "warning")
                 return False
             self.state.update(status="error", message=f"Partie interrompue : {reason}")
+            self.record(self.state["message"], "error")
             return False
 
     def stop(self):
@@ -260,6 +301,11 @@ def make_handler(maps, jobs, cuda, inventory):
                 return self.live(url)
             if url.path == "/api/game":
                 return self.respond(200, jobs.snapshot())
+            if url.path == "/api/game/logs":
+                raw = parse_qs(url.query).get("after", ["0"])[0]
+                if not re.fullmatch(r"[0-9]{1,18}", raw):
+                    return self.respond(400, {"error": "Curseur invalide."})
+                return self.respond(200, jobs.journal(int(raw)))
             if url.path == "/api/replays":
                 paths = sorted(REPLAY_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
                 entries = []

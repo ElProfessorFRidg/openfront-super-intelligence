@@ -1,0 +1,719 @@
+"""Worker autonome OpenFront SI : se connecte au coordinateur, declare son materiel, demande la meilleure tache, l'execute, remonte progression et
+checkpoints, transmet les resultats, recommence. Bibliotheque standard uniquement ; fonctionne sous Windows (paquet portable) et Linux.
+
+Garanties :
+- JAMAIS de `git pull` : chaque version de code est un bundle SIGNE, verifie (Ed25519 + SHA-256) puis extrait dans versions/<id>/ ; plusieurs versions
+  coexistent ; une tache en cours n'est jamais touchee par une mise a jour.
+- Resultat persiste dans outbox/ AVANT envoi (identifiant unique) : une coupure reseau ou une extinction n'en perd aucun, et un renvoi n'est jamais compte deux fois.
+- Fichier PAUSE dans le dossier du worker (ou PAUSE_WORKER.bat) : la tache courante sauvegarde son checkpoint et repart sur une autre machine.
+- Garde memoire : si la RAM libre passe sous `min_free_ram_gb`, la tache est suspendue proprement (votre PC reste utilisable).
+Usage : python -m distributed.worker.worker --config worker.json"""
+import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threading, time, traceback, uuid
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
+from distributed.common import bundle as B, slots as SL
+from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU
+from distributed.worker.runners import KINDS
+
+LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
+AGENT_VERSION = "1.7"
+DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
+            "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
+                                           "active_hours": "", "min_free_ram_gb": 1.0}}
+
+
+_LOG = {"path": None}
+
+
+def set_log_file(path):
+    _LOG["path"] = pathlib.Path(path) if path else None
+
+
+def log(*a):
+    """Journal : console (si elle existe : lancement manuel) ET fichier worker-data/worker.log (toujours : demarrage automatique sans console). Rotation a 5 Mo."""
+    msg = " ".join(str(x) for x in a)
+    try: print(time.strftime("%H:%M:%S"), msg, flush=True)
+    except Exception: pass                                          # pythonw.exe : pas de console
+    p = _LOG["path"]
+    if p is None: return
+    try:
+        if p.exists() and p.stat().st_size > 5 * 2**20: os.replace(p, p.with_suffix(".log.1"))
+        with open(p, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + msg + "\n")
+    except OSError: pass
+
+
+class Fatal(Exception): pass
+
+
+class Worker:
+    def __init__(self, cfg):
+        self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
+        self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
+        for d in ("cache", "versions", "outbox", "logs", "e"): (self.base / d).mkdir(parents=True, exist_ok=True)
+        set_log_file(self.base / "worker.log")
+        self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
+        self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
+        self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
+        self.routes = self._build_routes(); self.route_i = 0
+        self.client = Client(self.cfg["coordinator"], self.state.get("token", ""), self.cfg["cafile"], proxy=self.routes[0]); self.stop_evt = threading.Event()
+        self.server_paused = False; self.hw = {}; self.autostart = {}; self.autostart_t = 0.0; self.restarting = False; self._diag_seen = []; self._diag_thread = None; self._au_failed = set(); self.pkg = pathlib.Path(self.cfg.get('_dir') or '.')
+        # multi-slots (opt-in) : verrous des ressources partagees entre boucles d'execution (etat, boite d'envoi, versions, cache d'artefacts)
+        self._slock = threading.RLock(); self._olock = threading.Lock(); self._vlock = threading.RLock(); self._flock = threading.Lock()
+        self.slots = 1; self.active = {}; self._done = 0; self._fatal = None
+
+    def _build_routes(self):
+        """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
+        fonctionne (indispensable quand le worker demarre en SYSTEM au boot : aucun reglage utilisateur) puis le comportement par defaut d'urllib."""
+        p = self.cfg["proxy"]
+        if p: return [p]                                   # "none" = connexion directe ; "http://hote:port"
+        routes = []
+        for cand in (system_proxy(self.cfg["coordinator"]), self.state.get("proxy")):
+            if cand and cand not in routes: routes.append(cand)
+        routes.append(None)
+        if routes[0]: log(f"proxy utilise : {routes[0]}")
+        return routes
+
+    def _route_failed(self):
+        if len(self.routes) < 2: return
+        self.route_i = (self.route_i + 1) % len(self.routes); self.client.set_proxy(self.routes[self.route_i]); log(f"route reseau suivante : {self.routes[self.route_i] or 'par defaut'}")
+
+    def _route_ok(self):
+        r = self.routes[self.route_i]
+        with self._slock:
+            if r and r != "none" and self.state.get("proxy") != r: self.state["proxy"] = r; self.save_state()
+            elif not r and self.state.get("proxy"): self.state.pop("proxy", None); self.save_state()      # acces direct qui marche : l'ancien proxy n'a plus lieu d'etre
+
+    def save_state(self):
+        with self._slock:
+            tmp = self.state_f.with_suffix(".tmp"); tmp.write_text(json.dumps(self.state)); os.replace(tmp, self.state_f)
+
+    # ------------------------------------------------------------------ tentatives en cours (etat persistant : redemarrage brutal detecte au prochain lancement)
+    def _mark(self, task, slot):
+        with self._slock:
+            if slot is None: self.state["current"] = {"task_id": task["id"], "lease_id": task["lease_id"]}      # mono-slot : format historique
+            else: self.state.setdefault("running", {})[task["lease_id"]] = {"task_id": task["id"], "slot": slot}
+            self.save_state()
+
+    def _unmark(self, task, slot):
+        with self._slock:
+            if slot is None: self.state.pop("current", None)
+            else:
+                (self.state.get("running") or {}).pop(task["lease_id"], None)
+                if not self.state.get("running"): self.state.pop("running", None)
+            self.save_state()
+
+    def busy(self): return "current" in self.state or bool(self.state.get("running"))
+
+    # ------------------------------------------------------------------ reseau avec reprise
+    def call(self, fn, *a, retries=None, **kw):
+        delay, n = 2, 0
+        while True:
+            try:
+                r = fn(*a, **kw); self._route_ok(); return r
+            except HTTPError as e:
+                if e.code == 407: raise Fatal("le proxy exige une authentification (407) : indiquez un proxy sans authentification dans worker.json (\"proxy\") ou demandez a votre administrateur reseau d'autoriser ce domaine")
+                if e.code == 401:
+                    if retries is not None: raise                  # en cours de tache : l'appelant abandonne tout de suite (machine revoquee)
+                    err = e; log("non autorise : machine revoquee ? Elle reprendra toute seule des qu'elle sera reautorisee dans l'interface (sinon supprimez worker-data\\state.json pour la reenroler)")
+                elif e.code in (400, 403, 404, 409, 413): raise
+                else: err = e
+            except OSError as e:
+                err = e; self._route_failed()
+            n += 1
+            if retries is not None and n > retries: raise err
+            auth = isinstance(err, HTTPError) and err.code == 401
+            if auth: delay = self.cfg["reauth_poll_s"]
+            else: log(f"coordinateur injoignable ({type(err).__name__}: {str(err)[:120]}), nouvel essai dans {delay}s")
+            if self.stop_evt.wait(delay): raise Fatal("arret")
+            if not auth: delay = min(delay * 2, 60)
+
+    def enroll(self):
+        if self.state.get("token"): return
+        if not self.cfg["enroll_token"]: raise Fatal("aucun jeton : renseignez enroll_token (fourni par l'administrateur du coordinateur)")
+        while True:
+            try: r = self.call(self.client.post, "/api/v1/enroll", {"enroll_token": self.cfg["enroll_token"], "name": self.cfg["name"], "hw": self.hw}); break
+            except HTTPError as e:
+                if e.code != 403: raise
+                log(f"jeton d'enrolement refuse (revoque, epuise ou invalide) : nouvel essai dans {self.cfg['reauth_poll_s']} s ; il suffit de le reautoriser dans l'interface")
+                if self.stop_evt.wait(self.cfg["reauth_poll_s"]): raise Fatal("arret")
+        self.state.update(worker_id=r["worker_id"], token=r["token"]); self.save_state(); self.client.token = r["token"]
+        log(f"machine enregistree : {r['worker_id']}")
+
+    def limits(self):
+        lim = dict(self.cfg["limits"]); f = self.base / "limits.json"
+        if f.exists():
+            try: lim.update(json.loads(f.read_text()))
+            except ValueError: pass
+        return lim
+
+    def hello(self, restarted):
+        self._sent_limits = self.limits()
+        body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
+        try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
+        except Exception: pass
+        r = self.call(self.client.post, "/api/v1/worker/hello", body)
+        self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
+        done = AU.commit(self.base)                                   # le nouvel agent a joint le coordinateur : mise a jour definitive
+        if done: log(f"mise a jour de l'agent confirmee ({done.get('from')} -> {AGENT_VERSION})"); self.agent_report("committed", done.get("from"), AGENT_VERSION)
+        last = self.base / "agent_update_last.json"
+        if last.exists():
+            try:
+                st = json.loads(last.read_text())
+                if st.get("rolled_back") and not st.get("reported"):
+                    self.agent_report("rolled_back", st.get("to"), AGENT_VERSION, st.get("why", "")); st["reported"] = time.time(); last.write_text(json.dumps(st, indent=1))
+            except (OSError, ValueError): pass
+
+    def agent_report(self, status, frm="", to="", message=""):
+        try: self.call(self.client.post, "/api/v1/worker/agent/report", {"status": status, "from": frm or "", "to": to or "", "message": message[:400]}, retries=1)
+        except Exception as e: log(f"rapport de mise a jour non transmis : {type(e).__name__}")
+
+    def agent_update(self, req):
+        """Commande `agent_update` {version, agent, manifest} : seulement sans tache en cours. Meme verification de signature qu'une tache (prepare_version).
+        Retourne True si le nouvel agent est installe (le worker redemarre alors pour le charger)."""
+        if not isinstance(req, dict) or self.busy() or self.active or not isinstance(req.get("manifest"), dict): return False
+        key = f"{req.get('version')}:{req.get('agent')}"
+        if key in self._au_failed: return False
+        try:
+            vdir = self.prepare_version(req["manifest"])
+            rep = AU.update_from(vdir, self.pkg, self.base, sys.executable, log=log)
+        except Exception as e:
+            self._au_failed.add(key); log(f"mise a jour de l'agent en echec : {type(e).__name__}: {e}"); self.agent_report("failed", AGENT_VERSION, req.get("agent"), f"{type(e).__name__}: {e}"); return False
+        if not rep.get("ok") or rep.get("skipped"):
+            self._au_failed.add(key); self.agent_report("skipped" if rep.get("ok") else "failed", AGENT_VERSION, req.get("agent"), rep.get("reason", "")); log(f"mise a jour de l'agent : {rep.get('reason')}"); return False
+        self.agent_report("applied", rep["from"], rep["to"]); return True
+
+    # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface
+    def claim_body(self):
+        """Corps de claim : `limits` n'est joint que s'il a change depuis le dernier envoi (limits.json modifie sans redemarrage, ex. `slots`) : le coordinateur applique la meme capacite."""
+        body = {"live": HW.live(self.base), "autostart": self.check_autostart()}; lim = self.limits()
+        with self._slock:
+            if lim != getattr(self, "_sent_limits", None): body["limits"] = lim; self._sent_limits = lim
+        return body
+
+    def check_autostart(self, force=False):
+        if force or not self.autostart or time.time() - self.autostart_t > 300:
+            self.autostart = AS.status(self.pkg); self.autostart_t = time.time()
+        return self.autostart
+
+    def apply_autostart(self, want):
+        """Etat voulu par l'interface ('on'/'off'), reapplique tant que le coordinateur le redemande ; le resultat est rapporte au prochain appel."""
+        if want not in ("on", "off"): return
+        cur = self.check_autostart(); on = cur.get("mode") in ("task", "user")
+        if on == (want == "on") and cur.get("mode") not in ("error", "unsupported"): return
+        log(f"demarrage automatique : {'activation' if want == 'on' else 'desactivation'} demandee depuis l'interface")
+        self.autostart = AS.apply(self.pkg, want); self.autostart_t = time.time()
+        log(f"demarrage automatique : etat {self.autostart.get('mode')} {self.autostart.get('detail', '')}")
+
+    def on_command(self, r):
+        """Commandes du coordinateur (reponses de claim/heartbeat). Retourne True si le worker doit s'arreter (stop/restart)."""
+        self.apply_autostart(r.get("autostart_want")); self.start_diagnose(r.get("diagnose"))
+        if r.get("agent_update") and self.agent_update(r["agent_update"]):
+            self.restarting = True; log("nouvel agent installe : redemarrage du worker pour le charger (~30 s)"); self.stop_evt.set(); return True
+        cmd = r.get("command")
+        if cmd == "restart": self.restarting = True; log("redemarrage demande depuis l'interface : le lanceur relancera le worker dans ~30 s"); self.stop_evt.set(); return True
+        if cmd == "stop": self.stopped_on_request = True; log("arret demande depuis l'interface"); self.stop_evt.set(); return True
+        return False
+
+    def effective(self):
+        """Profil d'execution effectif (categorie 04) : profil demande (limits.json 'profile') reduit par les garde-fous mesures ; le plafond local prime."""
+        eff = PR.resolve(self.limits(), self.hw, PR.sensors()); self.eff_profile = eff
+        if eff["reduced"] and eff["reasons"] != getattr(self, "_eff_logged", None): self._eff_logged = eff["reasons"]; log("profil effectif " + eff["profile"] + " : " + " ; ".join(eff["reasons"]))
+        return eff
+
+    def start_diagnose(self, reqs):
+        """Commande `diagnose` (CTRL-06/07) : diagnostics de la liste fermee de diagnostics.py, executes dans un THREAD A PART (jamais dans la boucle de calcul ni
+        de heartbeat). Un seul a la fois ; une demande deja traitee (correlation_id) est ignoree ; le coordinateur redemande si le resultat n'arrive pas."""
+        if not isinstance(reqs, list): return
+        for req in reqs[:3]:
+            cid = str(req.get("correlation_id") or "")
+            if not cid or cid in self._diag_seen or (self._diag_thread and self._diag_thread.is_alive()): continue
+            self._diag_seen = (self._diag_seen + [cid])[-50:]
+            self._diag_thread = threading.Thread(target=self._diagnose, args=(req,), daemon=True); self._diag_thread.start()
+
+    def _diagnose(self, req):
+        try:
+            ctx = DG.Ctx(self.base, self.runtime or "", self.python, self.node, self.client, busy=self.busy)
+            out = DG.run_request(req, ctx); log(f"diagnostic {out['correlation_id']} : " + ", ".join(f"{x['diag']}={x['status']}" for x in out["results"]) + (f" | reparation {out['repair']['action']} : {'faite' if out['repair'].get('done') else 'non faite'}" if out.get("repair") else ""))
+            self.call(self.client.post, "/api/v1/worker/diag/result", out, retries=2)
+        except Exception as e: log(f"diagnostic {req.get('correlation_id')} en echec : {type(e).__name__}")
+
+    # ------------------------------------------------------------------ pause / horaires
+    def locally_paused(self):
+        if (self.base / "PAUSE").exists(): return "fichier PAUSE"
+        ah = self.limits().get("active_hours") or ""
+        if ah:
+            a, b = [int(x) for x in ah.split("-")]; h = time.localtime().tm_hour
+            inside = (a <= h < b) if a < b else (h >= a or h < b)
+            if not inside: return f"hors des heures autorisees ({ah})"
+        return ""
+
+    # ------------------------------------------------------------------ artefacts et versions
+    def fetch(self, sha):
+        with self._flock: return self._fetch(sha)            # multi-slots : deux tentatives ne telechargent jamais le meme .part en meme temps
+
+    def _fetch(self, sha):
+        p = self.base / "cache" / sha
+        if p.exists() and sha256_file(p) == sha: os.utime(p); return p
+        tmp = p.with_suffix(".part"); self.call(self.client.download, f"/api/v1/artifacts/{sha}", str(tmp))
+        if sha256_file(tmp) != sha: tmp.unlink(missing_ok=True); raise RuntimeError(f"artefact {sha[:12]} corrompu au telechargement")
+        os.replace(tmp, p); return p
+
+    def upload(self, path, kind, task_id, name=None):
+        sha = sha256_file(path)
+        for i in range(6):
+            try:
+                self.call(self.client.put_file, f"/api/v1/artifacts/{sha}?kind={kind}&task={task_id}&name={name or pathlib.Path(path).name}", str(path), retries=8)
+                return sha
+            except HTTPError as e:
+                if e.code == 507 and i < 5: log("coordinateur plein, nouvel essai d'envoi dans 60 s"); self.stop_evt.wait(60); continue
+                raise
+        return None
+
+    def prepare_version(self, man):
+        with self._vlock: return self._prepare_version(man)  # multi-slots : une seule extraction d'une version a la fois
+
+    def _prepare_version(self, man):
+        vid = man["version"]; vdir = self.base / "versions" / vid
+        if (vdir / ".ready").exists(): os.utime(vdir / ".ready"); return vdir
+        if self.cfg["public_key"]:
+            if not B.verify_manifest(man, self.cfg["public_key"]): raise RuntimeError(f"signature INVALIDE pour la version {vid} : refusee")
+        elif not self.cfg["allow_unsigned"]: raise RuntimeError("aucune cle publique configuree : versions non signees refusees (public_key dans worker.json)")
+        bp = self.base / "cache" / f"bundle_{vid}.tar.gz"
+        if not bp.exists() or sha256_file(bp) != man["bundle_sha256"]:
+            self.call(self.client.download, f"/api/v1/versions/{vid}/bundle", str(bp))
+            if sha256_file(bp) != man["bundle_sha256"]: bp.unlink(missing_ok=True); raise RuntimeError(f"bundle {vid} : SHA-256 different du manifeste signe")
+        tmp = vdir.with_name(vid + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); B.safe_extract(bp, tmp)
+        if self.runtime and HW.engine_ok(self.runtime)[0]: link_engine(pathlib.Path(self.runtime), tmp)
+        (tmp / "version.json").write_text(json.dumps(man, indent=1)); (tmp / ".ready").write_text(time.strftime("%F %T"))
+        shutil.rmtree(vdir, ignore_errors=True); os.replace(tmp, vdir); log(f"version {vid} installee ({man.get('subject', '')[:60]})")
+        return vdir
+
+    def gc(self, keep_vid=None):
+        with self._vlock:
+            if self.active: return                            # multi-slots : jamais de menage pendant qu'une autre tentative utilise une version
+            self._gc(keep_vid)
+
+    def _gc(self, keep_vid=None):
+        vs =sorted((p for p in (self.base / "versions").iterdir() if (p / ".ready").exists()), key=lambda p: (p / ".ready").stat().st_mtime, reverse=True)
+        for p in vs[self.cfg["keep_versions"]:]:
+            if p.name != keep_vid: shutil.rmtree(p, ignore_errors=True)       # le lien vers l'instance du moteur est supprime, pas sa cible
+        used = {os.path.realpath(v / "vendor" / "openfront-engine") for v in (self.base / "versions").iterdir()}
+        for root in ("e", "engines"):                                   # "engines" = ancien emplacement (chemins trop longs sous Windows)
+            if not (self.base / root).is_dir(): continue
+            for inst in (self.base / root).iterdir():
+                if os.path.realpath(inst) not in used: shutil.rmtree(_lp(inst), ignore_errors=True)   # liens physiques : le moteur du runtime n'est pas touche
+        files =sorted((p for p in (self.base / "cache").iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True); tot = 0
+        for p in files:
+            tot += p.stat().st_size
+            if tot > self.cfg["cache_gb"] * 2**30: p.unlink(missing_ok=True)
+
+    # ------------------------------------------------------------------ resultats (boite d'envoi persistante)
+    def send_outbox(self):
+        with self._olock: return self._send_outbox()          # multi-slots : un seul envoi de la boite a la fois (pas de double unlink)
+
+    def _send_outbox(self):
+        for f in sorted((self.base / "outbox").glob("*.json")):
+            body = json.loads(f.read_text())
+            try:
+                r = self.call(self.client.post, "/api/v1/worker/complete", body, retries=3)
+                log(f"resultat {body['task_id']} ({body['outcome']}) transmis : {r}"); f.unlink()
+            except (OSError, HTTPError) as e:
+                if isinstance(e, HTTPError) and e.code == 400: log(f"resultat refuse definitivement : {e}"); f.rename(f.with_suffix(".rejected"))
+                else: return False
+        return True
+
+    # ------------------------------------------------------------------ execution d'une tache
+    def task_env(self, task):
+        lim = self.limits(); env = dict(os.environ); eff = self.effective(); cores = str(eff["cores"]); self.eff_profile = eff
+        multi = task.get("slots", 1) > 1
+        if multi:                                         # multi-slots : les coeurs du profil sont PARTAGES entre emplacements (au moins ceux demandes par la tache)
+            share = max(1, eff["cores"] // max(1, self.slots)); want = int((task.get("req") or {}).get("cores", 1) or 1)
+            cores = str(max(1, min(eff["cores"], max(share, want))))
+        env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", OMP_NUM_THREADS=cores, MKL_NUM_THREADS=cores, OFSI_TORCH_THREADS=cores, OFSI_DIST_TASK=task["id"],
+                   OFSI_AGENT_DIR=str(self.pkg), OFSI_AGENT_RESTART_BY_COMMAND="1")
+        if eff["max_ram_gb"]: env["OFSI_MAX_RAM_GB"] = str(eff["max_ram_gb"])          # indicatif pour les taches ; le garde-fou applique reste min_free_ram_gb
+        if self.node: env["OFSI_NODE"] = self.node
+        for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
+        env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
+        use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
+        if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
+            gidx = task.get("gpu_index")
+            if not use_gpu or gidx is None: use_gpu = False; env["CUDA_VISIBLE_DEVICES"] = ""
+            else: env["CUDA_VISIBLE_DEVICES"] = str(int(gidx))
+        elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
+        return env, use_gpu and bool(self.hw.get("cuda"))
+
+    def execute(self, task, man, slot=None):
+        """Execute UNE tentative. `slot` None = mode historique mono-slot ; sinon numero d'emplacement (multi-slots) : etat, journal, dossier de run et
+        heartbeat propres a CETTE tentative (cle = bail)."""
+        tid = task["id"]; tag = f"[emplacement {slot}] " if slot is not None else ""
+        log(f"{tag}tache {tid} ({task['kind']}, {task['name']}) essai {task['attempt']}")
+        self._mark(task, slot); self.active[task["lease_id"]] = tid
+        try: return self._execute(task, man, slot, tid, tag)
+        finally: self.active.pop(task["lease_id"], None)
+
+    def _execute(self, task, man, slot, tid, tag):
+        t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False
+        logf = self.base / "logs" / (f"{tid}.log" if slot is None else f"{tid}_{str(task['lease_id'])[-8:]}.log")
+        try:
+            vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
+            run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
+            init_path = None; agent_paths = {}
+            for i in task.get("inputs", []):                                   # donnees / modeles d'entree (verifies par SHA-256)
+                dst = (vdir / i["path"]).resolve()
+                if not str(dst).startswith(str(vdir.resolve())) or ".." in i["path"]: raise ValueError(f"chemin d'entree interdit {i['path']}")
+                dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(self.fetch(i["sha"]), dst)
+            if task.get("resume_sha"): run.place_ckpt(self.fetch(task["resume_sha"]), "ckpt_latest.pt", task["resume_sha"]); run.last_ck = task["resume_sha"]
+            elif task.get("init_sha"): init_path = run.place_ckpt(self.fetch(task["init_sha"]), "init.pt", task["init_sha"])
+            for k in ("agent", "agent_a", "agent_b"):
+                if isinstance(task["params"].get(k), dict): agent_paths[k] = run.place_ckpt(self.fetch(task["params"][k]["sha"]), f"{k}.pt", task["params"][k]["sha"])
+            if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
+            else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
+            log("commande :", " ".join(map(str, run.steps[0])), f"(+{len(run.steps) - 1} etape(s) ensuite)" if len(run.steps) > 1 else "", "| profil :", json.dumps(task.get("env") or {}))
+            run.start(); last_row = {}; last_plog = 0; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []; live_on = False; last_live = 0
+            while True:
+                rc = run.poll(); done = rc is not None
+                if live_on and not done and time.time() - last_live >= LIVE_EVERY_S:      # envoi SEPARE du heartbeat : au plus 1 image / ~10 s, <= 16 Ko, derniere image seulement
+                    last_live = time.time(); fr = run.live_read()
+                    if fr:
+                        try: self.call(self.client.post, "/api/v1/worker/live/frame", {"task_id": tid, "lease_id": task["lease_id"], "live": fr}, retries=0)
+                        except Exception as e: log(f"image de direct non envoyee ({e}) : sans consequence")
+                rows = run.new_metrics(); pending_rows += rows
+                if rows: last_row = rows[-1]
+                if done or time.time() - last_hb >= self.cfg["heartbeat_s"]:
+                    ck_sha = ""
+                    ck = run.checkpoint(self.base / "cache") if (done or time.time() - last_ck_up >= self.cfg["ckpt_upload_every_s"]) else None
+                    if ck:
+                        # checkpoint FINAL : quelques essais avant de conclure (sinon la tache serait acceptee avec un checkpoint perime)
+                        for k in range(4 if done else 1):
+                            try:
+                                ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""
+                                if ck_sha: uploaded_ck = ck_sha; run.last_ck = ck[1]
+                                last_ck_up = time.time(); break
+                            except Exception as e:
+                                log(f"envoi du checkpoint {'final ' if done else ''}differe : {e}")
+                                if done and k < 3: time.sleep(2 ** k)
+                    if done: break
+                    prog = {k: v for k, v in (pending_rows[-1] if pending_rows else {}).items() if not isinstance(v, (list, dict))}
+                    if prog: prog["step"] = prog.get("update", prog.get("step", 0))
+                    if prog and time.time() - last_plog > 30:
+                        last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
+                    body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
+                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart()}
+                    try:
+                        r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
+                        cmd = r.get("task_command") or ""
+                        if cmd and not run.stopping:
+                            log(f"commande du coordinateur pour {tid} : {cmd} {r.get('reason', '')}"); run.request_stop(cmd)
+                            if cmd == "abort": run.kill()
+                        lv = (r.get("live_view") or {}).get("task_id") == tid
+                        if lv != live_on: live_on = lv; run.live_set(lv)             # demande « regarder en direct » active (ou levee) pour CETTE tache
+                        if r.get("command") == "pause": self.server_paused = True
+                        self.on_command(r)
+                    except (OSError, HTTPError) as e:
+                        last_hb = time.time()
+                        if isinstance(e, HTTPError) and e.code == 401 and not run.stopping:
+                            log(f"machine revoquee pendant {tid} : tache abandonnee (le coordinateur l'a deja reattribuee)"); run.request_stop("abort"); run.kill()
+                        else: log(f"heartbeat en echec ({e}) : la tache continue, le resultat sera transmis plus tard")
+                    why = self.locally_paused() or ("pause demandee par le coordinateur" if self.server_paused else "") or ("fichier STOP" if (self.base / "STOP").exists() else "")
+                    if (why or self.stop_evt.is_set()) and not run.stopping: log(f"suspension de {tid} : {why or 'arret du worker'}"); run.request_stop("requeue")
+                    free = HW.ram_gb()[1]
+                    if free < self.limits().get("min_free_ram_gb", 1.0) and not run.stopping:
+                        log(f"RAM libre {free} Go < seuil : suspension de {tid}"); run.request_stop("requeue"); error = f"suspendue : RAM libre {free} Go"
+                if run.stopping and time.time() - getattr(run, "_stop_t", time.time()) > 600: run.kill()
+                if run.stopping and not hasattr(run, "_stop_t"): run._stop_t = time.time()
+                time.sleep(0.5)
+            if run.stopping == "abort":
+                log(f"{tag}{tid} abandonnee (bail perdu ou machine revoquee)"); self._unmark(task, slot)
+                if slot is not None: shutil.rmtree(run.rd, ignore_errors=True)        # dossier propre a cette tentative perimee
+                return
+            if rc == 0 and run.stopping in ("suspend", "requeue"): outcome = "suspended"; requeue = run.stopping == "requeue"
+            elif run.stopping == "cancel": outcome = "cancelled"
+            elif rc == 0: outcome = "succeeded"
+            else: outcome = "failed"; error = "\n".join(run.tail(80))
+        except Fatal: raise
+        except Exception as e:
+            outcome = "failed"; error = f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}"; rc = rc if rc is not None else -1
+            if run and run.proc: run.kill()
+            env_err = isinstance(e, (RuntimeError, ValueError, OSError))
+        else: env_err = False
+        result, arts = None, []
+        if outcome == "succeeded":
+            try:
+                result = run.result()
+                for p, kind in run.artifacts(): arts.append({"sha": self.upload(p, kind, tid, p.name), "kind": kind, "name": p.name, "size": p.stat().st_size})
+            except Exception as e: outcome, error = "failed", f"collecte du resultat impossible : {e}\n" + "\n".join(run.tail(40))
+        body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
+                "exit_code": rc, "error_class": "env" if env_err else "", "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
+                "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
+                "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
+        final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
+        if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
+        (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
+        self._unmark(task, slot); self.send_outbox()
+        if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur
+        elif slot is not None and run and outcome in ("suspended", "cancelled"): shutil.rmtree(run.rd, ignore_errors=True)   # multi-slots : dossier PAR tentative ; la reprise part du checkpoint du coordinateur
+        log(f"{tag}tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
+
+    def _watch_stop_file(self):
+        while not self.stop_evt.is_set():
+            if (self.base / "STOP").exists(): self.stopped_on_request = True; log("fichier STOP : arret demande"); self.stop_evt.set(); return
+            time.sleep(1)
+
+    # ------------------------------------------------------------------ boucle principale
+    def run(self, once=False, max_tasks=None):
+        self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
+        background = sys.stdout is None or os.path.basename(sys.executable).lower() == "pythonw.exe" or bool(os.environ.get("OFSI_NONINTERACTIVE"))
+        log(f"mode : {'arriere-plan, sans fenetre' if background else 'console (lancement manuel)'} | journal : {self.base / 'worker.log'} | journaux des taches : {self.base / 'logs'} | demarrage a {time.strftime('%F %T')}")
+        log(f"materiel : {self.hw.get('cpu_model')} | {self.hw['cores']} coeurs | {self.hw['ram_gb']} Go | GPU {[g['name'] for g in self.hw['gpus']] or 'aucun'} | "
+            f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
+        for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
+        self.stopped_on_request = False
+        threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
+        self.enroll(); restarted = self.busy(); self.hello(restarted)
+        if restarted:
+            log("redemarrage apres interruption : le coordinateur reattribue la ou les taches depuis leur dernier checkpoint")
+            with self._slock: self.state.pop("current", None); self.state.pop("running", None); self.save_state()
+        self.send_outbox(); done = 0; idle_logged = ""
+        self.slots = self.slot_limit()
+        if self.slots > 1: return self._run_multi(once, max_tasks)
+        while not self.stop_evt.is_set():
+            if (self.base / "STOP").exists(): (self.base / "STOP").unlink(); self.stopped_on_request = True; log("fichier STOP : arret demande"); break
+            if not once and not self.busy() and self.slot_limit() > 1:       # limits.json a change (slots > 1) sans redemarrage : bascule en multi-slots entre deux taches
+                self.slots = self.slot_limit(); log("limits.json : plusieurs emplacements demandes, passage en multi-slots sans redemarrage"); return self._run_multi(once, max_tasks)
+            why = self.locally_paused()
+            if why or self.server_paused:
+                if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
+                try:
+                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
+                    self.server_paused = r.get("command") == "pause"
+                    if self.on_command(r): break
+                except (OSError, HTTPError): pass
+                self.stop_evt.wait(self.cfg["poll_s"]); continue
+            self.send_outbox()
+            r = self.call(self.client.post, "/api/v1/worker/claim", self.claim_body())
+            if not r.get("task"):
+                if r.get("reason") == "machine en pause": self.server_paused = True
+                if self.on_command(r): break
+                if idle_logged != r.get("reason"): log(f"aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
+                if once: break
+                self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
+            idle_logged = ""; log(f"decision du coordinateur : {r.get('decision')}")
+            self.execute(r["task"], r["version"]); done += 1; self.gc()
+            if max_tasks and done >= max_tasks: break
+        self._stopped()
+
+    def _stopped(self):
+        if self.restarting: log("worker arrete pour redemarrage")       # pas de STOPPED : le lanceur (.bat) relance
+        elif self.stop_evt.is_set() or self.stopped_on_request: (self.base / "STOPPED").touch()      # dit au lanceur (.bat) de NE PAS redemarrer le worker
+        log("worker arrete")
+
+    # ------------------------------------------------------------------ multi-slots (opt-in : limits.json "slots" > 1)
+    def slot_limit(self):
+        """Emplacements utilisables MAINTENANT : demande de limits.json plafonnee par le profil EFFECTIF (garde-fous batterie/temperature/charge compris),
+        les coeurs et la RAM (common/slots.py, meme regle que l'admission du coordinateur). 1 = mode historique."""
+        lim = self.limits()
+        if SL.requested(lim) <= 1: return 1
+        eff = self.effective(); ram = eff.get("max_ram_gb") or self.hw.get("ram_gb")
+        return SL.slot_cap(lim, eff["cores"], ram, profile=eff["profile"])
+
+    def _run_multi(self, once, max_tasks):
+        """N boucles d'execution independantes (un thread de controle par emplacement, chacun avec son bail, son heartbeat, son dossier de run) ; ce thread-ci
+        ne fait que surveiller STOP/pause et interroger le coordinateur quand plus aucune tache ne tourne. STOP, pause et arret suspendent TOUTES les taches
+        (checkpoint de chacune, remise en file)."""
+        log(f"multi-slots : {self.slots} emplacements (opt-in limits.json \"slots\")")
+        threads = {}; last_hb = 0.0; last_adj = 0.0; idle_logged = ""
+        def spawn(n):
+            for i in range(n):
+                if i not in threads or not threads[i].is_alive():
+                    threads[i] = threading.Thread(target=self._slot_main, args=(i, once, max_tasks), daemon=True, name=f"slot{i}"); threads[i].start()
+        spawn(self.slots)
+        while any(t.is_alive() for t in threads.values()):
+            if not self.stop_evt.is_set() and not once and time.time() - last_adj >= 2:
+                last_adj = time.time()                                          # `slots` modifie dans limits.json (ou garde-fou du profil) : on relit sans redemarrer
+                try: want = self.slot_limit()
+                except Exception: want = self.slots
+                if want != self.slots:
+                    log(f"multi-slots : {self.slots} -> {want} emplacement(s) (limites relues ; un emplacement en trop s'arrete APRES sa tache en cours)"); self.slots = want
+                if not (max_tasks and self._done >= max_tasks): spawn(self.slots)
+            if not self.stop_evt.is_set():
+                if (self.base / "STOP").exists(): self.stopped_on_request = True; log("fichier STOP : arret demande (toutes les taches sont suspendues)"); self.stop_evt.set()
+                why = self.locally_paused()
+                if (why or self.server_paused) and not self.active:
+                    if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
+                    if time.time() - last_hb >= self.cfg["poll_s"]:
+                        last_hb = time.time()
+                        try:
+                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart()}, retries=1)
+                            self.server_paused = r.get("command") == "pause"; self.on_command(r)
+                        except (OSError, HTTPError, Fatal): pass
+                else: idle_logged = ""
+            for t in list(threads.values()): t.join(0.25 / max(1, len(threads)))
+        if (self.base / "STOP").exists(): (self.base / "STOP").unlink(missing_ok=True)
+        if self._fatal: raise self._fatal
+        self._stopped()
+
+    def _slot_main(self, i, once, max_tasks):
+        try: self._slot_loop(i, once, max_tasks)
+        except Fatal as e:
+            if str(e) != "arret": self._fatal = e; self.stop_evt.set()
+        except Exception:
+            log(f"[emplacement {i}] erreur inattendue :\n" + traceback.format_exc()); self.stop_evt.set()
+
+    def _slot_loop(self, i, once, max_tasks):
+        idle_logged = ""; tag = f"[emplacement {i}] "
+        if i: self.stop_evt.wait(0.3 * i)                                       # decale les premieres demandes (journal lisible)
+        while not self.stop_evt.is_set():
+            if max_tasks and self._done >= max_tasks: break
+            if i and i >= self.slot_limit() and not once:
+                log(f"{tag}emplacement retire (limites relues) : arret apres la tache en cours"); break   # on n'est ici qu'entre deux taches : aucun calcul coupe
+            if self.locally_paused() or self.server_paused or (self.base / "STOP").exists() or i >= self.slot_limit():
+                self.stop_evt.wait(min(self.cfg["poll_s"], 2)); continue
+            self.send_outbox()
+            r = self.call(self.client.post, "/api/v1/worker/claim", self.claim_body())
+            if not r.get("task"):
+                if r.get("reason") == "machine en pause": self.server_paused = True
+                if self.on_command(r): break
+                if idle_logged != r.get("reason"): log(f"{tag}aucune tache : {r.get('reason')}"); idle_logged = r.get("reason")
+                if once: break
+                self.stop_evt.wait(self.cfg["poll_s"] * (0.8 + 0.4 * random.random())); continue
+            idle_logged = ""; log(f"{tag}decision du coordinateur : {r.get('decision')}")
+            task = r["task"]
+            task["_isolate"] = True                                           # dossier de run par tentative meme si le coordinateur ne gere qu'un emplacement
+            self.execute(task, r["version"], slot=i)
+            with self._slock: self._done += 1
+            self.gc()
+
+
+def acquire_lock(path):
+    """Une seule instance par dossier (demarrage automatique + double-clic, plusieurs sessions Windows). Retourne le fichier verrouille (a garder ouvert) ou None.
+    Les scripts STOP/STATUS detectent « worker en cours » en essayant d'ouvrir ce fichier en exclusivite (impossible tant qu'il est tenu)."""
+    f = open(path, "a+")
+    try:
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt; msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close(); return None
+
+
+def extended_path(p, nt=None):
+    """Chemin etendu Windows (\\\\?\\) : leve la limite de 260 caracteres pour creer/lier/copier. Hors Windows : inchange. `nt` : forcer le mode (tests)."""
+    import ntpath
+    p = str(p); nt = (os.name == "nt") if nt is None else nt
+    if not nt or p.startswith("\\\\?\\"): return p
+    p = ntpath.abspath(p)
+    return "\\\\?\\UNC\\" + p[2:] if p.startswith("\\\\") else "\\\\?\\" + p
+
+
+def _lp(p): return extended_path(p)
+
+
+def _engine_fs_path(path):
+    """Alias conserve (test d'integration du proprietaire du PC) : chemin etendu Windows sous forme de pathlib.Path ; inchange hors Windows."""
+    return pathlib.Path(extended_path(path))
+
+
+def link_engine(runtime, vdir):
+    """vdir/vendor/openfront-engine -> instance du moteur propre a l'ADAPTATEUR de cette version (e/<empreinte>/).
+    Instance = arbre de LIENS PHYSIQUES vers le moteur du runtime (aucun espace disque supplementaire, moteur epingle jamais modifie) + osi/ = adaptateur
+    de la version. Un arbre REEL (et non des liens symboliques par dossier) est indispensable : le chargeur tsx resout les alias `src/*` sans suivre les liens,
+    ce qui chargeait deux fois les memes modules (erreur moteur `unitInfo` mesuree le 2026-11-29). Plusieurs versions partagent la meme instance.
+    Dossier COURT (`e\\<10 hex>`) et chemins etendus : le fichier le plus profond du moteur fait ~155 caracteres ; avec `worker-data\\engines\\<16 hex>.tmp\\` le
+    chemin depassait 260 caracteres sur un PC (WinError 3, mesure le 2026-11-30)."""
+    import hashlib
+    src = runtime / "vendor" / "openfront-engine"; h = hashlib.sha256(str(src.resolve()).encode())
+    for f in sorted((vdir / "adapter").rglob("*")) if (vdir / "adapter").is_dir() else []:
+        if f.is_file(): h.update(f.relative_to(vdir).as_posix().encode() + f.read_bytes())
+    inst = vdir.parents[1] / "e" / h.hexdigest()[:10]
+    if not (inst / ".ready").exists():
+        tmp = inst.with_name(inst.name + "~"); shutil.rmtree(_lp(tmp), ignore_errors=True); inst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            srcx = _engine_fs_path(src)                                    # le moteur source peut lui-meme etre dans un dossier profond
+            for d, dirs, files in os.walk(srcx):
+                rel = pathlib.Path(d).relative_to(srcx)
+                if rel.parts[:1] in (("osi",), (".git",)): dirs[:] = []; continue
+                os.makedirs(_lp(tmp / rel), exist_ok=True)
+                for name in list(dirs):
+                    p = pathlib.Path(d) / name
+                    if p.is_symlink(): dirs.remove(name); _copy_link(p, tmp / rel / name)
+                for name in files:
+                    p = pathlib.Path(d) / name; t = tmp / rel / name
+                    if p.is_symlink(): _copy_link(p, t); continue
+                    try: os.link(_lp(p), _lp(t))
+                    except OSError: shutil.copy2(_lp(p), _lp(t))
+            shutil.copytree(vdir / "adapter", tmp / "osi")
+        except OSError as e:
+            shutil.rmtree(_lp(tmp), ignore_errors=True)
+            raise RuntimeError(f"preparation du moteur impossible ({type(e).__name__}: {e}). Si c'est « chemin introuvable » : le dossier est trop profond pour Windows (260 caracteres) : "
+                               f"deplacez la distribution pres de la racine (ex. C:\\OFSI) ou activez les chemins longs (LongPathsEnabled). Dossier de travail : {vdir.parents[1]}") from e
+        (tmp / ".ready").write_text(time.strftime("%F %T")); shutil.rmtree(_lp(inst), ignore_errors=True); os.replace(tmp, inst)
+    dst = vdir / "vendor" / "openfront-engine"; dst.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform.startswith("win"):
+        import _winapi; _winapi.CreateJunction(str(inst), str(dst))
+    else: os.symlink(inst, dst, target_is_directory=True)
+
+
+def _copy_link(p, t):
+    try: os.symlink(os.readlink(p), t, target_is_directory=p.is_dir())
+    except OSError:
+        (shutil.copytree(p, t, symlinks=False) if p.is_dir() else shutil.copy2(p, t))
+
+
+def init_config(cfgp):
+    """Configuration interactive (premier lancement de START_WORKER.bat / start_worker.sh) : adresse du VPS et jeton d'enrolement."""
+    ex = cfgp.with_name("worker.example.json"); cfg = json.loads(ex.read_text(encoding="utf-8-sig")) if ex.exists() else {}
+    print("=== Configuration du worker OpenFront SI ===")
+    url = input(f"Adresse du coordinateur (ex. https://ofsi.exemple.fr) [{cfg.get('coordinator', '')}] : ").strip() or cfg.get("coordinator", "")
+    tok = input("Jeton d'enrolement (enr_...) : ").strip()
+    name = input(f"Nom de cette machine [{platform.node()[:32]}] : ").strip() or platform.node()[:32]
+    cores = input(f"Coeurs max a utiliser [{os.cpu_count()}] : ").strip()
+    gpu = input("Utiliser le GPU s'il existe ? [O/n] : ").strip().lower() not in ("n", "non", "no")
+    if not url.startswith("https://") and not url.startswith("http://127.0.0.1"): print("ATTENTION : utilisez une adresse https:// (communications chiffrees).")
+    cfg.update(coordinator=url, enroll_token=tok, name=name, work_dir=cfg.get("work_dir", "worker-data"), runtime_root=cfg.get("runtime_root", "."))
+    cfg.setdefault("limits", {}).update(max_cores=int(cores) if cores else None, use_gpu=gpu)
+    if not cfg.get("public_key"): print("ATTENTION : aucune cle publique de signature dans worker.example.json : les versions seront refusees.")
+    cfgp.write_text(json.dumps(cfg, indent=1), encoding="utf-8"); print(f"configuration ecrite dans {cfgp}")
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--config", default="worker.json"); ap.add_argument("--once", action="store_true"); ap.add_argument("--max-tasks", type=int)
+    ap.add_argument("--init", action="store_true", help="creer worker.json de facon interactive")
+    a = ap.parse_args(); cfgp = pathlib.Path(a.config)
+    if a.init or not cfgp.exists():
+        if not sys.stdin or not sys.stdin.isatty(): sys.exit(f"configuration absente : {cfgp} (copiez worker.example.json)")
+        init_config(cfgp)
+    cfg = json.loads(cfgp.read_text(encoding="utf-8-sig"))
+    if isinstance(cfg.get("enroll_token"), str) and cfg["enroll_token"].split(":", 1)[0] in ("plain", "dpapi-user", "dpapi-machine"):      # jeton protege par OFSI-Setup (DPAPI / 0600)
+        from distributed.exe import secrets as _sec
+        try: cfg["enroll_token"] = _sec.reveal(cfg["enroll_token"])
+        except OSError as e: sys.exit(f"jeton d'enrolement illisible avec ce compte : {e} (refaire `setup --url ... --yes` sous le compte du service)")
+    if not cfg.get("work_dir"): cfg["work_dir"] = str(cfgp.resolve().parent / "worker-data")
+    elif not os.path.isabs(cfg["work_dir"]): cfg["work_dir"] = str(cfgp.resolve().parent / cfg["work_dir"])
+    if cfg.get("runtime_root") and not os.path.isabs(cfg["runtime_root"]): cfg["runtime_root"] = str(cfgp.resolve().parent / cfg["runtime_root"])
+    cfg["_dir"] = str(cfgp.resolve().parent); w = Worker(cfg)
+    def _graceful(*_): w.stopped_on_request = True; w.stop_evt.set()                       # SIGTERM / Ctrl+Break : meme arret propre que le fichier STOP (checkpoint, tache requeue)
+    for _sig in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, _sig):
+            try: signal.signal(getattr(signal, _sig), _graceful)
+            except (ValueError, OSError): pass
+    lock = acquire_lock(w.base / "worker.lock")
+    if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
+    (w.base / "worker.pid").write_text(str(os.getpid()))
+    state, pend = AU.on_start(w.pkg, w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
+    if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(0)
+    if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
+    try: w.run(once=a.once, max_tasks=a.max_tasks)
+    except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
+    except Exception:                       # pythonw.exe n'a pas de stderr : l'erreur doit finir dans le journal
+        log("ERREUR FATALE :\n" + traceback.format_exc()); sys.exit(1)
+    except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)")
+
+
+if __name__ == "__main__":
+    main()

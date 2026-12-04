@@ -1,0 +1,4 @@
+{"_doc": "Test de fumee de l'infrastructure : 2 taches SYNTHETIQUES (sleep), aucune valeur scientifique. Soumis par distributed/deploy/remote_ops.py submit.",
+ "experiment": {"id": "infra_smoke", "title": "Test de fumee de l'infrastructure (synthetique)", "priority": 1},
+ "tasks": [{"id": "smoke_1", "kind": "synthetic", "params": {"steps": 5, "step_s": 0.2}, "est_cost": 1, "req": {"cores": 1, "ram_gb": 0.2}},
+           {"id": "smoke_2", "kind": "synthetic", "params": {"steps": 5, "step_s": 0.2}, "deps": ["smoke_1"], "est_cost": 1, "req": {"cores": 1, "ram_gb": 0.2}}]}

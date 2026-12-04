@@ -16,9 +16,12 @@ _N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS
 
 class OFEnvProc:
     def __init__(self):
-        env = dict(os.environ); env.setdefault("TSX_TSCONFIG_PATH", str(ENGINE / "tsconfig.json"))       # applique TOUJOURS la tsconfig du moteur (useDefineForClassFields=false) : sans elle le moteur plante sur Windows (NationNukeBehavior.<instance_members_initializer>)
+        engine = ENGINE.resolve(strict=True)
+        env = dict(os.environ)
+        # TOUJOURS la tsconfig du moteur (useDefineForClassFields=false ; sans elle le moteur plante sous Windows), chemin absolu resolu (jonction Windows) : une valeur relative heritee du lanceur ne suffit pas.
+        env["TSX_TSCONFIG_PATH"] = str(engine / "tsconfig.json")
         daemon = os.environ.get("OFSI_DAEMON", "osi/daemon.mts")      # perf/diff_engine.py : copie gelee de l'adaptateur de reference (osi_ref/) ; defaut inchange
-        self.p = subprocess.Popen([str(NODE), "--import", "tsx", daemon], cwd=ENGINE, stdin=subprocess.PIPE,
+        self.p = subprocess.Popen([str(NODE), "--import", "tsx", daemon], cwd=engine, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
         self._id = 0
 

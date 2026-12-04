@@ -1,0 +1,15 @@
+{
+ "format": "ofsi.strategy_micro_real/1",
+ "date": "2026-12-01",
+ "machine": "conteneur Linux 4 CPU, CPU fp32, moteur officiel reel (vendor/openfront-engine), torch 2.15.0+cpu",
+ "source": {"chemin": "runs/arm_B_anchor/ckpt_latest.pt", "sha256": "5dc7aa7564014848e0050d005b42baef4385a391d684fdcf4e040bb440de367b", "profil_obs": "v2 (24 joueurs, defaut)"},
+ "entrainement": {"commande": "ppo2.py --envs 2 --T 8 --seed 0 --ckpt-every 2 --lr 3e-05 --ent 0.005 --kl-ref 1.0 --max-steps 60 --device cpu --updates 2 --maps Pangaea --difficulties Easy --bots 8 --init <source>",
+                  "via": "ext_strategy.micro -> runners.PPOTrain.build (meme chemin qu'un worker)", "code_retour": 0, "secondes": 44, "mises_a_jour": 2, "decisions": 32,
+                  "approx_kl": 0.0886, "entropie": 1.068, "checkpoint_sha256": "786660c2a0a13d7b7358c0e837ad61a06ffaa6a7e5ca9f87e29c51f625f9bdd2"},
+ "eval_cible": {"via": "runners.Eval paired_eval (A = source, B = micro-entraine), politique echantillonnee", "scenario": "Pangaea, Easy, 8 bots, 60 decisions par partie", "seed0": 9000000,
+                "n": 2, "a_wins": 0, "b_wins": 0, "a_only": 0, "b_only": 0, "p": 1.0,
+                "parties": [{"seed": "e09000001", "A": {"fin": "timeout", "progression": 0.103}, "B": {"fin": "timeout", "progression": 0.057}},
+                            {"seed": "e09000002", "A": {"fin": "timeout", "progression": 0.081}, "B": {"fin": "timeout", "progression": 0.082}}]},
+ "controle_oubli": "NON execute en reel (protocole de base = 12 parties x 1500 decisions par agent, hors budget de cette verification) ; tache generee et testee a vide uniquement",
+ "statut": "NON CONCLUANT : verification de bout en bout du mecanisme (depart exact, scenario cible, checkpoint produit, eval appariee), pas une mesure d'effet. 32 decisions d'entrainement, 2 parties de 60 decisions : aucun gain ni perte revendique."
+}

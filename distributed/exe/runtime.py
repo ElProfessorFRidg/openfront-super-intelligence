@@ -1,0 +1,433 @@
+"""Runtime d'entrainement isole et verifiable : venv Python (numpy + PyTorch CPU ou CUDA), Node epingle, moteur OpenFront au commit epingle (npm ci).
+Disposition (compatible avec hw.find_python / find_node / engine_ok du worker) : <home>/runtime/<variante>/{.venv, node/, vendor/openfront-engine/, install.json}.
+Jamais de pip/npm global, jamais de PATH global modifie. Modes : en ligne (telechargements reprenables, empreintes verifiees) ou HORS LIGNE depuis un bundle signe (Full Setup).
+Chaque etape est idempotente et marquee dans install.json : la reparation ne refait QUE l'etape defectueuse."""
+import hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
+from concurrent.futures import ThreadPoolExecutor
+from distributed.common import bundle as B
+from distributed.common.protocol import hidden_kwargs
+from distributed.exe import core, transfer
+
+NODE_VERSION = "24.22.3"
+NPM_VERSION = "12.2.3"          # le moteur exige npm >=12.1 <13 ; le npm livre avec Node 24.22.3 (11.x) ne convient pas (constate en reel)
+NPM_REGISTRY = "https://registry.npmjs.org"
+ENGINE_URL = "https://github.com/openfrontio/openfrontio"
+ENGINE_COMMIT = "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a"
+STEPS = ["venv", "pip", "node", "engine", "npm"]
+DISK_NEED_GB = {"cpu": 4.0, "cuda": 9.0}
+# Matrice driver -> etiquette de roue CUDA. Point de depart documente, PAS une promesse : le choix est toujours valide par un vrai calcul GPU apres installation (sinon repli CPU).
+CUDA_MATRIX = [(570, "cu128"), (560, "cu126"), (525, "cu121")]
+BLACKWELL_MIN_DRIVER = 570              # RTX 50xx (capacite 12.x) : exige une roue cu128+ et un pilote >= 570
+
+
+def lock_path():
+    for c in (pathlib.Path(getattr(sys, "_MEIPASS", "/nonexistent")) / "requirements-lock.txt", pathlib.Path(__file__).resolve().parents[2] / "requirements-lock.txt"):
+        if c.is_file(): return c
+    raise FileNotFoundError("requirements-lock.txt introuvable (EXE : embarque ; sources : racine du depot)")
+
+
+def lock_for_variant(text, variant):
+    """Remplace l'etiquette locale de torch (+cpu) par la variante choisie."""
+    return text if variant == "cpu" else re.sub(r"(?m)^(torch==[\d.]+)\+cpu\s*$", r"\1+" + variant, text)
+
+
+def torch_index(variant): return f"https://download.pytorch.org/whl/{variant}"
+
+
+def nvidia_gpus():
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, **hidden_kwargs())
+    except (OSError, subprocess.SubprocessError): return []
+    out = []
+    if r.returncode != 0: return out
+    for l in r.stdout.strip().splitlines():
+        p = [x.strip() for x in l.split(",")]
+        if len(p) >= 2:
+            try: drv = float(p[1].split(".")[0] + "." + (p[1].split(".")[1] if "." in p[1] else "0"))
+            except ValueError: continue
+            cc = p[2] if len(p) > 2 else ""
+            out.append({"name": p[0], "driver": drv, "driver_major": int(drv), "cc": float(cc) if re.fullmatch(r"\d+(\.\d+)?", cc) else None})
+    return out
+
+
+def choose_variant(gpus=None, force=None):
+    """-> {'variant': 'cpu'|'cuXXX', 'reason': ...}. Aucun GPU NVIDIA / pilote trop ancien : CPU explicite (jamais de promesse AMD/DirectML/ROCm)."""
+    if force: return {"variant": force, "reason": "choix explicite"}
+    gpus = nvidia_gpus() if gpus is None else gpus
+    if not gpus: return {"variant": "cpu", "reason": "aucun GPU NVIDIA detecte"}
+    drv = min(g["driver_major"] for g in gpus); blackwell = any((g["cc"] or 0) >= 12 for g in gpus)
+    for need, tag in CUDA_MATRIX:
+        if drv >= need:
+            if blackwell and need < BLACKWELL_MIN_DRIVER: break
+            return {"variant": tag, "reason": f"pilote {drv} >= {need} ({gpus[0]['name']})"}
+    return {"variant": "cpu", "reason": f"pilote NVIDIA {drv} trop ancien pour la matrice CUDA" + (" (RTX 50xx : pilote >= 570 requis)" if blackwell else "") + " : repli CPU explicite"}
+
+
+def is_cuda(variant): return variant != "cpu"
+
+
+class Paths:
+    def __init__(self, home, variant):
+        self.root = home.root / "runtime" / variant; self.variant = variant
+        self.venv = self.root / ".venv"; self.node = self.root / "node"; self.engine = self.root / "vendor" / "openfront-engine"; self.meta = self.root / "install.json"
+        self.py = self.venv / ("Scripts/python.exe" if core.IS_WINDOWS else "bin/python")
+        self.node_bin = self.node / ("node.exe" if core.IS_WINDOWS else "bin/node")
+    @property
+    def npm_dir(self): return self.root / "npm"
+    def npm_cli(self):
+        for c in (self.npm_dir / "bin/npm-cli.js",):
+            if c.is_file(): return c
+        return None
+
+
+def npm_tarball(dest_dir, proxy="", cafile=None, registry=NPM_REGISTRY):
+    """npm epingle : tarball du registre, verifie par l'integrite sha512 publiee (metadonnees recuperees en TLS). Retourne le chemin."""
+    import base64
+    meta = pathlib.Path(transfer.download(f"{registry}/npm/{NPM_VERSION}", pathlib.Path(dest_dir) / "npm-meta.json", proxy=proxy, cafile=cafile)["path"])
+    d = json.loads(meta.read_text(encoding="utf-8"))["dist"]; meta.unlink(missing_ok=True)
+    out = pathlib.Path(transfer.download(d["tarball"], pathlib.Path(dest_dir) / f"npm-{NPM_VERSION}.tgz", proxy=proxy, cafile=cafile)["path"])
+    algo, _, b64 = d["integrity"].partition("-")
+    if algo != "sha512" or hashlib.sha512(out.read_bytes()).digest() != base64.b64decode(b64): out.unlink(missing_ok=True); raise RuntimeError("integrite sha512 de npm invalide")
+    return out
+
+
+def node_platform():
+    m = platform.machine().lower()
+    arch = "arm64" if m in ("arm64", "aarch64") else "x64"
+    return (f"win-{arch}", "zip") if core.IS_WINDOWS else (f"linux-{arch}", "tar.xz")
+
+
+def node_asset(): p, ext = node_platform(); return f"node-v{NODE_VERSION}-{p}.{ext}"
+
+
+def _run(cmd, cwd=None, env=None, timeout=3600, log=None):
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, **hidden_kwargs())
+    if log: log(f"{' '.join(str(c) for c in cmd[:4])} ... rc={r.returncode}")
+    if r.returncode != 0: raise RuntimeError(f"{' '.join(str(c) for c in cmd[:5])} : {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.stdout
+
+
+def safe_extract(archive, dest, strip=0):
+    """Extraction sure (zip-slip, liens, bombes de taille) d'un .zip/.tar.*. `strip` retire N niveaux de repertoire (archives GitHub/Node)."""
+    dest = pathlib.Path(dest).resolve(); dest.mkdir(parents=True, exist_ok=True); total = 0; LIMIT = 8 << 30
+    def target(name):
+        parts = pathlib.PurePosixPath(name.replace("\\", "/")).parts[strip:]
+        if not parts: return None
+        if any(p in ("..", "") or ":" in p for p in parts) or name.startswith(("/", "\\")): raise ValueError(f"chemin interdit dans l'archive : {name}")
+        t = dest.joinpath(*parts).resolve()
+        if dest != t and dest not in t.parents: raise ValueError(f"chemin hors destination : {name}")
+        return t
+    if str(archive).endswith(".zip"):
+        with zipfile.ZipFile(archive) as z:
+            for i in z.infolist():
+                t = target(i.filename)
+                if t is None: continue
+                if i.is_dir(): t.mkdir(parents=True, exist_ok=True); continue
+                total += i.file_size
+                if total > LIMIT: raise ValueError("archive trop volumineuse (bombe ?)")
+                t.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(i) as s, open(t, "wb") as o: shutil.copyfileobj(s, o)
+                if (i.external_attr >> 16) & 0o111 and not core.IS_WINDOWS: t.chmod(0o755)
+    else:
+        with tarfile.open(archive) as tf:
+            for m in tf:
+                t = target(m.name)
+                if t is None: continue
+                if m.isdir(): t.mkdir(parents=True, exist_ok=True); continue
+                if m.issym() or m.islnk():
+                    lt = (t.parent / m.linkname).resolve() if m.issym() else target(m.linkname)
+                    if lt is None or (dest != lt and dest not in lt.parents): raise ValueError(f"lien hors destination : {m.name}")
+                    t.parent.mkdir(parents=True, exist_ok=True); t.unlink(missing_ok=True)
+                    try: os.symlink(m.linkname, t) if m.issym() else os.link(lt, t)
+                    except (OSError, NotImplementedError):
+                        if lt.exists(): shutil.copyfile(lt, t)
+                    continue
+                if not m.isfile(): continue
+                total += m.size
+                if total > LIMIT: raise ValueError("archive trop volumineuse (bombe ?)")
+                t.parent.mkdir(parents=True, exist_ok=True)
+                with tf.extractfile(m) as s, open(t, "wb") as o: shutil.copyfileobj(s, o)
+                t.chmod(m.mode & 0o777 | 0o200)
+
+
+class Installer:
+    def __init__(self, home, variant, cfg=None, bundle_dir=None, proxy="", cafile=None, log=print, lock=None, base_python=None, allow_unsigned=False, public_key="", node_base="https://nodejs.org/dist", engine_tar_url=None):
+        self.home, self.variant, self.cfg = home, variant, cfg or {}; self.p = Paths(home, variant); self.log = log
+        self.bundle = pathlib.Path(bundle_dir).resolve() if bundle_dir else None; self.proxy = proxy or (cfg or {}).get("proxy", ""); self.cafile = cafile or (cfg or {}).get("cafile")
+        self.lock_text = lock if lock is not None else lock_path().read_text(encoding="utf-8")
+        self.node_base = node_base; self.engine_tar_url = engine_tar_url or f"https://codeload.github.com/openfrontio/openfrontio/tar.gz/{ENGINE_COMMIT}"
+        self.base_python = base_python; self.allow_unsigned = allow_unsigned; self.public_key = public_key; self.smoke_imports = ("numpy", "torch")
+        self.meta = core.read_json(self.p.meta, {}) or {}
+
+    # ------------------------------------------------------------------ utilitaires
+    def _env(self):
+        env = dict(os.environ); env["PIP_PROGRESS_BAR"] = "off"; env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"; env["PYTHONUTF8"] = "1"
+        for k in ("PYTHONPATH", "PYTHONHOME"): env.pop(k, None)
+        if self.proxy and self.proxy != "none": env["HTTPS_PROXY"] = env["HTTP_PROXY"] = self.proxy
+        if self.cafile: env["SSL_CERT_FILE"] = env["PIP_CERT"] = str(self.cafile)
+        return env
+
+    def _save(self, step=None, **kw):
+        self.meta.update(kw)
+        if step: self.meta.setdefault("steps", {})[step] = {"ok": True, "time": core.now_iso()}
+        self.meta.update(variant=self.variant, node=NODE_VERSION, engine=ENGINE_COMMIT, lock_sha256=hashlib.sha256(lock_for_variant(self.lock_text, self.variant).encode()).hexdigest())
+        core.write_json_atomic(self.p.meta, self.meta)
+
+    def _dl(self, url, dest, **kw): return transfer.download(url, dest, proxy=self.proxy, cafile=self.cafile, **kw)
+
+    # ------------------------------------------------------------------ etapes
+    def step_venv(self):
+        py = self.base_python or _pick_python(self.home, self.cfg) or self._standalone_python()
+        if not py: raise RuntimeError("aucun Python >= 3.10 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
+        if self.p.venv.exists(): shutil.rmtree(self.p.venv)
+        self.p.root.mkdir(parents=True, exist_ok=True)
+        _run([py, "-m", "venv", str(self.p.venv)], env=self._env(), log=self.log)
+        self._save("venv", base_python=py)
+
+    def _standalone_python(self):
+        """Python autonome (type python-build-standalone) quand le systeme n'en a pas : archive du bundle, ou python_url + python_sha256 (obligatoire) de la configuration. Jamais sans empreinte."""
+        arc = None
+        if self.bundle and (self.bundle / "python").is_dir():
+            c = sorted(f for f in (self.bundle / "python").iterdir() if f.is_file()); arc = c[0] if c else None
+        elif self.cfg.get("python_url") and self.cfg.get("python_sha256"):
+            arc = pathlib.Path(self._dl(self.cfg["python_url"], self.p.root / "dl" / pathlib.PurePosixPath(self.cfg["python_url"]).name, sha256=self.cfg["python_sha256"])["path"])
+        if not arc: return None
+        dest = self.p.root / "python"
+        if dest.exists(): shutil.rmtree(dest)
+        safe_extract(arc, dest, strip=1)
+        for c in (dest / "python.exe", dest / "bin/python3", dest / "bin/python"):
+            if c.is_file():
+                if not core.IS_WINDOWS: c.chmod(0o755)
+                from distributed.exe import setupx
+                if setupx.probe_python(str(c))["ok"]: return str(c)
+        return None
+
+    def step_pip(self):
+        lock = lock_for_variant(self.lock_text, self.variant); lf = self.p.root / "lock.txt"; lf.write_text(lock, encoding="utf-8")
+        cmd = [str(self.p.py), "-m", "pip", "install", "--no-input", "-r", str(lf)]
+        if self.bundle: cmd += ["--no-index", "--find-links", str(self.bundle / "wheels")]
+        elif is_cuda(self.variant) or "+cpu" in self.lock_text: cmd += ["--extra-index-url", torch_index(self.variant)]
+        _run(cmd, env=self._env(), log=self.log); self._save("pip")
+
+    def step_node(self):
+        asset = node_asset(); arch = self.p.root / "dl" / asset
+        if self.bundle and (self.bundle / "node" / asset).is_file(): src = self.bundle / "node" / asset
+        else:
+            sums = self._dl(f"{self.node_base}/v{NODE_VERSION}/SHASUMS256.txt", self.p.root / "dl" / "SHASUMS256.txt")["path"]
+            sha = next((l.split()[0] for l in pathlib.Path(sums).read_text().splitlines() if l.endswith(" " + asset)), None)
+            if not sha: raise RuntimeError(f"{asset} absent de SHASUMS256.txt")
+            src = pathlib.Path(self._dl(f"{self.node_base}/v{NODE_VERSION}/{asset}", arch, sha256=sha)["path"])
+        if self.p.node.exists(): shutil.rmtree(self.p.node)
+        safe_extract(src, self.p.node, strip=1)
+        if not self.p.node_bin.exists(): raise RuntimeError(f"node introuvable apres extraction : {self.p.node_bin}")
+        if not core.IS_WINDOWS: self.p.node_bin.chmod(0o755)
+        out = _run([str(self.p.node_bin), "-v"], log=self.log).strip()
+        if out != f"v{NODE_VERSION}": raise RuntimeError(f"version de Node inattendue : {out}")
+        tgz = self.bundle / "npm" / f"npm-{NPM_VERSION}.tgz" if self.bundle else None
+        if not (tgz and tgz.is_file()): tgz = npm_tarball(self.p.root / "dl", self.proxy, self.cafile)
+        if self.p.npm_dir.exists(): shutil.rmtree(self.p.npm_dir)
+        safe_extract(tgz, self.p.npm_dir, strip=1)
+        if not self.p.npm_cli(): raise RuntimeError("npm-cli.js absent du paquet npm")
+        self._save("node")
+
+    def step_engine(self):
+        tar = self.bundle / "engine" / f"{ENGINE_COMMIT}.tar.gz" if self.bundle else self.p.root / "dl" / f"{ENGINE_COMMIT}.tar.gz"
+        if self.p.engine.exists(): shutil.rmtree(self.p.engine)
+        if not (self.bundle and tar.is_file()):
+            try: tar = pathlib.Path(self._dl(self.engine_tar_url, tar)["path"])
+            except transfer.TransferError as e:
+                if not self._engine_via_git(e): raise
+                tar = None
+        if tar: safe_extract(tar, self.p.engine, strip=1)
+        if not (self.p.engine / "package.json").is_file(): raise RuntimeError("archive du moteur invalide (package.json absent)")
+        self._save("engine", **({"engine_tar_sha256": transfer.file_sha256(tar)} if tar else {"engine_source": "git"}))
+
+    def _engine_via_git(self, why):
+        """Repli (meme methode que ofsi.sh) quand l'archive HTTPS est inaccessible : git fetch du commit epingle ; l'identite du commit est verifiee."""
+        git = shutil.which("git")
+        if not git: return False
+        self.log(f"archive du moteur inaccessible ({why.code}) : repli sur git fetch du commit epingle")
+        e = self.p.engine; e.mkdir(parents=True, exist_ok=True); env = self._env(); env["GIT_LFS_SKIP_SMUDGE"] = "1"
+        try:
+            for cmd in ([git, "init", "-q"], [git, "remote", "add", "origin", ENGINE_URL], [git, "fetch", "--depth=1", "-q", "origin", ENGINE_COMMIT], [git, "checkout", "-q", "FETCH_HEAD"]): _run(cmd, cwd=str(e), env=env, timeout=1800, log=self.log)
+            if _run([git, "rev-parse", "HEAD"], cwd=str(e), env=env).strip() != ENGINE_COMMIT: raise RuntimeError("commit du moteur inattendu")
+        except Exception: shutil.rmtree(e, ignore_errors=True); return False
+        shutil.rmtree(e / ".git", ignore_errors=True); return True
+
+    def step_npm(self):
+        cli = self.p.npm_cli()
+        if not cli: raise RuntimeError("npm absent de l'archive Node")
+        env = self._env(); env["PATH"] = str(self.p.node_bin.parent) + os.pathsep + env.get("PATH", "")
+        cmd = [str(self.p.node_bin), str(cli), "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+        if self.bundle:
+            work = self.p.root / "dl" / "npm-cache-offline"                                    # npm ecrit dans son cache (journaux) : jamais dans le bundle (integrite, support en lecture seule)
+            if work.exists(): shutil.rmtree(work)
+            shutil.copytree(self.bundle / "npm-cache", work); cmd += ["--offline", "--cache", str(work)]
+        else: cmd += ["--cache", str(self.p.root / "dl" / "npm-cache")]
+        try: _run(cmd, cwd=str(self.p.engine), env=env, log=self.log)
+        finally: shutil.rmtree(self.p.root / "dl" / "npm-cache-offline", ignore_errors=True)
+        self._save("npm")
+
+    # ------------------------------------------------------------------ orchestration
+    def preflight(self):
+        need = DISK_NEED_GB["cuda" if is_cuda(self.variant) else "cpu"]; self.home.root.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(self.home.root).free / 2**30
+        if free < need: raise RuntimeError(f"espace disque insuffisant : {free:.1f} Go libres, ~{need:.0f} Go necessaires pour {self.variant}")
+        if self.bundle: self.verify_bundle()
+
+    def verify_bundle(self, public_key="", allow_unsigned=False):
+        return verify_bundle(self.bundle, self.variant, public_key or self.public_key or self.cfg.get("public_key", ""), allow_unsigned or self.allow_unsigned or bool(self.cfg.get("allow_unsigned_bundle")))
+
+    def install(self, only=None, force=False):
+        self.preflight(); done = []
+        for s in (only or STEPS):
+            if not force and self.meta.get("steps", {}).get(s, {}).get("ok") and self._step_healthy(s): continue
+            t = time.time(); self.log(f"[{s}] ...")
+            getattr(self, "step_" + s)(); done.append({"step": s, "seconds": round(time.time() - t, 1)})
+        res = self.smoke(); self._save(smoke=res, installed=core.now_iso())
+        return {"ok": res["ok"], "variant": self.variant, "root": str(self.p.root), "steps": done, "smoke": res}
+
+    def _step_healthy(self, s):
+        return {"venv": self.p.py.exists(), "pip": self.p.py.exists(), "node": self.p.node_bin.exists() and bool(self.p.npm_cli()), "engine": (self.p.engine / "package.json").exists(), "npm": (self.p.engine / "node_modules").is_dir()}[s]
+
+    def smoke(self):
+        """Tests REELS : Python/numpy/torch (calcul CPU, et GPU si variante CUDA), Node, tsx du moteur. Un echec GPU est signale (repli CPU conseille), jamais masque."""
+        r = {"ok": True, "checks": []}
+        def chk(name, ok, detail): r["checks"].append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]}); r["ok"] = r["ok"] and bool(ok)
+        try:
+            imp = ",".join(self.smoke_imports); torch = "torch" in self.smoke_imports
+            code = f"import {imp}" + (";print(numpy.__version__ if 'numpy' in dir() else '-', torch.__version__, float((torch.ones(8)*2).sum()))" if torch else ";print('-', '-', '16.0')") + (";print(float((torch.ones(1024,device='cuda')*2).sum()))" if is_cuda(self.variant) and torch else "")
+            out = _run([str(self.p.py), "-c", code], timeout=300).split(); chk("python_torch", out[2] == "16.0", " ".join(out[:2]))
+            if is_cuda(self.variant) and torch: chk("cuda_compute", out[3] == "2048.0", "calcul GPU reel")
+        except Exception as e: chk("cuda_compute" if is_cuda(self.variant) and "cuda" in str(e).lower() else "python_torch", False, e)
+        try: chk("node", _run([str(self.p.node_bin), "-v"]).strip() == f"v{NODE_VERSION}", NODE_VERSION)
+        except Exception as e: chk("node", False, e)
+        tsx = self.p.engine / "node_modules/tsx/dist/cli.mjs"
+        try: chk("engine_tsx", tsx.is_file() and bool(_run([str(self.p.node_bin), str(tsx), "--version"], cwd=str(self.p.engine)).strip()), "tsx")
+        except Exception as e: chk("engine_tsx", False, e)
+        return r
+
+    def verify(self):
+        """Lecture seule : etat de chaque etape. Retourne {'ok', 'failed_steps', 'items'}."""
+        items = []; failed = []
+        for s in STEPS:
+            ok = bool(self.meta.get("steps", {}).get(s, {}).get("ok")) and self._step_healthy(s); items.append({"step": s, "ok": ok})
+            if not ok: failed.append(s)
+        if not failed:
+            sm = self.smoke(); items += sm["checks"]
+            if not sm["ok"]:
+                for c in sm["checks"]:
+                    if not c["ok"]: failed.append({"python_torch": "pip", "cuda_compute": "pip", "node": "node", "engine_tsx": "npm"}.get(c["name"], "pip"))
+        return {"ok": not failed, "failed_steps": sorted(set(failed), key=STEPS.index), "items": items}
+
+    def repair(self):
+        """Refait uniquement les etapes defectueuses (et celles qui en dependent : venv -> pip ; engine -> npm)."""
+        v = self.verify()
+        if v["ok"]: return {"ok": True, "repaired": [], "verify": v}
+        todo = set(v["failed_steps"])
+        if "venv" in todo: todo.add("pip")
+        if "engine" in todo: todo.add("npm")
+        steps = [s for s in STEPS if s in todo]; res = self.install(only=steps, force=True); res["repaired"] = steps; return res
+
+
+def _pick_python(home, cfg):
+    from distributed.exe import setupx
+    for c in setupx.python_candidates("", cfg.get("python", "")):
+        if c["source"] == "self" and core.FROZEN: continue
+        if os.path.realpath(c["path"]).startswith(str(home.root.resolve())): continue       # jamais un venv du runtime comme base
+        if setupx.probe_python(c["path"])["ok"]: return c["path"]
+    return None
+
+
+# ------------------------------------------------------------------ bundles hors ligne (Full Setup)
+def build_bundle(out, variant, lock_text=None, secret_hex=None, base_python=None, node_base="https://nodejs.org/dist", engine_tar_url=None, proxy="", skip=(), log=print, python_archive=None):
+    """Construit le bundle hors ligne : roues Python verrouillees, Node, archive du moteur, cache npm ; manifeste signe Ed25519 si une cle privee est fournie."""
+    out = pathlib.Path(out).resolve(); out.mkdir(parents=True, exist_ok=True)
+    lock_text = lock_text if lock_text is not None else lock_path().read_text(encoding="utf-8"); lock = lock_for_variant(lock_text, variant)
+    (out / "lock.txt").write_text(lock, encoding="utf-8")
+    py = base_python or sys.executable if not core.FROZEN else base_python or _pick_python(core.Home(out), {})
+    env = dict(os.environ); env["PIP_PROGRESS_BAR"] = "off"
+    if proxy and proxy != "none": env["HTTPS_PROXY"] = proxy
+    if "wheels" not in skip:
+        cmd = [py, "-m", "pip", "download", "--no-input", "-r", str(out / "lock.txt"), "-d", str(out / "wheels"), "--extra-index-url", torch_index(variant)]
+        log("[bundle] roues Python"); _run(cmd, env=env, timeout=7200, log=log)
+    asset = node_asset()
+    if "node" not in skip:
+        log("[bundle] Node"); sums = transfer.download(f"{node_base}/v{NODE_VERSION}/SHASUMS256.txt", out / "dl" / "SHASUMS256.txt", proxy=proxy)["path"]
+        sha = next(l.split()[0] for l in pathlib.Path(sums).read_text().splitlines() if l.endswith(" " + asset))
+        transfer.download(f"{node_base}/v{NODE_VERSION}/{asset}", out / "node" / asset, sha256=sha, proxy=proxy)
+    if "npm" not in skip or "node" not in skip:
+        log("[bundle] npm"); (out / "npm").mkdir(exist_ok=True); npm_tarball(out / "npm", proxy=proxy)
+    if "engine" not in skip:
+        log("[bundle] moteur"); et = out / "engine" / f"{ENGINE_COMMIT}.tar.gz"
+        try: transfer.download(engine_tar_url or f"https://codeload.github.com/openfrontio/openfrontio/tar.gz/{ENGINE_COMMIT}", et, proxy=proxy)
+        except transfer.TransferError as e: _engine_tar_via_git(et, e, log)
+    if "npm" not in skip:
+        log("[bundle] cache npm (npm ci dans un dossier temporaire)"); tmp = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_bundle_"))
+        try:
+            safe_extract(out / "node" / asset, tmp / "node", strip=1); safe_extract(out / "npm" / f"npm-{NPM_VERSION}.tgz", tmp / "npm", strip=1)
+            safe_extract(out / "engine" / f"{ENGINE_COMMIT}.tar.gz", tmp / "engine", strip=1)
+            nb = tmp / "node" / ("node.exe" if core.IS_WINDOWS else "bin/node"); cli = tmp / "npm/bin/npm-cli.js"
+            e2 = dict(env); e2["PATH"] = str(nb.parent) + os.pathsep + e2.get("PATH", "")
+            _run([str(nb), str(cli), "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", str(out / "npm-cache")], cwd=str(tmp / "engine"), env=e2, timeout=3600, log=log)
+        finally: shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(out / "dl", ignore_errors=True)
+    if python_archive: (out / "python").mkdir(exist_ok=True); shutil.copy2(python_archive, out / "python" / pathlib.Path(python_archive).name)
+    return write_manifest(out, variant, lock, secret_hex, _pyver(base_python) if base_python else f"{sys.version_info[0]}.{sys.version_info[1]}", skip)
+
+
+def _engine_tar_via_git(dest, why, log):
+    """Repli : git fetch du commit epingle puis `git archive` (meme contenu que l'archive HTTPS : prefixe openfrontio-<commit>/)."""
+    git = shutil.which("git")
+    if not git: raise why
+    log(f"archive du moteur inaccessible ({why.code}) : repli git")
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_eng_")); env = dict(os.environ, GIT_LFS_SKIP_SMUDGE="1")
+    try:
+        for cmd in ([git, "init", "-q"], [git, "remote", "add", "origin", ENGINE_URL], [git, "fetch", "--depth=1", "-q", "origin", ENGINE_COMMIT]): _run(cmd, cwd=str(tmp), env=env, timeout=1800)
+        if _run([git, "rev-parse", "FETCH_HEAD"], cwd=str(tmp), env=env).strip() != ENGINE_COMMIT: raise RuntimeError("commit du moteur inattendu")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _run([git, "archive", "--format=tar.gz", f"--prefix=openfrontio-{ENGINE_COMMIT}/", "-o", str(dest), "FETCH_HEAD"], cwd=str(tmp), env=env)
+    finally: shutil.rmtree(tmp, ignore_errors=True)
+
+
+def write_manifest(out, variant, lock, secret_hex=None, python=None, skip=()):
+    out = pathlib.Path(out); files = []
+    for f in sorted(out.rglob("*")):
+        if f.is_file() and f.name != "bundle.json": files.append({"name": f.relative_to(out).as_posix(), "sha256": transfer.file_sha256(f), "size": f.stat().st_size})
+    m = {"product": "ofsi-bundle", "variant": variant, "platform": f"{'windows' if core.IS_WINDOWS else 'linux'}-{platform.machine().lower().replace('amd64', 'x86_64')}", "python": python,
+         "lock_sha256": hashlib.sha256(lock.encode()).hexdigest(), "node": NODE_VERSION, "engine": ENGINE_COMMIT, "created": core.now_iso(), "skipped": sorted(skip), "files": files}
+    if secret_hex: m = B.sign_manifest(m, secret_hex)
+    core.write_json_atomic(out / "bundle.json", m); return m
+
+
+def _pyver(py):
+    return _run([py, "-c", "import sys;print('%d.%d'%sys.version_info[:2])"]).strip()
+
+
+def python_ok(want, py=None):
+    """Les roues sont specifiques a la version mineure de Python : on le verifie avant d'installer (message clair plutot qu'une erreur pip obscure)."""
+    try: return _pyver(py or _pick_python(core.Home(tempfile.gettempdir()), {}) or sys.executable) == want
+    except Exception: return False
+
+
+def verify_bundle(bdir, variant, public_key="", allow_unsigned=False, workers=4):
+    """Controle COMPLET avant toute utilisation : signature (ou consentement explicite a l'absence de signature), variante, empreinte et taille de chaque fichier, fichiers non declares."""
+    bdir = pathlib.Path(bdir); m = core.read_json(bdir / "bundle.json", None)
+    if not m or m.get("product") != "ofsi-bundle": raise RuntimeError("bundle.json absent ou invalide")
+    if m.get("signature"):
+        if not public_key: raise RuntimeError("bundle signe mais aucune cle publique de confiance (public_key dans worker.json)")
+        if not B.verify_manifest(m, public_key): raise RuntimeError("signature du bundle invalide")
+    elif not allow_unsigned: raise RuntimeError("bundle non signe : refuse (allow_unsigned_bundle=true pour accepter l'integrite par empreintes seules)")
+    if m["variant"] != variant: raise RuntimeError(f"bundle {m['variant']} != variante demandee {variant}")
+    standalone = any(f["name"].startswith("python/") for f in m["files"])           # Python autonome fourni : la version systeme n'a pas d'importance
+    if m.get("python") and not standalone and "wheels" not in m.get("skipped", []) and not python_ok(m["python"]): raise RuntimeError(f"les roues du bundle sont pour Python {m['python']} (autre version trouvee) : utiliser un bundle correspondant")
+    declared = set()
+    def chk(f):
+        n = f["name"]
+        if os.path.isabs(n) or ".." in pathlib.PurePosixPath(n).parts: raise RuntimeError(f"nom interdit : {n}")
+        p = bdir / n; declared.add(n)
+        if not p.is_file() or p.stat().st_size != f["size"] or transfer.file_sha256(p) != f["sha256"]: raise RuntimeError(f"fichier du bundle corrompu ou manquant : {n}")
+    with ThreadPoolExecutor(max_workers=workers) as ex: list(ex.map(chk, m["files"]))
+    extra = [f.relative_to(bdir).as_posix() for f in bdir.rglob("*") if f.is_file() and f.name != "bundle.json" and f.relative_to(bdir).as_posix() not in declared]
+    if extra: raise RuntimeError(f"fichiers non declares dans le bundle : {extra[:3]}")
+    return m

@@ -11,6 +11,8 @@ Extrais tout le ZIP dans un dossier où tu peux écrire. Double-clique sur l'un 
 
 Dans le dashboard, sélectionne la carte, la difficulté, les bots et les nations, puis clique sur **Lancer la partie**. Le champion est sélectionné par défaut sur la carte. Survole un pays ou une unité pour l'inspecter. Les options permettent de masquer les bâtiments, bateaux et projectiles. **Relancer après une défaite** poursuit les essais jusqu'à une victoire confirmée par le moteur ou un arrêt manuel.
 
+Le journal suit la partie et conserve les 500 dernières lignes de la session en cours. Tu peux le mettre en pause pendant que le moteur continue, filtrer les lignes, copier la vue ou copier toutes les erreurs conservées. Le choix du thème est mémorisé dans le navigateur.
+
 Si le navigateur ne s’ouvre pas, ouvre l’adresse affichée dans la console. Si le port 8765 est déjà utilisé, lance `.\DASHBOARD.bat --port 8766` depuis un terminal. En cas d’erreur sur les cartes ou le moteur, vérifie que le ZIP a été extrait en entier.
 
 Les rapports sont dans `reports\` et les parties enregistrées dans `runs\_replays\`. Le fichier `distribution.json` identifie le moteur, le champion et les versions embarquées.

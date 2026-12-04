@@ -1,0 +1,90 @@
+{
+ "_doc": "Balayage d'hyperparametres INTENTIONNEL : 3 PPO independants simultanes (meme initialisation, meme graine, seul lr change). Chaque bras est suspendu automatiquement s'il stagne (patience 80 MAJ) ; une regression de 20 points sur lr=1e-4 declenche une intervention. Les poids des bras ne sont JAMAIS fusionnes : le meilleur est choisi par evaluation appariee (paired_eval_shards.json).",
+ "experiment": {
+  "id": "exp_lr_sweep",
+  "title": "Taux d'apprentissage PPO",
+  "hypothesis": "lr 1e-5 / 3e-5 / 1e-4 depuis le champion",
+  "priority": 5
+ },
+ "tasks": [
+  {
+   "id": "lr_1e5",
+   "kind": "ppo_train",
+   "params": {
+    "envs": 6,
+    "max_decisions": 40000,
+    "seed": 1,
+    "lr": "1e-5",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 6,
+    "ram_gb": 5
+   },
+   "est_cost": 40000,
+   "unit": "decisions",
+   "watch": {
+    "metric": "recent200_winrate",
+    "patience": 80,
+    "on_stagnation": "suspend"
+   }
+  },
+  {
+   "id": "lr_3e5",
+   "kind": "ppo_train",
+   "params": {
+    "envs": 6,
+    "max_decisions": 40000,
+    "seed": 1,
+    "lr": "3e-5",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 6,
+    "ram_gb": 5
+   },
+   "est_cost": 40000,
+   "unit": "decisions",
+   "watch": {
+    "metric": "recent200_winrate",
+    "patience": 80,
+    "on_stagnation": "suspend"
+   }
+  },
+  {
+   "id": "lr_1e4",
+   "kind": "ppo_train",
+   "params": {
+    "envs": 6,
+    "max_decisions": 40000,
+    "seed": 1,
+    "lr": "1e-4",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 6,
+    "ram_gb": 5
+   },
+   "est_cost": 40000,
+   "unit": "decisions",
+   "watch": {
+    "metric": "recent200_winrate",
+    "patience": 80,
+    "on_stagnation": "suspend",
+    "regression_drop": 0.2
+   }
+  }
+ ]
+}

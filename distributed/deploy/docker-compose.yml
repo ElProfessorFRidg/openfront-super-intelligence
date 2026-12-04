@@ -1,0 +1,22 @@
+# Deploiement du coordinateur sur le VPS.  cd distributed/deploy && cp .env.example .env && (editer .env) && docker compose --profile tls up -d --build
+# Sous Coolify : deployer ce fichier SANS le profil `tls` (Coolify fournit deja le TLS) et declarer le domaine sur le service `coordinator`, port 8787.
+services:
+  coordinator:
+    build: { context: ../.., dockerfile: distributed/deploy/Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    volumes: [ "ofsi-data:/data" ]
+    expose: [ "8787" ]
+    mem_limit: 384m
+    cpus: 1.0
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+  caddy:                           # TLS automatique (Let's Encrypt) : il faut un NOM DE DOMAINE pointant vers le VPS (ports 80 et 443 ouverts)
+    image: caddy:2.10.2-alpine
+    profiles: [ "tls" ]
+    restart: unless-stopped
+    ports: [ "80:80", "443:443" ]
+    environment: { OFSI_DOMAIN: "${OFSI_DOMAIN}" }
+    volumes: [ "./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "caddy-config:/config" ]
+    mem_limit: 128m
+    depends_on: [ coordinator ]
+volumes: { ofsi-data: {}, caddy-data: {}, caddy-config: {} }

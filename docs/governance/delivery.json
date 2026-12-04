@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "maj": "2026-12-01",
+  "avertissement": "Suivi PROPOSE, rempli a partir de la roadmap et du code de cette branche. 'livré' = code present et tests ecrits sur la branche, PAS une validation. 'validé' exige une validation independante (validation_independante renseignee, relecteur different du responsable). Rien n'est valide a ce jour. Aucun responsable n'est assigne par la roadmap : 'A attribuer'.",
+  "etats_autorises": ["proposé", "en cours", "livré", "validé"],
+  "lots": [
+    {
+      "id": "01-A",
+      "categorie": "01",
+      "titre": "EXE Connect, Setup, superviseur, Updater (distributed/exe)",
+      "responsable": "A attribuer",
+      "dependances": [],
+      "criteres_acceptation": [
+        "Connect detecte proxy 407, DNS, TCP et TLS avec diagnostic actionnable",
+        "Setup gere check, config, migration et rollback",
+        "Superviseur : relance, backoff, arret gracieux, pause",
+        "Updater verifie signature et hash, A/B, rollback"
+      ],
+      "tests": ["distributed/tests/test_exe.py", "distributed/tests/test_exe_install.py", "distributed/tests/test_units.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Service Windows : seuls des plans sont testes (test_exe_install.py), pas d'installation reelle",
+        "Materiel Windows reel non teste sur cette branche",
+        "Updater distant : pas de canal de production reel"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#01"]
+    },
+    {
+      "id": "02-A",
+      "categorie": "02",
+      "titre": "Tableau de bord web, temps reel WebSocket et PWA",
+      "responsable": "A attribuer",
+      "dependances": ["03-A"],
+      "criteres_acceptation": [
+        "WebSocket RFC 6455 avec snapshots, deltas et reprise par curseur",
+        "Pages navigables au clavier, mobile sans defilement horizontal",
+        "Journaux filtres en direct, alertes dedupliquees"
+      ],
+      "tests": ["distributed/tests/test_realtime.py", "distributed/tests/test_console.py", "distributed/tests/test_ui_browser.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "test_ui_browser.py depend de Chromium/Playwright ; non verifie ici sans ces outils",
+        "Accessibilite WCAG non auditee (aucun test d'accessibilite dans distributed/tests/)"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#02"]
+    },
+    {
+      "id": "03-A",
+      "categorie": "03",
+      "titre": "Socle coordinateur : garde-fous P0, baux, resultat tardif non canonique, migrations",
+      "responsable": "A attribuer",
+      "dependances": [],
+      "criteres_acceptation": [
+        "Resultat tardif d'un bail perime ecarte (WM-ADR-01)",
+        "Checkpoints confirmes avant contrat de fin",
+        "Instantane SQLite avant migration",
+        "Limitation des echecs d'authentification et d'enrolement"
+      ],
+      "tests": ["distributed/tests/test_coordinator03.py", "distributed/tests/test_infra.py"],
+      "etat": "en cours",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Taches synthetiques et plusieurs workers sur une seule machine : pas de test multi-machines reel",
+        "Crash/reboot, coupures reseau et rollback sur VPS reel : non testes",
+        "Ordonnancement, artefacts par hash, quotas : lots 03A encore ouverts dans la roadmap"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#03A", "docs/WORKER_MANAGER_V2_REVIEW.md"]
+    },
+    {
+      "id": "03-B",
+      "categorie": "03",
+      "titre": "Superviseur Pilotage deterministe (dry, auto borne, annulation, incidents)",
+      "responsable": "A attribuer",
+      "dependances": ["03-A"],
+      "criteres_acceptation": [
+        "Aucun modele de langage dans la boucle des baux",
+        "Mode dry n'applique rien ; auto limite a la liste fermee d'actions",
+        "Budget horaire, pause globale, annulation (undo)",
+        "Disjoncteur et incidents journalises"
+      ],
+      "tests": ["distributed/tests/test_coordinator03.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Pas d'execution sur un VPS reel ; comportement en production non observe",
+        "Mode auto testes en processus sur base SQLite uniquement"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#03B"]
+    },
+    {
+      "id": "03-F",
+      "categorie": "03",
+      "titre": "Stockage Hugging Face prive, separation public/prive, ACK durable",
+      "responsable": "A attribuer",
+      "dependances": ["03-A"],
+      "criteres_acceptation": [
+        "Envoi refuse si le depot n'est pas explicitement prive (relecture avant chaque envoi)",
+        "Chaine d'ACK : envoi, retelechargement, SHA-256 identique, etat verified",
+        "GC VPS seulement pour artefacts verified",
+        "Jeton HF uniquement dans l'environnement du coordinateur"
+      ],
+      "tests": ["distributed/tests/test_coordinator03.py"],
+      "etat": "en cours",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Hugging Face reel NON valide : aucun compte, depot ni jeton crees",
+        "Tests avec LocalDirBackend et client injecte, pas avec le Hub",
+        "Quota central HF + VPS (CTRL-20) non implemente"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#03F", "distributed/coordinator/privstore.py"]
+    },
+    {
+      "id": "03-G",
+      "categorie": "03",
+      "titre": "Gates de livraison et tests reproductibles transversaux",
+      "responsable": "A attribuer",
+      "dependances": ["09-A"],
+      "criteres_acceptation": [
+        "Suite unittest reproductible sans materiel special",
+        "Tests reels marques explicitement quand ils sont ignores faute d'outils"
+      ],
+      "tests": ["distributed/tests/test_governance.py"],
+      "etat": "proposé",
+      "validation_independante": null,
+      "resultats_negatifs": [],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#03G"]
+    },
+    {
+      "id": "04-A",
+      "categorie": "04",
+      "titre": "Haute performance, autotuning et calcul simultane",
+      "responsable": "A attribuer",
+      "dependances": ["03-A", "02-A"],
+      "criteres_acceptation": [
+        "Profilage par workload avant tout autotuning",
+        "Changements scientifiques explicites, reproductibles"
+      ],
+      "tests": [],
+      "etat": "proposé",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "GPU CUDA non verifie sur la machine de reference (journal 2026-11-25 : PyTorch CPU)",
+        "Aucun test de performance attache a ce lot"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#04"]
+    },
+    {
+      "id": "05-A",
+      "categorie": "05",
+      "titre": "Research Studio : entrainements PPO, modeles et datasets",
+      "responsable": "A attribuer",
+      "dependances": ["03-A"],
+      "criteres_acceptation": [
+        "Entrainement et evaluation via le VRAI code (ppo2.py, eval2.py)",
+        "Registre des modeles et datasets"
+      ],
+      "tests": ["distributed/tests/test_engine.py"],
+      "etat": "en cours",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "test_engine.py est ignore si le runtime (moteur officiel, torch) est absent",
+        "Pas de registre complet des modeles et datasets dans le code de cette branche"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#05", "docs/JOURNAL.md"]
+    },
+    {
+      "id": "06-A",
+      "categorie": "06",
+      "titre": "Comparateur scientifique : Wilson, McNemar, differences appariees, export",
+      "responsable": "A attribuer",
+      "dependances": ["05-A"],
+      "criteres_acceptation": [
+        "Statistiques JS identiques aux references independantes",
+        "Export CSV"
+      ],
+      "tests": ["distributed/tests/test_stats_js.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Verifie contre references publiees, pas contre une revue scientifique independante",
+        "Necessite Node ; ignore sinon"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#06"]
+    },
+    {
+      "id": "07-A",
+      "categorie": "07",
+      "titre": "Arene, replays et inspecteur de decisions",
+      "responsable": "A attribuer",
+      "dependances": ["05-A"],
+      "criteres_acceptation": [
+        "Format de trace reel produit par le moteur",
+        "Divergence A/B calculee cote interface"
+      ],
+      "tests": ["distributed/tests/test_trace.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Test de moteur reel conditionne a l'installation du moteur",
+        "Pas de test d'accessibilite de l'inspecteur"
+      ],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#07"]
+    },
+    {
+      "id": "08-A",
+      "categorie": "08",
+      "titre": "Strategy Studio : scenarios et entrainement cible",
+      "responsable": "A attribuer",
+      "dependances": ["07-A"],
+      "criteres_acceptation": [
+        "Scenarios decrits et reproductibles",
+        "Tranches petites, coordonnees avec PR #1"
+      ],
+      "tests": [],
+      "etat": "proposé",
+      "validation_independante": null,
+      "resultats_negatifs": ["Aucun code ni test de ce lot dans la branche"],
+      "sources": ["docs/OPENFRONT_SI_V2_ROADMAP.md#08"]
+    },
+    {
+      "id": "09-A",
+      "categorie": "09",
+      "titre": "Registre ADR, revues contradictoires, plan de tests transversal",
+      "responsable": "A attribuer",
+      "dependances": [],
+      "criteres_acceptation": [
+        "ADR.md : chaque decision a ID, date, statut, contexte, decision, consequences",
+        "REVIEWS.md append-only, liens vers les revues",
+        "TEST_PLAN.md : tests reels par categorie et trous connus"
+      ],
+      "tests": ["distributed/tests/test_governance.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Plan de tests : aucune execution sur materiel Windows, GPU, VPS, Hugging Face reel ou navigateur d'accessibilite"
+      ],
+      "sources": ["docs/governance/ADR.md", "docs/governance/REVIEWS.md", "docs/governance/TEST_PLAN.md"]
+    },
+    {
+      "id": "09-B",
+      "categorie": "09",
+      "titre": "Suivi de livraison et suggestions IA append-only (jamais executees)",
+      "responsable": "A attribuer",
+      "dependances": ["09-A"],
+      "criteres_acceptation": [
+        "delivery.json valide (champs, etats, dependances existantes)",
+        "Suggestions stockees en base, statut propose, UPDATE/DELETE refuses",
+        "Aucune execution de suggestion : aucun chemin de code ne les lit pour agir"
+      ],
+      "tests": ["distributed/tests/test_governance.py"],
+      "etat": "livré",
+      "validation_independante": null,
+      "resultats_negatifs": [
+        "Aucune interface de validation humaine des suggestions (seulement creation et consultation)"
+      ],
+      "sources": ["distributed/coordinator/ext_governance.py"]
+    }
+  ]
+}
