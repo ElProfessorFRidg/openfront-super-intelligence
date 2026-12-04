@@ -74,45 +74,81 @@ export function perfLine(w) {
   return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${e.slots ?? 1} emplacement(s)${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
 }
 
-/* ---------- explication en clair d'une tache : ce qu'elle fait, ses reglages, ce qu'elle fait EN CE MOMENT ---------- */
+/* ---------- explication en clair d'une tache : but, reglages, etat EN CE MOMENT interprete, evolution ---------- */
+// [libelle, explication, format] ; format : pct (0..1 -> %), num, int, dur (s), score
 export const METRIC_FR = {
-  recent200_winrate: ['Taux de victoire (200 dernières parties)', 'part des parties gagnées par l’IA ; l’objectif est qu’il monte'],
-  recent200_mean_return: ['Récompense moyenne', 'score interne que l’IA cherche à maximiser'], recent200_progress: ['Avancée moyenne dans la partie', 'part de la carte / du temps atteinte'],
-  env_steps: ['Décisions jouées', 'nombre total de décisions prises par l’IA'], decisions_per_s: ['Vitesse (décisions/s)', 'débit du PC'], episodes_finished: ['Parties terminées (dernier lot)', ''],
-  wins: ['Victoires (dernier lot)', ''], entropy: ['Exploration (entropie)', 'haute = l’IA essaie encore beaucoup de choses ; elle baisse quand elle se décide'],
-  pg_loss: ['Perte de la politique', 'indicateur technique d’apprentissage'], v_loss: ['Perte de la valeur', 'erreur de prédiction du score ; doit baisser'], approx_kl: ['Ampleur des changements (KL)', 'trop haut = apprentissage instable'],
-  clipfrac: ['Part des mises à jour bridées', 'trop haut = pas d’apprentissage trop grand'], grad_norm: ['Norme du gradient', 'technique'], invalid_exec_frac: ['Actions refusées par le jeu', 'part d’actions invalides ; doit rester faible'],
-  wall_s: ['Durée écoulée (s)', ''], elapsed_s: ['Durée écoulée (s)', ''], cpu_pct: ['Processeur (%)', ''], load1: ['Charge du PC', ''], ram_avail_gb: ['RAM libre (Go)', ''], gpu_util_0: ['GPU (%)', ''],
-  winrate: ['Taux de victoire', ''], ticks_per_s: ['Vitesse du moteur (ticks/s)', ''],
+  recent200_winrate: ['Taux de victoire (200 dernières parties)', 'part des parties gagnées ; c’est LE chiffre qui doit monter', 'pct'],
+  recent200_mean_return: ['Score moyen de récompense', 'note interne que l’IA cherche à augmenter (négatif = elle perd encore souvent / meurt tôt)', 'score'],
+  recent200_progress: ['Avancée moyenne dans la partie', 'jusqu’où elle survit / s’étend avant la fin', 'pct'],
+  env_steps: ['Décisions jouées', 'expérience accumulée depuis le début', 'int'], decisions_per_s: ['Vitesse (décisions/s)', 'nombre de décisions jouées chaque seconde sur ce PC', 'num'],
+  episodes_finished: ['Parties terminées (dernier lot)', '', 'int'], wins: ['Victoires (dernier lot)', '', 'int'],
+  entropy: ['Exploration (entropie)', 'haute = elle essaie encore beaucoup de choses au hasard ; doit baisser doucement quand elle apprend', 'num'],
+  pg_loss: ['Perte de la politique', 'indicateur technique', 'num'], v_loss: ['Erreur de prédiction du score', 'doit baisser : elle comprend mieux ce qui mène à la victoire', 'num'],
+  approx_kl: ['Ampleur des changements', 'trop haut (> 0,05) = apprentissage instable', 'num'], clipfrac: ['Mises à jour bridées', 'trop haut (> 30 %) = pas d’apprentissage trop grand', 'pct'],
+  grad_norm: ['Norme du gradient', 'technique', 'num'], invalid_exec_frac: ['Actions refusées par le jeu', 'ordres impossibles ; doit rester sous quelques %', 'pct'],
+  stage: ['Niveau du programme d’entraînement', 'commence contre peu de bots (niveau 0 : 20–50 bots) ; monte quand elle survit assez souvent (jusqu’au niveau 4 : 400 bots)', 'stage'],
+  wall_s: ['Durée écoulée', '', 'dur'], elapsed_s: ['Durée écoulée', '', 'dur'], cpu_pct: ['Processeur', '', 'pctraw'], load1: ['Charge du PC', '', 'num'], ram_avail_gb: ['RAM libre (Go)', '', 'num'], gpu_util_0: ['GPU', '', 'pctraw'],
+  winrate: ['Taux de victoire', '', 'pct'], ticks_per_s: ['Vitesse du moteur (ticks/s)', '', 'num'],
 };
+const STAGE_BOTS = ['20 à 50', '50 à 100', '100 à 200', '200 à 400', '400'];
+export function fmtMetric(k, v) {
+  if (typeof v !== 'number') return v == null ? '—' : String(v);
+  const f = METRIC_FR[k]?.[2] || 'num', n = (x, d = 2) => Number(x).toLocaleString('fr-FR', { maximumFractionDigits: d });
+  if (f === 'pct') return n(v * 100, 1) + ' %'; if (f === 'pctraw') return n(v, 0) + ' %'; if (f === 'int') return n(v, 0);
+  if (f === 'dur') return v < 90 ? n(v, 0) + ' s' : v < 5400 ? n(v / 60, 0) + ' min' : n(v / 3600, 1) + ' h';
+  if (f === 'stage') return 'niveau ' + v + (STAGE_BOTS[v] ? ' (' + STAGE_BOTS[v] + ' bots)' : '');
+  return n(v, Math.abs(v) < 10 ? 3 : 1);
+}
+/* interpretation : [classe css, phrase] ; seulement des seuils simples et explicites (aucune conclusion scientifique : voir les evaluations appariees) */
+function judge(k, v, t) {
+  const steps = t.progress?.env_steps || 0;
+  if (k === 'recent200_winrate') return v == null ? null : v === 0 ? (steps < 200000 ? ['', 'normal au début : elle apprend d’abord à survivre'] : ['warn', 'toujours aucune victoire après beaucoup de décisions : à surveiller']) : v < 0.2 ? ['', 'quelques victoires : elle progresse'] : v < 0.5 ? ['ok', 'gagne régulièrement'] : ['ok', 'gagne la majorité de ses parties à ce niveau'];
+  if (k === 'invalid_exec_frac') return v > 0.1 ? ['warn', 'beaucoup d’ordres refusés'] : ['ok', 'faible : correct'];
+  if (k === 'entropy') return null;
+  if (k === 'approx_kl') return v > 0.05 ? ['warn', 'changements trop brusques'] : ['ok', 'stable'];
+  if (k === 'decisions_per_s') return v < 20 ? ['warn', 'lent pour ce PC'] : null;
+  return null;
+}
 const DIFF = { Easy: 'facile', Medium: 'moyenne', Hard: 'difficile', Impossible: 'impossible' };
 const AGENT = a => !a ? 'l’agent' : typeof a === 'object' ? (a.from_task ? 'le modèle produit par la tâche ' + a.from_task : a.sha ? 'le modèle ' + String(a.sha).slice(0, 10) : 'un modèle') : { teacher: 'le « professeur » (IA scriptée de référence)', random: 'un joueur aléatoire' }[a] || 'le modèle ' + a;
 export function explainTask(t) {
-  const p = t.params || {}, pr = t.progress || {}, fmt = v => typeof v === 'number' ? (Math.abs(v) < 1 && v !== 0 ? (v * 100).toFixed(1) + ' %' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 })) : v;
-  let what = '', settings = [];
+  const p = t.params || {}, pr = t.progress || {};
+  let what = '', goal = '', next = '', settings = [];
   if (t.kind === 'ppo_train') {
-    what = `Entraîne l’IA par renforcement (PPO) : elle joue des parties d’OpenFront contre des bots, et après chaque lot de parties elle ajuste son réseau de neurones pour gagner plus souvent.${p.init_from || t.init_from ? ' Elle repart d’un modèle existant.' : ''}`;
-    settings = [p.max_decisions && ['Budget', `${Number(p.max_decisions).toLocaleString('fr-FR')} décisions (arrêt automatique ensuite)`], p.envs && ['Parties en parallèle', p.envs], p.lr && ['Vitesse d’apprentissage (LR)', p.lr],
-      p.device && ['Matériel', p.device === 'cuda' ? 'carte graphique (CUDA)' : p.device], p.T && ['Décisions par lot et par partie', p.T], p.max_steps && ['Durée max d’une partie', p.max_steps + ' pas'], p.seed != null && ['Graine', p.seed]].filter(Boolean);
+    what = `L’IA joue des parties d’OpenFront contre des bots (${p.envs || 'plusieurs'} en même temps). Après chaque lot de décisions, elle corrige son réseau de neurones pour refaire plus souvent ce qui a mené à de bons résultats (méthode PPO, apprentissage par renforcement).${p.init_from || t.init_from ? ' Elle repart d’un modèle déjà entraîné.' : ' Elle part de zéro.'}`;
+    goal = 'Objectif : survivre puis gagner contre de plus en plus de bots. Elle commence contre 20–50 bots ; quand elle survit assez souvent, le programme passe au niveau suivant (jusqu’à 400 bots).';
+    next = `À la fin${p.max_decisions ? ' (budget de ' + Number(p.max_decisions).toLocaleString('fr-FR') + ' décisions)' : ''}, elle produit un modèle (checkpoint). Ce modèle sera évalué sur des cartes qu’elle n’a jamais vues, puis comparé partie par partie au meilleur modèle actuel (« champion ») : il ne le remplace que si la différence est statistiquement fiable. « Meilleur » = gagne plus souvent sur les mêmes parties.`;
+    settings = [p.max_decisions && ['Budget', `${Number(p.max_decisions).toLocaleString('fr-FR')} décisions puis arrêt`], p.envs && ['Parties en parallèle', p.envs], p.lr && ['Vitesse d’apprentissage', p.lr + ' (plus haut = apprend plus vite mais plus instable)'],
+      p.device && ['Matériel', p.device === 'cuda' ? 'carte graphique (CUDA)' : p.device], p.T && ['Décisions par lot et par partie', p.T], p.max_steps && ['Durée max d’une partie', p.max_steps + ' pas de jeu'], p.seed != null && ['Graine (reproductibilité)', p.seed]].filter(Boolean);
   } else if (t.kind === 'eval' || t.kind === 'paired_eval') {
-    const n = (p.per || 1) * String(p.difficulties || '').split(',').filter(Boolean).length;
-    what = t.kind === 'eval' ? `Mesure le niveau de ${AGENT(p.agent)} : il joue une série de parties contre des bots et on compte les victoires.`
-      : `Compare ${AGENT(p.agent_a)} et ${AGENT(p.agent_b)} sur EXACTEMENT les mêmes parties (mêmes cartes, mêmes graines) pour savoir lequel est meilleur, sans biais de chance.`;
-    settings = [p.maps && ['Cartes', p.maps === 'heldout' ? 'cartes de validation (jamais vues à l’entraînement)' : p.maps], p.difficulties && ['Difficulté', String(p.difficulties).split(',').map(d => DIFF[d] || d).join(', ')],
-      p.per && ['Parties par difficulté et par carte', p.per], p.bots && ['Bots', p.bots], p.envs && ['Parties en parallèle', p.envs], p.sample && ['Politique', 'échantillonnée (avec hasard)']].filter(Boolean);
-  } else if (t.kind === 'selftest') what = 'Vérifie que le moteur OpenFront et PyTorch fonctionnent sur le PC (une courte vraie partie).';
+    what = t.kind === 'eval' ? `Mesure le niveau de ${AGENT(p.agent)} : il joue une série de parties contre des bots et on compte les victoires. Aucun apprentissage ici.`
+      : `Compare ${AGENT(p.agent_a)} et ${AGENT(p.agent_b)} sur EXACTEMENT les mêmes parties (mêmes cartes, mêmes graines), pour savoir lequel est meilleur sans que la chance fausse le résultat.`;
+    goal = t.kind === 'eval' ? 'But : connaître son taux de victoire réel, sur des cartes de validation qu’il n’a jamais vues à l’entraînement.' : 'But : décider, avec un test statistique (McNemar), si le nouveau modèle bat vraiment l’ancien.';
+    next = t.kind === 'eval' ? 'Le résultat (taux de victoire et intervalle de confiance) sert à choisir quel modèle comparer au champion.' : 'Si la différence est fiable, le nouveau modèle peut être promu champion ; sinon on garde l’ancien.';
+    settings = [p.maps && ['Cartes', p.maps === 'heldout' ? 'cartes de validation (jamais vues à l’entraînement)' : p.maps], p.difficulties && ['Difficulté des bots', String(p.difficulties).split(',').map(d => DIFF[d] || d).join(', ')],
+      p.per && ['Parties par difficulté et par carte', p.per], p.bots && ['Nombre de bots', p.bots], p.envs && ['Parties en parallèle', p.envs], p.sample && ['Politique', 'avec une part de hasard (échantillonnée)']].filter(Boolean);
+  } else if (t.kind === 'selftest') { what = 'Vérifie que le moteur OpenFront et PyTorch fonctionnent sur le PC (une courte vraie partie).'; goal = 'But : valider une version du code avant de la distribuer à tous les PC.' }
   else if (t.kind === 'synthetic') what = 'Tâche de diagnostic sans calcul réel (vérifie le worker, les checkpoints et la reprise).';
   else if (t.kind === 'script') what = `Exécute le script du projet « ${p.script || '?'} ».`;
   const now = [];
-  for (const k of ['recent200_winrate', 'env_steps', 'decisions_per_s', 'recent200_mean_return', 'entropy', 'invalid_exec_frac', 'stage', 'wall_s', 'elapsed_s']) if (pr[k] != null && typeof pr[k] !== 'object') now.push([METRIC_FR[k]?.[0] || k, fmt(pr[k]), METRIC_FR[k]?.[1] || '']);
+  for (const k of ['recent200_winrate', 'stage', 'recent200_mean_return', 'recent200_progress', 'env_steps', 'decisions_per_s', 'entropy', 'invalid_exec_frac', 'wall_s', 'elapsed_s']) {
+    if (pr[k] == null || typeof pr[k] === 'object' || (k === 'elapsed_s' && pr.wall_s != null)) continue;
+    now.push({ k, label: METRIC_FR[k]?.[0] || k, value: fmtMetric(k, pr[k]), why: METRIC_FR[k]?.[1] || '', judge: judge(k, pr[k], t) });
+  }
   const pg = progressOf(t); let eta = null;
   if (pg.frac && pg.frac > 0.01 && pg.frac < 1 && (pr.wall_s || pr.elapsed_s)) eta = (pr.wall_s || pr.elapsed_s) * (1 - pg.frac) / pg.frac;
-  return { what, settings, now, eta };
+  return { what, goal, next, settings, now, eta };
 }
-export function explainCard(t) {
+/* evolution depuis le debut (premier point des metriques) : rempli par le tiroir de la tache */
+export function trendText(k, first, last) {
+  if (typeof first !== 'number' || typeof last !== 'number') return '';
+  const d = last - first, f = METRIC_FR[k]?.[2]; if (Math.abs(d) < 1e-9) return 'stable depuis le début';
+  return (d > 0 ? '↑ ' : '↓ ') + (f === 'pct' ? (Math.abs(d) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' points' : fmtMetric(k, Math.abs(d)).replace(' %', '')) + ' depuis le début';
+}
+export function explainCard(t, trend = {}) {
   const x = explainTask(t), hm = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
   if (!x.what) return '';
-  return h`<div class="card"><div class="card-h"><h3>Ce que fait cette tâche</h3></div><p>${x.what}</p>
+  return h`<div class="card"><div class="card-h"><h3>Ce que fait cette tâche</h3></div><p>${x.what}</p>${x.goal ? h`<p><b>${x.goal}</b></p>` : ''}${x.next ? h`<p class="sub">Et ensuite : ${x.next}</p>` : ''}
     ${x.settings.length ? h`<dl class="facts">${x.settings.map(([k, v]) => h`<dt>${k}</dt><dd>${String(v)}</dd>`)}</dl>` : ''}</div>
-    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(([k, v, why]) => h`<dt title="${why}">${k}</dt><dd>${String(v)}${why ? h` <span class="sub">· ${why}</span>` : ''}</dd>`)}</dl></div>` : ''}`;
+    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(m => h`<dt title="${m.why}">${m.label}</dt><dd><b>${m.value}</b>${m.judge ? h` <span class="${m.judge[0]}">· ${m.judge[1]}</span>` : ''}${trend[m.k] ? h` <span class="sub">· ${trend[m.k]}</span>` : ''}${m.why ? h`<div class="sub">${m.why}</div>` : ''}</dd>`)}</dl></div>` : ''}`;
 }

@@ -4,7 +4,7 @@ import { h, raw, esc, icon, ago, dur, copy, toast, paint, $, star, favs } from '
 import { STATUS, GROUPS, KINDS, ACTIVE, TERMINAL, eventInfo, sevFamily } from '../labels.js';
 import { drawer } from '../ui.js';
 import { lineChart } from '../charts.js';
-import { badge, progressBar, progressOf, empty, kindLabel, explainCard, explainTask, METRIC_FR } from './shared.js';
+import { badge, progressBar, progressOf, empty, kindLabel, explainCard, explainTask, METRIC_FR, trendText, fmtMetric } from './shared.js';
 import { createTask, placementDialog, taskControl } from '../operator.js';
 
 let current = null;
@@ -75,7 +75,12 @@ export async function openTask(id) {
     if (!task) return;
     if (tab === 'resume') {
       const err = (task.events || []).find(e => e.data?.error);
-      d.body.innerHTML = String(h`${task.description ? h`<p>${task.description}</p>` : ''}${task.reason ? h`<div class="alert al-warning"><b>Raison</b><div>${task.reason}</div></div>` : ''}<div class="card" style="padding:12px">${progressBar(task)}</div>${explainCard(task)}${task.result?.summary ? h`<div class="card"><div class="card-h"><h3>Résultat</h3></div><p>${task.result.summary}</p></div>` : ''}${facts(task)}${err ? h`<div class="alert al-error"><b>Dernière erreur du worker</b><pre class="json">${err.data.error}</pre></div>` : ''}`);
+      d.body.innerHTML = String(h`${task.description ? h`<p>${task.description}</p>` : ''}${task.reason ? h`<div class="alert al-warning"><b>Raison</b><div>${task.reason}</div></div>` : ''}<div class="card" style="padding:12px">${progressBar(task)}</div><div data-explain>${explainCard(task)}</div>${task.result?.summary ? h`<div class="card"><div class="card-h"><h3>Résultat</h3></div><p>${task.result.summary}</p></div>` : ''}${facts(task)}${err ? h`<div class="alert al-error"><b>Dernière erreur du worker</b><pre class="json">${err.data.error}</pre></div>` : ''}`);
+      if (task.kind === 'ppo_train') api('/api/v1/tasks/' + encodeURIComponent(id) + '/metrics?n=600').then(rows => {
+        if (stop || tab !== 'resume' || !rows?.length) return; const tr = {};
+        for (const k of ['recent200_winrate', 'recent200_mean_return', 'recent200_progress', 'entropy', 'invalid_exec_frac', 'decisions_per_s']) { const v = rows.map(r => r[k]).filter(x => typeof x === 'number'); if (v.length > 1) tr[k] = trendText(k, v[0], v.at(-1)) }
+        const el = d.body.querySelector('[data-explain]'); if (el) el.innerHTML = String(explainCard(task, tr));
+      }).catch(() => { });
     } else if (tab === 'config') {
       const cfg = JSON.stringify({ paramètres: task.params, profil: task.env, matériel: task.req, dépendances: task.deps, initialisation: task.init_from, placement: task.placement }, null, 2);
       d.body.innerHTML = String(h`<div class="row" style="justify-content:space-between"><span class="mut">Configuration d’origine (lecture seule)</span><button class="btn sm" data-do="copycfg">${icon('copy')}Copier</button></div><pre class="json">${cfg}</pre>`); d.body.dataset.cfg = cfg;
@@ -91,7 +96,7 @@ export async function openTask(id) {
       if (!keys.length) { d.body.innerHTML = String(empty(ACTIVE.has(task.status) ? 'Les métriques apparaîtront dès les premières mises à jour.' : 'Aucune métrique remontée pour cette tâche.', 'pulse')); return }
       const pref = keys.find(k => /winrate|score|return|reward/i.test(k)) || keys[0];
       d.body.innerHTML = String(h`<div class="row"><label class="f" style="min-width:220px">Métrique<select id="mk">${keys.map(k => h`<option value="${k}" ${k === pref ? raw('selected') : ''}>${METRIC_FR[k]?.[0] || k}</option>`)}</select></label><span class="sub" id="ms"></span></div><div class="chart" id="ch"></div><p class="sub">Survolez la courbe pour lire la valeur exacte. Axe horizontal : étape d’entraînement.</p>`);
-      const draw = () => { const k = d.body.querySelector('#mk').value, pts = data.map((r, i) => [r.update ?? r.step ?? i, r[k]]).filter(p => typeof p[1] === 'number'); const last = pts.at(-1); d.body.querySelector('#ms').textContent = last ? `dernier : ${last[1].toPrecision(4)} · ${pts.length} points` : ''; lineChart(d.body.querySelector('#ch'), pts, { yLabel: k, xLabel: 'étape' }) };
+      const draw = () => { const k = d.body.querySelector('#mk').value, pts = data.map((r, i) => [r.update ?? r.step ?? i, r[k]]).filter(p => typeof p[1] === 'number'); const last = pts.at(-1); d.body.querySelector('#ms').textContent = last ? `dernier : ${fmtMetric(k, last[1])}${pts.length > 1 ? ' · ' + trendText(k, pts[0][1], last[1]) : ''} · ${pts.length} points${METRIC_FR[k]?.[1] ? ' — ' + METRIC_FR[k][1] : ''}` : ''; lineChart(d.body.querySelector('#ch'), pts, { yLabel: k, xLabel: 'étape' }) };
       d.body.querySelector('#mk').onchange = draw; draw();
     }
   }
