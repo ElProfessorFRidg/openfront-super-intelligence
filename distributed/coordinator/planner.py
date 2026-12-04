@@ -484,7 +484,7 @@ class Planner:
         now = time.time(); last = db.execute("SELECT MAX(t) m, COUNT(*) n FROM metrics WHERE task_id=? AND json_extract(row,'$.source')='coordinateur'", (tid,)).fetchone()
         if last["m"] and now - last["m"] < self.PULSE_EVERY_S: return
         row = {"update": int(last["n"] or 0) + 1, "source": "coordinateur", "elapsed_s": round(now - (t.get("started") or now), 1)}
-        for k in ("load1", "ram_avail_gb", "disk_free_gb"):
+        for k in ("load1", "cpu_pct", "ram_avail_gb", "disk_free_gb"):
             if isinstance(live.get(k), (int, float)) and not isinstance(live.get(k), bool): row[k] = live[k]
         for k in ("gpu_util", "vram_free_gb"):
             v = live.get(k)

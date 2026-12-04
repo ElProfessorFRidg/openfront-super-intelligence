@@ -4,14 +4,20 @@ import { h, raw, esc, icon, ago, dur, copy, toast, paint, $, star, favs } from '
 import { STATUS, GROUPS, KINDS, ACTIVE, TERMINAL, eventInfo, sevFamily } from '../labels.js';
 import { drawer } from '../ui.js';
 import { lineChart } from '../charts.js';
-import { badge, progressBar, progressOf, empty, kindLabel } from './shared.js';
+import { badge, progressBar, progressOf, empty, kindLabel, explainCard, explainTask, METRIC_FR } from './shared.js';
 import { createTask, placementDialog, taskControl } from '../operator.js';
 
 let current = null;
+function progressText(t) {
+  const p = progressOf(t), x = explainTask(t), n = v => Number(v).toLocaleString('fr-FR');
+  if (p.step == null) return 'Indisponible (pas encore de mesure)';
+  const u = p.unit || (t.kind === 'ppo_train' ? 'mises à jour' : 'étapes'), hm = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+  return n(p.step) + (p.total ? ' sur ' + n(p.total) + ' ' + u + ' (' + Math.round(p.frac * 100) + ' %)' : ' ' + u + ' (pas de total fixé)') + (x.eta ? ' · fin estimée dans ~' + hm(x.eta) : '');
+}
 const ui = { group: 'follow', q: '', exp: '' };
 function rowHtml(t, names) {
   const w = t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : '';
-  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="row" style="flex-wrap:nowrap;gap:2px">${star("tasks", t.id)}<div><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'}</div></div></div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
+  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="row" style="flex-wrap:nowrap;gap:2px">${star("tasks", t.id)}<div><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'}${t.progress?.recent200_winrate != null ? ' · victoires ' + Math.round(t.progress.recent200_winrate * 100) + ' %' : ''}</div></div></div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
 }
 export function mount(root, params) {
   if (params.get('g') && GROUPS[params.get('g')]) ui.group = params.get('g');
@@ -46,7 +52,7 @@ export async function openTask(id) {
     const names = new Map((state.status?.workers || []).map(w => [w.id, w.name])), p = progressOf(t), pol = t.placement;
     const target = !pol?.workers?.length ? (pol?.best ? 'Meilleur PC libre' : 'Attribution automatique') : pol.workers.map(x => names.get(x) || x).join(' ou ');
     return h`<dl class="facts"><dt>Expérience</dt><dd>${t.experiment_id || '—'}</dd><dt>Type</dt><dd>${kindLabel(t.kind)}</dd><dt>Priorité</dt><dd>${t.priority}</dd><dt>PC actuel</dt><dd>${t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : 'Aucun'}</dd><dt>Attribution</dt><dd>${target}</dd><dt>Version du code</dt><dd class="mono">${t.resolved?.version || t.version || '—'}</dd>
-      <dt>Checkpoint remonté</dt><dd class="mono">${t.checkpoint_sha || 'Aucun'}</dd><dt>Progression</dt><dd>${p.step == null ? 'Indisponible' : 'Étape ' + p.step + (p.total ? ' / ' + p.total : '')}</dd><dt>Créée</dt><dd>${ago(t.created)}</dd></dl>`;
+      <dt>Checkpoint remonté</dt><dd class="mono">${t.checkpoint_sha || 'Aucun'}</dd><dt>Progression</dt><dd>${progressText(t)}</dd><dt>Créée</dt><dd>${ago(t.created)}</dd></dl>`;
   };
   const actions = t => {
     const A = (a, l, c = '', ic = '') => `<button class="btn ${c} admin-only" data-do="${a}">${ic}${l}</button>`;
@@ -69,7 +75,7 @@ export async function openTask(id) {
     if (!task) return;
     if (tab === 'resume') {
       const err = (task.events || []).find(e => e.data?.error);
-      d.body.innerHTML = String(h`${task.description ? h`<p>${task.description}</p>` : ''}${task.reason ? h`<div class="alert al-warning"><b>Raison</b><div>${task.reason}</div></div>` : ''}<div class="card" style="padding:12px">${progressBar(task)}</div>${task.result?.summary ? h`<div class="card"><div class="card-h"><h3>Résultat</h3></div><p>${task.result.summary}</p></div>` : ''}${facts(task)}${err ? h`<div class="alert al-error"><b>Dernière erreur du worker</b><pre class="json">${err.data.error}</pre></div>` : ''}`);
+      d.body.innerHTML = String(h`${task.description ? h`<p>${task.description}</p>` : ''}${task.reason ? h`<div class="alert al-warning"><b>Raison</b><div>${task.reason}</div></div>` : ''}<div class="card" style="padding:12px">${progressBar(task)}</div>${explainCard(task)}${task.result?.summary ? h`<div class="card"><div class="card-h"><h3>Résultat</h3></div><p>${task.result.summary}</p></div>` : ''}${facts(task)}${err ? h`<div class="alert al-error"><b>Dernière erreur du worker</b><pre class="json">${err.data.error}</pre></div>` : ''}`);
     } else if (tab === 'config') {
       const cfg = JSON.stringify({ paramètres: task.params, profil: task.env, matériel: task.req, dépendances: task.deps, initialisation: task.init_from, placement: task.placement }, null, 2);
       d.body.innerHTML = String(h`<div class="row" style="justify-content:space-between"><span class="mut">Configuration d’origine (lecture seule)</span><button class="btn sm" data-do="copycfg">${icon('copy')}Copier</button></div><pre class="json">${cfg}</pre>`); d.body.dataset.cfg = cfg;
@@ -84,7 +90,7 @@ export async function openTask(id) {
       const keys = [...new Set(data.flatMap(r => Object.keys(r).filter(k => typeof r[k] === 'number' && !['t', 'seq', 'update', 'step'].includes(k))))];
       if (!keys.length) { d.body.innerHTML = String(empty(ACTIVE.has(task.status) ? 'Les métriques apparaîtront dès les premières mises à jour.' : 'Aucune métrique remontée pour cette tâche.', 'pulse')); return }
       const pref = keys.find(k => /winrate|score|return|reward/i.test(k)) || keys[0];
-      d.body.innerHTML = String(h`<div class="row"><label class="f" style="min-width:220px">Métrique<select id="mk">${keys.map(k => h`<option ${k === pref ? raw('selected') : ''}>${k}</option>`)}</select></label><span class="sub" id="ms"></span></div><div class="chart" id="ch"></div><p class="sub">Survolez la courbe pour lire la valeur exacte. Axe horizontal : étape d’entraînement.</p>`);
+      d.body.innerHTML = String(h`<div class="row"><label class="f" style="min-width:220px">Métrique<select id="mk">${keys.map(k => h`<option value="${k}" ${k === pref ? raw('selected') : ''}>${METRIC_FR[k]?.[0] || k}</option>`)}</select></label><span class="sub" id="ms"></span></div><div class="chart" id="ch"></div><p class="sub">Survolez la courbe pour lire la valeur exacte. Axe horizontal : étape d’entraînement.</p>`);
       const draw = () => { const k = d.body.querySelector('#mk').value, pts = data.map((r, i) => [r.update ?? r.step ?? i, r[k]]).filter(p => typeof p[1] === 'number'); const last = pts.at(-1); d.body.querySelector('#ms').textContent = last ? `dernier : ${last[1].toPrecision(4)} · ${pts.length} points` : ''; lineChart(d.body.querySelector('#ch'), pts, { yLabel: k, xLabel: 'étape' }) };
       d.body.querySelector('#mk').onchange = draw; draw();
     }

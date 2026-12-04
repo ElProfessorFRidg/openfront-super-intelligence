@@ -7,7 +7,9 @@ import { star } from '../util.js';
 
 export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${esc(label || t)}</span>`) };
 export function progressOf(t) {
-  const p = t.progress || {}, step = p.update ?? p.step;
+  const p = t.progress || {}, md = t.kind === 'ppo_train' ? Number(t.params?.max_decisions || 0) : 0;
+  if (md > 0 && typeof p.env_steps === 'number') return { step: p.env_steps, total: md, frac: Math.min(1, p.env_steps / md), unit: 'décisions' };   // budget en decisions : vraie progression
+  const step = p.update ?? p.step;
   const total = p.total ?? p.total_steps ?? p.limit ?? (t.kind === 'ppo_train' ? t.params?.updates : t.kind === 'synthetic' ? t.params?.steps : undefined);
   return { step: typeof step === 'number' ? step : null, total: typeof total === 'number' && total > 0 ? total : null, frac: typeof step === 'number' && typeof total === 'number' && total > 0 ? Math.min(1, step / total) : null };
 }
@@ -15,7 +17,8 @@ export function progressBar(t, compact = false) {
   if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i style="width:100%"></i></div>`);
   const p = progressOf(t);
   if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : '—'}</span>`);
-  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(p.step)} / ${esc(p.total)} · ${Math.round(p.frac * 100)} %</span></div>`);
+  const n = v => Number(v).toLocaleString('fr-FR');
+  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(n(p.step))} / ${esc(n(p.total))}${p.unit ? ' ' + esc(p.unit) : ''} · ${Math.round(p.frac * 100)} %</span></div>`);
 }
 export const taskLabel = t => t.name || t.id;
 export const kindLabel = k => KINDS[k] || k;
@@ -45,7 +48,7 @@ export function machineCard(w, { full = false, write = false } = {}) {
   const gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null, vt = gpu?.vram_gb;
   const online = w.online;
   const g = online ? [
-    gauge('Processeur', lv.load1 == null ? null : loadOf(w), lv.load1 == null ? 'n/d' : Math.round(loadOf(w) * 100) + ' %', { title: 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
+    gauge('Processeur', lv.cpu_pct != null ? lv.cpu_pct / 100 : lv.load1 == null ? null : loadOf(w), lv.cpu_pct != null ? Math.round(lv.cpu_pct) + ' %' : lv.load1 == null ? 'n/d' : Math.round(loadOf(w) * 100) + ' %', { title: lv.cpu_pct != null ? 'Utilisation du processeur mesurée par le PC' : 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
     gauge('Mémoire', ramUsed, ramUsed == null ? 'n/d' : num(ramTot * ramUsed) + ' / ' + num(ramTot) + ' Go'),
     gpu ? gauge('GPU', gu == null ? null : gu / 100, gu == null ? 'n/d' : Math.round(gu) + ' %') : '',
     gpu && vt ? gauge('VRAM', vf == null ? null : 1 - vf / vt, vf == null ? 'n/d' : num(vt - vf) + ' / ' + num(vt) + ' Go') : '',
@@ -69,4 +72,47 @@ const PERF_SHORT = { eco: 'Éco', balanced: 'Équilibré', high: 'Élevé', extr
 export function perfLine(w) {
   const e = w.system?.profile || {}; if (!e.profile) return '';
   return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${e.slots ?? 1} emplacement(s)${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
+}
+
+/* ---------- explication en clair d'une tache : ce qu'elle fait, ses reglages, ce qu'elle fait EN CE MOMENT ---------- */
+export const METRIC_FR = {
+  recent200_winrate: ['Taux de victoire (200 dernières parties)', 'part des parties gagnées par l’IA ; l’objectif est qu’il monte'],
+  recent200_mean_return: ['Récompense moyenne', 'score interne que l’IA cherche à maximiser'], recent200_progress: ['Avancée moyenne dans la partie', 'part de la carte / du temps atteinte'],
+  env_steps: ['Décisions jouées', 'nombre total de décisions prises par l’IA'], decisions_per_s: ['Vitesse (décisions/s)', 'débit du PC'], episodes_finished: ['Parties terminées (dernier lot)', ''],
+  wins: ['Victoires (dernier lot)', ''], entropy: ['Exploration (entropie)', 'haute = l’IA essaie encore beaucoup de choses ; elle baisse quand elle se décide'],
+  pg_loss: ['Perte de la politique', 'indicateur technique d’apprentissage'], v_loss: ['Perte de la valeur', 'erreur de prédiction du score ; doit baisser'], approx_kl: ['Ampleur des changements (KL)', 'trop haut = apprentissage instable'],
+  clipfrac: ['Part des mises à jour bridées', 'trop haut = pas d’apprentissage trop grand'], grad_norm: ['Norme du gradient', 'technique'], invalid_exec_frac: ['Actions refusées par le jeu', 'part d’actions invalides ; doit rester faible'],
+  wall_s: ['Durée écoulée (s)', ''], elapsed_s: ['Durée écoulée (s)', ''], cpu_pct: ['Processeur (%)', ''], load1: ['Charge du PC', ''], ram_avail_gb: ['RAM libre (Go)', ''], gpu_util_0: ['GPU (%)', ''],
+  winrate: ['Taux de victoire', ''], ticks_per_s: ['Vitesse du moteur (ticks/s)', ''],
+};
+const DIFF = { Easy: 'facile', Medium: 'moyenne', Hard: 'difficile', Impossible: 'impossible' };
+const AGENT = a => !a ? 'l’agent' : typeof a === 'object' ? (a.from_task ? 'le modèle produit par la tâche ' + a.from_task : a.sha ? 'le modèle ' + String(a.sha).slice(0, 10) : 'un modèle') : { teacher: 'le « professeur » (IA scriptée de référence)', random: 'un joueur aléatoire' }[a] || 'le modèle ' + a;
+export function explainTask(t) {
+  const p = t.params || {}, pr = t.progress || {}, fmt = v => typeof v === 'number' ? (Math.abs(v) < 1 && v !== 0 ? (v * 100).toFixed(1) + ' %' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 })) : v;
+  let what = '', settings = [];
+  if (t.kind === 'ppo_train') {
+    what = `Entraîne l’IA par renforcement (PPO) : elle joue des parties d’OpenFront contre des bots, et après chaque lot de parties elle ajuste son réseau de neurones pour gagner plus souvent.${p.init_from || t.init_from ? ' Elle repart d’un modèle existant.' : ''}`;
+    settings = [p.max_decisions && ['Budget', `${Number(p.max_decisions).toLocaleString('fr-FR')} décisions (arrêt automatique ensuite)`], p.envs && ['Parties en parallèle', p.envs], p.lr && ['Vitesse d’apprentissage (LR)', p.lr],
+      p.device && ['Matériel', p.device === 'cuda' ? 'carte graphique (CUDA)' : p.device], p.T && ['Décisions par lot et par partie', p.T], p.max_steps && ['Durée max d’une partie', p.max_steps + ' pas'], p.seed != null && ['Graine', p.seed]].filter(Boolean);
+  } else if (t.kind === 'eval' || t.kind === 'paired_eval') {
+    const n = (p.per || 1) * String(p.difficulties || '').split(',').filter(Boolean).length;
+    what = t.kind === 'eval' ? `Mesure le niveau de ${AGENT(p.agent)} : il joue une série de parties contre des bots et on compte les victoires.`
+      : `Compare ${AGENT(p.agent_a)} et ${AGENT(p.agent_b)} sur EXACTEMENT les mêmes parties (mêmes cartes, mêmes graines) pour savoir lequel est meilleur, sans biais de chance.`;
+    settings = [p.maps && ['Cartes', p.maps === 'heldout' ? 'cartes de validation (jamais vues à l’entraînement)' : p.maps], p.difficulties && ['Difficulté', String(p.difficulties).split(',').map(d => DIFF[d] || d).join(', ')],
+      p.per && ['Parties par difficulté et par carte', p.per], p.bots && ['Bots', p.bots], p.envs && ['Parties en parallèle', p.envs], p.sample && ['Politique', 'échantillonnée (avec hasard)']].filter(Boolean);
+  } else if (t.kind === 'selftest') what = 'Vérifie que le moteur OpenFront et PyTorch fonctionnent sur le PC (une courte vraie partie).';
+  else if (t.kind === 'synthetic') what = 'Tâche de diagnostic sans calcul réel (vérifie le worker, les checkpoints et la reprise).';
+  else if (t.kind === 'script') what = `Exécute le script du projet « ${p.script || '?'} ».`;
+  const now = [];
+  for (const k of ['recent200_winrate', 'env_steps', 'decisions_per_s', 'recent200_mean_return', 'entropy', 'invalid_exec_frac', 'stage', 'wall_s', 'elapsed_s']) if (pr[k] != null && typeof pr[k] !== 'object') now.push([METRIC_FR[k]?.[0] || k, fmt(pr[k]), METRIC_FR[k]?.[1] || '']);
+  const pg = progressOf(t); let eta = null;
+  if (pg.frac && pg.frac > 0.01 && pg.frac < 1 && (pr.wall_s || pr.elapsed_s)) eta = (pr.wall_s || pr.elapsed_s) * (1 - pg.frac) / pg.frac;
+  return { what, settings, now, eta };
+}
+export function explainCard(t) {
+  const x = explainTask(t), hm = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+  if (!x.what) return '';
+  return h`<div class="card"><div class="card-h"><h3>Ce que fait cette tâche</h3></div><p>${x.what}</p>
+    ${x.settings.length ? h`<dl class="facts">${x.settings.map(([k, v]) => h`<dt>${k}</dt><dd>${String(v)}</dd>`)}</dl>` : ''}</div>
+    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(([k, v, why]) => h`<dt title="${why}">${k}</dt><dd>${String(v)}${why ? h` <span class="sub">· ${why}</span>` : ''}</dd>`)}</dl></div>` : ''}`;
 }
