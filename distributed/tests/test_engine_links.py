@@ -28,7 +28,7 @@ class EngineLinksTests(unittest.TestCase):
         e = fake_engine(self.d, flattened=True)
         self.assertEqual(sorted(EL.repair(e)), ["@openfront/engine-api", "@openfront/shared"])
         link = e / "node_modules" / "@openfront" / "engine-api"
-        self.assertTrue(link.is_symlink()); self.assertEqual(link.resolve(), (e / "packages" / "engine-api").resolve())
+        self.assertTrue(EL._is_link(link)); self.assertEqual(link.resolve(), (e / "packages" / "engine-api").resolve())
         self.assertEqual(EL.repair(e), [])                                            # idempotent
 
     def test_link_engine_instance_points_inside_instance(self):
@@ -39,7 +39,7 @@ class EngineLinksTests(unittest.TestCase):
         inst = (vdir / "vendor" / "openfront-engine").resolve()
         self.assertTrue((inst / ".inst-v3").exists()); self.assertTrue((inst / "osi" / "daemon.mts").exists())
         api = inst / "node_modules" / "@openfront" / "engine-api"
-        self.assertTrue(api.is_symlink()); self.assertEqual(api.resolve(), (inst / "packages" / "engine-api").resolve())   # dans l'instance, pas le runtime
+        self.assertTrue(EL._is_link(api)); self.assertEqual(api.resolve(), (inst / "packages" / "engine-api").resolve())   # dans l'instance, pas le runtime
 
 
 if __name__ == "__main__": unittest.main()
