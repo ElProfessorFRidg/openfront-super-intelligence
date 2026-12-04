@@ -199,6 +199,7 @@ class MultiSlotDynamic(unittest.TestCase):
     def test_raise_then_lower_slots_without_restart(self):
         c = self.c; lim = c.workers["D"]["dir"] / "data" / "limits.json"; pid = c.workers["D"]["proc"].pid
         log = lambda: (c.workers["D"]["dir"] / "worker.log").read_text(encoding="utf-8", errors="replace")
+        c.wait(lambda: "aucune tache" in log(), 30, what=lambda: log()[-2000:])       # worker DEMARRE (limites initiales lues) avant le changement : sinon il lit directement 2 emplacements
         lim.write_text(json.dumps({"slots": 2}))
         c.wait(lambda: "passage en multi-slots sans redemarrage" in log(), 30, what=lambda: log()[-2000:])
         long = lambda i: {"id": i, "name": i, "kind": "synthetic", "params": {"steps": 60, "step_s": 0.25, "ckpt_every": 2, "tag": i}, "est_cost": 10, "unit": "seconds"}
