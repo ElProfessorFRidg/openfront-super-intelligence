@@ -141,6 +141,7 @@ def _clean_system(b):
     out["profile"] = {"requested": _red(pr.get("requested") or "", 16), "profile": _red(pr.get("profile") or "", 16), "cores": nn(pr.get("cores")), "max_ram_gb": nn(pr.get("max_ram_gb")),
                       "use_gpu": bool(pr.get("use_gpu")), "reduced": bool(pr.get("reduced")), "reasons": [_red(x, 120) for x in (pr.get("reasons") or [])[:4]],
                       "slots": nn(pr.get("slots"))} if pr else {}
+    out["remote_commands"] = bool(b.get("remote_commands"))
     out["t"] = time.time(); return out
 
 

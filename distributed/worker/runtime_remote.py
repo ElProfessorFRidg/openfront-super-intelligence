@@ -51,7 +51,8 @@ def system_report(w):
     return {"runtime": rt, "engine": {"ok": bool(hw.get("engine")), "error": redact(hw.get("engine_error", ""), w.pkg)},
             "gpus": [{"name": g.get("name", ""), "driver": g.get("driver", ""), "vram_gb": g.get("vram_gb")} for g in hw.get("gpus", [])[:4]],
             "autostart": w.check_autostart(), "launch": dep.get("mode", "inconnu"), "agent": getattr(w, "AGENT", ""), "exe": exe,
-            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w), "profile": _profile(w)}
+            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w), "profile": _profile(w),
+            "remote_commands": bool((getattr(w, "cfg", {}) or {}).get("allow_remote_commands"))}
 
 
 def _profile(w):

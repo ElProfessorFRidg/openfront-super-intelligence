@@ -13,14 +13,14 @@ import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threa
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
 from distributed.common import bundle as B, slots as SL
-from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU, runtime_remote as RR
+from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU, runtime_remote as RR, remote_cmd as _RC  # noqa: F401 (inclus dans l'EXE)
 from distributed.worker.runners import KINDS
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "2.6"                                  # 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "2.7"                                  # 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
-            "public_key": "", "allow_unsigned": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
                                            "active_hours": "", "min_free_ram_gb": 1.0}}
 
@@ -250,6 +250,11 @@ class Worker:
         if r.get("runtime_install"): self.rt.start(r["runtime_install"])
         self.rt.maybe_report()
         if isinstance(r.get("limits_want"), dict): self.apply_limits_want(r["limits_want"])
+        if isinstance(r.get("remote_cmd"), dict):
+            if not hasattr(self, "rcmd"):
+                from distributed.worker.remote_cmd import RemoteCmd
+                self.rcmd = RemoteCmd(self, log)
+            self.rcmd.start(r["remote_cmd"])
         if r.get("agent_update") and self.agent_update(r["agent_update"]):
             self.restarting = True; log("nouvel agent installe : redemarrage du worker pour le charger (~30 s)"); self.stop_evt.set(); return True
         cmd = r.get("command")

@@ -18,7 +18,7 @@ export function pcMenu(anchor, id) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return;
   const items = [{ label: 'Détails de la machine', icon: 'server', run: () => openMachine(id) }, { label: 'Moteur : statut, installer, réparer…', icon: 'cog', run: () => openRuntime(id) }];
   if (session.write) items.push({ label: 'Créer une tâche pour ce PC', icon: 'plus', run: () => createTask(id).catch(e => toast(e.message, 'err')) }, { label: w.paused ? 'Reprendre' : 'Mettre en pause', icon: w.paused ? 'play' : 'pause', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', id) },
-    { label: 'Mode et performances…', icon: 'bolt', run: () => perfDialog(id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Mettre à jour le worker', icon: 'refresh', run: () => agentUpdate(id) }, { label: 'Renommer…', icon: 'cog', run: () => workerControl('pc-rename', id) }, { label: w.canary ? 'Désactiver le mode canari' : 'Activer le mode canari', icon: 'bolt', run: () => workerControl(w.canary ? 'pc-canary-off' : 'pc-canary-on', id) }, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
+    { label: 'Mode et performances…', icon: 'bolt', run: () => perfDialog(id) }, { label: 'Console à distance…', icon: 'cog', run: () => consoleDialog(id) }, w.online && !w.stopping ? { label: 'Redémarrer le worker', icon: 'play', run: () => workerControl('pc-restart', id) } : null, ...(['task', 'user'].includes(w.autostart?.mode) ? [{ label: 'Désactiver le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-off', id) }] : ['none', 'error'].includes(w.autostart?.mode) ? [{ label: 'Activer le démarrage automatique', icon: 'cog', run: () => workerControl('pc-as-on', id) }] : []), w.autostart_want ? { label: 'Annuler la demande de démarrage auto', icon: 'cog', run: () => workerControl('pc-as-cancel', id) } : null, w.online && !w.stopping ? { label: 'Arrêter le worker', icon: 'stop', danger: true, run: () => workerControl('pc-stop', id) } : null, { label: 'Mettre à jour le worker', icon: 'refresh', run: () => agentUpdate(id) }, { label: 'Renommer…', icon: 'cog', run: () => workerControl('pc-rename', id) }, { label: w.canary ? 'Désactiver le mode canari' : 'Activer le mode canari', icon: 'bolt', run: () => workerControl(w.canary ? 'pc-canary-off' : 'pc-canary-on', id) }, { label: 'Révoquer', icon: 'trash', danger: true, run: () => workerControl('pc-revoke', id) });
   menu(anchor, items);
 }
 export async function openMachine(id) {
@@ -151,4 +151,25 @@ export async function perfDialog(id) {
     const st = f.querySelector('#ps');
     try { const r = await api('/api/v1/x/perf/' + encodeURIComponent(id), b); toast(r.message || 'Réglage envoyé.', 'ok'); d.close() } catch (er) { st.textContent = er.message; st.className = 'err' }
   };
+}
+
+/* ---------- console a distance (ext_rcmd) : seulement si le PC l'a autorisee LOCALEMENT (OFSI-Setup remote-commands on) ---------- */
+export async function consoleDialog(id) {
+  const { dialog } = await import('../ui.js');
+  let V; try { V = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)) } catch (e) { toast(e.message, 'err'); return }
+  const hist = v => (v.history || []).map(c => `<div class="card" style="padding:8px"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><pre class="json" style="white-space:pre-wrap;max-height:90px">${esc(c.code)}</pre>${c.output ? `<pre class="json" style="white-space:pre-wrap;max-height:260px">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
+  const d = dialog({ title: 'Console à distance · ' + V.name, wide: true, body: `
+    ${!V.enabled ? `<p class="warn">Désactivée sur ce PC. Par sécurité, elle ne s’active que sur le PC lui-même : <code>OFSI-Setup remote-commands on</code> (dans un terminal). Le tableau de bord ne peut pas l’activer.</p>` : ''}
+    ${!V.supported ? `<p class="warn">Agent ${esc(V.agent || '?')} : la console demande l’agent 2.7 (mise à jour automatique).</p>` : ''}
+    <form id="rc"><div class="ff"><label class="f">Type<select name="kind">${V.kinds.map(k => `<option value="${k}">${{ powershell: 'PowerShell', cmd: 'Invite de commandes (cmd)', sh: 'Shell (Linux)', python: 'Python du runtime' }[k] || k}</option>`).join('')}</select></label>
+      <label class="f">Durée max (s)<input name="timeout" type="number" min="1" max="900" value="120"></label></div>
+      <label class="f">Commande<textarea name="code" rows="5" class="mono" placeholder="Get-Process | Sort-Object CPU -Descending | Select-Object -First 10" required></textarea></label>
+      <p class="sub">Exécutée avec les droits du compte Windows qui fait tourner le worker. Tout est tracé dans le journal du serveur et du PC.</p>
+      <p id="rs" role="status"></p><footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" type="button" data-x>Fermer</button><button class="btn pri" type="submit" ${V.enabled && V.supported ? '' : 'disabled'}>Exécuter sur le PC</button></footer></form>
+    <h3 style="margin-top:14px">Historique</h3><div id="rh">${hist(V)}</div>` });
+  const f = d.el.querySelector('#rc'); f.querySelector('[data-x]').onclick = d.close; let alive = true, timer = null; d.onClose = () => { alive = false; clearTimeout(timer) };
+  const poll = async () => { if (!alive) return; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); d.el.querySelector('#rh').innerHTML = hist(v) } catch { } timer = setTimeout(poll, 2500) };
+  f.onsubmit = async ev => { ev.preventDefault(); const st = f.querySelector('#rs');
+    try { const r = await api('/api/v1/x/rcmd/' + encodeURIComponent(id), { kind: f.kind.value, code: f.code.value, timeout: Number(f.timeout.value) }); st.textContent = r.message; st.className = 'ok'; poll() } catch (e) { st.textContent = e.message; st.className = 'err' } };
+  poll();
 }
