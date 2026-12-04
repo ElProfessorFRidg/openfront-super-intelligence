@@ -128,6 +128,14 @@ def _clean_system(b):
     out["autostart"] = {"mode": a.get("mode") if a.get("mode") in AS_MODES else "", "admin": bool(a.get("admin")), "detail": _red(a.get("detail") or "", 160)}
     out["launch"] = b.get("launch") if b.get("launch") in LAUNCH else "inconnu"
     for k, n in (("agent", 12), ("exe", 12), ("os", 60), ("python", 20)): out[k] = _red(b.get(k) or "", n)
+    li = b.get("launch_info") if isinstance(b.get("launch_info"), dict) else {}
+    ll = li.get("last_launch") if isinstance(li.get("last_launch"), dict) else {}
+    num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10**6 else None
+    out["launch_info"] = {"user": _red(li.get("user") or "", 32), "session": num(li.get("session")), "admin": bool(li.get("admin")),
+                          "last": {"t": _red(ll.get("t") or "", 32), "how": _red(ll.get("how") or "", 60), "user": _red(ll.get("user") or "", 32), "session": num(ll.get("session"))},
+                          "per_user_install": bool(li.get("per_user_install")), "other_accounts": num(li.get("other_accounts")),
+                          "other_accounts_with_ofsi": num(li.get("other_accounts_with_ofsi")),
+                          "machine_wide": [_red(str(x), 80) for x in (li.get("machine_wide") or [])[:5]], "error": _red(li.get("error") or "", 80)} if li else {}
     out["t"] = time.time(); return out
 
 

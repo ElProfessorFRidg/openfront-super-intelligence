@@ -51,7 +51,17 @@ def system_report(w):
     return {"runtime": rt, "engine": {"ok": bool(hw.get("engine")), "error": redact(hw.get("engine_error", ""), w.pkg)},
             "gpus": [{"name": g.get("name", ""), "driver": g.get("driver", ""), "vram_gb": g.get("vram_gb")} for g in hw.get("gpus", [])[:4]],
             "autostart": w.check_autostart(), "launch": dep.get("mode", "inconnu"), "agent": getattr(w, "AGENT", ""), "exe": exe,
-            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", "")}
+            "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w)}
+
+
+def _launch_info(w):
+    """Installation EXE : compte, session, dernier lancement et mecanismes de demarrage (distributed.exe.launchdiag.summary) ; {} sinon."""
+    try:
+        from distributed.worker import agent_update as AU
+        if not AU.exe_install(w.pkg): return {}
+        from distributed.exe import core, launchdiag
+        return launchdiag.summary(core.Home(w.pkg))
+    except Exception as e: return {"error": f"{type(e).__name__}"}
 
 
 class RemoteInstall:

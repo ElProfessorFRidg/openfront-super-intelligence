@@ -13,7 +13,7 @@ UNIT = "ofsi-worker.service"
 
 def self_command(home):
     base = [core.self_exe(home)] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe"]
-    return base + ["supervise", "--home", str(home.root)]
+    return base + ["supervise", "--home", str(home.root), "--launched-by", "tache"]
 
 
 def run_key_command(home):

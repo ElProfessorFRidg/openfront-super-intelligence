@@ -48,7 +48,15 @@ function rtSystem(s) {
     <dt>Moteur OpenFront</dt><dd>${s.engine?.ok ? 'détecté' : 'absent' + (s.engine?.error ? ' : ' + s.engine.error : '')}</dd>
     <dt>GPU / pilote</dt><dd>${(s.gpus || []).map(g => g.name + (g.driver ? ' · pilote ' + g.driver : '')).join(', ') || 'aucun GPU NVIDIA détecté'}</dd>
     <dt>Démarrage auto</dt><dd>${autostartText({ autostart: a })}</dd><dt>Lancement</dt><dd>${{ service: 'service', tache: 'tâche planifiée / unité système', console: 'console (lancement manuel)' }[s.launch] || 'inconnu'}</dd>
-    <dt>Versions</dt><dd>agent ${s.agent || '—'}${s.exe ? ' · EXE ' + s.exe : ''}${s.python ? ' · Python ' + s.python : ''} · ${s.os || ''}</dd><dt>Rapporté</dt><dd>${ago(s.t)}</dd></dl>`;
+    ${launchInfo(s.launch_info)}<dt>Versions</dt><dd>agent ${s.agent || '—'}${s.exe ? ' · EXE ' + s.exe : ''}${s.python ? ' · Python ' + s.python : ''} · ${s.os || ''}</dd><dt>Rapporté</dt><dd>${ago(s.t)}</dd></dl>`;
+}
+function launchInfo(li) {
+  if (!li || !Object.keys(li).length) return '';
+  const l = li.last || {}, warn = li.per_user_install && li.other_accounts > 0;
+  return h`<dt>Compte / session</dt><dd>${li.user || '?'} · session ${li.session ?? '?'} · ${li.admin ? 'administrateur' : 'utilisateur standard'}</dd>
+    <dt>Dernier lancement</dt><dd>${l.t ? l.t + ' · ' + (l.how || '?') + ' · ' + (l.user || '?') + ' (session ' + (l.session ?? '?') + ')' : 'non enregistré'}</dd>
+    <dt>Autres comptes</dt><dd class="${warn ? 'warn' : ''}">${li.other_accounts ?? '?'} autre(s) compte(s) sur ce PC${li.other_accounts_with_ofsi ? ' (' + li.other_accounts_with_ofsi + ' avec OFSI)' : ''}${warn ? ' : installation propre à un seul compte, le worker ne démarre pas quand un autre compte ouvre sa session' : ''}</dd>
+    <dt>Démarrage pour tous</dt><dd>${(li.machine_wide || []).join(', ') || 'aucun mécanisme commun à tous les comptes'}</dd>`;
 }
 function rtJob(j) {
   if (!j) return h`<p class="sub">Aucune installation demandée depuis le tableau de bord.</p>`;

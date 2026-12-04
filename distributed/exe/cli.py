@@ -50,7 +50,8 @@ def build_parser():
     p = P("uninstall", help="retirer demarrage auto et superviseur ; garde les donnees sauf --purge"); p.add_argument("--purge", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = P("wizard", help="assistant d'installation guide (questions, test de connexion, installation, demarrage)"); p.add_argument("--answers", help="fichier JSON de reponses (sans question)")
     P("version", help="version et protocole")
-    P("supervise", help="(interne) boucle du superviseur au premier plan")
+    p = P("supervise", help="(interne) boucle du superviseur au premier plan"); p.add_argument("--launched-by", default="", help="(interne) mecanisme qui lance (journal des lancements)")
+    p = P("diag-launch", help="diagnostic du lancement : compte, session, demarrage auto de ce compte et de la machine, comptes du PC, derniers lancements")
     p = sub.add_parser("worker-run", help="(interne) execute le worker Python embarque"); p.add_argument("rest", nargs=argparse.REMAINDER)
     return ap
 
@@ -133,6 +134,11 @@ def _already_installed(home):
     print(f"  Serveur     : {core.redact_url(cfg.get('coordinator', ''))}")
     print(f"  Nom du PC   : {cfg.get('name') or '?'}")
     print(f"  Machine     : {'enregistree (' + st['worker_id'] + ')' if st.get('worker_id') else 'en cours d enregistrement (premiere connexion)'}")
+    ld = None
+    try:
+        ld = _mod("launchdiag"); idt = ld.identity(); os.environ[ld.HOW_ENV] = "OFSI-Setup (relance par une personne)"
+        print(f"  Compte      : {idt['user']} | session {idt['session']} | {'administrateur' if idt['admin'] else 'utilisateur standard'}")
+    except Exception: pass
     try:
         if core.installed_copy_outdated(home):                # nouvel EXE : le worker qu'il contient remplace l'ancien (arret propre, copie, redemarrage plus bas)
             was = sup.status(home)["running"]
@@ -170,6 +176,14 @@ def _already_installed(home):
               + (f" - via {d['detail']}" if d.get("via") else ""))
         for pb in d.get("problems", []): print(f"  ATTENTION   : {pb}")
     except Exception as e: print(f"  Demarrage auto : etat inconnu ({e})")
+    try:
+        if ld is not None:
+            sm = ld.summary(home)
+            if sm.get("per_user_install") and sm.get("other_accounts"):
+                print(f"  ATTENTION   : installation propre a CE compte ; {sm['other_accounts']} autre(s) compte(s) sur ce PC "
+                      f"({sm.get('other_accounts_with_ofsi', 0)} avec OFSI lisible) : le worker ne demarre PAS quand ils ouvrent leur session.")
+            print("  Diagnostic  : `OFSI-Setup diag-launch` (comptes, sessions, demarrage auto, derniers lancements)")
+    except Exception: pass
     print("\nVous pouvez FERMER cette fenetre : le worker tourne en arriere-plan et se pilote depuis le tableau de bord.")
     print("Reconfigurer (autre serveur, autre code) : lancer `OFSI-Setup wizard` dans un terminal.")
     return core.EXIT_OK
@@ -221,15 +235,20 @@ def dispatch(a, home, as_json):
     if c == "wizard": return _mod("wizard").main((["--home", a.home] if getattr(a, "home", None) else []) + (["--answers", a.answers] if a.answers else []))
     if c == "connect": return _mod("connect").run(a)
     if c == "setup": return _mod("setupx").run(a, home)
-    if c in ("status", "start", "supervise", "stop", "pause", "resume"):
+    if c in ("status", "start", "supervise", "stop", "pause", "resume", "diag-launch"):
         supervisor = _mod("supervisor")
         if c == "status":
             st = supervisor.status(home); core.emit(st, as_json, f"{st['state']}" + (f" (superviseur PID {st['supervisor_pid']}, worker PID {st['worker_pid']})" if st["running"] else "") + (f" - {st['reason']}" if st["reason"] else "")); return core.EXIT_OK
         if c == "start":
             if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes`"}, as_json, "worker.json absent : lancer `setup --url https://... --yes`."); return core.EXIT_CONFIG
             if a.foreground: return supervisor.run_supervisor(home)
+            if getattr(a, "autostart", False): os.environ[_mod("launchdiag").HOW_ENV] = "ouverture de session (cle Run du compte)"
             r = supervisor.start_background(home); core.emit(r, as_json, "Superviseur demarre." if r["ok"] else f"Echec : {r['error']}"); return core.EXIT_OK if r["ok"] else (core.EXIT_RUNNING if "deja" in r.get("error", "") else core.EXIT_ERROR)
-        if c == "supervise": return supervisor.run_supervisor(home)
+        if c == "supervise":
+            if getattr(a, "launched_by", ""): os.environ[_mod("launchdiag").HOW_ENV] = {"tache": "tache planifiee (ouverture de session / demarrage)"}.get(a.launched_by, a.launched_by)[:80]
+            return supervisor.run_supervisor(home)
+        if c == "diag-launch":
+            ld = _mod("launchdiag"); snap = ld.snapshot(home); core.emit(snap, as_json, ld.render(snap)); return core.EXIT_OK
         if c == "stop":
             r = supervisor.force_stop(home) if a.force else supervisor.request_stop(home, a.wait); core.emit(r, as_json, "Arrete." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
         r = supervisor.set_pause(home, c == "pause"); core.emit(r, as_json, "En pause (la tache repart d'un checkpoint)." if c == "pause" else "Reprise."); return core.EXIT_OK

@@ -959,3 +959,42 @@ class DoubleClickDetectionTests(unittest.TestCase):
         with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.object(core, "FROZEN", True), \
              mock.patch.object(core.sys, "stdout", io.StringIO()), mock.patch.object(core.sys, "stdin", io.StringIO()):
             self.assertFalse(core.launched_by_double_click())
+
+
+class LaunchDiagTests(unittest.TestCase):
+    """Diagnostic du lancement : journal (qui, session, mecanisme), instantane, resume pour le tableau de bord, rendu console."""
+    def test_record_snapshot_summary_render(self):
+        from unittest import mock
+        from distributed.exe import launchdiag as LD
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); home.ensure()
+            with mock.patch.dict(os.environ, {LD.HOW_ENV: "ouverture de session (cle Run du compte)"}): LD.record(home, role="superviseur")
+            LD.record(home)
+            h = LD.history(home)
+            self.assertEqual(len(h), 2); self.assertEqual(h[0]["how"], "ouverture de session (cle Run du compte)"); self.assertTrue(h[1]["how"].startswith("direct"))
+            self.assertIn("user", h[0]); self.assertIn("session", h[0]); self.assertEqual(h[0]["role"], "superviseur")
+            snap = LD.snapshot(home); txt = LD.render(snap)
+            self.assertIn("Diagnostic du lancement", txt); self.assertIn("Derniers lancements", txt); self.assertIn("cle Run du compte", txt)
+            sm = LD.summary(home); self.assertNotIn("error", sm); self.assertEqual(sm["last_launch"]["how"][:6], "direct")
+            for _ in range(LD.MAX_LINES + 20): LD.record(home)
+            self.assertLessEqual(len((pathlib.Path(d) / "logs" / "launch.log").read_text().splitlines()), LD.MAX_LINES)
+
+    def test_dashboard_keeps_only_sanitized_launch_info(self):
+        from distributed.coordinator import ext_runtime as X
+        c = X._clean_system({"launch_info": {"user": "eleve", "session": 2, "admin": False, "last_launch": {"t": "2026-12-04T08:00:00", "how": "tache planifiee", "user": "eleve", "session": 2},
+                                              "per_user_install": True, "other_accounts": 3, "other_accounts_with_ofsi": 1, "machine_wide": [], "chemin": "C:\\\\Users\\\\x"}})
+        li = c["launch_info"]; self.assertEqual(li["other_accounts"], 3); self.assertTrue(li["per_user_install"]); self.assertNotIn("chemin", li)
+        self.assertEqual(X._clean_system({})["launch_info"], {})
+
+
+class DiagLaunchCliTests(unittest.TestCase):
+    def test_cli_diag_launch_prints_and_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "worker.json").write_text('{"coordinator": "https://x", "name": "PC"}')
+            out = io.StringIO()
+            from contextlib import redirect_stdout
+            with redirect_stdout(out): rc = cli._main(["--home", d, "diag-launch"])
+            self.assertEqual(rc, 0); self.assertIn("Diagnostic du lancement", out.getvalue())
+            out = io.StringIO()
+            with redirect_stdout(out): rc = cli._main(["--home", d, "--json", "diag-launch"])
+            self.assertEqual(rc, 0); self.assertIn("autostart_this_account", json.loads(out.getvalue()))

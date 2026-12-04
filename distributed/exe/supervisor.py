@@ -137,6 +137,10 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
     lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
     if lock is None: print("un superviseur tourne deja pour ce dossier", flush=True); return 3
     (home.supervisor_dir / "supervisor.pid").write_text(str(os.getpid()))
+    try:
+        from distributed.exe import launchdiag
+        launchdiag.record(home, role="superviseur")              # qui / quelle session / quel mecanisme : journal logs/launch.log
+    except Exception: pass
     stop_req = home.supervisor_dir / "stop.request"; stop_req.unlink(missing_ok=True)
     stopping = {"v": False}
     def _sig(*_): stopping["v"] = True
