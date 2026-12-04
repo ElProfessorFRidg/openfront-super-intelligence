@@ -37,6 +37,9 @@ def launched_by_double_click():
     """Windows : vrai si la console a ete creee POUR ce processus (double-clic dans l'Explorateur) ; elle se fermerait alors des la fin du programme,
     sans laisser lire le message. Faux dans un terminal deja ouvert (cmd/PowerShell), hors Windows, ou pour un EXE non compile."""
     if not (IS_WINDOWS and FROZEN): return False
+    try:                                                                  # sortie lue par un autre programme (updater, tests, --json) : jamais de pause
+        if not (sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty()): return False
+    except (AttributeError, ValueError, OSError): return False
     try:
         import ctypes
         buf = (ctypes.c_uint32 * 4)(); n = ctypes.windll.kernel32.GetConsoleProcessList(buf, 4)

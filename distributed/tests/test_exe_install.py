@@ -950,3 +950,12 @@ class AutostartDescribeTests(unittest.TestCase):
                 with mock.patch.object(au.subprocess, "run", self._run(answers)):
                     r = au.describe(home)
                 self.assertEqual((r["mode"], r["via"], r["problems"]), (mode, via, problems), answers)
+
+
+class DoubleClickDetectionTests(unittest.TestCase):
+    def test_piped_output_never_counts_as_double_click(self):
+        """EXE onefile lance par un programme qui lit sa sortie (updater, auto-test) : jamais de « Appuyez sur Entree » qui casserait le JSON (CI 2026-12-04)."""
+        from unittest import mock
+        with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.object(core, "FROZEN", True), \
+             mock.patch.object(core.sys, "stdout", io.StringIO()), mock.patch.object(core.sys, "stdin", io.StringIO()):
+            self.assertFalse(core.launched_by_double_click())
