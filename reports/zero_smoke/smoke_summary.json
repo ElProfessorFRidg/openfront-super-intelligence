@@ -1,0 +1,167 @@
+{
+ "verdict": "PASS",
+ "checks": {
+  "lignee_provenance_zero": true,
+  "lignee_checkpoint_zero": true,
+  "init_aleatoire_empreinte": true,
+  "temoin_contamine_refuse": true,
+  "maskstop_effectif": true,
+  "collecte_0_hors_masque": true,
+  "collecte_0_ordre_apres_spawn": true,
+  "finis_logp_val_adv_rew": true,
+  "eval_drapeaux": true,
+  "eval_apparition_spawn_seul": true,
+  "eval_actions_dans_masque": true,
+  "eval_sans_erreur": true,
+  "code_propre": true
+ },
+ "entrainement": {
+  "updates": 4,
+  "decisions": 256,
+  "wall_s": 62.2,
+  "cpu_s_arbre": 63.46,
+  "dec_par_s_mur": 4.12,
+  "dec_par_s_par_update": [
+   3.7,
+   3.2,
+   4.7,
+   5.7
+  ],
+  "collect_s": [
+   13.2,
+   17.1,
+   10.4,
+   8.4
+  ],
+  "train_s": [
+   3.8,
+   3.0,
+   3.2,
+   2.9
+  ],
+  "episodes_finis": 1,
+  "victoires": 0,
+  "entropie": [
+   13.52,
+   13.27,
+   15.04,
+   14.29
+  ],
+  "approx_kl": [
+   -0.0232,
+   0.0047,
+   -0.0065,
+   -0.0002
+  ],
+  "clipfrac": [
+   0.125,
+   0.0156,
+   0.0078,
+   0.0078
+  ],
+  "value_ev": [
+   -71.66050882696904,
+   0.4458651882527226,
+   -0.03149747793272639,
+   0.011159104742427872
+  ],
+  "invalid_exec_frac_fin": 0.0535,
+  "integrite_cumulee": {
+   "decisions": 256,
+   "spawn_decisions": 2,
+   "subactions": 654,
+   "mask_viol_type": 0,
+   "mask_viol_ptr": 0,
+   "spawn_extra": 0,
+   "nonfinite_lp_train": 0,
+   "nonfinite_logp": 0,
+   "nonfinite_val": 0,
+   "nonfinite_adv": 0,
+   "nonfinite_rew": 0
+  },
+  "logp_min": -25.091169357299805
+ },
+ "provenance": {
+  "lineage": "zero",
+  "parents": [
+   {
+    "ref": "builtin:random_init",
+    "role": "init"
+   },
+   {
+    "ref": "builtin:official_bots",
+    "role": "opponent"
+   }
+  ],
+  "init_fingerprint": "f7bf8ce3f2b09461d6fa7070e637776c08d1b521e9edcb04ab303ce1c0ee658e",
+  "engine_seed_ns": "s79000001u0-",
+  "code": "e412d9bbc804ce9457347aea3ae5bb55c4609693",
+  "perf": {
+   "OFSI_FAST": "1",
+   "OFSI_FASTINF": "1",
+   "OFSI_PACKENC": "1",
+   "OFSI_NATIVE": "",
+   "OFSI_NATIVE_PATH": "",
+   "OFSI_MAPCACHE_LEGACY": "",
+   "OFSI_DAEMON": "",
+   "OFSI_INFER_THREADS": "",
+   "OFSI_RNG_LEGACY": "",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_TICKS": "1"
+  },
+  "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+  "engine_dirty": false
+ },
+ "temoin_negatif": {
+  "lineage": "teacher",
+  "violations": [
+   "PROFESSEUR runs/bc_v5_dagger3/ckpt_latest.pt",
+   "INCONNU runs/bc_v5_dagger3/ckpt_latest.pt",
+   "PROFESSEUR data/demos_v5/shard_*.npz",
+   "ABSENT data/demos_v5/shard_*.npz",
+   "INCONNU data/demos_v5/shard_*.npz"
+  ]
+ },
+ "evaluation_courte": {
+  "spec": {
+   "map": "Europe",
+   "bots": 20,
+   "difficulty": "Medium",
+   "overtime": true,
+   "_seed": "bg79000101",
+   "_id": 1
+  },
+  "end": "horizon",
+  "decisions": 30,
+  "secondes": 5.6,
+  "invalid_exec": 5,
+  "exec_n": 65,
+  "graine_decodage_attendue": 3531740497,
+  "perf": {
+   "OFSI_FAST": "1",
+   "OFSI_FASTINF": "1",
+   "OFSI_PACKENC": "1",
+   "OFSI_NATIVE": "",
+   "OFSI_NATIVE_PATH": "",
+   "OFSI_MAPCACHE_LEGACY": "",
+   "OFSI_DAEMON": "",
+   "OFSI_INFER_THREADS": "",
+   "OFSI_RNG_LEGACY": "",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_TICKS": "1"
+  },
+  "code": {
+   "git_head": "e412d9bbc804ce9457347aea3ae5bb55c4609693",
+   "git_dirty": false,
+   "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+   "adapter_sha256": "89aea64b248e7041d4de059fe29306a6cb57e35f67f63013c94f14fe08042fa7"
+  },
+  "apparition": [
+   [
+    "SPAWN"
+   ]
+  ]
+ }
+}

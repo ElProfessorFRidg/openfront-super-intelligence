@@ -47,7 +47,8 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("tasks", "not_before", "REAL NOT NULL DEFAULT 0"), ("tasks", "error_class", "TEXT NOT NULL DEFAULT ''"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
               ("publish", "verdict", "TEXT NOT NULL DEFAULT ''"),
-              ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL")]
+              ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL"),
+              ("results", "digest", "TEXT NOT NULL DEFAULT ''")]          # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
 J = json.dumps
 def L(s, default=None):
     if s is None: return default

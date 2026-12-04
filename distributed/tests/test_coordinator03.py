@@ -59,14 +59,39 @@ class Guards(unittest.TestCase):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
         with self.assertRaises(ValueError): finish(self.app, self.w, t, outcome="gagne")
         r = finish(self.app, self.w, t, result={"summary": "ok", "score": float("nan")}, checkpoint_sha="b" * 64, artifacts=[{"sha": "c" * 64, "kind": "eval"}])
-        self.assertTrue(r["accepted"]); row = self.app.store.q1("SELECT result, checkpoint_sha FROM tasks WHERE id='t1'")
-        self.assertEqual(row["checkpoint_sha"], ""); res = json.loads(row["result"]); self.assertIn("invalid_result", res)       # NaN refuse, resultat remplace
-        self.assertFalse(res["artifacts"][0]["confirmed"])
+        self.assertTrue(r["accepted"]); row = self.app.store.q1("SELECT status, error_class, reason, checkpoint_sha FROM tasks WHERE id='t1'")
+        # STR-077C : NaN refuse ET jamais un succes -> echec de validation (classe data, pas de reprise aveugle)
+        self.assertEqual(row["checkpoint_sha"], ""); self.assertEqual(row["status"], "failed"); self.assertEqual(row["error_class"], "data")
+        self.assertIn("valeur non finie", row["reason"])
 
     def test_large_result_truncated(self):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
         finish(self.app, self.w, t, result={"summary": "gros", "blob": "x" * 700000})
-        self.assertTrue(json.loads(self.app.store.q1("SELECT result FROM tasks WHERE id='t1'")["result"]).get("truncated"))
+        row = self.app.store.q1("SELECT status, reason FROM tasks WHERE id='t1'")      # STR-077C : tronque -> jamais un succes
+        self.assertEqual(row["status"], "failed"); self.assertIn("tronque", row["reason"])
+        self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM events WHERE type='result_truncated'")["n"], 1)
+
+
+class Pulse(unittest.TestCase):
+    """Taches sans metrics.jsonl (eval, script...) : le coordinateur enregistre un point « pouls » (au plus 1/60 s), sans jamais prendre sa place quand le worker envoie ses metriques."""
+    def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app)
+    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _rows(self, tid): return [json.loads(r["row"]) for r in self.app.store.q("SELECT row FROM metrics WHERE task_id=? ORDER BY id", (tid,))]
+
+    def test_pulse_for_task_without_metrics_throttled(self):
+        self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
+        hb = {"task_id": "t1", "lease_id": t["lease_id"], "live": {"load1": 3.5, "ram_avail_gb": 9.0, "gpu_util": [42], "vram_free_gb": []}}
+        self.app.planner.heartbeat(self.w, hb); self.app.planner.heartbeat(self.w, hb)        # deuxieme appel < 60 s : pas de doublon
+        rows = self._rows("t1"); self.assertEqual(len(rows), 1); r = rows[0]
+        self.assertEqual((r["source"], r["update"], r["load1"], r["ram_avail_gb"], r["gpu_util_0"]), ("coordinateur", 1, 3.5, 9.0, 42)); self.assertGreaterEqual(r["elapsed_s"], 0)
+        self.app.planner.PULSE_EVERY_S = 0; self.app.planner.heartbeat(self.w, hb); self.assertEqual([x["update"] for x in self._rows("t1")], [1, 2])
+        self.assertEqual(json.loads(self.app.store.q1("SELECT progress FROM tasks WHERE id='t1'")["progress"])["source"], "coordinateur")
+
+    def test_no_pulse_when_worker_sends_metrics_or_progress(self):
+        self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
+        self.app.planner.heartbeat(self.w, {"task_id": "t1", "lease_id": t["lease_id"], "progress": {"update": 5, "score": 1.0}, "metrics": [{"update": 5, "score": 1.0}], "live": {"load1": 1.0}})
+        rows = self._rows("t1"); self.assertEqual(len(rows), 1); self.assertNotIn("source", rows[0]); self.assertEqual(rows[0]["score"], 1.0)
 
 
 class Failures(unittest.TestCase):

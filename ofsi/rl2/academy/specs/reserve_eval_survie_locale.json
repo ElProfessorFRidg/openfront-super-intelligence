@@ -1,0 +1,47 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "reserve.eval_survie_locale",
+ "version": "0.1.0",
+ "role": "evaluator",
+ "family": "reserve",
+ "status": "spec",
+ "title": "Evaluateur : survie locale et chute evitee a etat egal (relais)",
+ "question": "A partir d'un meme etat authentique, la politique B (v5 + competence) evite-t-elle la chute et survit-elle plus souvent que la politique A (v5 seul), a graines de decodage appariees ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": null,
+ "actions": [],
+ "sources": [
+  {"id": "small_territory", "ref": "E/execution/PlayerExecution.ts:122-130", "token": "removeClusters", "fact": "seuil de 100 tuiles du moteur : definit S_chute"},
+  {"id": "dead_defender", "ref": "E/execution/AttackExecution.ts:466-469", "token": "numTilesOwned() < 100", "fact": "sous 100 tuiles, la conquete du defenseur peut tout prendre"},
+  {"id": "relay_tool", "ref": "R/ofsi/rl2/diag_deaths.py:1-5", "token": "relay:K1:K2:A|B", "fact": "outil de relais existant (rejeu fidele puis changement d'agent a K)"}
+ ],
+ "visibility": {"profile": "evaluation_hors_ligne", "labels": "aucun", "notes": "lit l'etat moteur complet APRES coup ; ne produit aucune etiquette et ne propose rien"},
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "chute = premier etat <= 100 tuiles apres le pic (seuil moteur)", "sources": ["small_territory", "dead_defender"]}
+ ],
+ "preferences": [],
+ "states_useful": [{"id": "U1", "text": "etats K_A (~50 decisions avant la chute) de parties ou la reference meurt"}],
+ "states_useless": [{"id": "X1", "text": "etats ou A et B ne different par aucune option emise (mode ombre identique) : aucune information"}],
+ "alternatives": ["victoire en partie complete (eval_big.py) : plus couteuse, moins sensible"],
+ "parameters": {
+  "horizon_decisions": {"default": 300, "origin": "choix"},
+  "seeds_per_state": {"default": 3, "origin": "choix"},
+  "seed_block": {"default": "79 M", "origin": "choix", "note": "jamais >= 75 000 001 ; 72-74 M consommes"}
+ },
+ "expected_effects": ["un effet nul est un resultat valide"],
+ "success_criteria": [
+  {"metric": "difference_appariee_chute_evitee", "comparator": "IC95 apparie (McNemar exact) pre-enregistre", "reference": "A = v5 seul, memes etats, memes graines de decodage (OFSI_DECODE_SEED=hash)", "tool": "ofsi/rl2/diag_deaths.py relais + diag_recup_summary.py", "level": "utilite tactique", "primary": true},
+  {"metric": "temoin_negatif_A_contre_A", "comparator": "difference nulle exacte (trajectoires identiques)", "reference": "A rejoue deux fois", "tool": "diag_deaths.py", "level": "execution correcte", "primary": false}
+ ],
+ "cases": {
+  "positive": [{"code": "effet_connu", "state": "K_A des 7 parties mortes (DIAGNOSTIC_RECUPERATION.md:214)", "expect": "retrouve v5 19/21 contre temoins e08 13/21 en chute evitee (controle de l'outil)"}],
+  "negative": [{"code": "A_contre_A", "state": "meme agent des deux cotes", "expect": "difference exactement nulle"}],
+  "abstention": [{"code": "rejeu_infidele", "state": "porte de fidelite du rejeu echouee", "expect": "aucune mesure rendue"}, {"code": "graine_reservee", "state": "graine dans un bloc reserve", "expect": "refus (provenance.check_record)"}]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats K_A/K_bas authentiques (rejeux fideles) et etats Forge menace_reserve_v1 sur graines 79 M", "tool": "diag_recup.py, neural_lab/forge.py"}
+ ],
+ "measurable_now": ["survie et chute evitee par relais (outil existant)", "part de decisions sous attaque"],
+ "risks": ["regression vers la moyenne : les etats sont choisis parce que la reference y meurt", "n petit (21 rejeux) : un effet de 2-3 parties n'est pas distinguable du bruit"]
+}

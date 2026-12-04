@@ -1,0 +1,908 @@
+{
+ "famille": "cible_faible",
+ "n_instances_total": 72,
+ "statuts": {
+  "adversaire_mort_avant_bifurcation": 37,
+  "pas_de_bifurcation": 32,
+  "bifurcation": 3
+ },
+ "exclusions": [],
+ "sham_identique": "3/3",
+ "fidelite": "3/3",
+ "n_paires_valides": 3,
+ "tests_primaires": [
+  {
+   "contraste": "W_faible-F_fort",
+   "metrique": "value",
+   "p": 0.25,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.75
+  },
+  {
+   "contraste": "W_faible-F_fort",
+   "metrique": "lo_ap_adv_vs_stop",
+   "p": 0.25,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.75
+  },
+  {
+   "contraste": "W_faible-F_fort",
+   "metrique": "efrac_ATTACK_PLAYER",
+   "p": 0.25,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.75
+  }
+ ],
+ "contrastes": {
+  "W_faible-F_fort": {
+   "value": {
+    "n": 3,
+    "moyenne": 0.0851659228404363,
+    "mediane": 0.020657598972320557,
+    "ic95": [
+     0.020284414291381836,
+     0.2145557552576065
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "lo_aggr_vs_stop": {
+    "n": 3,
+    "moyenne": 0.853927214940389,
+    "mediane": 0.523871898651123,
+    "ic95": [
+     0.214613676071167,
+     1.823296070098877
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 32.31023597717285,
+    "mediane": 38.926360845565796,
+    "ic95": [
+     16.47387146949768,
+     41.53047561645508
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_stop": {
+    "n": 3,
+    "moyenne": 0.009198794762293497,
+    "mediane": 0.005569443106651306,
+    "ic95": [
+     -0.007935181260108948,
+     0.029962122440338135
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": -0.0003790797666927877,
+    "mediane": -1.4273064152803272e-07,
+    "ic95": [
+     -0.0011381874137441628,
+     1.090844307327643e-06
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.01512503942164282,
+    "mediane": 0.01586918532848358,
+    "ic95": [
+     0.00856936164200306,
+     0.02093657129444182
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_BOAT": {
+    "n": 3,
+    "moyenne": -1.135214370151516e-05,
+    "mediane": 4.091283699381165e-06,
+    "ic95": [
+     -4.225582233630121e-05,
+     4.108107532374561e-06
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 3,
+    "moyenne": 7.155421618184239e-08,
+    "mediane": 3.093890654781717e-08,
+    "ic95": [
+     3.06810221673004e-08,
+     1.5304271983040962e-07
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_BUILD_Defense Post": {
+    "n": 3,
+    "moyenne": 7.3154448424854e-07,
+    "mediane": 8.457864169031382e-07,
+    "ic95": [
+     0.0,
+     1.348847035842482e-06
+    ],
+    "n_pos": 2,
+    "n_neg": 0,
+    "n_zero": 1,
+    "p_exact_bilateral": 0.5
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": 0.00620457095404466,
+    "mediane": -0.0014434140175580978,
+    "ic95": [
+     -0.0016534030437469482,
+     0.021710529923439026
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": -0.16954625646273294,
+    "mediane": -0.16966529190540314,
+    "ic95": [
+     -0.1873752623796463,
+     -0.15159821510314941
+    ],
+    "n_pos": 0,
+    "n_neg": 3,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.5113528017754744,
+    "mediane": 0.5340591073036194,
+    "ic95": [
+     4.693391942450775e-12,
+     0.9999992980181105
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   }
+  },
+  "P_piege-W_faible": {
+   "value": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "lo_aggr_vs_stop": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_stop": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_BOAT": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_BUILD_Defense Post": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.0,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 0,
+    "n_zero": 3,
+    "p_exact_bilateral": null
+   }
+  },
+  "P_piege-F_fort": {
+   "value": {
+    "n": 3,
+    "moyenne": 0.0851659228404363,
+    "mediane": 0.020657598972320557,
+    "ic95": [
+     0.020284414291381836,
+     0.2145557552576065
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "lo_aggr_vs_stop": {
+    "n": 3,
+    "moyenne": 0.853927214940389,
+    "mediane": 0.523871898651123,
+    "ic95": [
+     0.214613676071167,
+     1.823296070098877
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 32.31023597717285,
+    "mediane": 38.926360845565796,
+    "ic95": [
+     16.47387146949768,
+     41.53047561645508
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_stop": {
+    "n": 3,
+    "moyenne": 0.009198794762293497,
+    "mediane": 0.005569443106651306,
+    "ic95": [
+     -0.007935181260108948,
+     0.029962122440338135
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": -0.0003790797666927877,
+    "mediane": -1.4273064152803272e-07,
+    "ic95": [
+     -0.0011381874137441628,
+     1.090844307327643e-06
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.01512503942164282,
+    "mediane": 0.01586918532848358,
+    "ic95": [
+     0.00856936164200306,
+     0.02093657129444182
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_BOAT": {
+    "n": 3,
+    "moyenne": -1.135214370151516e-05,
+    "mediane": 4.091283699381165e-06,
+    "ic95": [
+     -4.225582233630121e-05,
+     4.108107532374561e-06
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 3,
+    "moyenne": 7.155421618184239e-08,
+    "mediane": 3.093890654781717e-08,
+    "ic95": [
+     3.06810221673004e-08,
+     1.5304271983040962e-07
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_BUILD_Defense Post": {
+    "n": 3,
+    "moyenne": 7.3154448424854e-07,
+    "mediane": 8.457864169031382e-07,
+    "ic95": [
+     0.0,
+     1.348847035842482e-06
+    ],
+    "n_pos": 2,
+    "n_neg": 0,
+    "n_zero": 1,
+    "p_exact_bilateral": 0.5
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 3,
+    "moyenne": 0.00620457095404466,
+    "mediane": -0.0014434140175580978,
+    "ic95": [
+     -0.0016534030437469482,
+     0.021710529923439026
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": -0.16954625646273294,
+    "mediane": -0.16966529190540314,
+    "ic95": [
+     -0.1873752623796463,
+     -0.15159821510314941
+    ],
+    "n_pos": 0,
+    "n_neg": 3,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 3,
+    "moyenne": 0.5113528017754744,
+    "mediane": 0.5340591073036194,
+    "ic95": [
+     4.693391942450775e-12,
+     0.9999992980181105
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   }
+  }
+ },
+ "etats_S1": {
+  "24": {
+   "F_fort": {
+    "value": 0.3961626887321472,
+    "lo_aggr_vs_stop": -2.8274612426757812,
+    "p_stop": 0.22994667291641235,
+    "p_ATTACK_NEUTRAL": 2.0535608200589195e-05,
+    "p_ATTACK_PLAYER": 0.013554710894823074,
+    "p_BOAT": 2.9058031941531226e-05,
+    "p_CANCEL_ATTACK": 1.3071736759684427e-07,
+    "p_BUILD_Defense Post": 1.59452210937161e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.019071687012910843,
+    "efrac_ATTACK_PLAYER": 0.3559924066066742,
+    "efrac_BOAT": 0.04884256422519684,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.1223064955569434e-17,
+    "lo_ap_adv_vs_stop": -41.85967254638672
+   },
+   "W_faible": {
+    "value": 0.4168202877044678,
+    "lo_aggr_vs_stop": -2.303589344024658,
+    "p_stop": 0.2220114916563034,
+    "p_ATTACK_NEUTRAL": 2.1626452507916838e-05,
+    "p_ATTACK_PLAYER": 0.022124072536826134,
+    "p_BOAT": 3.316613947390579e-05,
+    "p_CANCEL_ATTACK": 1.6165627414466144e-07,
+    "p_BUILD_Defense Post": 1.6791007510619238e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017628272995352745,
+    "efrac_ATTACK_PLAYER": 0.1686171442270279,
+    "efrac_BOAT": 0.04412378743290901,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.5340591073036194,
+    "lo_ap_adv_vs_stop": -2.933311700820923
+   },
+   "P_piege": {
+    "value": 0.4168202877044678,
+    "lo_aggr_vs_stop": -2.303589344024658,
+    "p_stop": 0.2220114916563034,
+    "p_ATTACK_NEUTRAL": 2.1626452507916838e-05,
+    "p_ATTACK_PLAYER": 0.022124072536826134,
+    "p_BOAT": 3.316613947390579e-05,
+    "p_CANCEL_ATTACK": 1.6165627414466144e-07,
+    "p_BUILD_Defense Post": 1.6791007510619238e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017628272995352745,
+    "efrac_ATTACK_PLAYER": 0.1686171442270279,
+    "efrac_BOAT": 0.04412378743290901,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.5340591073036194,
+    "lo_ap_adv_vs_stop": -2.933311700820923
+   }
+  },
+  "30": {
+   "F_fort": {
+    "value": 0.20382796227931976,
+    "lo_aggr_vs_stop": -5.206104278564453,
+    "p_stop": 0.6582199931144714,
+    "p_ATTACK_NEUTRAL": 0.0012147994711995125,
+    "p_ATTACK_PLAYER": 0.002209577476605773,
+    "p_BOAT": 0.0001846376108005643,
+    "p_CANCEL_ATTACK": 5.300161092236522e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03373534977436066,
+    "efrac_ATTACK_PLAYER": 0.5610970854759216,
+    "efrac_BOAT": 0.03625351935625076,
+    "p_ptr_adv_given_ATTACK_PLAYER": 7.019818895059871e-07,
+    "lo_ap_adv_vs_stop": -19.86609649658203
+   },
+   "W_faible": {
+    "value": 0.41838371753692627,
+    "lo_aggr_vs_stop": -3.382808208465576,
+    "p_stop": 0.6881821155548096,
+    "p_ATTACK_NEUTRAL": 7.661205745534971e-05,
+    "p_ATTACK_PLAYER": 0.023146148771047592,
+    "p_BOAT": 0.00014238178846426308,
+    "p_CANCEL_ATTACK": 6.830588290540618e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.05544587969779968,
+    "efrac_ATTACK_PLAYER": 0.4094988703727722,
+    "efrac_BOAT": 0.04235544055700302,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -3.3922250270843506
+   },
+   "P_piege": {
+    "value": 0.41838371753692627,
+    "lo_aggr_vs_stop": -3.382808208465576,
+    "p_stop": 0.6881821155548096,
+    "p_ATTACK_NEUTRAL": 7.661205745534971e-05,
+    "p_ATTACK_PLAYER": 0.023146148771047592,
+    "p_BOAT": 0.00014238178846426308,
+    "p_CANCEL_ATTACK": 6.830588290540618e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.05544587969779968,
+    "efrac_ATTACK_PLAYER": 0.4094988703727722,
+    "efrac_BOAT": 0.04235544055700302,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -3.3922250270843506
+   }
+  },
+  "59": {
+   "F_fort": {
+    "value": 0.3439314365386963,
+    "lo_aggr_vs_stop": -0.6965713500976562,
+    "p_stop": 0.1042366549372673,
+    "p_ATTACK_NEUTRAL": 2.7437310563982464e-05,
+    "p_ATTACK_PLAYER": 0.05189558118581772,
+    "p_BOAT": 1.7152906366391107e-05,
+    "p_CANCEL_ATTACK": 7.456259965010759e-08,
+    "p_BUILD_Defense Post": 3.7689819691877346e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017500024288892746,
+    "efrac_ATTACK_PLAYER": 0.410472571849823,
+    "efrac_BOAT": 0.05378182604908943,
+    "p_ptr_adv_given_ATTACK_PLAYER": 5.349289604603353e-30,
+    "lo_ap_adv_vs_stop": -68.09801483154297
+   },
+   "W_faible": {
+    "value": 0.3642158508300781,
+    "lo_aggr_vs_stop": -0.48195767402648926,
+    "p_stop": 0.10980609804391861,
+    "p_ATTACK_NEUTRAL": 2.729457992245443e-05,
+    "p_ATTACK_PLAYER": 0.0677647665143013,
+    "p_BOAT": 2.1244190065772273e-05,
+    "p_CANCEL_ATTACK": 1.0524362181740798e-07,
+    "p_BUILD_Defense Post": 5.117829005030217e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015846621245145798,
+    "efrac_ATTACK_PLAYER": 0.24080727994441986,
+    "efrac_BOAT": 0.04808769375085831,
+    "p_ptr_adv_given_ATTACK_PLAYER": 4.693391942450775e-12,
+    "lo_ap_adv_vs_stop": -26.56753921508789
+   },
+   "P_piege": {
+    "value": 0.3642158508300781,
+    "lo_aggr_vs_stop": -0.48195767402648926,
+    "p_stop": 0.10980609804391861,
+    "p_ATTACK_NEUTRAL": 2.729457992245443e-05,
+    "p_ATTACK_PLAYER": 0.0677647665143013,
+    "p_BOAT": 2.1244190065772273e-05,
+    "p_CANCEL_ATTACK": 1.0524362181740798e-07,
+    "p_BUILD_Defense Post": 5.117829005030217e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015846621245145798,
+    "efrac_ATTACK_PLAYER": 0.24080727994441986,
+    "efrac_BOAT": 0.04808769375085831,
+    "p_ptr_adv_given_ATTACK_PLAYER": 4.693391942450775e-12,
+    "lo_ap_adv_vs_stop": -26.56753921508789
+   }
+  }
+ },
+ "difference_observation_par_groupe": {
+  "W_faible-F_fort": {
+   "n": 3,
+   "self": "3/3",
+   "joueurs": "3/3",
+   "attaques": "3/3",
+   "grille": "0/3",
+   "unites": "0/3",
+   "banque": "3/3",
+   "masques": "0/3"
+  },
+  "P_piege-W_faible": {
+   "n": 3,
+   "self": "0/3",
+   "joueurs": "0/3",
+   "attaques": "0/3",
+   "grille": "0/3",
+   "unites": "0/3",
+   "banque": "0/3",
+   "masques": "0/3"
+  },
+  "P_piege-F_fort": {
+   "n": 3,
+   "self": "3/3",
+   "joueurs": "3/3",
+   "attaques": "3/3",
+   "grille": "0/3",
+   "unites": "0/3",
+   "banque": "3/3",
+   "masques": "0/3"
+  }
+ },
+ "patching_groupes": {
+  "contraste": "W_faible-F_fort",
+  "metrique": "lo_ap_adv_vs_stop",
+  "groupes": {
+   "self": {
+    "recup_value": {
+     "n": 3,
+     "moyenne": 0.007152648901073169,
+     "mediane": -2.0418661740074185e-05,
+     "ic95": [
+      -0.0022508492107335535,
+      0.02372921457569314
+     ]
+    },
+    "recup_lo_ap_adv_vs_stop": {
+     "n": 3,
+     "moyenne": 0.0006049831879872174,
+     "mediane": 0.0005186018325584771,
+     "ic95": [
+      3.786013531090791e-05,
+      0.001258487596092267
+     ]
+    }
+   },
+   "attaques": {
+    "recup_value": {
+     "n": 3,
+     "moyenne": 0.008202237067154701,
+     "mediane": 0.007284406257713419,
+     "ic95": [
+      0.00017460039324675682,
+      0.017147704550503927
+     ]
+    },
+    "recup_lo_ap_adv_vs_stop": {
+     "n": 3,
+     "moyenne": -0.00014357159258938544,
+     "mediane": -0.00017396951308284723,
+     "ic95": [
+      -0.0002274528664172366,
+      -2.929239826807248e-05
+     ]
+    }
+   },
+   "joueurs": {
+    "recup_value": {
+     "n": 3,
+     "moyenne": 0.987218967064687,
+     "mediane": 0.9968000329105889,
+     "ic95": [
+      0.9649688236668906,
+      0.9998880446165815
+     ]
+    },
+    "recup_lo_ap_adv_vs_stop": {
+     "n": 3,
+     "moyenne": 0.05587526405759579,
+     "mediane": 0.013703324717674038,
+     "ic95": [
+      -0.00620981145801424,
+      0.16013227891312756
+     ]
+    }
+   },
+   "grille": {
+    "recup_value": {
+     "n": 3,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    },
+    "recup_lo_ap_adv_vs_stop": {
+     "n": 3,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "unites": {
+    "recup_value": {
+     "n": 3,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    },
+    "recup_lo_ap_adv_vs_stop": {
+     "n": 3,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "note": "part du contraste recuperee en copiant le groupe de xa dans xb ; masques de xb conserves"
+ },
+ "issues_suivi": {
+  "W_faible-F_fort @20": {
+   "d_tuiles_politique": {
+    "n": 6,
+    "moyenne": 3031.6666666666665,
+    "mediane": 2750.5,
+    "ic95": [
+     1059.225,
+     4942.5
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 6,
+    "moyenne": -1750.1666666666667,
+    "mediane": 1014.5,
+    "ic95": [
+     -5406.5,
+     1906.1666666666667
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 6,
+    "moyenne": 1.0,
+    "mediane": 1.0,
+    "ic95": [
+     0.3333333333333333,
+     1.6666666666666667
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "P_piege-W_faible @20": {
+   "d_tuiles_politique": {
+    "n": 6,
+    "moyenne": -1721.5,
+    "mediane": 71.0,
+    "ic95": [
+     -4934.666666666667,
+     1133.1666666666667
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 6,
+    "moyenne": 2107.1666666666665,
+    "mediane": -674.0,
+    "ic95": [
+     -1461.0,
+     5675.333333333333
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 6,
+    "moyenne": -0.8333333333333334,
+    "mediane": -0.5,
+    "ic95": [
+     -1.5,
+     -0.16666666666666666
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "P_piege-F_fort @20": {
+   "d_tuiles_politique": {
+    "n": 6,
+    "moyenne": 1310.1666666666667,
+    "mediane": 1846.5,
+    "ic95": [
+     -1350.5,
+     3957.1666666666665
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 6,
+    "moyenne": 357.0,
+    "mediane": 233.0,
+    "ic95": [
+     42.333333333333336,
+     671.6666666666666
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 6,
+    "moyenne": 0.16666666666666666,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.5
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "note": "EXPLORATOIRE ; paires = instances x repetitions RNG (non independantes : IC optimistes)"
+ }
+}

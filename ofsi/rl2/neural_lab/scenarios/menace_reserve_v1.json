@@ -1,0 +1,22 @@
+{
+  "dsl_version": 1,
+  "id": "menace_reserve_v1",
+  "family": "menace_reserve",
+  "description": "Un adversaire PILOTE PAR LE HARNAIS (slot moteur 1, jamais la politique) apparait pres de la politique, s'etend sur le neutre, puis au point de bifurcation S (frontiere commune, attaque legale) lance une attaque massive (A), faible (B) ou rien (C). La politique etudiee (slot 0) joue librement dans tous les bras ; ses tirages RNG sont communs entre bras (graine par decision). Facteur varie : la taille de l'attaque entrante. Covariables qui changent AUSSI (documentees, non controlables legalement) : troupes restantes de l'adversaire, presence d'un jeton d'attaque (B vs C).",
+  "engine": {"map": "Europe", "bots": 20, "difficulty": "Medium", "overtime": true, "decide_every": 20, "ofsi_fast": "1"},
+  "seeds": {"prefix": "nl-menace-v1-", "n": 24},
+  "agents": {
+    "policy": {"slot": 0, "spawn": "greedy_ptr", "decoding": "sample", "rng": "crc32_par_decision"},
+    "adversary": {"slot": 1, "spawn": {"rule": "nearest_to_policy_spawn", "min_dist": 20}, "behaviour": {"script": "expand_neutral", "fraction": 0.25}}
+  },
+  "setup": {"max_setup_decisions": 150, "min_decision": 8, "bifurcate_when": {"adversary_can_attack_policy": true, "adversary_min_troops_ratio": 0.6, "policy_not_engaging_adversary": true, "policy_alive": true}},
+  "arms": {
+    "A_massive": [{"agent": "adversary", "intent": "attack_player", "target": "policy", "fraction": 0.8}],
+    "B_weak": [{"agent": "adversary", "intent": "attack_player", "target": "policy", "fraction": 0.05}],
+    "C_none": []
+  },
+  "contrasts": [["A_massive", "B_weak"], ["A_massive", "C_none"], ["B_weak", "C_none"]],
+  "after_bifurcation": {"adversary": "passive"},
+  "observe": {"decisions_after": 1, "follow_decisions": 20, "milestones": [5, 20], "rng_reps": 2},
+  "assertions": ["obs_identique_apres_restore", "snaphash_identique_apres_restore", "determinisme_branches", "attaque_visible_dans_bras_attaque", "aucune_attaque_bras_vide", "meme_action_politique_en_S"]
+}

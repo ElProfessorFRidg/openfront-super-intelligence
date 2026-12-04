@@ -34,6 +34,29 @@ def test_two_purchases_two_units():
     assert run([mk("BUILD_City"), mk("BUILD_City")], st(), st(cities=2)) == [True, True]
 
 
+def test_purchase_with_unit_consumes_its_debit():
+    # un achat confirme par l'unite (debit 100) ; un 2e achat sans unite ne doit pas etre valide par le meme debit
+    assert run([mk("BUILD_City"), mk("BUILD_City")], st(), st(gold=900, cities=1)) == [True, False]
+
+
+def test_two_nukes_one_unit():
+    a = st(gold=1000); a["units"] = [{"type": "Atom Bomb", "id": 1}]
+    assert run([mk("NUKE_Atom Bomb", costs={"Atom Bomb": 0}), mk("NUKE_Atom Bomb", costs={"Atom Bomb": 0})], st(), a) == [True, False]
+
+
+def test_preexisting_nuke_not_credit():
+    b = st(); b["units"] = [{"type": "Atom Bomb", "id": 1}]; a = st(); a["units"] = [{"type": "Atom Bomb", "id": 1}]
+    assert run([mk("NUKE_Atom Bomb", costs={"Atom Bomb": 0})], b, a) == [False]
+
+
+def test_donation_not_double_with_purchase():
+    assert run([mk("BUILD_City"), mk("DONATE_GOLD")], st(), st(gold=900, cities=1)) == [True, False]
+
+
+def test_cancel_boat_credit():
+    assert run([mk("CANCEL_BOAT"), mk("CANCEL_BOAT")], st(boats=1), st(boats=0)) == [True, False]
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"): f(); print("ok", k)

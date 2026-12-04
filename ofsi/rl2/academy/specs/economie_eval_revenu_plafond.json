@@ -1,0 +1,46 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "economie.eval_revenu_plafond",
+ "version": "0.1.0",
+ "role": "evaluator",
+ "family": "economie",
+ "status": "spec",
+ "title": "Evaluateur : or gagne par source et plafond de troupes sur une fenetre, a etat egal",
+ "question": "A partir d'un meme etat, B (v5 + competence economie) gagne-t-il au moins autant d'or (commerce, trains) et atteint-il un max de troupes au moins aussi haut que A (v5 seul) sur 50 et 100 decisions, sans plus de decisions sous attaque ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": null,
+ "actions": [],
+ "sources": [
+  {"id": "troopcap_city", "ref": "L/configuration/Config.ts:344-351", "token": "city.level()", "fact": "max de troupes en fonction des niveaux de villes : quantite mesuree"},
+  {"id": "trade_gold", "ref": "E/configuration/EngineConfig.ts:279-284", "token": "tradeShipGold", "fact": "or d'un navire de commerce : quantite mesuree"},
+  {"id": "revenue_tool", "ref": "R/ofsi/rl2/diag_revenus.py:1-3", "token": "LECTURE SEULE", "fact": "outil existant de releve de l'economie par decision"}
+ ],
+ "visibility": {"profile": "evaluation_hors_ligne", "labels": "aucun"},
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "le max de troupes est une fonction exacte des tuiles et des niveaux de villes terminees", "sources": ["troopcap_city"]}
+ ],
+ "preferences": [],
+ "states_useful": [{"id": "U1", "text": "etats a reserve pleine, sans menace, avec or >= cout d'une ville"}],
+ "states_useless": [{"id": "X1", "text": "etats sous embargo parasite (decodage non corrige) : le revenu y est domine par l'embargo"}],
+ "alternatives": ["victoire en partie complete (eval_big.py)"],
+ "parameters": {
+  "windows": {"default": [50, 100], "origin": "choix"},
+  "seed_block": {"default": "79 M", "origin": "choix"}
+ },
+ "expected_effects": ["un effet nul est un resultat valide"],
+ "success_criteria": [
+  {"metric": "or_commerce_trains_et_maxTroops_apparies", "comparator": "differences appariees avec IC95 bootstrap par etat, seuils pre-enregistres", "reference": "A = v5 seul, memes etats bifurques, memes graines de decodage", "tool": "ofsi/rl2/diag_revenus.py + diag_revenus_summary.py", "level": "utilite tactique", "primary": true},
+  {"metric": "temoin_negatif_A_contre_A", "comparator": "difference nulle exacte", "reference": "A rejoue deux fois", "tool": "diag_revenus.py", "level": "execution correcte", "primary": false}
+ ],
+ "cases": {
+  "positive": [{"code": "effet_connu", "state": "contrefactuel embargo (DIAGNOSTIC_REVENUS.md:11)", "expect": "retrouve 2 957 -> 15 489 d'or par decision (controle de l'outil)"}],
+  "negative": [{"code": "A_contre_A", "state": "meme agent des deux cotes", "expect": "difference exactement nulle"}],
+  "abstention": [{"code": "decodage_non_corrige", "state": "OFSI_MASKSTOP != 1 ou OFSI_DECODE_SEED != hash", "expect": "aucune mesure rendue"}, {"code": "rejeu_infidele", "state": "portes de fidelite echouees", "expect": "aucune mesure rendue"}]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats bifurques de rejeux fideles et famille Forge eco_upgrade (a creer) sur graines 79 M", "tool": "diag_revenus.py, neural_lab/forge.py"}
+ ],
+ "measurable_now": ["or par source et par decision", "maxTroops, niveaux, tradingPartners par decision"],
+ "risks": ["variance entre parties tres grande (n = 11 dans le diagnostic)", "lobby-dependance de la saturation des navires de commerce"]
+}

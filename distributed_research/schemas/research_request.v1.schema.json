@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ofsi.invalid/schemas/research_request.v1.schema.json",
+  "title": "ResearchRequest v1 (STR-077B)",
+  "description": "Demande d'experience typee, soumise par un humain ou un agent autorise. Contrat MINIMAL : la structure est validee ici ; les regles semantiques (DAG acyclique, graines uniques et splits disjoints, provenance, budget, pas d'entrainement PPO synchrone reparti) sont verifiees par distributed_research/contract.py. Aucune commande shell : seulement des types de taches et des parametres.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "request_id", "idempotency_key", "author", "str_ref", "hypothesis_id", "question", "rival_hypotheses", "protocol", "code", "profile", "seeds", "tasks", "criteria", "budget", "priority", "retry", "required_artifacts"],
+  "properties": {
+    "schema": {"const": "ofsi.research_request/v1"},
+    "request_id": {"type": "string", "pattern": "^rq_[0-9a-z_-]{6,64}$"},
+    "idempotency_key": {"type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[0-9A-Za-z_.:-]+$"},
+    "author": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "id"],
+      "description": "Identite DECLAREE ; le serveur la remplace par l'identite authentifiee (jamais de jeton dans ce document).",
+      "properties": {"kind": {"enum": ["human", "agent", "service"]}, "id": {"type": "string", "pattern": "^[0-9A-Za-z_.@-]{2,64}$"}}
+    },
+    "str_ref": {"type": "string", "pattern": "^STR-[0-9]{3}[A-Z]?$"},
+    "hypothesis_id": {"type": "string", "minLength": 1, "maxLength": 80},
+    "parent_result_id": {"type": ["string", "null"], "pattern": "^res_[0-9a-z_-]{6,64}$"},
+    "question": {"type": "string", "minLength": 10, "maxLength": 2000},
+    "rival_hypotheses": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 3, "maxLength": 500}},
+    "protocol": {
+      "type": "object", "additionalProperties": false, "required": ["id", "confirmatory"],
+      "properties": {
+        "id": {"type": "string", "minLength": 3, "maxLength": 120},
+        "doc_sha256": {"$ref": "#/$defs/sha256_or_null"},
+        "confirmatory": {"type": "boolean"},
+        "lineage_required": {"enum": ["zero", "zero_tadv", "teacher", "any"]},
+        "forbidden_seed_ranges": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/seed_range"}}
+      }
+    },
+    "code": {
+      "type": "object", "additionalProperties": false, "required": ["commit", "bundle_sha256"],
+      "properties": {
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "bundle_sha256": {"$ref": "#/$defs/sha256"},
+        "version_id": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"}
+      }
+    },
+    "inputs": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["role", "sha256", "lineage"],
+        "properties": {
+          "role": {"enum": ["init", "resume", "agent", "agent_a", "agent_b", "dataset", "kl_ref", "bc_data", "opponent"]},
+          "sha256": {"$ref": "#/$defs/sha256"},
+          "lineage": {"enum": ["zero", "zero_tadv", "teacher", "unknown"]},
+          "name": {"type": "string", "maxLength": 200}
+        }
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false, "required": ["obs", "backend", "maskstop"],
+      "properties": {
+        "obs": {"enum": ["v2", "v3", "v4"]},
+        "action_space": {"type": "string", "maxLength": 40},
+        "fracs": {"type": "string", "maxLength": 20},
+        "rng": {"type": "string", "maxLength": 40},
+        "maskstop": {"type": "boolean"},
+        "decode": {"enum": ["greedy", "sampled", "spawngreedy_sampled"]},
+        "backend": {"enum": ["pytorch", "jax"]}
+      }
+    },
+    "scenario": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "maps": {"type": "array", "maxItems": 10, "items": {"type": "string", "pattern": "^[A-Za-z0-9]{1,40}$"}},
+        "difficulties": {"type": "array", "maxItems": 4, "items": {"enum": ["Easy", "Medium", "Hard", "Impossible"]}},
+        "bots": {"type": "array", "maxItems": 6, "items": {"type": "integer", "minimum": 0, "maximum": 400}},
+        "horizon": {"type": "integer", "minimum": 1, "maximum": 100000}
+      }
+    },
+    "seeds": {
+      "type": "array", "minItems": 1, "maxItems": 20,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["split", "values"],
+        "properties": {
+          "split": {"enum": ["dev", "train", "screening", "confirmatory", "holdout"]},
+          "values": {"type": "array", "minItems": 1, "maxItems": 100000, "uniqueItems": true, "items": {"type": "integer", "minimum": 0}}
+        }
+      }
+    },
+    "tasks": {
+      "type": "array", "minItems": 1, "maxItems": 500,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "kind", "params", "deps", "resources", "resume_policy"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+          "kind": {"enum": ["prepare", "eval_shard", "paired_eval_shard", "collect_shard", "replay", "diagnostic", "ppo_train", "aggregate", "compare", "analysis"]},
+          "params": {"type": "object", "maxProperties": 40},
+          "deps": {"type": "array", "maxItems": 500, "uniqueItems": true, "items": {"type": "string"}},
+          "seed_split": {"enum": ["dev", "train", "screening", "confirmatory", "holdout"]},
+          "seeds": {"type": "array", "maxItems": 100000, "uniqueItems": true, "items": {"type": "integer", "minimum": 0}},
+          "shards": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "required_artifacts": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/required_artifact"}},
+          "resources": {
+            "type": "object", "additionalProperties": false, "required": ["cores", "ram_gb"],
+            "properties": {
+              "cores": {"type": "integer", "minimum": 1, "maximum": 256},
+              "ram_gb": {"type": "number", "minimum": 0, "maximum": 2048},
+              "disk_gb": {"type": "number", "minimum": 0, "maximum": 10000},
+              "gpu": {"enum": ["none", "prefer", "required"]},
+              "vram_gb": {"type": "number", "minimum": 0, "maximum": 512},
+              "os": {"enum": ["any", "Windows", "Linux"]}
+            }
+          },
+          "max_attempts": {"type": "integer", "minimum": 1, "maximum": 10},
+          "resume_policy": {"enum": ["from_checkpoint", "restart_unit", "restart_task", "none"]},
+          "estimated_cpu_hours": {"type": "number", "minimum": 0}
+        }
+      }
+    },
+    "criteria": {
+      "type": "object", "additionalProperties": false, "required": ["primary"],
+      "properties": {
+        "primary": {"type": "string", "minLength": 3, "maxLength": 500},
+        "alpha": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.5},
+        "controls": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 300}},
+        "stop_rules": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 300}}
+      }
+    },
+    "budget": {
+      "type": "object", "additionalProperties": false, "required": ["max_cpu_hours", "max_wall_hours"],
+      "properties": {
+        "max_cpu_hours": {"type": "number", "exclusiveMinimum": 0},
+        "max_gpu_hours": {"type": "number", "minimum": 0},
+        "max_wall_hours": {"type": "number", "exclusiveMinimum": 0},
+        "max_storage_gb": {"type": "number", "minimum": 0},
+        "estimated_cpu_hours": {"type": "number", "minimum": 0, "description": "ESTIMATION, pas promesse"}
+      }
+    },
+    "priority": {"type": "number", "minimum": -100, "maximum": 100},
+    "retry": {
+      "type": "object", "additionalProperties": false, "required": ["max_attempts"],
+      "properties": {
+        "max_attempts": {"type": "integer", "minimum": 1, "maximum": 10},
+        "backoff_s": {"type": "number", "minimum": 0, "maximum": 86400}
+      }
+    },
+    "required_artifacts": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/required_artifact"}},
+    "notes": {"type": "string", "maxLength": 4000}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sha256_or_null": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "seed_range": {
+      "type": "object", "additionalProperties": false, "required": ["lo", "hi"],
+      "properties": {"lo": {"type": "integer", "minimum": 0}, "hi": {"type": "integer", "minimum": 0}, "why": {"type": "string", "maxLength": 200}}
+    },
+    "required_artifact": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["eval", "trace", "metrics", "checkpoint", "dataset", "ledger", "report", "log"]},
+        "schema": {"type": "string", "maxLength": 80},
+        "min_count": {"type": "integer", "minimum": 1, "maximum": 1000}
+      }
+    }
+  }
+}

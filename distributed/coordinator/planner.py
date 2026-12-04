@@ -9,7 +9,7 @@ Principes (voir distributed/README.md §4) :
   corrige par l'adequation materielle (GPU reserve aux taches GPU), le risque d'obsolescence, les echecs precedents et l'anciennete.
 - Baux temporaires + heartbeats : un worker qui disparait perd son bail a expiration ; la tache repart du DERNIER checkpoint remonte.
 - Resultats idempotents (`result_id` choisi par le worker) ; un resultat tardif est accepte s'il arrive avant toute autre fin, sinon ignore (doublon)."""
-import json, time, secrets, math
+import hashlib, json, time, secrets, math
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
 from .store import J, L
 from .manual import placement
@@ -468,11 +468,29 @@ class Planner:
             if prog: self._watch(db, t, prog, worker_id)
             for row in (body.get("metrics") or [])[-200:]:
                 db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, row.get("update", row.get("step")), time.time(), J(row)))
+            if not prog and not body.get("metrics"): self._pulse(db, t, tid, body.get("live") or {})
             db.execute("UPDATE tasks SET lease_expires=?, progress=CASE WHEN ?='{}' THEN progress ELSE ? END, updated=? WHERE id=?",
                        (time.time() + LEASE_S, J(prog), J(prog), time.time(), tid))
             ctl = db.execute("SELECT control FROM tasks WHERE id=?", (tid,)).fetchone()["control"]
             if ctl: resp["task_command"] = ctl
             return resp
+
+    PULSE_EVERY_S = 60
+
+    def _pulse(self, db, t, tid, live):
+        """Les taches sans fichier de metriques (eval, paired_eval, script, selftest : seuls synthetic et ppo_train en ecrivent) n'avaient AUCUNE courbe.
+        Le coordinateur enregistre alors lui-meme, au plus une fois par PULSE_EVERY_S, un point « pouls » mesure par lui (temps ecoule depuis le debut de la tache) et
+        rapporte par le worker (charge, RAM, GPU). Ce n'est PAS l'avancement du calcul (inconnu du coordinateur) : la source est marquee `coordinateur`."""
+        now = time.time(); last = db.execute("SELECT MAX(t) m, COUNT(*) n FROM metrics WHERE task_id=? AND json_extract(row,'$.source')='coordinateur'", (tid,)).fetchone()
+        if last["m"] and now - last["m"] < self.PULSE_EVERY_S: return
+        row = {"update": int(last["n"] or 0) + 1, "source": "coordinateur", "elapsed_s": round(now - (t.get("started") or now), 1)}
+        for k in ("load1", "ram_avail_gb", "disk_free_gb"):
+            if isinstance(live.get(k), (int, float)) and not isinstance(live.get(k), bool): row[k] = live[k]
+        for k in ("gpu_util", "vram_free_gb"):
+            v = live.get(k)
+            if isinstance(v, list) and v and isinstance(v[0], (int, float)): row[k + "_0"] = v[0]
+        db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, row["update"], now, J(row)))
+        db.execute("UPDATE tasks SET progress=CASE WHEN progress IN ('','{}') OR progress IS NULL THEN ? ELSE progress END WHERE id=?", (J({"step": row["update"], "elapsed_s": row["elapsed_s"], "source": "coordinateur"}), tid))
 
     def _watch(self, db, t, prog, worker_id):
         """Surveillance des metriques intermediaires : nouveau meilleur, stagnation (patience), regression (chute depuis le meilleur)."""
@@ -504,26 +522,43 @@ class Planner:
     def complete(self, worker_id, body):
         rid = body.get("result_id") or ""
         if not rid: raise ValueError("result_id obligatoire (idempotence)")
+        dg = _body_digest(body)
         with self.s.tx() as db:
-            prev = db.execute("SELECT response FROM results WHERE result_id=?", (rid,)).fetchone()
-            if prev: return {**L(prev["response"]), "idempotent_replay": True}
+            prev = db.execute("SELECT task_id, lease_id, digest, response FROM results WHERE result_id=?", (rid,)).fetchone()
+            if prev:
+                # STR-077C (B6) : l'idempotence porte sur (result_id, tache, bail, contenu) ; un result_id reutilise pour AUTRE CHOSE n'est jamais acquitte
+                if prev["task_id"] != body.get("task_id") or (prev["lease_id"] or "") != (body.get("lease_id") or "") or (prev["digest"] and prev["digest"] != dg):
+                    raise ValueError(f"result_id {rid} deja utilise pour un autre resultat (tache, bail ou contenu differents) : refuse")
+                return {**L(prev["response"]), "idempotent_replay": True}
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w)
             tid, outcome = body["task_id"], body["outcome"]; t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
             if t is None: raise ValueError("tache inconnue")
             if outcome not in ("succeeded", "failed", "suspended", "cancelled"): raise ValueError(f"issue inconnue : {outcome!r}")
             body = self._validate_result(db, t, worker_id, body)
+            blockers = self._success_blockers(t, body) if outcome == "succeeded" else []
             if not ok:
                 if t["status"] in TERMINAL or t["fenced"] or outcome != "succeeded":
                     resp = {"accepted": False, "reason": f"resultat tardif ignore (tache {t['status']})"}
                     self.s.event(db, "late_result_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"])
-                elif t["status"] in ("leased", "running", "suspending") and t["lease_worker"] and t["lease_worker"] != worker_id:
-                    # un AUTRE worker detient un bail valide : un seul resultat canonique. Le resultat tardif est ecarte (ses artefacts restent stockes, jamais lies a la tache) ;
-                    # on n'annule PAS l'execution saine en cours.
-                    resp = {"accepted": False, "reason": "resultat tardif ecarte : la tache a ete reattribuee et un autre worker l'execute", "stale_attempt": True}
-                    self.s.event(db, "late_result_ignored", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"], current_holder=t["lease_worker"], stale_attempt=True)
+                elif t["status"] in ("leased", "running", "suspending") and t["lease_worker"]:
+                    # un bail valide est detenu - par un AUTRE worker, ou par CETTE machine sous un bail plus recent (STR-077C, B1) : un seul resultat
+                    # canonique, celui de la tentative active. Le resultat perime est ecarte (artefacts stockes, jamais lies) ; l'execution en cours continue.
+                    same = t["lease_worker"] == worker_id
+                    resp = {"accepted": False, "stale_attempt": True,
+                            "reason": "resultat tardif ecarte : " + ("cette machine execute deja une tentative plus recente (nouveau bail)" if same else "la tache a ete reattribuee et un autre worker l'execute")}
+                    self.s.event(db, "late_result_ignored", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"], current_holder=t["lease_worker"],
+                                 stale_attempt=True, same_worker=same, stale_lease=str(body.get("lease_id"))[:40])
+                elif blockers:   # tardif ET incomplet : jamais un succes
+                    resp = {"accepted": False, "reason": "resultat tardif invalide : " + "; ".join(blockers)}
+                    self.s.event(db, "late_result_ignored", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], outcome=outcome, status=t["status"], invalid=blockers)
                 else:   # personne ne detient la tache (bail expire, remise en file) : le resultat tardif ne duplique rien, on le garde (calcul deja paye)
                     self._finish_success(db, t, worker_id, body); resp = {"accepted": True, "late": True}
                     self.s.event(db, "late_result_accepted", task=tid, worker=worker_id, experiment=t["experiment_id"], other_holder=None)
+            elif blockers:
+                # STR-077C (B2/B3/B4) : SUCCESS seulement si le resultat est complet et verifiable ; sinon echec de validation (classe `data` : pas de reprise
+                # aveugle, decision humaine), sauf arret demande (annulation/suspension) qui prime
+                outcome = "failed"; body = {**body, "error": "donnees invalides (validation du resultat) : " + "; ".join(blockers), "error_class": "", "exit_code": None}
+                resp = self._finish_stop_or_failure(db, t, worker_id, body)
             elif outcome == "succeeded": self._finish_success(db, t, worker_id, body); resp = {"accepted": True}
             elif outcome == "suspended":
                 db.execute("UPDATE tasks SET status=?, control='', lease_id=NULL, lease_worker=NULL, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), progress=?, updated=? WHERE id=?",
@@ -533,10 +568,37 @@ class Planner:
             elif outcome == "cancelled":
                 db.execute("UPDATE tasks SET status='cancelled', control='', lease_id=NULL, finished=?, updated=?, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha) WHERE id=?", (time.time(), time.time(), body.get("checkpoint_sha", ""), tid))
                 self._account(db, t, body); self.s.event(db, "task_cancelled", task=tid, worker=worker_id, experiment=t["experiment_id"], reason=body.get("error", "")); resp = {"accepted": True}
-            else: resp = self._finish_failure(db, t, worker_id, body)
-            db.execute("INSERT INTO results VALUES(?,?,?,?,?,?,?,?)", (rid, tid, body.get("lease_id"), worker_id, time.time(), outcome, J(resp.get("accepted")), J(resp)))
+            else: resp = self._finish_stop_or_failure(db, t, worker_id, body)
+            db.execute("INSERT INTO results(result_id,task_id,lease_id,worker_id,t,outcome,accepted,response,digest) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (rid, tid, body.get("lease_id"), worker_id, time.time(), outcome, J(resp.get("accepted")), J(resp), dg))
             self._refresh(db)
             return resp
+
+    def _success_blockers(self, t, body):
+        """Raisons qui interdisent `succeeded` (STR-077C) : resultat tronque ou invalide (NaN/Infini, non serialisable), artefacts obligatoires
+        (req.required_artifacts = [{kind, min_count}], opt-in) absents ou non confirmes par le coordinateur."""
+        out = []; res = body.get("result")
+        if isinstance(res, dict) and res.get("truncated"): out.append(f"resultat tronque ({res.get('bytes')} octets > {self.MAX_RESULT_BYTES})")
+        if isinstance(res, dict) and res.get("invalid_result"): out.append("resultat non serialisable ou valeur non finie")
+        arts = [a for a in (body.get("artifacts") or []) if isinstance(a, dict)]
+        for need in (L(t["req"], {}) or {}).get("required_artifacts") or []:
+            kind = need.get("kind") if isinstance(need, dict) else need; k = int(need.get("min_count", 1)) if isinstance(need, dict) else 1
+            have = sum(1 for a in arts if a.get("kind") == kind and a.get("confirmed"))
+            if have < k: out.append(f"artefact obligatoire {kind} : {have}/{k} confirme(s)")
+        return out
+
+    def _finish_stop_or_failure(self, db, t, worker_id, body):
+        """Echec rapporte alors qu'un arret etait DEMANDE (annulation / suspension) : l'intention du proprietaire prime sur la reprise automatique
+        (STR-077C, B7 : ne pas confondre annulation, pause et panne). Sinon : politique d'echec habituelle."""
+        if t["control"] not in ("cancel", "suspend"): return self._finish_failure(db, t, worker_id, body)
+        state = "cancelled" if t["control"] == "cancel" else "suspended"; now = time.time()
+        db.execute("UPDATE tasks SET status=?, control='', lease_id=NULL, lease_worker=NULL, updated=?, finished=CASE WHEN ?='cancelled' THEN ? ELSE finished END, "
+                   "checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), reason=? WHERE id=?",
+                   (state, now, state, now, body.get("checkpoint_sha", ""), f"{state} (echec rapporte pendant l'arret demande : {(body.get('error') or '')[-200:]})", t["id"]))
+        self._account(db, t, body)
+        self.s.event(db, "task_cancelled" if state == "cancelled" else "task_suspended", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
+                     failed_during_stop=True, error=(body.get("error") or "")[-1500:])
+        return {"accepted": True, "honored_control": state}
 
     MAX_RESULT_BYTES = 512 * 1024
 
@@ -746,10 +808,18 @@ class Planner:
         """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration."""
         with self.s.tx() as db:
             for t in db.execute("SELECT * FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall():
-                state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready")
-                db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=attempts+1, reason='machine redemarree' WHERE id=?", (state, t["id"]))
-                self.s.event(db, "task_requeued", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut")
+                attempts = t["attempts"] + 1; retry = attempts < t["max_attempts"] + 2          # STR-077C (B5) : meme plafond que sweep (marge de 2 pour les coupures)
+                state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
+                why = "machine redemarree" if state != "failed" else "machine redemarree : limite de tentatives atteinte (la tache fait-elle redemarrer la machine ?)"
+                db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=?, reason=?, attention=? WHERE id=?", (state, attempts, why, int(state == "failed"), t["id"]))
+                self.s.event(db, "task_requeued" if state != "failed" else "task_failed", "warning" if state != "failed" else "error", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
+                             reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut", attempt=attempts, attention=state == "failed")
             self._refresh(db)
+
+
+def _body_digest(body):
+    """Empreinte du CONTENU d'un rapport de fin (idempotence liee au contenu, pas seulement au result_id)."""
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")).hexdigest()
 
 
 def _get(d, path):

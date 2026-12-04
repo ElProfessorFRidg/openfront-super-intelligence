@@ -7,6 +7,11 @@ import types
 import multiprocessing as mp
 
 
+def worker_ns(seed_ns, i):
+    """Espace de noms de graines du travailleur i (STR-042) : distinct par travailleur."""
+    return f"{seed_ns}p{i}-"
+
+
 def _worker(conn, kw):
     from ofsi.rl2.vecenv2 import VecEnv2
     def cfg_fn():
@@ -21,10 +26,10 @@ def _worker(conn, kw):
 
 
 class VecEnv2Proc:
-    def __init__(self, n, cfg_fn, max_steps=1500, decide_every=20):
+    def __init__(self, n, cfg_fn, max_steps=1500, decide_every=20, seed_ns="w", shape_gamma=None):
         self.n, self.cfg_fn = n, cfg_fn; ctx = mp.get_context("spawn"); self.conns, self.procs = [], []
-        for _ in range(n):
-            a, b = ctx.Pipe(); p = ctx.Process(target=_worker, args=(b, {"max_steps": max_steps, "decide_every": decide_every}), daemon=True); p.start(); self.conns.append(a); self.procs.append(p)
+        for i in range(n):
+            a, b = ctx.Pipe(); p = ctx.Process(target=_worker, args=(b, {"max_steps": max_steps, "decide_every": decide_every, "seed_ns": worker_ns(seed_ns, i), "shape_gamma": shape_gamma}), daemon=True); p.start(); self.conns.append(a); self.procs.append(p)
         self.sess = [types.SimpleNamespace(invalid_exec=0, exec_n=0) for _ in range(n)]; self.obs = [None] * n
         for i in range(n): self.obs[i] = self._recv(i, "ready")[1]
 
