@@ -60,6 +60,7 @@ def t_none_identical():
         xa, xb = a.act(*oa), b.act(*ob); same &= (xa == xb); trig += b.trigger(ob[1])[0]
     check(f"mode none == v5 sur 400 etats (dont {trig} declenches)", same and trig > 50)
     check("mode none : rien retire/ajoute", not b.e2["retirees"] and not b.e2["ajoutees"])
+    check("mode none : declenchements « fantomes » COMPTES (selection des graines des bras)", b.e2["decisions_declenchees"] == trig and b.e2["premiere_decision_declenchee"] is not None)
 
 
 def t_off_trigger_identical():

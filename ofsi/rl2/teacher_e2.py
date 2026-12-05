@@ -44,9 +44,10 @@ class TeacherV5E2(TeacherV5):
         if st.get("spawnPhase") or "self" not in st: return out
         self.e2["n_decisions"] += 1
         trig, share, lead = self.trigger(st)                         # appele aussi en mode none (memorise la terre totale ; aucun effet sur les actions)
+        if trig:                                                     # compte AUSSI en mode none (declenchement « fantome » du temoin : selection pre-enregistree des graines des bras)
+            self.e2["decisions_declenchees"] += 1
+            if self.e2["premiere_decision_declenchee"] is None: self.e2["premiere_decision_declenchee"] = self.i
         if self.e2_mode == "none" or not trig: return out
-        self.e2["decisions_declenchees"] += 1
-        if self.e2["premiere_decision_declenchee"] is None: self.e2["premiere_decision_declenchee"] = self.i
         res = list(out)
         if self.e2_mode in ("hold", "hold_cap", "sam"): res = self._drop_city_spending(res, cands)
         if self.e2_mode in ("cap", "hold_cap"): res = self._cap_expansion(res, st)

@@ -8,7 +8,7 @@ Deux modes :
 Agents : "teacher5" (v5 inchange) | "e2:<json>" = TeacherV5E2(**json) (ofsi/rl2/teacher_e2.py ; json vide = v5 exact, teste).
 Instrumentation : OFSI_DAEMON doit pointer vers daemon_e2.mts (perf/e2_overlay.sh) ; OFSI_NUKE_EVENTS_DIR est fixe a <out>.events/ ; chaque partie ajoute `e2` (resume) et
 le journal brut est conserve dans <out>.events/<graine>.jsonl. Contraintes d'execution : nice -n 15, <= 2 travailleurs tant que H6 tourne (refus au-dela sauf --allow-workers)."""
-import os, sys, json, time, pathlib, argparse, shutil
+import os, re, sys, json, time, pathlib, argparse, shutil
 for _k, _v in {"OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share"}.items(): os.environ.setdefault(_k, _v)      # profil sel78 / H6 (identique a diag_na_replay)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -41,7 +41,7 @@ def _job(job):
         E2.Session = S0; L.TeacherAgent = TA0
     pid = holder.get("pid"); ev = EV.read_events(evdir, pid) if pid else []
     src = EV.events_path(evdir, pid) if pid else None
-    if src is not None and src.exists(): shutil.move(str(src), str(pathlib.Path(evdir) / f"{spec['_seed']}__{agent.replace(':', '_').replace('/', '_')[:60]}.jsonl"))
+    if src is not None and src.exists(): shutil.move(str(src), str(pathlib.Path(evdir) / f"{spec['_seed']}__{re.sub(r'[^A-Za-z0-9._-]+', '_', agent)[:60]}.jsonl"))
     r["e2"] = EV.summarize(ev); r["e2"]["agent_demande"] = agent
     t = holder.get("t"); r["e2_agent"] = dict(getattr(t, "e2", {}) or {}) if t is not None else None      # declenchements de la regle E2 (TeacherV5E2 ; mode none : declenchement « fantome » sans effet)
     return r
