@@ -105,6 +105,18 @@ def t_guards():
     check("e2_eval : aucune graine hors 92 M en mode prospectif", "92_000_000 <= a.seed0 < 93_000_000" in (ROOT / "ofsi/rl2/e2_eval.py").read_text())
 
 
+def t_endgame():
+    from ofsi.rl2 import e2_endgame as EG
+    land = EG.LAND["NorthAmerica"]; sp = {"map": "NorthAmerica", "bots": 100}
+    P = {"v5": [{"spec": sp, "win": True, "survit": True, "steps": 1200, "tuiles_max_observees": 700000, "tuiles_finales": 650000},
+                {"spec": sp, "win": False, "survit": True, "steps": 1300, "tuiles_max_observees": int(0.45 * land), "tuiles_finales": 100000},
+                {"spec": sp, "win": False, "survit": True, "steps": 1300, "tuiles_max_observees": 100000, "tuiles_finales": 90000},
+                {"spec": sp, "win": False, "survit": False, "steps": 120, "end": "dead", "tuiles_max_observees": 9000, "tuiles_finales": 0},
+                {"spec": sp, "win": False, "survit": False, "steps": 700, "end": "dead", "tuiles_max_observees": 90000, "tuiles_finales": 0}]}
+    c = EG.classes(P)["NorthAmerica-100|v5"]
+    check("e2_endgame.classes : victoire / domination perdue / survie autre / mort precoce / tardive", c == {"n": 5, "victoire": 1, "domination_perdue": 1, "survie_autre": 1, "mort_precoce": 1, "mort_tardive": 1})
+
+
 if __name__ == "__main__":
-    for f in (t_constants, t_engine_facts, t_default_off, t_pure, t_guards): f()
+    for f in (t_constants, t_engine_facts, t_default_off, t_pure, t_guards, t_endgame): f()
     print(f"{len(OK)}/{len(OK)} PASS")

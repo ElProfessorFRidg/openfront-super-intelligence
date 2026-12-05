@@ -52,7 +52,7 @@ def permute_obs(obs, cands, perm):
     return o, [cands[i] for i in perm]
 
 
-def ckpt_metrics(sc, cands, valid, u):
+def ckpt_metrics(sc, cands, valid, u, u_s):
     from ofsi.rl2 import spawn_decode as D
     n = len(cands); s = np.asarray(sc[:n], np.float64); p = D.softmax_valid(s, valid); T = D.tie_set(cands, valid)
     am = int(np.argmax(sc[:n])); sv = np.sort(s[valid])[::-1]; H = float(-(p[p > 0] * np.log(p[p > 0])).sum())
@@ -60,7 +60,7 @@ def ckpt_metrics(sc, cands, valid, u):
     return {"argmax": am, "argmax_dans_ex_aequo": am in T, "p_argmax": float(p[am]), "p_max": float(p.max()), "masse_ex_aequo": float(p[T].sum()), "n_ex_aequo": len(T),
             "entropie": H, "entropie_ex_aequo_cond": Ht, "entropie_norm_ex_aequo": (Ht / math.log(len(T)) if (Ht is not None and len(T) > 1) else None), "n_effectif": math.exp(H),
             "ecart_top1_top2": float(sv[0] - sv[1]) if len(sv) > 1 else None, "n_quasi_0p1": int((sv[1:] >= sv[0] - 0.1).sum()), "n_quasi_0p5": int((sv[1:] >= sv[0] - 0.5).sum()),
-            "egalites_exactes_max": int((np.asarray(sc[:n])[valid] == np.asarray(sc[:n])[am]).sum() - 1), "sample": D.choose("sample", cands, valid, u, scores=sc)[0], "p": p}
+            "egalites_exactes_max": int((np.asarray(sc[:n])[valid] == np.asarray(sc[:n])[am]).sum() - 1), "sample": D.choose("sample", cands, valid, u_s, scores=sc)[0], "sample_u_commun": D.choose("sample", cands, valid, u, scores=sc)[0], "p": p}
 
 
 def run(a):
@@ -87,7 +87,7 @@ def run(a):
             if not obs_ref: obs_ref.update(sig)
             same_ctx = all(sig[k] == obs_ref[k] for k in sig)
             v5 = TeacherAgent(TeacherV5, sp["_id"]).act(obs, st, costs, cands); v5i = int(v5[0][1]) - o0
-            if sp["map"] not in geos: geos[sp["map"]] = G.Geo(sp["map"])
+            if sp["map"] not in geos: geos[sp["map"]] = D.fast_geo(sp["map"])
             gg = geos[sp["map"]]; feat = [gg.features(c[0], c[1]) for c in sp_c]
             geo_i = D.choose("geo_generic", sp_c, valid, u, geo={i: feat[i]["vor_terre"] for i in T})[0]
             row = {"seed": sp["_seed"], "_id": sp["_id"], "map": sp["map"], "bots": sp["bots"], "stage": sp.get("_stage"), "n_cand": n, "n_valides": int(valid.sum()), "n_ex_aequo": len(T), "u": u,
@@ -96,7 +96,7 @@ def run(a):
                    "feat": [{k: f[k] for k in ("nat_r400", "vor_terre", "cout_moy", "rivage", "d_nation")} for f in feat], "ex_aequo": T, "ckpt": {}}
             if rec: row["valide_v5"] = (int(sp_c[v5i][3]) == rec["v5"][sp["_seed"]])
             for k, mdl in models.items():
-                sc = D.neural_spawn_scores(mdl, obs); m = ckpt_metrics(sc, sp_c, valid, u); p = m.pop("p")
+                sc = D.neural_spawn_scores(mdl, obs); m = ckpt_metrics(sc, sp_c, valid, u, D.spawn_u(sp["_seed"], D.SALT_SAMPLE)); p = m.pop("p")
                 m["esperance_nat_r400_p"] = float(sum(p[i] * feat[i]["nat_r400"] for i in range(n))); m["esperance_vor_terre_p"] = float(sum(p[i] * feat[i]["vor_terre"] for i in range(n)))
                 m["esperance_part_dense_p"] = float(sum(p[i] for i in range(n) if feat[i]["nat_r400"] > STRATES[1]))
                 if k in rec: m["valide_argmax_sel78"] = (int(sp_c[m["argmax"]][3]) == rec[k][sp["_seed"]])
@@ -140,7 +140,7 @@ def summarize(rows, ckpts):
                  "ecart_top1_top2_med": med([c["ecart_top1_top2"] for c in cm]), "part_quasi_ex_aequo_0p1": stt.mean(c["n_quasi_0p1"] > 0 for c in cm), "part_quasi_ex_aequo_0p5": stt.mean(c["n_quasi_0p5"] > 0 for c in cm),
                  "egalites_exactes": sum(c["egalites_exactes_max"] > 0 for c in cm), "esperance_nat_r400_p_med": med([c["esperance_nat_r400_p"] for c in cm]),
                  "esperance_part_dense_p_moy": stt.mean(c["esperance_part_dense_p"] for c in cm),
-                 "argmax_identique_sample": f"{sum(c['argmax'] == c['sample'] for c in cm)}/{len(cm)}", "argmax_identique_tie_uniform": f"{sum(r['ckpt'][k]['argmax'] == r['tie_uniform'] for r in rs)}/{len(rs)}",
+                 "argmax_identique_sample": f"{sum(c['argmax'] == c['sample'] for c in cm)}/{len(cm)}", "sample_u_commun_identique_tie_uniform": f"{sum(r['ckpt'][k]['sample_u_commun'] == r['tie_uniform'] for r in rs)}/{len(rs)}", "argmax_identique_tie_uniform": f"{sum(r['ckpt'][k]['argmax'] == r['tie_uniform'] for r in rs)}/{len(rs)}",
                  "argmax_identique_v5": f"{sum(r['ckpt'][k]['argmax'] == r['v5'] for r in rs)}/{len(rs)}"}
             if "valide_argmax_sel78" in cm[0]: A["valide_argmax_sel78"] = f"{sum(c['valide_argmax_sel78'] for c in cm)}/{len(cm)}"
             pc = [c["permutation"] for c in cm if "permutation" in c]
@@ -159,7 +159,19 @@ def write_forced(rows, outdir, ckpt="it3"):
     return files
 
 
+def plan_tiles(rows, ckpt="it3"):
+    """Tuiles PREVUES hors ligne par bras E1/E3 (verifiees ensuite par e1e3_verdict : tuile jouee != prevue -> REFUS)."""
+    P = {}
+    for r in rows:
+        c = r["ckpt"][ckpt]; t = r["tuiles"]
+        P[r["seed"]] = {"A0": t[c["argmax"]], "A1": t[r["tie_uniform"]], "A2": t[c["sample"]], "A3": t[r["geo_generic"]], "B0": t[r["v5"]], "B1": t[r["tie_uniform"]], "B2": t[c["argmax"]], "B3": t[r["v5"]]}
+    return {"schema": "ofsi-plan-tuiles-e1e3-1", "checkpoint": CKPTS[ckpt], "calcul": "hors ligne (Session.start, aucune partie), ofsi/rl2/e1_spawn_offline.py", "tuiles": P}
+
+
 def main(argv=None):
+    if argv is None and "--rows-to-plan" in sys.argv:                    # python e1_spawn_offline.py --rows-to-plan <rows.jsonl> <sortie.json>
+        i = sys.argv.index("--rows-to-plan"); rows = [json.loads(l) for l in open(sys.argv[i + 1])]
+        pathlib.Path(sys.argv[i + 2]).write_text(json.dumps(plan_tiles(rows), indent=0)); print(f"{len(rows)} graines -> {sys.argv[i + 2]}"); return
     ap = argparse.ArgumentParser(); ap.add_argument("--block", required=True, choices=("sel78", "e1e3", "valid")); ap.add_argument("--ckpts", default="it3,it2b,u782")
     ap.add_argument("--out", required=True); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--perm-checks", type=int, default=6); ap.add_argument("--forced-dir", default="")
     a = ap.parse_args(argv); rows = run(a); ck = a.ckpts.split(",")

@@ -73,6 +73,18 @@ def test_argmax_and_forced_and_geo():
     got = {D.choose("geo_generic", c, valid, u, geo=geo)[0] for u in (0.1, 0.9)}; assert got == {T[3], T[9]}
 
 
+def test_fast_geo_identical_to_diag_geo():
+    """Cache par composante (iles sans nation) : memes descripteurs que diag_na_geo.Geo.features, y compris sur des tuiles d'iles."""
+    from ofsi.rl2 import diag_na_geo as G
+    g0 = G.Geo("NorthAmerica"); g1 = D.fast_geo("NorthAmerica"); land = g0.m["land"]; r = np.random.default_rng(2)
+    ys, xs = np.nonzero(land); isl = np.nonzero(g0.dnat[ys, xs] < 0)[0]; main = np.nonzero(g0.dnat[ys, xs] >= 0)[0]
+    pick = list(r.choice(isl, 6, replace=False)) + list(r.choice(main, 6, replace=False)); assert len(isl) > 0
+    for k in pick:
+        x, y = int(xs[k]) * G.SCALE + 1, int(ys[k]) * G.SCALE + 2; a, b = g0.features(x, y), g1.features(x, y)
+        for f in ("vor_terre", "nat_r200", "nat_r400", "d_nation"): assert a[f] == b[f], (f, a, b)
+        for f in ("cout_moy", "rivage"): assert (a[f] is None and b[f] is None) or abs(a[f] - b[f]) < 1e-9, (f, a, b)
+
+
 # ------------------------------------------------------------------ separation des generateurs (deterministe)
 
 def test_neural_modes_same_rng_and_legacy_argmax():
@@ -180,6 +192,16 @@ def test_verdict_success_guard_refusals_futility():
     tiles_bad = lambda b, sd: _tiles(b, sd) + (1 if b == "B1" else 0)
     for ld in (bad_agent, missing, dirty, mk(tf=tiles_bad)):
         try: V.run({"stage": "final"}, loader=ld, geo_factory=lambda m: _Geo()); raise AssertionError("pas de refus")
+        except V.Refus: pass
+    # plan de tuiles hors ligne : conforme -> accepte ; une tuile differente -> REFUS
+    import tempfile
+    allseeds = {sd for bl in V.PLAN["blocs"] for sd in V.bloc_specs(bl)}
+    plan = {sd: {b: _tiles(b, sd) for b in V.PLAN["bras"]} for sd in allseeds}
+    with tempfile.TemporaryDirectory() as td:
+        pf = pathlib.Path(td) / "plan.json"; pf.write_text(json.dumps({"tuiles": plan}))
+        V.run({"stage": "futilite", "plan_tuiles": str(pf)}, loader=mk())
+        sd0 = sorted(V.bloc_specs("NA1"))[5]; plan[sd0]["A2"] += 7; pf.write_text(json.dumps({"tuiles": plan}))
+        try: V.run({"stage": "futilite", "plan_tuiles": str(pf)}, loader=mk()); raise AssertionError("tuile hors plan acceptee")
         except V.Refus: pass
     # futilite : A1 et A2 <= A0 sur NA1 -> arret ; A2 meilleur -> pas d'arret
     f = V.run({"stage": "futilite"}, loader=mk(fw=lambda b, s: h(s) < 15)); assert f["arret_futilite"]

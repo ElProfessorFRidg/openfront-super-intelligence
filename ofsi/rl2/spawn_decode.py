@@ -17,14 +17,17 @@ bloc `integrite` de chaque partie) :
                  + coordonnees publiques des nations du manifeste ; aucune branche sur le nom de carte, aucune information future) ; ex aequo departages par u ;
   forced       : tuile imposee lue dans un fichier JSON {graine moteur -> tuile} (echange symetrique d'E3) ; tuile absente des candidats = ERREUR (jamais silencieux).
 
-Separation des generateurs : le tirage de l'apparition utilise UN uniforme u par graine moteur, u = SHA-256(SALT | graine) (aucun etat global : ni torch, ni
+Separation des generateurs : le tirage de l'apparition utilise UN uniforme u par graine moteur, u = SHA-256(sel | graine) (aucun etat global : ni torch, ni
 random, ni numpy) ; l'agent de base est TOUJOURS appele normalement (meme consommation de son flux), seul le pointeur SPAWN est remplace : le flux des decisions
-apres l'apparition est donc identique d'un mode a l'autre (teste). Le meme u sert a tous les modes et a tous les agents d'une graine (aleatoire commun).
+apres l'apparition est donc identique d'un mode a l'autre (teste). Sel SALT commun a tie_uniform / geo_generic pour TOUS les agents d'une graine (position
+commune P_c d'E3 = meme tuile pour v5 et l'eleve) ; sel SALT_SAMPLE distinct pour sample (tirage independant de P_c, voir SALT_SAMPLE).
 Les scores sont recalcules par une passe gloutonne (greedy=True : aucun tirage) ; l'etat RNG torch est verifie inchange."""
 import hashlib, json, math, os, pathlib
 import numpy as np
 
 SALT = "ofsi-spawn-v1"
+SALT_SAMPLE = "ofsi-spawn-sample-v1"      # flux PROPRE au mode sample : avec l'uniforme commun et une distribution apprise ~uniforme sur les ex aequo, sample choisirait presque
+                                          # toujours la MEME tuile que tie_uniform (inversion de la repartition dans le meme ordre) et dupliquerait ce bras (constate hors ligne)
 MODES = ("native", "argmax", "tie_uniform", "sample", "geo_generic", "forced")
 NEURAL_ONLY = ("argmax", "sample")          # modes qui exigent les scores d'un reseau
 PREFIX = "spawndec:"
@@ -120,19 +123,56 @@ def neural_spawn_scores(base, obs):
 _GEO = {}
 
 
+def fast_geo(map_name):
+    """diag_na_geo.Geo avec un cache par COMPOSANTE pour les tuiles sans nation accessible par voie terrestre (iles) : la cellule geodesique y est la composante
+    entiere (voronoi_cell n'y elague jamais), on la calcule donc une seule fois. Resultats IDENTIQUES a Geo.features (teste)."""
+    from ofsi.rl2 import diag_na_geo as G
+    class FastGeo(G.Geo):
+        def __init__(self, name):
+            super().__init__(name); self._comp = {}
+        def features(self, x, y):
+            key = (int(x), int(y))
+            if key in self._c: return self._c[key]
+            m = self.m; s = G._snap(m["land"], int(x) // G.SCALE, int(y) // G.SCALE)
+            if s is None or self.dnat[s[1], s[0]] >= 0: return super().features(x, y)
+            lab = self._label(s)
+            if lab not in self._comp:
+                cell = self._lab == lab; n = int(cell.sum())
+                self._comp[lab] = (n, float(self.cost[cell].mean()) if n else None, float(m["shore"][cell].mean()) if n else None)
+            n, cm, rv = self._comp[lab]
+            nat = np.array(m["nations"], float).reshape(-1, 2); de = np.hypot(nat[:, 0] - x, nat[:, 1] - y) if len(nat) else np.array([])
+            out = {"vor_terre": n / max(1, self.land_n), "d_nation": None, "nat_r200": int((de < 200).sum()), "nat_r400": int((de < 400).sum()), "cout_moy": cm, "rivage": rv}
+            self._c[key] = out; return out
+        def _label(self, s):
+            if not hasattr(self, "_lab"):
+                import collections
+                land = self.m["land"]; H, W = land.shape; lab = np.full((H, W), -1, np.int32); k = 0
+                for y0, x0 in zip(*np.nonzero(land & (self.dnat < 0))):
+                    if lab[y0, x0] >= 0: continue
+                    q = collections.deque([(x0, y0)]); lab[y0, x0] = k
+                    while q:
+                        xx, yy = q.popleft()
+                        for nx, ny in ((xx + 1, yy), (xx - 1, yy), (xx, yy + 1), (xx, yy - 1)):
+                            if 0 <= nx < W and 0 <= ny < H and land[ny, nx] and lab[ny, nx] < 0: lab[ny, nx] = k; q.append((nx, ny))
+                    k += 1
+                self._lab = lab
+            return int(self._lab[s[1], s[0]])
+    if map_name not in _GEO: _GEO[map_name] = FastGeo(map_name)
+    return _GEO[map_name]
+
+
 def geo_scores(map_name, cands, idx):
     """Score geographique GENERIQUE (vor_terre) des candidats `idx` ; diag_na_geo lit le terrain et les nations du manifeste (fichiers de carte publics).
     Le nom de carte ne sert qu'a ouvrir ces fichiers : la fonction de score est la meme pour toutes les cartes."""
-    from ofsi.rl2 import diag_na_geo as G
-    if map_name not in _GEO: _GEO[map_name] = G.Geo(map_name)
-    g = _GEO[map_name]; return {i: float(g.features(cands[i][0], cands[i][1])["vor_terre"]) for i in idx}
+    g = fast_geo(map_name); return {i: float(g.features(cands[i][0], cands[i][1])["vor_terre"]) for i in idx}
 
 
 class SpawnDecodeAgent:
     """Enveloppe : appelle TOUJOURS l'agent de base (meme consommation de ses generateurs), puis remplace le pointeur du premier ordre SPAWN selon `mode`.
     Journal `self.log` (additif, ecrit dans le resultat de la partie par eval_e1e3)."""
-    def __init__(self, base, mode, engine_seed, map_name=None, forced=None, salt=SALT):
+    def __init__(self, base, mode, engine_seed, map_name=None, forced=None, salt=None):
         if mode not in MODES: raise ValueError(mode)
+        salt = salt or (SALT_SAMPLE if mode == "sample" else SALT)
         self.b, self.mode, self.seed, self.map, self.salt = base, mode, str(engine_seed), map_name, salt
         self.u = spawn_u(self.seed, salt); self.forced_tile = None
         if mode == "forced":

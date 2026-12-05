@@ -12,11 +12,14 @@ E3 (famille primaire separee, NA 300 paires) : A1 vs B1 (meme tuile P_c), victoi
 Secondaire (estimations, IC, AUCUNE confirmation) : benefice du choix (A0-A1 ; placebo A/A B0-B1), plan d'echange 2x2 (B0, B2, B3, A0) avec interaction,
 croissance d50/d100/d200, part de territoire, rang, cout de terrain de la cellule et temps de calcul, couverture densite (strates nat_r400 <= 6 / 7-21 / > 21) et regions (3x3).
 REFUS (code 7, aucun verdict) : agent/horizon/profil/drapeaux/identite moteur/modules spawndec differents, git sale, graine hors plan, doublon, paire absente,
-partie en erreur, mode d'apparition non conforme, tuile incoherente entre bras qui doivent la partager (A1=B1, B2=A0, B3=B0), tuile native != plan hors ligne.
+partie en erreur, mode d'apparition non conforme, tuile incoherente entre bras qui doivent la partager (A1=B1, B2=A0, B3=B0), tuile jouee != tuile prevue
+hors ligne AVANT le lancement (reports/e1e3/plan_tuiles.json, versionne avec ce plan).
 Usage : python ofsi/rl2/e1e3_verdict.py --stage futilite|final [--dir benchmarks] [--out reports/e1e3/verdict.json]"""
 import sys, json, math, hashlib, argparse, pathlib, random
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from ofsi.rl2 import power as P
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 CK = "runs/_snap/spawn_it3_last.pt"
 FD = "reports/e1e3/forced"
@@ -33,6 +36,9 @@ PLAN = {
     "blocs_par_bras": {"A0": ["NA1", "NA2", "CTRL"], "A1": ["NA1", "NA2", "CTRL"], "A2": ["NA1", "NA2", "CTRL"], "A3": ["NA1", "NA2"],
                        "B0": ["NA1", "NA2", "CTRL"], "B1": ["NA1", "NA2", "CTRL"], "B2": ["NA1", "NA2"], "B3": ["NA1", "NA2"]},
     "fichier": "benchmarks/e1e3_{bras}_{bloc}.json",
+    "fichiers_plan_sha256": {"reports/e1e3/plan_tuiles.json": "77e5551a31911280efa58bca37e0ce3a86919d1e69e4f12ca9e4fcef3c510a19",
+                             "reports/e1e3/forced/it3_argmax_natif.json": "e27e0e6417c81043a378b378b855a02ee6aa8c21e9d153846624647dea6a45da",
+                             "reports/e1e3/forced/v5_natif.json": "433f7ad8bb38d104424431d337b25ce3ad3edde53e98c49c357d3bf0a1c29fd0"},
     "alpha_holm": 0.05, "garde_fou_pp": 0.05, "garde_fou_ctrl_pp": 0.10, "alpha_garde_fou_ctrl": 0.05, "strates_nat_r400": [6, 21], "bootstrap": 2000, "graine_bootstrap": 20261205,
 }
 PLAN_SHA256 = hashlib.sha256(json.dumps(PLAN, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -91,6 +97,7 @@ def load_all(dirpath, bras_list, blocs_filter=None, loader=None):
         for bl in PLAN["blocs_par_bras"][b]:
             if blocs_filter and bl not in blocs_filter: continue
             src = loader(b, bl) if loader else pathlib.Path(dirpath) / pathlib.Path(PLAN["fichier"].format(bras=b, bloc=bl)).name
+            if not isinstance(src, dict) and not pathlib.Path(src).exists(): raise Refus(f"fichier absent : {src}")
             g, ident = load_arm(b, bl, src); out[b].update(g); ids[(b, bl)] = ident
     vals = {json.dumps(v, sort_keys=True) for v in ids.values()}
     if len(vals) > 1: raise Refus(f"identites moteur/adaptateur/drapeaux/modules differentes entre bras : {sorted(ids)}")
@@ -101,13 +108,21 @@ def load_all(dirpath, bras_list, blocs_filter=None, loader=None):
 def tile(p): return p["spawn_decodage"]["tuile_choisie"]
 
 
-def check_tiles(A, forced_dir=None):
+def check_tiles(A, forced_dir=None, plan_file=None):
     """Coherence des tuiles entre bras qui doivent les partager (sinon REFUS) + tuiles natives = plan hors ligne (fichiers forces)."""
     pairs = [("A1", "B1", "P_c commune"), ("B2", "A0", "v5 sur la tuile native d'it3"), ("B3", "B0", "it3 sur la tuile native de v5")]
     for x, y, why in pairs:
         if x in A and y in A:
             for sd in set(A[x]) & set(A[y]):
                 if tile(A[x][sd]) != tile(A[y][sd]): raise Refus(f"tuile {x} != {y} ({why}) pour {sd}")
+    for f, h in PLAN["fichiers_plan_sha256"].items():               # fichiers pre-enregistres : jamais regeneres apres coup
+        used = (plan_file and pathlib.Path(plan_file).resolve() == (ROOT / f).resolve()) or (forced_dir and (ROOT / f).parent.resolve() == pathlib.Path(forced_dir).resolve())
+        if used and hashlib.sha256((ROOT / f).read_bytes()).hexdigest() != h: raise Refus(f"{f} : SHA-256 different du plan pre-enregistre")
+    if plan_file:
+        pl = json.loads(pathlib.Path(plan_file).read_text())["tuiles"]
+        for arm, games in A.items():
+            bad = [sd for sd in games if int(pl[sd][arm]) != tile(games[sd])]
+            if bad: raise Refus(f"{arm} : tuile jouee != tuile prevue hors ligne (plan pre-enregistre) pour {len(bad)} graines (ex. {bad[:3]})")
     if forced_dir:
         for arm, f in (("A0", "it3_argmax_natif.json"), ("B0", "v5_natif.json")):
             if arm not in A: continue
@@ -225,8 +240,7 @@ def continuous(cand, ref):
 def coverage(A, geo_factory=None):
     """Couverture des positions jouees : strates de densite (nat_r400, seuils FIXES) et regions 3x3 (coordonnees normalisees), par bras et carte, + cout moyen de terrain."""
     if geo_factory is None:
-        from ofsi.rl2 import diag_na_geo as G
-        cache = {}; geo_factory = lambda m: cache.setdefault(m, G.Geo(m))
+        from ofsi.rl2.spawn_decode import fast_geo as geo_factory
     lo, hi = PLAN["strates_nat_r400"]; out = {}
     for arm, games in A.items():
         for sd, p in games.items():
@@ -244,10 +258,10 @@ def coverage(A, geo_factory=None):
 
 def run(a, loader=None, geo_factory=None):
     if a["stage"] == "futilite":
-        A = load_all(a.get("dir", "benchmarks"), ["A0", "A1", "A2"], blocs_filter=["NA1"], loader=loader); check_tiles(A, a.get("forced_dir"))
+        A = load_all(a.get("dir", "benchmarks"), ["A0", "A1", "A2"], blocs_filter=["NA1"], loader=loader); check_tiles(A, a.get("forced_dir"), a.get("plan_tuiles"))
         return {"plan_sha256": PLAN_SHA256, "etape": "futilite_NA1", **futility(A)}
     arms = [b for b in PLAN["bras"] if (b != "A3" or a.get("avec_A3")) and (b != "A2" or not a.get("e1_arrete"))]
-    A = load_all(a.get("dir", "benchmarks"), arms, loader=loader); check_tiles(A, a.get("forced_dir"))
+    A = load_all(a.get("dir", "benchmarks"), arms, loader=loader); check_tiles(A, a.get("forced_dir"), a.get("plan_tuiles"))
     e1 = {"conclusion": "E1_ARRETE_FUTILITE_NON_CONFIRMATOIRE", "regle": "argmax CONSERVE ; diagnostiquer etiquettes/representation ; PAS de reentrainement par reflexe"} if a.get("e1_arrete") else e1_primary(A)
     res = {"plan_sha256": PLAN_SHA256, "plan": PLAN, "E1": e1, "E3": e3_primary(A)}
     sec = {"statut": "SECONDAIRE / DESCRIPTIF (aucune confirmation)",
@@ -268,10 +282,10 @@ def run(a, loader=None, geo_factory=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True, choices=("futilite", "final")); ap.add_argument("--dir", default="benchmarks")
-    ap.add_argument("--forced-dir", default=FD); ap.add_argument("--avec-A3", action="store_true"); ap.add_argument("--e1-arrete", action="store_true", help="E1 arrete pour futilite apres NA1 (A2 non joue sur NA2)"); ap.add_argument("--out"); ap.add_argument("--plan-sha", action="store_true")
+    ap.add_argument("--forced-dir", default=FD); ap.add_argument("--plan-tuiles", default="reports/e1e3/plan_tuiles.json"); ap.add_argument("--avec-A3", action="store_true"); ap.add_argument("--e1-arrete", action="store_true", help="E1 arrete pour futilite apres NA1 (A2 non joue sur NA2)"); ap.add_argument("--out"); ap.add_argument("--plan-sha", action="store_true")
     a = ap.parse_args(argv)
     if a.plan_sha: print(PLAN_SHA256); return 0
-    try: res = run({"stage": a.stage, "dir": a.dir, "forced_dir": a.forced_dir, "avec_A3": a.avec_A3, "e1_arrete": a.e1_arrete})
+    try: res = run({"stage": a.stage, "dir": a.dir, "forced_dir": a.forced_dir, "plan_tuiles": a.plan_tuiles, "avec_A3": a.avec_A3, "e1_arrete": a.e1_arrete})
     except Refus as e: print("REFUS :", e); return 7
     s = json.dumps(res, indent=1, ensure_ascii=False)
     if a.out: pathlib.Path(a.out).parent.mkdir(parents=True, exist_ok=True); pathlib.Path(a.out).write_text(s)

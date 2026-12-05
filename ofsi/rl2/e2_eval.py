@@ -28,19 +28,38 @@ def _job(job):
     spec, agent, horizon, evdir = job
     os.environ["OFSI_NUKE_EVENTS_DIR"] = str(evdir)
     from ofsi.rl2 import eval_big as EB, env2 as E2, e2_events as EV
-    holder = {}; S0 = E2.Session
+    from ofsi.rl2 import league as L
+    holder = {}; S0 = E2.Session; TA0 = L.TeacherAgent
     class CapSession(S0):                                     # capture du pid du demon (aucun changement de comportement)
         def __init__(self, *a, **kw): super().__init__(*a, **kw); holder["pid"] = self.e.p.pid
-    E2.Session = CapSession
+    class CapTA(TA0):                                         # capture de l'agent professeur (lecture de ses compteurs E2 en fin de partie ; aucun changement de comportement)
+        def __init__(self, *a, **kw): super().__init__(*a, **kw); holder["t"] = self.t
+    E2.Session = CapSession; L.TeacherAgent = CapTA
     try:
         r = EB.play((spec, _resolve_agent(agent), horizon))
     finally:
-        E2.Session = S0
+        E2.Session = S0; L.TeacherAgent = TA0
     pid = holder.get("pid"); ev = EV.read_events(evdir, pid) if pid else []
     src = EV.events_path(evdir, pid) if pid else None
     if src is not None and src.exists(): shutil.move(str(src), str(pathlib.Path(evdir) / f"{spec['_seed']}__{agent.replace(':', '_').replace('/', '_')[:60]}.jsonl"))
     r["e2"] = EV.summarize(ev); r["e2"]["agent_demande"] = agent
+    t = holder.get("t"); r["e2_agent"] = dict(getattr(t, "e2", {}) or {}) if t is not None else None      # declenchements de la regle E2 (TeacherV5E2 ; mode none : declenchement « fantome » sans effet)
     return r
+
+
+def select_specs(S_, seeds_from, select):
+    """Selection PRE-ENREGISTREE des graines d'un bras E2 a partir du bras temoin (docs/PREREGISTRATION_E2.md §4) :
+    triggered = graines ou la regle E2 s'est declenchee au moins une fois dans la partie TEMOIN ; check20 = les 20 PREMIERES graines (ordre des specs) NON declenchees (controle de determinisme)."""
+    ctrl = {}
+    for l in pathlib.Path(seeds_from).read_text().splitlines():
+        if l.strip(): r = json.loads(l); ctrl[r["spec"]["_seed"]] = r
+    trig = lambda r: bool((r.get("e2_agent") or {}).get("decisions_declenchees"))
+    missing = [s["_seed"] for s in S_ if s["_seed"] not in ctrl or "error" in ctrl[s["_seed"]]]
+    if missing: raise SystemExit(f"temoin incomplet ({len(missing)} graines manquantes ou en erreur, ex. {missing[:3]}) : terminer le bras temoin d'abord")
+    out = []
+    if "triggered" in select: out += [s for s in S_ if trig(ctrl[s["_seed"]])]
+    if "check20" in select: out += [s for s in S_ if not trig(ctrl[s["_seed"]])][:20]
+    return sorted(out, key=lambda s: s["_id"])
 
 
 def check_daemon():
@@ -55,7 +74,8 @@ def main(argv=None):
     ap.add_argument("--agent", required=True); ap.add_argument("--out", required=True); ap.add_argument("--workers", type=int, default=2); ap.add_argument("--horizon", type=int, default=2500)
     ap.add_argument("--replay", default=None, help="JSON de reference (mode rejeu retrospectif)"); ap.add_argument("--seeds", default=None, help="graines a rejouer (mode rejeu), separees par des virgules")
     ap.add_argument("--maps", default="Europe,NorthAmerica,Asia"); ap.add_argument("--bots", default="20,100"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=45)
-    ap.add_argument("--seed0", type=int, default=None); ap.add_argument("--allow-workers", action="store_true"); a = ap.parse_args(argv)
+    ap.add_argument("--seed0", type=int, default=None); ap.add_argument("--allow-workers", action="store_true")
+    ap.add_argument("--seeds-from", default=None, help="bras temoin (.partial.jsonl) : ne jouer que la selection --select (triggered, check20, triggered+check20)"); ap.add_argument("--select", default="triggered+check20"); a = ap.parse_args(argv)
     if a.workers > 2 and not a.allow_workers: raise SystemExit("au plus 2 travailleurs tant qu'une autre evaluation tourne (--allow-workers pour lever)")
     check_daemon()
     out = pathlib.Path(a.out).resolve(); evdir = pathlib.Path(str(out) + ".events"); evdir.mkdir(parents=True, exist_ok=True)      # ABSOLU : le demon tourne dans vendor/openfront-engine
@@ -79,6 +99,7 @@ def main(argv=None):
     from ofsi.rl2.eval_big import specs, summarize
     from ofsi.rl2.eval_resume import load_partial, make_manifest
     S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0)
+    if a.seeds_from: S_ = select_specs(S_, a.seeds_from, a.select); print(f"selection {a.select} : {len(S_)} graines", flush=True)
     part = pathlib.Path(str(out) + ".partial.jsonl"); R = load_partial(part, str(out) + ".partial.meta.json", make_manifest(a, S_))
     done = {r["spec"]["_id"] for r in R}; todo = [s for s in S_ if s["_id"] not in done]; print(f"deja {len(done)} ; a jouer {len(todo)}", flush=True); t0 = time.time()
     with mp.Pool(a.workers, maxtasksperchild=1) as pool:
