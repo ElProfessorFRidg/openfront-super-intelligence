@@ -9,6 +9,7 @@ Rappel du mecanisme (lu dans le code, verifie par ofsi/rl2/e1_spawn_offline.py e
 
 Modes (choisis par une specification d'agent, jamais par une variable d'environnement : le mode fait partie de l'identite de l'agent, du manifeste de reprise et du
 bloc `integrite` de chaque partie) :
+  native       : AUCUN remplacement (pointeur de l'agent de base ; journal seulement : v5 natif, controle de transparence de l'enveloppe) ;
   argmax       : argmax des scores du pointeur (= legacy `spawngreedy`, bit a bit) ;
   tie_uniform  : uniforme parmi les candidats valides de masse MAXIMALE (regle de v5) = « position commune » P_c d'E3 ;
   sample       : echantillonnage du pointeur selon les probabilites MASQUEES du reseau (softmax des scores sur les candidats valides) ;
@@ -24,7 +25,7 @@ import hashlib, json, math, os, pathlib
 import numpy as np
 
 SALT = "ofsi-spawn-v1"
-MODES = ("argmax", "tie_uniform", "sample", "geo_generic", "forced")
+MODES = ("native", "argmax", "tie_uniform", "sample", "geo_generic", "forced")
 NEURAL_ONLY = ("argmax", "sample")          # modes qui exigent les scores d'un reseau
 PREFIX = "spawndec:"
 
@@ -83,6 +84,7 @@ def choose(mode, cands, valid, u, scores=None, geo=None, forced_tile=None):
     """Choix d'un candidat (indice dans cands). scores : float32 [>= len(cands)] (scores masques du pointeur) ; geo : {indice: score geographique}.
     Retourne (indice, info)."""
     n = len(cands); valid = np.asarray(valid[:n], bool)
+    if mode == "native": raise ValueError("native : pas de choix (pointeur de la base conserve)")
     if mode == "argmax":
         if scores is None: raise ValueError("argmax : scores requis")
         i = int(np.argmax(np.asarray(scores)[:n] if len(scores) >= n else scores))       # meme operation que league.NeuralAgent (argmax float32 ; masques a -1e9)
@@ -149,8 +151,9 @@ class SpawnDecodeAgent:
         valid = np.asarray(obs["ptr_mask"][S.T["SPAWN"], o0:o0 + len(sp)], bool)
         sc = neural_spawn_scores(self.b, obs) if self.neural else None
         geo = geo_scores(self.map, sp, tie_set(sp, valid)) if self.mode == "geo_generic" else None
-        i, info = choose(self.mode, sp, valid, self.u, scores=sc, geo=geo, forced_tile=self.forced_tile)
-        native = int(acts[k][1]) - o0; acts = list(acts); acts[k] = (acts[k][0], o0 + i, acts[k][2])
+        native = int(acts[k][1]) - o0
+        i, info = (native, {}) if self.mode == "native" else choose(self.mode, sp, valid, self.u, scores=sc, geo=geo, forced_tile=self.forced_tile)
+        acts = list(acts); acts[k] = (acts[k][0], o0 + i, acts[k][2])
         log = {"schema": "ofsi-spawndec-1", "mode": self.mode, "salt": self.salt, "u": self.u, "indice_choisi": i, "tuile_choisie": int(sp[i][3]), "indice_natif_base": native,
                "tuile_native_base": int(sp[native][3]) if 0 <= native < len(sp) else None, "n_cand": len(sp), "n_valides": int(valid.sum()), "masse_choisie": sp[i][2],
                "masse_max": max(sp[j][2] for j in range(len(sp)) if valid[j]), **info}
@@ -162,4 +165,6 @@ class SpawnDecodeAgent:
             if self.mode == "argmax": log["argmax_coherent_base"] = (am == native)      # base spawngreedy : doit valoir True
         self.log = log; return acts
 
-    def __getattr__(self, k): return getattr(self.b, k)
+    def __getattr__(self, k):
+        if k == "b": raise AttributeError(k)                 # evite une recursion infinie avant __init__ (copie, pickle)
+        return getattr(self.b, k)

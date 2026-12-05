@@ -96,6 +96,7 @@ export function nukeEventsEnabled() { return !!process.env.OFSI_NUKE_EVENTS_DIR;
 
 export function installNukeEvents() {
   const dir = process.env.OFSI_NUKE_EVENTS_DIR; if (!dir) return false;
+  if (!path.isAbsolute(dir)) { process.stderr.write(`OFSI_NUKE_EVENTS_DIR doit etre ABSOLU (le demon tourne dans vendor/openfront-engine) : ${dir} ; instrumentation NON installee\n`); return false; }
   fs.mkdirSync(dir, { recursive: true }); OUT = path.join(dir, `ev_${process.pid}.jsonl`);
   process.on("exit", () => { for (const r of [...pending]) finishIfDone(r, true); });
 
@@ -198,7 +199,7 @@ export function installNukeEvents() {
         const inc = me.incomingAttacks().filter((a: any) => !a.retreating()); const by = new Map<any, number>();
         for (const a of inc) by.set(a.attacker(), (by.get(a.attacker()) ?? 0) + a.troops());
         const topInc = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, t]) => ({ ...pinfo(p), envoyees: Math.round(t), voisin: me.sharesBorderWith(p) }));
-        emit({ ev: "echantillon", ...globalCtx(g), agent: { ...pinfo(me), max_troupes: Math.round(g.config().maxTroops(me)), rang: rank, villes: cityLevels(me), sam: samInfo(me), silos: me.units(UnitType.MissileSilo).length,
+        emit({ ev: "echantillon", ...globalCtx(g), agent: { ...pinfo(me), or_gagne_cumule: num(me.goldEarned?.() ?? null), max_troupes: Math.round(g.config().maxTroops(me)), rang: rank, villes: cityLevels(me), sam: samInfo(me), silos: me.units(UnitType.MissileSilo).length,
                entrantes_n: inc.length, entrantes_troupes: Math.round(inc.reduce((a: number, x: any) => a + x.troops(), 0)), entrantes_top: topInc, alive: me.isAlive() } });
       }
     }
