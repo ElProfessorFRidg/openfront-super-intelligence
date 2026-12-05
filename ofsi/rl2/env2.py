@@ -3,6 +3,7 @@ import random
 import numpy as np
 from ofsi.client import OFEnvProc
 from ofsi.rl2 import space as S
+from ofsi.rl2 import spawn_view as SV      # perception pre-apparition sv5 (OPT-IN OFSI_SPAWNVIEW=v5 ; sans ce drapeau : aucun effet, aucune requete)
 
 TTL = {"boat": 8, "tiles": 4, "upgrade": 4, "nuke": 3, "warship": 6}      # en decisions
 _LAND_CACHE = {}
@@ -55,7 +56,13 @@ class Session:
         idx = list(range(len(c))); rng.shuffle(idx); idx = sorted(idx[:64])
         self.spawn_cands = [(c[i] % W, c[i] // W, sizes[of[i]] / self.land_total, c[i]) for i in idx]
         self.W, self.H = W, r["mapH"]
-        s = self.e.step_state(1)                            # etat initial (phase de spawn)
+        self.sv5 = None
+        if SV.ON and SV.WAIT > 0:                           # OPT-IN (bras de protocole distinct) : decision apres WAIT ticks d'apparition ; candidats deja occupes retires
+            s = self.e.step_state(1 + SV.WAIT)
+            occ = SV.occupied(SV.fetch(self.e, [c[3] for c in self.spawn_cands]))
+            self.spawn_cands = [c for c, o in zip(self.spawn_cands, occ) if not o]
+        else:
+            s = self.e.step_state(1)                        # etat initial (phase de spawn)
         self.last = s; self.n_start = 1; self.pot = 0.0
         return self.observe()
 
@@ -123,6 +130,8 @@ class Session:
         ctx = {"land_total": self.land_total, "n_start": self.n_start, "grid": self._grid() if not st.get("spawnPhase") else self.grid}
         if S.V4 and not st.get("spawnPhase"): ctx["v4"] = self._views4(cands)
         obs = S.build_obs(st, costs, cands, ctx); self.cur = (st, costs, cands)
+        if SV.ON and st.get("spawnPhase"):                  # OPT-IN sv5 : cles AJOUTEES seulement (aucune cle existante modifiee)
+            sp = cands.get("spawn", [])[:SV.N_SPAWN]; self.sv5 = SV.fetch(self.e, [c[3] for c in sp]); obs.update(SV.build(self.sv5, len(sp), wait=SV.WAIT))
         return obs
 
     def apply(self, actions):
