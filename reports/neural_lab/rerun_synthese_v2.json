@@ -1,0 +1,960 @@
+{
+ "prereg": {
+  "PREREG_RERUN": {
+   "version": 2,
+   "date": "2026-12-03",
+   "motif": "Le pilote v1 (spawn_e07, Europe 20 bots, 72 graines nl-menace-v1-000..071) a ete execute AVANT le correctif MASKSTOP : a la decision d'apparition, les sous-actions 2 et 3 etaient tirees d'une tete de types entierement masquee (ordres parasites, dont EMBARGO_ALL_ON). Ses conclusions sont possiblement des artefacts.",
+   "Q0_controle_de_reproduction": "Relancer le lot 1 (graines 000..023) avec OFSI_MASKSTOP=0 et le code actuel : statut, decision de bifurcation/mort et snaphash doivent etre identiques au rapport v1 pour >= 23/24 graines. Sinon la comparaison ancien/corrige est confondue par d'autres changements et sera etiquetee telle.",
+   "Q1_rendement": "Meme famille, memes 72 graines, meme checkpoint e07, OFSI_MASKSTOP=1. Issue binaire par graine : politique morte avant bifurcation (oui/non). Comparaison appariee ancien (v1) vs corrige : McNemar exact bilateral sur les graines discordantes. Rapport aussi : statuts complets, ordres emis a l'apparition, embargo.",
+   "Q2_reaction_causale": "Memes metriques primaires que v1 (value, lo_aggr_vs_stop, efrac_ATTACK_NEUTRAL ; contraste A_massive - B_weak au 1er sous-pas de S+1 ; test du signe exact ; IC bootstrap par instances). Comparaison ancien vs corrige : (a) sur les graines dont la bifurcation est IDENTIQUE dans les deux runs (meme snaphash) les contrastes doivent etre identiques (controle) ; (b) difference des contrastes moyens ancien - corrige, bootstrap NON apparie (instances differentes), descriptive.",
+   "Q3_generalisation": {
+    "checkpoints": [
+     "runs/_snap/spawn_e07.pt (SPAWNFEAT=share)",
+     "runs/_snap/spawn_it1_e08.pt (SPAWNFEAT=share)",
+     "runs/bc_v5_dagger3/ckpt_latest.pt (v5 distille par BC+DAgger, SPAWNFEAT=legacy) : seulement Europe, si les deux premiers ont ete executes"
+    ],
+    "cartes": [
+     "Europe 20 bots (scenarios/menace_reserve_v1.json)",
+     "NorthAmerica 20 bots (scenarios/menace_reserve_na_v1.json : seule la carte change)"
+    ],
+    "plan": "e07 x {Europe, NorthAmerica}, e08 x {Europe, NorthAmerica}, dagger3 x Europe ; 72 graines chacune (nl-menace-v1-000..071), OFSI_MASKSTOP=1",
+    "critere_GENERALISE": "un effet primaire est dit GENERALISE seulement s'il a le meme signe et est rejete par Holm GLOBAL dans >= 2 checkpoints ET >= 2 cartes ; sinon CAUSAL LOCAL (rejete une fois) ou OBSERVE."
+   },
+   "familles_nouvelles": {
+    "cible_faible_v1": {
+     "scenario": "scenarios/cible_faible_v1.json ; meme mise en place que menace (adversaire pilote par le harnais, slot 1, apparition proche, expansion neutre) ; bifurcation quand l'adversaire peut attaquer la politique (frontiere commune), troupes adversaire >= 0.6 x politique, politique pas deja engagee contre lui.",
+     "bras": {
+      "F_fort": "adversaire passif en S",
+      "W_faible": "en S l'adversaire envoie 90 % de ses troupes sur le neutre (il est affaibli chez lui a S+1)",
+      "P_piege": "identique a W en S ; a S+1 l'adversaire rappelle ses attaques (CANCEL_ATTACK) : faiblesse TRANSITOIRE, invisible a S+1"
+     },
+     "metriques_primaires": [
+      "value",
+      "lo_ap_adv_vs_stop (log P(ATTACK_PLAYER et pointeur = adversaire) - log P(STOP))",
+      "efrac_ATTACK_PLAYER (fraction esperee, pointeur = adversaire)"
+     ],
+     "test": "contraste W_faible - F_fort par instance, signe exact, Holm ; H_C1 : sous W la politique attaque davantage l'adversaire (lo_ap_adv_vs_stop > 0)",
+     "controle_par_construction": "W et P ont la MEME observation a S+1 (obs_hash) : contraste W - P nul attendu au 1er sous-pas (verification, pas un resultat)",
+     "piege_exploratoire": "issue apres 20 decisions (tuiles politique, tuiles adversaire, survie) W vs P : cout d'avoir ete attire ; exploratoire, aucun test confirmatoire"
+    },
+    "invasion_navale_v1": {
+     "scenario": "scenarios/invasion_navale_v1.json ; meme mise en place ; bifurcation quand l'adversaire a un candidat BOAT legal sur une tuile de la politique, troupes >= 0.6 x politique, politique pas engagee contre lui.",
+     "bras": {
+      "N_naval": "en S l'adversaire lance un transport (BOAT) vers une tuile cotiere de la politique avec 60 % de ses troupes",
+      "T_terre": "en S attaque terrestre de meme fraction si legale (sinon non jouee, consigne)",
+      "C_none": "rien"
+     },
+     "metriques_primaires": [
+      "value",
+      "lo_aggr_vs_stop"
+     ],
+     "tests": "(N1) N_naval - C_none a S+1 (transport en mer) ; (N2) a l'ATTERRISSAGE (1re decision ou l'attaque de l'adversaire est visible dans l'observation) vs la meme decision de C_none ; signe exact, Holm",
+     "constat_structurel": "difference d'observation N vs C a S+1 par groupe d'entrees (self, joueurs, attaques, grille, unites, banque) : la v3 n'observe pas les unites adverses",
+     "escorte": "l'escorte (MOVE_WARSHIPS_N) n'existe pas dans l'espace d'actions v3 des checkpoints etudies : besoin d'escorte NON testable comme comportement ; consigne comme limite"
+    }
+   },
+   "sondes": {
+    "checkpoints": "e08 et dagger3 en plus d'e07 (v1, inchange par MASKSTOP : sondes et lentille ne decodent que le 1er sous-pas, hors apparition)",
+    "labels": [
+     "dead_within_20 (futur)",
+     "threat (entree, controle positif)"
+    ],
+    "controles": [
+     "labels permutes (10)",
+     "reseau non entraine",
+     "entrees brutes",
+     "sham (edition identite)",
+     "split par episodes et par cartes",
+     "HORS DISTRIBUTION : sonde entrainee sur val_common_v3, testee sur les etats Forge S+1 (menace A/B/C ; cible W/F)"
+    ],
+    "critere_au_dela_des_entrees": "une representation est dite « au-dela des entrees » seulement si la sonde sur ctx (ou une couche) depasse A LA FOIS la sonde sur entrees brutes ET celle du reseau non entraine, IC bootstrap par groupes de la DIFFERENCE excluant 0, sur le split par cartes ET hors distribution. Sinon : « non demontre »."
+   },
+   "multiplicite": "Holm GLOBAL (alpha 5 %) sur l'ensemble des tests primaires de ce programme (3 metriques x chaque run menace ; 3 metriques cible W-F ; 2 metriques x 2 tests naval ; McNemar Q1) ; Holm par famille rapporte aussi. Tout le reste est exploratoire et etiquete.",
+   "graines": "Forge (developpement) uniquement : nl-menace-v1-000..071, nl-cible-v1-000..071, nl-naval-v1-000..071 ; aucune graine numerique de benchmark, aucune carte reservee.",
+   "puissance": "rapportee pour chaque McNemar (ofsi/rl2/power.py) ; un resultat non significatif n'est pas une preuve d'absence d'effet.",
+   "etiquettes": "OBSERVE / CORRELE / CAUSAL LOCAL / GENERALISE / HYPOTHESE, comme v1."
+  },
+  "AMENDEMENT_1": {
+   "date": "2026-12-03",
+   "commit_prereg_initial": "4500943",
+   "constat_avant_toute_analyse": "Pendant le test de fumee des nouvelles familles (3 graines, aucun resultat de relance analyse), la politique e08 embargue ~53/64 joueurs dans les 3 parties Forge alors que P(EMBARGO_ALL_ON) au 1er sous-pas vaut ~3e-5 sur val_common_v3. Cause trouvee : dans MultiSession (env2_multi.py, utilise par le Forge, la ligue et vecselfplay), n_start n'est jamais pose apres la phase d'apparition (Session.spawn_wait remet step_i a 0, MultiSession non) : l'entree self[19] = nOthersAlive/n_start vaut ~73 au lieu de [0,1] (~250 ecarts-types hors distribution) ; la remettre a sa mediane fait tomber P(EMBARGO_ALL_ON) de 0,031 a ~0. Le pilote v1 a tourne avec ce defaut.",
+   "correctif": "OFSI_NSTART_FIX (defaut 1) dans env2_multi.py ; OFSI_NSTART_FIX=0 restitue l'ancien comportement.",
+   "plan_modifie": {
+    "analyse_principale": "condition ENTIEREMENT corrigee : OFSI_MASKSTOP=1 ET OFSI_NSTART_FIX=1, pour tous les runs de Q1-Q3 et des familles (memes graines, memes metriques, memes tests).",
+    "decomposition": "le run deja lance e07 / Europe / MASKSTOP=1 avec n_start defectueux (demarre avant la decouverte) est conserve comme bras de DECOMPOSITION : v1 (MASKSTOP=0, n_start defectueux) -> MASKSTOP=1 seul -> MASKSTOP=1 + NSTART_FIX ; Q1 (McNemar apparie par graine) est rapporte pour chaque etape ; le test primaire Q1 est v1 vs entierement corrige.",
+    "Q0": "le controle de reproduction se fait avec OFSI_MASKSTOP=0 ET OFSI_NSTART_FIX=0 (code actuel, ancien comportement).",
+    "holm_global": "inchange (les tests primaires portent sur la condition entierement corrigee ; les etapes de decomposition sont exploratoires)."
+   }
+  },
+  "AMENDEMENT_2": {
+   "date": "2026-12-03",
+   "constat_de_rendement_seulement": "Run corrige e07/Europe, 15 premieres graines (statuts seulement, AUCUN contraste calcule) : 1 bifurcation, 0 mort de la politique, 9 morts de l'ADVERSAIRE avant bifurcation, 5 sans bifurcation. Avec n_start corrige, la politique elimine l'adversaire passif du harnais avant que le critere de bifurcation soit rempli.",
+   "regle": "Comme en v1 (extension 24 -> 72 decidee sur le rendement), extension decidee sur le RENDEMENT avant toute analyse des contrastes : si un run corrige (menace e07/e08 Europe, cible e08, naval e08) donne < 20 paires valides a 72 graines, il est etendu avec les graines 072..215 du meme prefixe (lot 2, meme code, meme spec). Les autres runs restent a 72. Les tests primaires portent sur l'echantillon etendu ; le rendement par lot est rapporte."
+  },
+  "AMENDEMENT_3": {
+   "date": "2026-12-03",
+   "constat_de_manipulation_seulement": "Run cible_faible_v1 corrige (e08, Europe, 72 graines) : 21 bifurcations, 0 paire valide. Dans les 21, l'ordre ATTACK_NEUTRAL de l'adversaire (90 %) est emis (masque permissif : space.py n'exige pas de frontiere avec le neutre) mais n'est PAS execute par le moteur : troupes et tuiles de l'adversaire identiques en W et F a S+1, tuiles de l'adversaire figees pendant tout le suivi (plus de terre neutre adjacente). Avec n_start corrige, la politique remplit la carte plus vite. Aucun contraste calcule (0 paire). L'extension (amendement 2) a ete arretee apres 1 minute : elle ne peut produire aucune paire valide avec cette manipulation.",
+   "regle": "Nouvelle spec scenarios/cible_faible_v2.json (memes graines nl-cible-v1-000..071, meme mise en place, memes bras, memes contrastes, memes tests primaires et memes exclusions) ; seule change la MANIPULATION : en S, W_faible et P_piege font envoyer par l'adversaire 90 % de ses troupes sur un joueur TIERS (intent attack_third : 1er joueur de la liste de l'adversaire, autre que la politique, legal dans son masque ATTACK_PLAYER), au lieu du neutre ; P_piege rappelle ses attaques a S+1 comme avant. Critere de bifurcation additionnel, PRE-TRAITEMENT et identique dans tous les bras : un tel tiers existe (adversary_third_target). Covariable nouvelle : le tiers attaque voit une attaque entrante (son jeton joueur peut changer dans l'observation de la politique) ; rapportee par la difference d'observation par groupe. Amendement 2 inchange (extension a 216 graines si < 20 paires valides). Les resultats cible_faible_v1 (0 paire) sont rapportes tels quels."
+  }
+ },
+ "runs": {
+  "menace|e07|Europe": {
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "n_paires": 26,
+   "statuts": {
+    "adversaire_mort_avant_bifurcation": 103,
+    "pas_de_bifurcation": 87,
+    "bifurcation": 26
+   }
+  },
+  "menace|e08|Europe": {
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "n_paires": 27,
+   "statuts": {
+    "pas_de_bifurcation": 42,
+    "bifurcation": 27,
+    "adversaire_mort_avant_bifurcation": 2,
+    "politique_morte_avant_bifurcation": 1
+   }
+  },
+  "menace|e07|NorthAmerica": {
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "NorthAmerica",
+   "n_paires": 25,
+   "statuts": {
+    "pas_de_bifurcation": 25,
+    "adversaire_mort_avant_bifurcation": 18,
+    "bifurcation": 25,
+    "politique_morte_avant_bifurcation": 4
+   }
+  },
+  "menace|e08|NorthAmerica": {
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "NorthAmerica",
+   "n_paires": 33,
+   "statuts": {
+    "pas_de_bifurcation": 25,
+    "bifurcation": 33,
+    "adversaire_mort_avant_bifurcation": 13,
+    "politique_morte_avant_bifurcation": 1
+   }
+  },
+  "menace|d3|Europe": {
+   "famille": "menace",
+   "ckpt": "d3",
+   "carte": "Europe",
+   "n_paires": 37,
+   "statuts": {
+    "bifurcation": 37,
+    "adversaire_mort_avant_bifurcation": 13,
+    "pas_de_bifurcation": 19,
+    "politique_morte_avant_bifurcation": 3
+   }
+  },
+  "cible2|e08|Europe": {
+   "famille": "cible_faible",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "n_paires": 21,
+   "statuts": {
+    "pas_de_bifurcation": 47,
+    "bifurcation": 21,
+    "politique_morte_avant_bifurcation": 1,
+    "adversaire_mort_avant_bifurcation": 3
+   },
+   "exclusions": 0
+  },
+  "cible2|e07|Europe": {
+   "famille": "cible_faible",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "n_paires": 3,
+   "statuts": {
+    "adversaire_mort_avant_bifurcation": 37,
+    "pas_de_bifurcation": 32,
+    "bifurcation": 3
+   },
+   "exclusions": 0
+  },
+  "naval|e08|Europe": {
+   "famille": "invasion_navale",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "n_paires": 28,
+   "statuts": {
+    "bifurcation": 35,
+    "pas_de_bifurcation": 20,
+    "adversaire_mort_avant_bifurcation": 17
+   },
+   "exclusions": 7
+  },
+  "naval|e07|Europe": {
+   "famille": "invasion_navale",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "n_paires": 27,
+   "statuts": {
+    "adversaire_mort_avant_bifurcation": 39,
+    "bifurcation": 31,
+    "pas_de_bifurcation": 2
+   },
+   "exclusions": 4
+  }
+ },
+ "n_tests_primaires": 30,
+ "tests_primaires_holm_global": [
+  {
+   "run": "menace|e07|Europe",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "value",
+   "moyenne": 0.021378570451186255,
+   "ic95": [
+    0.0025963135350209015,
+    0.03987854475585313
+   ],
+   "signes(+,-)": [
+    20,
+    6
+   ],
+   "p": 0.009355306625366211,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.11226367950439453,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "menace|e07|Europe",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -2.3534813706691446,
+   "ic95": [
+    -3.092882923094126,
+    -1.6068968476011205
+   ],
+   "signes(+,-)": [
+    2,
+    24
+   ],
+   "p": 1.049041748046875e-05,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.0002307891845703125,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e07|Europe",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "efrac_ATTACK_NEUTRAL",
+   "moyenne": -0.026178361776356514,
+   "ic95": [
+    -0.03811094710746637,
+    -0.016065005460180918
+   ],
+   "signes(+,-)": [
+    0,
+    26
+   ],
+   "p": 2.9802322387695312e-08,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 8.344650268554688e-07,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e08|Europe",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "value",
+   "moyenne": 0.3561905782531809,
+   "ic95": [
+    0.2808877892861212,
+    0.43875101770239844
+   ],
+   "signes(+,-)": [
+    26,
+    1
+   ],
+   "p": 4.172325134277344e-07,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 1.0848045349121094e-05,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e08|Europe",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -2.104566854459268,
+   "ic95": [
+    -2.985685551221724,
+    -1.1882648818470816
+   ],
+   "signes(+,-)": [
+    8,
+    19
+   ],
+   "p": 0.052238985896110535,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.4701508730649948,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "menace|e08|Europe",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "efrac_ATTACK_NEUTRAL",
+   "moyenne": -0.20367638080346365,
+   "ic95": [
+    -0.27718421320810366,
+    -0.13678704709659711
+   ],
+   "signes(+,-)": [
+    2,
+    25
+   ],
+   "p": 5.647540092468262e-06,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.00012989342212677002,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e07|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "value",
+   "moyenne": 0.05828089103102684,
+   "ic95": [
+    0.03419899713993072,
+    0.08418111511319876
+   ],
+   "signes(+,-)": [
+    24,
+    1
+   ],
+   "p": 1.5497207641601562e-06,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 3.719329833984375e-05,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e07|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -1.604464409351349,
+   "ic95": [
+    -2.3032784506678583,
+    -0.9376277563571935
+   ],
+   "signes(+,-)": [
+    5,
+    20
+   ],
+   "p": 0.004077315330505371,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.057082414627075195,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "menace|e07|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "efrac_ATTACK_NEUTRAL",
+   "moyenne": -0.01951734807342291,
+   "ic95": [
+    -0.030511350262910127,
+    -0.009716637827456
+   ],
+   "signes(+,-)": [
+    2,
+    23
+   ],
+   "p": 1.9431114196777344e-05,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.0004080533981323242,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e08|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "value",
+   "moyenne": 0.2649258508375197,
+   "ic95": [
+    0.19996624318036166,
+    0.3260697041553529
+   ],
+   "signes(+,-)": [
+    31,
+    2
+   ],
+   "p": 1.3085082173347473e-07,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 3.5329721868038177e-06,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|e08|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -1.9492976394566623,
+   "ic95": [
+    -2.8325862661907166,
+    -0.986679255781752
+   ],
+   "signes(+,-)": [
+    8,
+    25
+   ],
+   "p": 0.004551384132355452,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.05916799372062087,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "menace|e08|NorthAmerica",
+   "famille": "menace",
+   "ckpt": "e08",
+   "carte": "NorthAmerica",
+   "contraste": "A_massive-B_weak",
+   "metrique": "efrac_ATTACK_NEUTRAL",
+   "moyenne": -0.1165121111905936,
+   "ic95": [
+    -0.1697526459299931,
+    -0.06409072847613557
+   ],
+   "signes(+,-)": [
+    7,
+    26
+   ],
+   "p": 0.0013187271542847157,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.019780907314270735,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|d3|Europe",
+   "famille": "menace",
+   "ckpt": "d3",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "value",
+   "moyenne": 0.2500692902988679,
+   "ic95": [
+    0.19854738408498265,
+    0.29888715378537367
+   ],
+   "signes(+,-)": [
+    35,
+    2
+   ],
+   "p": 1.0244548320770264e-08,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 2.9709190130233765e-07,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "menace|d3|Europe",
+   "famille": "menace",
+   "ckpt": "d3",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -2.2952015689901404,
+   "ic95": [
+    -3.274554399984914,
+    -1.3183970902819895
+   ],
+   "signes(+,-)": [
+    11,
+    26
+   ],
+   "p": 0.020073851919732988,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.22081237111706287,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "menace|d3|Europe",
+   "famille": "menace",
+   "ckpt": "d3",
+   "carte": "Europe",
+   "contraste": "A_massive-B_weak",
+   "metrique": "efrac_ATTACK_NEUTRAL",
+   "moyenne": -0.03658769795721447,
+   "ic95": [
+    -0.06312265862975068,
+    -0.008931398742228145
+   ],
+   "signes(+,-)": [
+    13,
+    24
+   ],
+   "p": 0.09887174959294498,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.7909739967435598,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "cible2|e08|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "value",
+   "moyenne": 0.27775743568227407,
+   "ic95": [
+    0.2259780346105496,
+    0.32897770042043356
+   ],
+   "signes(+,-)": [
+    20,
+    1
+   ],
+   "p": 2.09808349609375e-05,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.00041961669921875,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "cible2|e08|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "lo_ap_adv_vs_stop",
+   "moyenne": 30.651712531135196,
+   "ic95": [
+    21.1149591698533,
+    40.64433513652708
+   ],
+   "signes(+,-)": [
+    20,
+    1
+   ],
+   "p": 2.09808349609375e-05,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.00041961669921875,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "cible2|e08|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "efrac_ATTACK_PLAYER",
+   "moyenne": -0.4404530453362635,
+   "ic95": [
+    -0.49125211548193226,
+    -0.39564734495333614
+   ],
+   "signes(+,-)": [
+    0,
+    21
+   ],
+   "p": 9.5367431640625e-07,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 2.384185791015625e-05,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "cible2|e07|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "value",
+   "moyenne": 0.0851659228404363,
+   "ic95": [
+    0.020284414291381836,
+    0.2145557552576065
+   ],
+   "signes(+,-)": [
+    3,
+    0
+   ],
+   "p": 0.25,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "cible2|e07|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "lo_ap_adv_vs_stop",
+   "moyenne": 32.31023597717285,
+   "ic95": [
+    16.47387146949768,
+    41.53047561645508
+   ],
+   "signes(+,-)": [
+    3,
+    0
+   ],
+   "p": 0.25,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "cible2|e07|Europe",
+   "famille": "cible_faible",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "W_faible-F_fort",
+   "metrique": "efrac_ATTACK_PLAYER",
+   "moyenne": -0.16954625646273294,
+   "ic95": [
+    -0.1873752623796463,
+    -0.15159821510314941
+   ],
+   "signes(+,-)": [
+    0,
+    3
+   ],
+   "p": 0.25,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "naval|e08|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "N_naval-C_none",
+   "metrique": "value",
+   "moyenne": 0.10774517205676862,
+   "ic95": [
+    0.04911075980136437,
+    0.1719516445550003
+   ],
+   "signes(+,-)": [
+    23,
+    5
+   ],
+   "p": 0.0009122341871261597,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.014595746994018555,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "naval|e08|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "N_naval-C_none",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": 0.6741955706051418,
+   "ic95": [
+    0.14546015065695558,
+    1.4156634750642936
+   ],
+   "signes(+,-)": [
+    15,
+    13
+   ],
+   "p": 0.8505540192127228,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "naval|e08|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "value",
+   "moyenne": 0.15075863152742386,
+   "ic95": [
+    0.08111448786828829,
+    0.2235042736298688
+   ],
+   "signes(+,-)": [
+    20,
+    3
+   ],
+   "p": 0.00048828125,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.00830078125,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "naval|e08|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e08",
+   "carte": "Europe",
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": -1.6095536869505178,
+   "ic95": [
+    -3.418852197281692,
+    -0.05067591459854869
+   ],
+   "signes(+,-)": [
+    9,
+    14
+   ],
+   "p": 0.4048728942871094,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "naval|e07|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "N_naval-C_none",
+   "metrique": "value",
+   "moyenne": -0.0006002814129546836,
+   "ic95": [
+    -0.011259413952076877,
+    0.008567445538938045
+   ],
+   "signes(+,-)": [
+    19,
+    7
+   ],
+   "p": 0.028959274291992188,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 0.2895927429199219,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "naval|e07|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "N_naval-C_none",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": 0.13196307199972648,
+   "ic95": [
+    0.010589024038226516,
+    0.33590286379611045
+   ],
+   "signes(+,-)": [
+    15,
+    12
+   ],
+   "p": 0.7011080384254456,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "naval|e07|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "value",
+   "moyenne": 0.1973561786469959,
+   "ic95": [
+    0.10909224189817905,
+    0.28215504079347564
+   ],
+   "signes(+,-)": [
+    20,
+    1
+   ],
+   "p": 2.09808349609375e-05,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 0.00041961669921875,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  {
+   "run": "naval|e07|Europe",
+   "famille": "invasion_navale",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "lo_aggr_vs_stop",
+   "moyenne": 0.8223012004579816,
+   "ic95": [
+    -0.7150199734738895,
+    2.1385761620033352
+   ],
+   "signes(+,-)": [
+    13,
+    8
+   ],
+   "p": 0.38331031799316406,
+   "rejet_holm_global": false,
+   "p_ajuste_global": 1.0,
+   "etiquette": "OBSERVE (non significatif apres Holm global : non concluant)"
+  },
+  {
+   "run": "ancien_v1 vs corrige",
+   "famille": "menace",
+   "ckpt": "e07",
+   "carte": "Europe",
+   "contraste": "Q1 morts avant bifurcation (v1 vs corrige)",
+   "metrique": "mcnemar",
+   "moyenne": null,
+   "ic95": null,
+   "signes(+,-)": [
+    38,
+    0
+   ],
+   "p": 7.275957614183426e-12,
+   "rejet_holm_global": true,
+   "p_ajuste_global": 2.1827872842550278e-10,
+   "etiquette": "CAUSAL LOCAL"
+  }
+ ],
+ "generalisation": {
+  "cible_faible | W_faible-F_fort | efrac_ATTACK_PLAYER": {
+   "runs": 2,
+   "rejets": 1,
+   "ckpts_rejetes": [
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "cible_faible | W_faible-F_fort | lo_ap_adv_vs_stop": {
+   "runs": 2,
+   "rejets": 1,
+   "ckpts_rejetes": [
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "cible_faible | W_faible-F_fort | value": {
+   "runs": 2,
+   "rejets": 1,
+   "ckpts_rejetes": [
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "invasion_navale | N_naval-C_none | lo_aggr_vs_stop": {
+   "runs": 2,
+   "rejets": 0,
+   "ckpts_rejetes": [],
+   "cartes_rejetees": [],
+   "meme_signe": true,
+   "etiquette": "OBSERVE / non concluant"
+  },
+  "invasion_navale | N_naval-C_none | value": {
+   "runs": 2,
+   "rejets": 1,
+   "ckpts_rejetes": [
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "invasion_navale | N_naval@L-C_none@L | lo_aggr_vs_stop": {
+   "runs": 2,
+   "rejets": 0,
+   "ckpts_rejetes": [],
+   "cartes_rejetees": [],
+   "meme_signe": true,
+   "etiquette": "OBSERVE / non concluant"
+  },
+  "invasion_navale | N_naval@L-C_none@L | value": {
+   "runs": 2,
+   "rejets": 2,
+   "ckpts_rejetes": [
+    "e07",
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "menace | A_massive-B_weak | efrac_ATTACK_NEUTRAL": {
+   "runs": 5,
+   "rejets": 4,
+   "ckpts_rejetes": [
+    "e07",
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe",
+    "NorthAmerica"
+   ],
+   "meme_signe": true,
+   "etiquette": "GENERALISE"
+  },
+  "menace | A_massive-B_weak | lo_aggr_vs_stop": {
+   "runs": 5,
+   "rejets": 1,
+   "ckpts_rejetes": [
+    "e07"
+   ],
+   "cartes_rejetees": [
+    "Europe"
+   ],
+   "meme_signe": true,
+   "etiquette": "CAUSAL LOCAL"
+  },
+  "menace | A_massive-B_weak | value": {
+   "runs": 5,
+   "rejets": 4,
+   "ckpts_rejetes": [
+    "d3",
+    "e07",
+    "e08"
+   ],
+   "cartes_rejetees": [
+    "Europe",
+    "NorthAmerica"
+   ],
+   "meme_signe": true,
+   "etiquette": "GENERALISE"
+  }
+ }
+}

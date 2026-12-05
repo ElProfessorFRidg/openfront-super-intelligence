@@ -1,0 +1,12 @@
+{
+ "_doc": "Reference statistique du professeur : memes 48 parties (cartes de DEVELOPPEMENT, graines neuves 52 000 000+), professeur v2 « threats » contre « none » (ancien professeur des demonstrations). Ne touche pas aux cartes reservees a la confirmation (GiantWorldMap, Australia, MiddleEast).",
+ "experiment": {"id": "exp_ref_teacher_n48", "title": "Reference professeur v2 : threats vs none (n=48 appariees)", "hypothesis": "ally_mode=threats survit plus que none (mesure a n=18 : 14/18 contre 5/18, p=0,022) ; a confirmer sur des graines neuves", "priority": 10},
+ "tasks": [
+  {"id": "ref_threats", "kind": "script", "env": {"OFSI_OBS": "v3"},
+   "params": {"script": "ofsi/rl2/eval_big.py", "args": ["--agent", "teacher", "--maps", "Europe,NorthAmerica,Asia", "--bots", "20,100", "--games", "8", "--horizon", "1000", "--workers", "8", "--seed0", "52000000", "--out", "runs/dist_ref_threats/eval.json"], "outputs": ["runs/dist_ref_threats/eval.json"], "output_kind": "dataset"},
+   "req": {"cores": 8, "ram_gb": 8}, "est_cost": 3600, "unit": "seconds", "value": 1.0},
+  {"id": "ref_none", "kind": "script", "env": {"OFSI_OBS": "v3"},
+   "params": {"script": "ofsi/rl2/eval_big.py", "args": ["--agent", "teacher:{}", "--maps", "Europe,NorthAmerica,Asia", "--bots", "20,100", "--games", "8", "--horizon", "1000", "--workers", "8", "--seed0", "52000000", "--out", "runs/dist_ref_none/eval.json"], "outputs": ["runs/dist_ref_none/eval.json"], "output_kind": "dataset"},
+   "req": {"cores": 8, "ram_gb": 8}, "est_cost": 3600, "unit": "seconds", "value": 1.0}
+ ]
+}

@@ -1,0 +1,44 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "naval.eval_issue_transports",
+ "version": "0.1.0",
+ "role": "evaluator",
+ "family": "naval",
+ "status": "spec",
+ "title": "Evaluateur : issue de chaque transport (arrive, coule, annule) a etat egal",
+ "question": "A partir d'un meme etat avec un transport prevu, B (v5 + competence navale) fait-il arriver plus de transports et en perd-il moins que A, a cout en or borne ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": null,
+ "actions": [],
+ "sources": [
+  {"id": "boat_return", "ref": "E/execution/TransportShipExecution.ts:225-262", "token": "boatArriveTroops", "fact": "issue 'arrive' et troupes rendues : comptees par les stats du moteur"},
+  {"id": "warship_target_prio", "ref": "E/execution/WarshipExecution.ts:338-340", "token": "TransportShip ? 0", "fact": "cause principale de l'issue 'coule'"},
+  {"id": "identity_tool", "ref": "R/ofsi/rl2/ofal/naval_track_identity.py:1", "token": "IDENTITE", "fact": "test d'identite du suivi des transports"}
+ ],
+ "visibility": {"profile": "evaluation_hors_ligne", "labels": "aucun"},
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "un transport ennemi a portee d'un navire de guerre est sa cible prioritaire", "sources": ["warship_target_prio"]}
+ ],
+ "preferences": [],
+ "states_useful": [{"id": "U1", "text": "etats authentiques avec un transport prevu et un navire adverse visible"}],
+ "states_useless": [{"id": "X1", "text": "etats sans transport possible (BOAT masque et aucun transport en mer)"}],
+ "alternatives": ["compteur moteur de transports perdus/arrives (stats)"],
+ "parameters": {"seed_block": {"default": "79 M", "origin": "choix"}},
+ "expected_effects": ["un effet nul est un resultat valide"],
+ "success_criteria": [
+  {"metric": "difference_appariee_arrive_moins_coule", "comparator": "IC95 apparie pre-enregistre", "reference": "A = meme etat sans escorte / v5 seul", "tool": "suivi naval (OFSI_NAVAL_TRACK) + test_escort.py naval", "level": "utilite tactique", "primary": true},
+  {"metric": "transports_non_vus", "comparator": "rapporte a part (jamais compte comme sans danger)", "reference": "0", "tool": "naval_summary (non_vus_estimes)", "level": "execution correcte", "primary": false}
+ ],
+ "cases": {
+  "positive": [{"code": "effet_connu", "state": "naval_escorte_v1 bras seul (test_only)", "expect": "coule 3/3 retrouve (controle de l'outil, pas une utilite)"}],
+  "negative": [{"code": "A_contre_A", "state": "meme agent des deux cotes", "expect": "difference nulle"}],
+  "abstention": [{"code": "transport_non_vu", "state": "transport coule avant la premiere observation", "expect": "issue non attribuee, comptee a part"}, {"code": "overrides", "state": "scenario avec infiniteGold/instantBuild", "expect": "aucune mesure d'utilite rendue"}]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats authentiques avec transport et navire adverse visible (graines 79 M)", "tool": "naval_inventory.py"},
+  {"id": "F2", "kind": "controlled", "what": "naval_escorte_v1 (controle d'outil seulement)", "overrides": ["infiniteGold", "instantBuild"], "allowed_for": "test_only", "tool": "neural_lab/forge_naval.py"}
+ ],
+ "measurable_now": ["issues par transport (suivi naval, profil v3/v4)", "compteur moteur arrives/perdus"],
+ "risks": ["danger en route mal mesure (PLAN_VISION_ET_INVASION.md:227)", "etats authentiques avec navires adverses peut-etre rares sur les cartes de developpement"]
+}
