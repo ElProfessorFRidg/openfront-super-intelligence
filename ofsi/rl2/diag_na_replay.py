@@ -37,14 +37,20 @@ class ForcedSpawn:
     """Enveloppe d'agent : remplace le pointeur du PREMIER ordre SPAWN emis en phase d'apparition par celui de la tuile `tile` (doit figurer dans cands["spawn"]) ;
     tile=None : aucune modification (rejeu natif). Tous les autres ordres, et l'appel a l'agent de base, sont inchanges. Journal de suivi en lecture seule
     toutes les `every` decisions (snapshot_row). Les attributs inconnus sont delegues a l'agent de base (t.proposed, etc.)."""
-    def __init__(self, base, tile, S, every=5):
+    def __init__(self, base, tile, S, every=5, census=None, census_every=25):
         self.b, self.tile, self.S, self.applied, self.missing = base, (None if tile is None else int(tile)), S, False, False
         self.every, self.i, self.suivi = every, 0, []
+        self.census, self.census_every = census, census_every       # census() -> dict (commande daemon « census », LECTURE SEULE : unites de TOUS les joueurs par type, MIRV lances, tuiles irradiees)
 
     def act(self, obs, st, costs, cands):
         acts = self.b.act(obs, st, costs, cands)
         if not st.get("spawnPhase") and "self" in st:
-            if self.i % self.every == 0: self.suivi.append(snapshot_row(self.i, st))
+            if self.i % self.every == 0:
+                row = snapshot_row(self.i, st)
+                if self.census is not None and self.i % self.census_every == 0:
+                    try: c = self.census(); row["recensement"] = {"unites": c.get("units"), "mirv_lances": c.get("mirvs"), "irradiees": c.get("fallout"), "vivants": c.get("alive")}
+                    except Exception as e: row["recensement"] = {"erreur": type(e).__name__}
+                self.suivi.append(row)
             self.i += 1
         if self.tile is None or not st.get("spawnPhase") or self.applied: return acts
         sp = cands.get("spawn") or []; idx = [i for i, c in enumerate(sp) if len(c) > 3 and int(c[3]) == self.tile]
@@ -61,11 +67,16 @@ class ForcedSpawn:
 def _job(job):
     """Execute une partie dans le processus travailleur (monkeypatch LOCAL au processus de league.make_agent / league.TeacherAgent pour l'apparition forcee)."""
     spec, cond, agent, tile, horizon, n_trace = job
-    from ofsi.rl2 import eval_big as EB, league as L, space as S
+    from ofsi.rl2 import eval_big as EB, league as L, space as S, env2 as E2
     holder = {}
+    S0 = E2.Session
+    class CapSession(S0):                                      # capture de la Session creee par eval_big.play (aucun changement de comportement)
+        def __init__(self, *a, **kw): super().__init__(*a, **kw); holder["sess"] = self
+    E2.Session = CapSession
+    census = lambda: holder["sess"].e.call("census", fallout=True)
     mk0, TA0 = L.make_agent, L.TeacherAgent                    # enveloppe TOUJOURS posee (natif : tile=None -> journal de suivi seul, ordres inchanges)
-    def mk(spec_, **kw): a = ForcedSpawn(mk0(spec_, **kw), tile, S); holder["w"] = a; return a
-    def TA(*a, **kw): w = ForcedSpawn(TA0(*a, **kw), tile, S); holder["w"] = w; return w
+    def mk(spec_, **kw): a = ForcedSpawn(mk0(spec_, **kw), tile, S, census=census); holder["w"] = a; return a
+    def TA(*a, **kw): w = ForcedSpawn(TA0(*a, **kw), tile, S, census=census); holder["w"] = w; return w
     L.make_agent, L.TeacherAgent = mk, TA
     t0 = time.time(); r = EB.play((spec, agent, horizon, {"trace_decisions": n_trace}))
     w = holder.get("w"); r["_diag"] = {"condition": cond, "force_tile": tile, "force_applique": (w.applied if (w and tile is not None) else None), "force_absente": (w.missing if w else None), "secondes_mur": round(time.time() - t0, 1)}

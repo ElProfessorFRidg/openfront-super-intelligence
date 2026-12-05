@@ -122,6 +122,11 @@ def test_forced_spawn_wrapper():
     assert [x["i"] for x in w3.suivi] == [0, 2]
     row = w3.suivi[0]
     assert row["meneur_tuiles"] == 120 and row["meneur_type"] == "NON_LISTE" and row["meneur_troupes"] == 77 and row["plus_gros_que_moi_listes"] == 2 and row["second_tuiles"] == 40
+    w4 = R.ForcedSpawn(Base(), None, S, every=1, census=lambda: {"units": {"MIRV": 1}, "mirvs": 2, "fallout": 9, "alive": 5}, census_every=2)
+    for _ in range(3): w4.act({}, st, {}, cands)
+    assert [("recensement" in x) for x in w4.suivi] == [True, False, True] and w4.suivi[0]["recensement"] == {"unites": {"MIRV": 1}, "mirv_lances": 2, "irradiees": 9, "vivants": 5}
+    def boom(): raise RuntimeError("x")
+    w5 = R.ForcedSpawn(Base(), None, S, census=boom); w5.act({}, st, {}, cands); assert w5.suivi[0]["recensement"] == {"erreur": "RuntimeError"}
     assert row["ma_part_pm"] == 50.0 and row["part_meneur_pm"] == 120.0 and row["inc_n"] == 1 and row["inc_troupes"] == 5 and row["voisins_n"] == 1 and row["voisins_nations"] == 1 and row["allies_n"] == 1
 
 
