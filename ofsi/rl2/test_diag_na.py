@@ -44,6 +44,18 @@ def test_divergence_persistent_and_padding():
     assert T.padded_hist({"tuiles_hist": [1, 2], "end": "loss_winner_other", "survit": True, "tuiles_finales": 7}, 4) == [1, 2, 7, 7]
 
 
+def test_chutes_brutales_and_mirv_events():
+    p = {"tuiles_hist": [100, 300, 400, 250, 260, 100, 90]}
+    assert T.chutes_brutales(p, land=1000) == [100, 150]                  # 400 -> 250 (k=2 -> decision 100) ; 260 -> 100 (decision 150) ; 300 -> 400 non
+    assert T.chutes_brutales(p, land=1500) == [100]                       # seuil 375 : 400 compte, 260 ignore
+    assert T.chutes_brutales(p, land=2000) == []                          # seuil 500 : aucun
+    from ofsi.rl2 import diag_na_replay as R
+    sv = [{"i": 0, "tick": 1, "tuiles": 10, "ma_part_pm": 1, "part_meneur_pm": 2, "plus_gros_que_moi_listes": 0, "recensement": {"mirv_lances": 0, "irradiees": 5}},
+          {"i": 5, "tick": 2, "tuiles": 9},
+          {"i": 25, "tick": 3, "tuiles": 4, "recensement": {"mirv_lances": 1, "irradiees": 11}}]
+    e = R.mirv_events(sv); assert len(e) == 1 and e[0]["mes_tuiles_avant"] == 10 and e[0]["mes_tuiles_apres"] == 4 and e[0]["delta_irradiees"] == 6 and e[0]["j_etais_le_plus_gros"]
+
+
 def test_strate_and_auc():
     assert [T.strate(v) for v in (0, 6, 7, 21, 22)] == ["<=6", "<=6", "7-21", "7-21", ">21"]
     assert T.auc([3, 4], [1, 2]) == 1.0 and T.auc([1], [1]) == 0.5 and T.auc([], [1]) is None

@@ -85,6 +85,15 @@ def divergence(px, pr, factor=2.0, min_tiles=2000):
     return None
 
 
+def chutes_brutales(p, land, drop=0.20, min_share=0.25):
+    """Signature d'effondrement d'un GROS joueur : intervalles de 25 decisions ou les tuiles baissent d'au moins `drop` alors que l'agent detenait au moins
+    `min_share` de TOUTE la terre (manifeste). Compatible avec une frappe MIRV (verifiee dans le rejeu par le recensement) ou une invasion massive : non distinguable ici."""
+    h = list(p.get("tuiles_hist") or []); out = []
+    for k, (a, b) in enumerate(zip(h, h[1:])):
+        if a >= min_share * land and b <= (1 - drop) * a: out.append(HIST_STEP * (k + 2))
+    return out
+
+
 def strate(n400):
     for lo, hi, lab in STRATES:
         if lo < n400 <= hi: return lab
@@ -306,6 +315,19 @@ def main(argv=None):
         same[m] = {"n": len(S_), "victoires_it3_vs_it2b": paired([P["it3"][s]["win"] for s in S_], [P["it2b"][s]["win"] for s in S_]),
                    "survie_it3_vs_it2b": paired([P["it3"][s]["survit"] for s in S_], [P["it2b"][s]["survit"] for s in S_])}
     A["meme_apparition_it3_it2b"] = same
+    # 9c. domination perdue : max >= 40 % de la terre puis defaite ; chutes brutales (signature MIRV/invasion) par classe d'issue
+    dom = {}
+    for m in MAPS:
+        land = G[m].m["num_land_full"]
+        for ag in AGENTS:
+            rr = [R[ag][s] for s in seeds if R[ag][s]["map"] == m]; d = {}
+            for c in ("victoire", "survie_autre_vainqueur", "mort"):
+                g = [r for r in rr if r["classe"] == c]
+                d[c] = {"n": len(g), "max_>=40%_terre": sum(1 for r in g if r["p"]["tuiles_max_observees"] >= 0.4 * land),
+                        "max_>=40%_et_final_<=60%_du_max": sum(1 for r in g if r["p"]["tuiles_max_observees"] >= 0.4 * land and r["p"]["tuiles_finales"] <= 0.6 * r["p"]["tuiles_max_observees"]),
+                        "au_moins_une_chute_brutale": sum(1 for r in g if chutes_brutales(r["p"], land)), "chutes_total": sum(len(chutes_brutales(r["p"], land)) for r in g)}
+            dom[f"{m}|{ag}"] = d
+    A["domination_perdue"] = dom
     # 10. geographie des cartes (terre par nation)
     import numpy as np
     A["cartes"] = {}

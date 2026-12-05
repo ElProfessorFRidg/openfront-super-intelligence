@@ -123,6 +123,18 @@ def frac_stats(trace_rows, upto=None):
     return {t: {"n": len(v), "frac_med": st.median(v), "frac_q90": q(v, 0.9), "troupes_med": (st.median(tr[t]) if tr.get(t) else None)} for t, v in fr.items()}
 
 
+def mirv_events(sv):
+    """Evenements MIRV vus par le recensement global (lecture seule) : pour chaque hausse du compteur `mirv_lances` entre deux recensements consecutifs,
+    variation de MES tuiles et des tuiles irradiees de la carte, et ma part / celle du meneur juste avant. ASSOCIATION temporelle, la cible n'est pas journalisee."""
+    rows = [r for r in sv if isinstance(r.get("recensement"), dict) and "mirv_lances" in r["recensement"]]; out = []
+    for a, b in zip(rows, rows[1:]):
+        ma, mb = a["recensement"].get("mirv_lances") or 0, b["recensement"].get("mirv_lances") or 0
+        if mb > ma:
+            out.append({"decision": b["i"], "tick": b["tick"], "n": mb - ma, "mes_tuiles_avant": a["tuiles"], "mes_tuiles_apres": b["tuiles"], "delta_irradiees": (b["recensement"].get("irradiees") or 0) - (a["recensement"].get("irradiees") or 0),
+                        "ma_part_pm_avant": a.get("ma_part_pm"), "part_meneur_pm_avant": a.get("part_meneur_pm"), "j_etais_le_plus_gros": a.get("plus_gros_que_moi_listes") == 0})
+    return out
+
+
 def suivi_stats(sv):
     """Course au meneur (journal de suivi) : premiere decision ou je suis le plus gros, duree en tete, rapport max mes tuiles / meneur, etat final."""
     if not sv: return None
@@ -130,7 +142,7 @@ def suivi_stats(sv):
     ratio = [r["tuiles"] / max(1, r["meneur_tuiles"]) for r in sv]
     last = sv[-1]; res = lambda r: (r["troupes"] or 0) / max(1, r["max_troupes"] or 1)
     early = [r for r in sv if r["i"] < 200]
-    return {"n_points": len(sv), "premiere_decision_en_tete": first1, "points_en_tete": n1, "rapport_max_moi_sur_meneur": max(ratio), "rapport_final": ratio[-1],
+    return {"mirv": mirv_events(sv),"n_points": len(sv), "premiere_decision_en_tete": first1, "points_en_tete": n1, "rapport_max_moi_sur_meneur": max(ratio), "rapport_final": ratio[-1],
             "derniere": {k: last[k] for k in ("i", "tick", "tuiles", "meneur_tuiles", "meneur_type", "ma_part_pm", "part_meneur_pm", "seuil_dixiemes", "vivants_autres")},
             "reserve_med_<200": (sorted(res(r) for r in early)[len(early) // 2] if early else None), "pression_inc_sur_troupes_max_<200": (max((r["inc_troupes"] / max(1, r["troupes"] or 1)) for r in early) if early else None),
             "voisins_nations_med_<200": (sorted(r["voisins_nations"] for r in early)[len(early) // 2] if early else None)}
