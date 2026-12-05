@@ -100,10 +100,11 @@ def verdict(h5):
         if h5[k]["rejet_holm"] and h5[k]["sens_cand_meilleur"]:
             if h5[other]["diff"] >= -gf - 1e-12: succes = True; motifs.append(f"{k} rejetee (Holm) dans le sens it3>it2b ; {other} diff {h5[other]['diff']*100:+.1f} pp >= -{gf*100:.0f} pp")
             else: motifs.append(f"{k} rejetee mais {other} degradee de {h5[other]['diff']*100:+.1f} pp < -{gf*100:.0f} pp -> echec du garde-fou")
-    if succes: v = "H5_CONFIRMEE"
+    hid = PLAN.get("id", "H5")
+    if succes: v = f"{hid}_CONFIRMEE"
     else:
         dmin = min(h5[k]["discordance"] for k in nom)
-        v = "H5_NON_CONFIRMEE_INCERTAIN" if dmin < 0.32 else "H5_NON_CONFIRMEE"
+        v = f"{hid}_NON_CONFIRMEE_INCERTAIN" if dmin < 0.32 else f"{hid}_NON_CONFIRMEE"
         if not motifs: motifs.append("aucune co-primaire rejetee dans le sens it3>it2b apres Holm" + (" ; discordance observee < 0,32 : resultat INCERTAIN, pas une egalite" if v.endswith("INCERTAIN") else ""))
     return v, motifs
 
@@ -137,7 +138,14 @@ def run(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--it3"); ap.add_argument("--it2b"); ap.add_argument("--v5"); ap.add_argument("--out"); ap.add_argument("--power", action="store_true")
+    ap.add_argument("--plan-json", help="surcharge du plan (graine, agents, id) pour une autre hypothese pre-enregistree (ex. H6) ; le SHA du plan change")
     a = ap.parse_args(argv)
+    if a.plan_json:
+        ov = json.load(open(a.plan_json)); global PLAN_SHA256
+        for k, v in ov.items():
+            if isinstance(v, dict) and isinstance(PLAN.get(k), dict): PLAN[k] = {**PLAN[k], **v}
+            else: PLAN[k] = v
+        PLAN_SHA256 = hashlib.sha256(json.dumps(PLAN, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if a.power:
         for d in (0.20, 0.32, 0.45): print(f"d={d:.2f} : alpha .05 -> {power_exact(270, d, .10, .05):.4f} ; alpha .025 -> {power_exact(270, d, .10, .025):.4f}")
         return 0
