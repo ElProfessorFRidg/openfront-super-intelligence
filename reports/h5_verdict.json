@@ -1,0 +1,80 @@
+{
+ "plan_sha256": "25c0c757712d7e1dc893fba9b51fd3c774930948b6754d4bac1551c128f97755",
+ "plan": {
+  "schema": "ofsi-prereg-it3-h5-1",
+  "document": "docs/PREREGISTRATION_IT3.md",
+  "seed0": 78000000,
+  "maps": [
+   "Europe",
+   "NorthAmerica",
+   "Asia"
+  ],
+  "bots": [
+   20,
+   100
+  ],
+  "difficulty": "Medium",
+  "games": 45,
+  "horizon": 2500,
+  "n_paires": 270,
+  "alpha_holm": 0.05,
+  "garde_fou_pp": 0.05,
+  "profil": {
+   "obs_profile": "v3",
+   "spawnfeat": "share",
+   "fracs": "fine"
+  },
+  "perf_requis": {
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_PARAMMASK": "1",
+   "OFSI_NSTART_FIX": "1"
+  },
+  "agents": {
+   "it3": "spawngreedy:runs/_snap/spawn_it3_last.pt",
+   "it2b": "spawngreedy:runs/_snap/spawn_it2b_last.pt",
+   "v5": "teacher5"
+  }
+ },
+ "verdict": "H5_NON_CONFIRMEE_INCERTAIN",
+ "motifs": [
+  "aucune co-primaire rejetee dans le sens it3>it2b apres Holm ; discordance observee < 0,32 : resultat INCERTAIN, pas une egalite"
+ ],
+ "it3_vs_it2b": {
+  "victoires": {
+   "n": 270,
+   "tableau_n11_cand_seul_ref_seul_n00": [
+    79,
+    41,
+    38,
+    112
+   ],
+   "taux_cand": 0.4444444444444444,
+   "taux_ref": 0.43333333333333335,
+   "diff": 0.011111111111111112,
+   "discordance": 0.29259259259259257,
+   "p_exact": 0.8221442424521855,
+   "p_holm": 0.8221442424521855,
+   "rejet_holm": false,
+   "sens_cand_meilleur": true
+  },
+  "survie": {
+   "n": 270,
+   "tableau_n11_cand_seul_ref_seul_n00": [
+    158,
+    55,
+    44,
+    13
+   ],
+   "taux_cand": 0.7888888888888889,
+   "taux_ref": 0.7481481481481481,
+   "diff": 0.040740740740740744,
+   "discordance": 0.36666666666666664,
+   "p_exact": 0.31487989103762243,
+   "p_holm": 0.6297597820752449,
+   "rejet_holm": false,
+   "sens_cand_meilleur": true
+  }
+ },
+ "avertissement": "garde-fou -5 pp = seuil ponctuel, PAS une non-inferiorite statistiquement demontree ; un succes valide la RECETTE entiere (volume, distribution, pas SGD), pas l'effet causal des seuls etats tardifs"
+}
