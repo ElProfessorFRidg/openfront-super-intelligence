@@ -16,6 +16,23 @@ class TeacherV2:
         self.reserve, self.send, self.expand, self.defend = reserve, send, expand, defend
         self.ally_mode, self.ally_ratio, self.asked = ally_mode, ally_ratio, {}      # ally_mode: none | threats (joueurs >= ally_ratio x mes troupes) | all      # reserve = fraction de maxTroops gardee ; send/expand = indices de FRACS
         self.hist, self.i, self.last_boat = [], 0, -10**9
+        self.pending, self.events = {}, []                  # SUIVI PASSIF des demandes d'alliance (ne change AUCUNE action) : evenements (contexte a la demande, issue) pour l'etude d'adaptation en cours de partie (MISSION §30)
+
+    ALLY_WINDOW = 12                                          # decisions (12 x 20 ticks = 24 s > 20 s de validite d'une demande)
+
+    def _register_request(self, p, my_troops):
+        rel = p["relation"] if isinstance(p["relation"], int) else {"Hostile": 0, "Distrustful": 1, "Neutral": 2, "Friendly": 3}.get(p["relation"], 2)
+        self.pending[p["id"]] = {"t0": self.i, "type": str(p["type"]).upper(), "rel": int(rel), "ratio": float(min(4.0, p["troops"] / max(1.0, my_troops))), "border": bool(p["border"])}
+
+    def _track_alliances(self, pl):
+        """Resout les demandes en attente : acceptee si le joueur est devenu allie, expiree sinon apres ALLY_WINDOW decisions, abandonnee si le joueur a disparu."""
+        if not self.pending: return
+        by = {q["id"]: q for q in pl}
+        for pid, r in list(self.pending.items()):
+            q = by.get(pid)
+            if q is None: del self.pending[pid]; continue
+            if q["allied"]: self.events.append({**r, "pid": pid, "ok": 1, "dt": self.i - r["t0"]}); del self.pending[pid]
+            elif self.i - r["t0"] >= self.ALLY_WINDOW: self.events.append({**r, "pid": pid, "ok": 0, "dt": self.i - r["t0"]}); del self.pending[pid]
 
     def _slots(self, obs, t):
         pm = obs["ptr_mask"][T[t]]
@@ -34,7 +51,7 @@ class TeacherV2:
         s = st["self"]; troops, mx, gold = s["troops"], max(1, s["maxTroops"]), s["gold"]; u = s["units"]
         self.hist.append(s["tiles"]); stalled = len(self.hist) > 6 and (self.hist[-1] - self.hist[-6]) / max(1, self.hist[-6]) < 0.01
         threat = sum(a["troops"] for a in st["incomingAttacks"] if not a["retreating"]); spare = troops - 1.2 * threat
-        pl = st["players"]; po = S.OFF["players"][0]
+        pl = st["players"]; po = S.OFF["players"][0]; self._track_alliances(pl)
 
         def add(t, ptr=0, par=0):
             if tm[T[t]] and all(x[0] != T[t] for x in out) and len(out) < S.M_SUB: out.append((T[t], int(ptr), int(par))); return True
@@ -47,7 +64,7 @@ class TeacherV2:
                 if not p["canAlly"] or self.i - self.asked.get(p["id"], -10**9) < 160: continue
                 if self.ally_mode == "all" or p["troops"] >= self.ally_ratio * troops:
                     self.asked[p["id"]] = self.i
-                    if add("ALLY_REQUEST", j): break
+                    if add("ALLY_REQUEST", j): self._register_request(p, troops); break
         # 1. diplomatie : accepter une demande venant d'un joueur plus fort
         if self.diplomacy and tm[T["ALLY_REQUEST"]]:
             for j in self._slots(obs, "ALLY_REQUEST"):

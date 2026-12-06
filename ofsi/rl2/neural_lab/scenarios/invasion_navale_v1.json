@@ -1,0 +1,21 @@
+{
+  "dsl_version": 1,
+  "id": "invasion_navale_v1",
+  "family": "invasion_navale",
+  "description": "Meme mise en place que menace_reserve_v1, mais bifurcation quand l'adversaire (PILOTE PAR LE HARNAIS, slot 1) a un candidat BOAT LEGAL sur une tuile de la politique. En S : N_naval = transport (BOAT) de l'adversaire vers cette tuile cotiere avec ~60 % de ses troupes (niveau de grille 0,68) ; T_terre = attaque terrestre de meme fraction si legale (sinon non jouee, consigne) ; C_none = rien. Mesures au 1er sous-pas a S+1 (transport en mer) et a l'ATTERRISSAGE (1re decision du suivi ou une attaque de l'adversaire est presente dans l'observation de la politique) contre la meme decision de C_none. La politique joue librement, RNG commun. Covariable : les troupes de l'adversaire baissent des l'embarquement (visible dans son jeton joueur). L'escorte n'existe pas dans l'espace d'actions v3.",
+  "engine": {"map": "Europe", "bots": 20, "difficulty": "Medium", "overtime": true, "decide_every": 20, "ofsi_fast": "1"},
+  "seeds": {"prefix": "nl-naval-v1-", "n": 72},
+  "agents": {
+    "policy": {"slot": 0, "spawn": "greedy_ptr", "decoding": "sample", "rng": "crc32_par_decision"},
+    "adversary": {"slot": 1, "spawn": {"rule": "nearest_to_policy_spawn", "min_dist": 20}, "behaviour": {"script": "expand_neutral", "fraction": 0.25}}
+  },
+  "setup": {"max_setup_decisions": 150, "min_decision": 8, "bifurcate_when": {"adversary_boat_to_policy": true, "adversary_min_troops_ratio": 0.6, "policy_not_engaging_adversary": true, "policy_alive": true}},
+  "arms": {
+    "N_naval": {"at_S": [{"agent": "adversary", "intent": "boat_to_policy", "target": "policy", "fraction": 0.6}], "after_S1": "passive"},
+    "T_terre": {"at_S": [{"agent": "adversary", "intent": "attack_player", "target": "policy", "fraction": 0.6}], "after_S1": "passive"},
+    "C_none": {"at_S": [], "after_S1": "passive"}
+  },
+  "contrasts": [["N_naval", "C_none"], ["T_terre", "C_none"], ["N_naval", "T_terre"]],
+  "after_bifurcation": {"adversary": "passive"},
+  "observe": {"decisions_after": 1, "follow_decisions": 30, "milestones": [5, 20, 30], "rng_reps": 2}
+}
