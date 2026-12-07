@@ -56,12 +56,26 @@ def pause_before_close(rc=0, force=False):
     except (EOFError, KeyboardInterrupt, OSError): pass
 
 
+def installed_exe(home):
+    """Copie installee de l'EXE. Windows, dossier par defaut (%LOCALAPPDATA%\OFSI) : %LOCALAPPDATA%\Programs\OpenFrontSI\OFSI-Setup.exe,
+    l'emplacement standard des applications par utilisateur (VS Code, Discord...). Un EXE qui se copie dans un dossier de DONNEES puis s'inscrit au
+    demarrage est le schema type d'un cheval de Troie pour Defender (« Trojan:Win32/Bearfoos.A!ml » mesure le 2026-12-07). Sinon : <dossier>/bin."""
+    name = "OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"; root = pathlib.Path(home.root)
+    la = os.environ.get("LOCALAPPDATA", "")
+    if IS_WINDOWS and la and os.path.normcase(os.path.normpath(str(root.parent))) == os.path.normcase(os.path.normpath(la)):
+        return pathlib.Path(la) / "Programs" / "OpenFrontSI" / name
+    return root / "bin" / name
+
+
+def legacy_exe(home): return pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup")
+
+
 def self_exe(home=None):
     """Executable a utiliser pour se relancer (demarrage automatique, superviseur). Si une COPIE stable a ete installee dans le dossier (`bin/OFSI-Setup`),
     on l'utilise : l'EXE telecharge peut etre supprime ou deplace sans casser le demarrage automatique. Sinon : l'executable courant."""
     if FROZEN and home is not None:
-        p = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup")
-        if p.is_file(): return str(p)
+        for p in (installed_exe(home), legacy_exe(home)):                  # nouvel emplacement, puis ancien (installations existantes)
+            if p.is_file(): return str(p)
     return sys.executable
 
 
@@ -69,7 +83,7 @@ def install_self(home):
     """Copie l'EXE en cours d'execution vers `<dossier>/bin/OFSI-Setup(.exe)` (nom stable, sans le code de connexion). Sans effet hors EXE compile."""
     if not FROZEN: return None
     import shutil
-    dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(parents=True, exist_ok=True)
+    dst = installed_exe(home); dst.parent.mkdir(parents=True, exist_ok=True)
     src = pathlib.Path(sys.executable).resolve()
     if src == dst.resolve(): return str(dst)
     for old in dst.parent.glob(dst.name + ".old-*"):                     # anciennes copies mises de cote (plus utilisees apres redemarrage)
@@ -105,7 +119,7 @@ def installed_copy_outdated(home):
     remplace puis redemarre. False hors EXE compile, ou quand l'EXE lance EST la copie installee."""
     if not FROZEN: return False
     import hashlib
-    dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); src = pathlib.Path(sys.executable).resolve()
+    dst = installed_exe(home); src = pathlib.Path(sys.executable).resolve()
     if not dst.is_file(): return True
     if src == dst.resolve(): return False
     inst = (read_json(dst.with_name("OFSI-Setup.build.json"), {}) or {}).get("agent", "")

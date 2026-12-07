@@ -998,3 +998,19 @@ class DiagLaunchCliTests(unittest.TestCase):
             out = io.StringIO()
             with redirect_stdout(out): rc = cli._main(["--home", d, "--json", "diag-launch"])
             self.assertEqual(rc, 0); self.assertIn("autostart_this_account", json.loads(out.getvalue()))
+
+
+class InstalledExeLocationTests(unittest.TestCase):
+    def test_programs_folder_for_default_home_else_bin(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            la = pathlib.Path(d) / "AppData" / "Local"; (la / "OFSI").mkdir(parents=True)
+            with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(la)}):
+                self.assertEqual(core.installed_exe(core.Home(la / "OFSI")), la / "Programs" / "OpenFrontSI" / "OFSI-Setup.exe")   # emplacement standard des applications
+                self.assertEqual(core.installed_exe(core.Home(pathlib.Path(d) / "autre")), (pathlib.Path(d) / "autre").resolve() / "bin" / "OFSI-Setup.exe")
+            # installation existante (ancien bin/) toujours utilisee si la nouvelle copie n'existe pas encore
+            with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.object(core, "FROZEN", True), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(la)}):
+                home = core.Home(la / "OFSI"); old = core.legacy_exe(home); old.parent.mkdir(parents=True); old.write_bytes(b"x")
+                self.assertEqual(core.self_exe(home), str(old))
+                new = core.installed_exe(home); new.parent.mkdir(parents=True); new.write_bytes(b"y")
+                self.assertEqual(core.self_exe(home), str(new))

@@ -147,6 +147,10 @@ def _already_installed(home):
                 print("  Mise a jour : arret propre du worker en cours (checkpoint)...", flush=True)
                 sup.stop_for_restart(home)    # l'ancien superviseur ne doit pas survivre (il relancerait l'ancien worker)
             core.install_self(home); print("  Mise a jour : worker remplace par cette version" + (" (redemarrage)" if was else ""))
+            try:                                                   # le demarrage auto pointe vers l'EXE installe : reinscrit vers le nouvel emplacement
+                au0 = _mod("autostart")
+                if au0.current(home) in ("login", "boot"): au0.apply(home, au0.current(home), False, True)
+            except Exception: pass
     except Exception as e: print(f"  Mise a jour : impossible de remplacer la copie installee ({e})")
     if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker
         print("  Runtime     : incomplet -> reprise de l'installation (Python, PyTorch, Node, moteur ; plusieurs Go, reprenable)...")
