@@ -89,6 +89,9 @@ def stable_seed(x):
 
 
 def make_agent(spec, seed=0, *, device=None, isolate=False):
+    if spec.startswith("ext:"):                                                   # references publiques reimplementees (ofsi/ext) : ext:alphafront[:v19b|:best][:greedy]
+        from ofsi.ext import make_ext_agent
+        return make_ext_agent(spec, seed=seed)
     if spec == "random": return RandomAgent(seed)
     if spec == "teacher2": return TeacherAgent(TeacherV2, seed, ally_mode="none")
     if spec == "teacher_threats": return TeacherAgent(TeacherV2, seed, ally_mode="threats")
