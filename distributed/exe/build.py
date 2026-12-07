@@ -33,11 +33,39 @@ def version_file(name, work):
     f = pathlib.Path(work) / f"version_{name}.txt"; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(txt, encoding="utf-8"); return f
 
 
+MANIFEST = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
+  <assemblyIdentity type="win32" name="OpenFrontSI.{name}" version="{ver}" processorArchitecture="amd64"/>
+  <description>{desc}</description>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application>
+    <supportedOS Id="{{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}}"/>
+    <supportedOS Id="{{1f676c76-80e1-4239-95bb-83d0f6d0da78}}"/>
+  </application></compatibility>
+  <asmv3:application><asmv3:windowsSettings xmlns:ws2="http://schemas.microsoft.com/SMI/2016/WindowsSettings">
+    <ws2:longPathAware>true</ws2:longPathAware>
+  </asmv3:windowsSettings></asmv3:application>
+</assembly>
+"""
+
+
+def manifest_file(name, work):
+    """Manifeste d'application Windows : execution SANS elevation (asInvoker), compatibilite Windows 10/11 declaree, chemins longs.
+    Un programme qui declare ce qu'il est (comme tout logiciel installe proprement) est moins suspect pour les antivirus qu'un EXE muet ;
+    asInvoker garantit aussi qu'il ne demande jamais les droits administrateur par heuristique d'installateur."""
+    from distributed.exe import core
+    v = ".".join((core.EXE_VERSION.split(".") + ["0", "0", "0"])[:4])
+    f = pathlib.Path(work) / f"manifest_{name}.xml"; f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(MANIFEST.format(name=name, ver=v, desc=DESCRIPTIONS.get(name, "OpenFront SI")), encoding="utf-8"); return f
+
+
 def build_one(name, out, work):
     exe_name = f"OFSI-{name}"
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if is_onedir(name) else "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
            "--paths", str(ROOT), "--console", "--exclude-module", "unittest", "--noupx"]                # UPX : compression typique des logiciels malveillants
-    if os.name == "nt": cmd += ["--version-file", str(version_file(name, work))]
+    if os.name == "nt": cmd += ["--version-file", str(version_file(name, work)), "--manifest", str(manifest_file(name, work))]
     for h in HIDDEN if name != "Lite" else LITE_HIDDEN: cmd += ["--hidden-import", h]
     if name == "Lite":                                                                          # taille minimale : ni interface graphique, ni tests, ni pydoc/xml/sqlite
         for m in ("tkinter", "unittest", "pydoc", "xml", "sqlite3", "distutils", "lib2to3", "idlelib", "turtle", "curses", "pdb", "doctest", "distributed.exe.cli", "distributed.exe.manager", "distributed.exe.nativegui", "distributed.worker.worker"): cmd += ["--exclude-module", m]
