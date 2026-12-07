@@ -1693,3 +1693,8 @@ Le verdict a été produit par `ofsi/rl2/e1e3_verdict.py --stage final`, lancé 
   2. La priorité de recherche passe au jeu après l'apparition, c'est-à-dire **E2 (pré-enregistrée, bloc 92 M)**.
   3. Le choix de l'apparition reste un levier secondaire : la porte G2 de perception (93 M) reste pertinente pour la position.
   4. La comparaison avec la référence publique (94 M) est prête.
+
+### 2026-12-07 23:25 UTC — Comparaison avec la référence publique LANCÉE (pré-enregistrée, bloc 94 M)
+- `perf/run_pipeline_ref_publique.sh` (plan `reports/plan_ref_publique.json`, amendements A1 et A2 committés avant la première partie, commit 9cb1f06) : 3 bras (`ext:alphafront:v19b`, `teacher5`, it2b) × (S-ref 90 + S-ofsi 180) = 810 parties. Le SHA de la référence est vérifié au chargement.
+- Aucune analyse intermédiaire. Le verdict sera unique, rendu par `ofsi/ext/ref_verdict.py` après le marqueur `benchmarks/ref94.done`.
+- Ensuite, dans l'ordre : E2 (92 M), puis la porte G2 de perception (93 M).
