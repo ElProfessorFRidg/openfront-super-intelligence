@@ -1667,3 +1667,8 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
 - Perte : environ 1 h 25 de calcul. Les résultats ne changent pas, car les parties sont déterministes et la reprise est vérifiée par le manifeste.
 - Contrôle toutes les 60 min (rappel programmé) pour détecter un nouveau recyclage plus tôt.
 - PC port23 et port22 hors ligne depuis environ 16:00 : `gpu_ppo_it2b_1m_r3` reste prête (mise à jour 67), et la commande en file sur port22 n'est pas exécutée.
+
+### 2026-12-07 21:18 UTC — Second recyclage du conteneur ; notes ChatGPT sans nouveauté
+- Le conteneur a de nouveau été recyclé (à 21:17, `uptime` donnait 0 min) : A2_CTRL était à 49/180. Pipeline relancé avec la reprise automatique.
+- Les deux recyclages (vers 16:47, puis entre 20:16 et 21:17) ont suivi l'arrêt de la dernière attente suivie en arrière-plan. Hypothèse, non vérifiée : sans tâche suivie, la session est jugée inactive et son conteneur est récupéré. Parade : une attente suivie (≤ 2 h) est réarmée à chaque contrôle horaire.
+- Notes ChatGPT (21:17 UTC) : aucune nouvelle ni modifiée (93 inchangées).
