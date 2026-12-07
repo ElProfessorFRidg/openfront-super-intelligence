@@ -34,3 +34,8 @@ Changer les agents, les strates, les graines ou le critère après avoir vu une 
 3. Ajouter `ref_publique` à `reserved.py` ; écrire `reports/plan_ref_publique.json` (paramètres ci-dessus, puissance calculée) et un vérificateur de verdict qui REFUSE tout écart au plan ; committer avant la première partie.
 4. Lancer `perf/run_pipeline_ref_publique.sh` (3 bras, reprise `eval_resume`).
 5. Verdict unique, journal, matrice de preuves.
+
+## Amendement A1 (2026-12-07, 17:10 UTC, AVANT toute partie d'évaluation)
+1. **Test.** McNemar exact **bilatéral** (et non unilatéral, comme indiqué au §3). Une hypothèse Pk n'est confirmée que si Holm la rejette ET que l'écart va dans le sens « candidat > référence ». C'est plus conservateur que le plan initial et cohérent avec `ofsi/rl2/power.py` et les verdicts H5/H6. Puissance exacte au premier seuil de Holm (α = 0,025), n = 270, discordance 0,30 : **0,756 pour +10 points, 0,990 pour +15 points**.
+2. **Garde-fou.** Si le compteur d'actions nulles de la référence manque des résultats (`agent_diag` absent), le verdict est « NON INTERPRÉTABLE ». Les erreurs techniques de la référence sont comptées comme des défaites et entrent dans le garde-fou de 2 %. Une erreur d'un candidat provoque un REFUS et une reprise à l'identique.
+3. **Artefacts figés** (branche `ext-alphafront`, commit `5979b99`, PR n°6) : `reports/plan_ref_publique.json`, vérificateur `ofsi/ext/ref_verdict.py` (15 tests synthétiques ; refus pour agent, arbre modifié, graine hors plan, partie manquante, drapeaux de perf, identité moteur, carte ou bloc interdit), pipeline `perf/run_pipeline_ref_publique.sh`. Fichiers produits : `benchmarks/ref94_{ref,v5,it2b}_{sref_n90,sofsi_n180}.json`.
