@@ -16,6 +16,7 @@ import { installViewless } from "./viewless.mts";
 import { installTicks, ticksInfo } from "./ticks.mts";
 import { createHash } from "crypto";
 import { views4, boatTrack } from "./views4.mts";      // OPT-IN (OFSI_OBS=v4 / suivi des transports) : commandes NOUVELLES, lecture seule ; aucune commande existante modifiee
+import { spawnView, spawnRaw } from "./spawnview.mts";   // OPT-IN (OFSI_SPAWNVIEW=v5) : commandes NOUVELLES, lecture seule (adapter/spawnview.mts)
 import { warshipDst, warshipsInfo } from "./escort.mts";   // OPT-IN (OFSI_ESCORT=1) : commandes NOUVELLES, lecture seule (adapter/escort.mts)
 if (fast("view")) installViewless();   // OFSI_FAST=view : calculs de presentation du moteur neutralises (adaptateur seulement, voir viewless.mts)
 installTicks();   // OFSI_TICKS (defaut : aucune) : surcharges a resultats identiques des noyaux de simulation (voir ticks.mts)
@@ -169,6 +170,8 @@ rl.on("line", (line) => { chain = chain.then(async () => {
       case "views4": out({ id: req.id, ok: true, v: views4(env, req.agent ?? 0, { loc: req.loc ?? null, locSide: req.locSide, maxNaval: req.maxNaval, size: req.size }) }); break;   // profil v4 (adapter/views4.mts)
       case "boat_track": out({ id: req.id, ok: true, t: boatTrack(env, req.agent ?? 0) }); break;   // suivi des transports (adapter/views4.mts)
       case "warship_dst": out({ id: req.id, ok: true, cands: warshipDst(env, req.agent ?? 0, req.boats ?? [], { max: req.max, nHome: req.nHome, rTarget: req.rTarget, rRoute: req.rRoute }) }); break;   // escorte (adapter/escort.mts)
+      case "spawn_view": out({ id: req.id, ok: true, v: spawnView(env, { tiles: req.tiles ?? [], size: req.size, prior: !!req.prior, depthMax: req.depthMax }) }); break;   // perception pre-apparition sv5 (OPT-IN, adapter/spawnview.mts)
+      case "spawn_raw": out({ id: req.id, ok: true, v: spawnRaw(env) }); break;   // TEST/ORACLE : entrees autorisees brutes (adapter/spawnview.mts)
       case "warships_info": out({ id: req.id, ok: true, ws: warshipsInfo(env, req.agent ?? 0) }); break;   // TEST/AUDIT : etat de mes navires de guerre (adapter/escort.mts)
       case "selftest_noise": { // provoque du bruit sur stdout (regression : AllianceExtensionExecution.console.info)
         console.info("[AllianceExtensionExecution] Player x or y is not alive"); console.table({ a: 1 }); process.stdout.write("[bruit direct]\n"); out({ id: req.id, ok: true, noise_sent: 3 }); break; }
