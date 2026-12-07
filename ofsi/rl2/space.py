@@ -38,6 +38,21 @@ def param_valid_table():
     v[T["EMOJI"]] = [i < len(EMOJI_IDX) for i in range(len(FRACS))]
     return v
 USES_PARAM = np.zeros(NT, bool); USES_PARAM[list(PARAM_TYPES)] = True
+_PV = None
+def param_violation(t, par):
+    """STR-082 : vrai si un parametre ENTIER (indice de la tete de parametres) est hors du domaine legal du type t (param_valid_table) ; flottant (professeur a ratio continu) ou None : jamais.
+    Compteur `mask_viol_param` (env2/ppo2/eval_big) DISTINCT des echecs de decodage (`invalid_exec`) : un indice hors domaine qui ne fait pas planter le decodeur reste visible."""
+    global _PV
+    if par is None or isinstance(par, float) or not USES_PARAM[t]: return False
+    if _PV is None: _PV = param_valid_table()
+    p = int(par); return not (0 <= p < len(_PV[t]) and _PV[t][p])
+# --- MASQUES EXACTS (OPT-IN : OFSI_MASKFIX=1 ; defaut OFF = masques legacy STRICTEMENT inchanges, benchmarks/checkpoints reproduits) -------------------------------------------
+#   ATTACK_NEUTRAL : legal seulement si une tuile neutre (terra nullius, terre franchissable) touche ma frontiere (self.neutralFront, adapter/state2.mts = test de AttackExecution) ;
+#                    sans elle le moteur fait retreat() a l'init : ordre NUL (STR-002/085 : cible_faible_v1 e08, 21/21 ordres sans effet, aucune frontiere neutre).
+#   DELETE_UNIT    : unite sur MON territoire ET sur terre (unit.delOk) ET cooldown expire (win.canDeleteUnit) : conditions de DeleteUnitExecution.init (navires en mer refuses, 0/13 acceptes).
+# Exige l'adaptateur lance avec la MEME variable (le daemon herite de l'environnement) ; champ absent -> RuntimeError (jamais de repli silencieux sur le masque legacy).
+# Changer le defaut exige une evaluation appariee pre-enregistree (le masque change les distributions comparees).
+MASKFIX = os.environ.get("OFSI_MASKFIX", "0") == "1"
 NO_PTR = {T["STOP"], T["ATTACK_NEUTRAL"], T["EMBARGO_ALL_ON"], T["EMBARGO_ALL_OFF"]}
 BUILD_KINDS = ["City", "Port", "Defense Post", "Factory", "SAM Launcher", "Missile Silo"]
 UNIT_T = ["Transport", "Warship", "Port", "Atom Bomb", "Hydrogen Bomb", "Trade Ship", "Missile Silo", "Defense Post", "SAM Launcher", "City", "MIRV", "Train", "Factory"]
@@ -159,7 +174,9 @@ def build_obs(st, costs, cands, ctx):
     P = lambda key: np.array([bool(p[key]) for p in pl] + [False] * (N_PLAYERS - len(pl)), bool)
     notal = np.array([not p["allied"] for p in pl] + [False] * (N_PLAYERS - len(pl)), bool)
     ok_troops = troops > 2000
-    if ok_troops: tm[T["ATTACK_NEUTRAL"]] = True
+    if MASKFIX and ("neutralFront" not in s or any("delOk" not in x for x in myu)):
+        raise RuntimeError("OFSI_MASKFIX=1 mais l'etat ne contient pas neutralFront/delOk : lancer l'adaptateur avec OFSI_MASKFIX=1 (adapter/state2.mts)")
+    if ok_troops and (not MASKFIX or s["neutralFront"]): tm[T["ATTACK_NEUTRAL"]] = True
     if ok_troops: ptr("ATTACK_PLAYER", "players", P("border") & P("canAttack") & notal)
     if ok_troops and s["boats"] < s["boatsMax"] and troops > 5000: ptr("BOAT", "boat")
     for k in BUILD_KINDS:
@@ -172,7 +189,8 @@ def build_obs(st, costs, cands, ctx):
     if u.get("Warship", 0) > 0: ptr("MOVE_WARSHIPS", "warship")
     if ESCORT: ptr(ESC_TYPE, ESC_DOM, np.array([c["nShips"] > 0 for c in cands.get(ESC_DOM, [])[:ESC_NDST]] + [False] * ESC_NDST, bool)[:ESC_NDST])      # legal ssi le moteur deplacerait >= 1 navire
     ptr("CANCEL_ATTACK", "myatt", np.array([not a["retreating"] for a in st["outgoingAttacks"][:8]] + [False] * 8, bool)[:8])
-    ptr("CANCEL_BOAT", "myboat"); ptr("DELETE_UNIT", "myunit", np.array([x["type"] not in ("Transport", "Trade Ship", "Train") for x in myu] + [False] * N_UNITS, bool)[:N_UNITS])
+    del_ok = (lambda x: bool(x["delOk"]) and bool(w.get("canDeleteUnit", True))) if MASKFIX else (lambda x: True)
+    ptr("CANCEL_BOAT", "myboat"); ptr("DELETE_UNIT", "myunit", np.array([x["type"] not in ("Transport", "Trade Ship", "Train") and del_ok(x) for x in myu] + [False] * N_UNITS, bool)[:N_UNITS])
     ptr("ALLY_REQUEST", "players", P("canAlly") | P("incomingRequest")); ptr("ALLY_REJECT", "players", P("incomingRequest"))
     ptr("ALLY_EXTEND", "players", P("allied")); ptr("ALLY_BREAK", "players", P("canBreak")); ptr("TARGET_PLAYER", "players", P("canTarget"))
     if gold > 0: ptr("DONATE_GOLD", "players", P("canDonateGold"))

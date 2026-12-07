@@ -7,6 +7,10 @@ import numpy as np
 REG = pathlib.Path(__file__).resolve().parents[2] / "registry" / "maps_official.json"
 # Cartes de VALIDATION (INEDITES a l'entrainement) : 2 cartes vedettes continentales + 1 monde alternatif + 2 grandes cartes variees.
 HOLDOUT_MAPS = ["Asia", "SouthAmerica", "GiantWorldMap", "Australia", "MiddleEast"]
+# ATTENTION (2026-12-07) : HOLDOUT_MAPS = exclusion d'ENTRAINEMENT, pas « cartes inedites ». Asia et SouthAmerica sont deja CONSOMMEES en evaluation de developpement (sel75/sel78/H6/E1E3) ;
+# seules FINAL_RESERVED_MAPS (ofsi/rl2/reserved.py) restent reservees a la confirmation finale. La liste n'est PAS modifiee (specs des entrainements/evaluations en cours inchangees).
+from ofsi.rl2.reserved import FINAL_RESERVED_MAPS, DEV_EVAL_MAPS
+assert set(HOLDOUT_MAPS) == set(DEV_EVAL_MAPS) | set(FINAL_RESERVED_MAPS), "HOLDOUT_MAPS doit rester l'union des cartes d'evaluation de developpement et des cartes finales"
 # Cartes d'ENTRAINEMENT : vedettes (World, Europe, NorthAmerica, Africa) + cartes continentales/grandes variees ; World4000 inclus quand le debit le permet (cout mesure : voir journal).
 TRAIN_MAPS = ["World", "Europe", "NorthAmerica", "Africa", "Britannia", "Oceania", "Iceland", "BlackSea", "Aegean", "Pangaea", "Caucasus", "Canada"]
 # Etapes : (nombre de bots, poids des cartes grandes). Les bots s'ajoutent aux nations par defaut de la carte.
