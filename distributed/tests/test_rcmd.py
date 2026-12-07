@@ -83,3 +83,12 @@ class RemoteEnable(RCmd):
         with self.assertRaises(HTTPError): self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": True, "pin": "secret-123"})
         self.assertTrue(self.events("remote_command_enable_denied"))
         self.adm.post(f"/api/v1/x/rcmd/{self.wid}/enable", {"on": False})                                                              # desactiver : toujours permis
+
+
+class NoBackdoorPattern(unittest.TestCase):
+    def test_powershell_without_bypass_and_code_on_stdin(self):
+        """Antivirus : jamais « -ExecutionPolicy Bypass » ni le code en argument (motif de porte derobee -> quarantaine de l'EXE)."""
+        from distributed.worker.remote_cmd import _cmd
+        argv, inp = _cmd("powershell", "Get-Date", None)
+        self.assertNotIn("Bypass", argv); self.assertNotIn("Get-Date", argv); self.assertEqual(inp, "Get-Date")
+        argv, inp = _cmd("sh", "echo x", None); self.assertNotIn("echo x", argv); self.assertEqual(inp, "echo x")

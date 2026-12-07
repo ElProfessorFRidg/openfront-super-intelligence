@@ -34,13 +34,16 @@ def set_enabled(w, on, log=print):
 
 
 def _cmd(kind, code, w):
-    if kind == "powershell": return ["powershell.exe" if os.name == "nt" else "pwsh", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", code]
-    if kind == "cmd": return ["cmd.exe", "/d", "/c", code]
-    if kind == "sh": return ["/bin/sh", "-c", code]
+    """(argv, texte envoye sur l'entree standard). Le code passe par l'ENTREE STANDARD, pas par la ligne de commande, et PowerShell est lance sans
+    contournement de strategie (-ExecutionPolicy Bypass inutile pour -Command) : « powershell cache + Bypass + code en argument » est exactement le motif
+    que Windows Defender associe aux portes derobees (quarantaine de l'EXE, 2026-12-07)."""
+    if kind == "powershell": return ["powershell.exe" if os.name == "nt" else "pwsh", "-NoProfile", "-NonInteractive", "-Command", "-"], code
+    if kind == "cmd": return ["cmd.exe", "/d", "/c", code], None                        # cmd ne lit pas un script sur l'entree standard sans invite
+    if kind == "sh": return ["/bin/sh", "-s"], code
     if kind == "python":
         py = str(getattr(w, "python", "") or "")                           # meme interpreteur que les taches (runtime)
         if not py or (getattr(sys, "frozen", False) and os.path.normcase(py) == os.path.normcase(sys.executable)): raise RuntimeError("aucun Python de runtime sur ce PC (installer le moteur)")
-        return [py, "-c", code]
+        return [py, "-"], code
     raise ValueError(f"type de commande inconnu : {kind}")
 
 
@@ -65,7 +68,8 @@ class RemoteCmd:
         self.log(f"commande a distance {req['id']} ({kind}, {len(code)} car., {to} s max) : {code[:200]!r}")
         t0 = time.time(); res = {"status": "error", "output": "", "exit_code": None}
         try:
-            p = subprocess.run(_cmd(kind, code, self.w), capture_output=True, timeout=to, cwd=str(self.w.pkg), stdin=subprocess.DEVNULL, **hidden_kwargs())
+            argv, inp = _cmd(kind, code, self.w)
+            p = subprocess.run(argv, capture_output=True, timeout=to, cwd=str(self.w.pkg), **({"input": (inp + "\n").encode("utf-8")} if inp is not None else {"stdin": subprocess.DEVNULL}), **hidden_kwargs())
             out = (p.stdout or b"") + (b"\n--- stderr ---\n" + p.stderr if p.stderr else b"")
             res = {"status": "done", "exit_code": p.returncode, "output": out[-MAX_OUT:].decode("utf-8", "replace") if len(out) > MAX_OUT else out.decode("utf-8", "replace"), "truncated": len(out) > MAX_OUT}
         except subprocess.TimeoutExpired as e:

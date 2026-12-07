@@ -13,10 +13,31 @@ HIDDEN = ["distributed.exe.connect", "distributed.exe.launchdiag", "distributed.
 def is_onedir(name): return os.name == "nt" and name == "Worker"       # un service Windows ne peut PAS etre un EXE onefile : le SCM est attache au processus parent du bootloader
 
 
+DESCRIPTIONS = {"Setup": "Installation et configuration du worker OpenFront SI", "Worker": "Worker de calcul OpenFront SI", "Manager": "Gestionnaire local OpenFront SI",
+                "Connect": "Connexion au coordinateur OpenFront SI", "Updater": "Mise a jour OpenFront SI", "Lite": "Amorceur OpenFront SI"}
+
+
+def version_file(name, work):
+    """Ressource de version Windows (editeur, produit, description, nom d'origine). Un EXE sans ces informations est juge plus suspect par les
+    antivirus (heuristiques « fichier anonyme ») ; elles apparaissent aussi dans Proprietes > Details."""
+    from distributed.exe import core
+    v = [int(x) for x in (core.EXE_VERSION.split(".") + ["0", "0", "0"])[:4]]; vs = ".".join(map(str, v)); exe = f"OFSI-{name}.exe"
+    txt = f"""VSVersionInfo(
+  ffi=FixedFileInfo(filevers={tuple(v)}, prodvers={tuple(v)}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[StringFileInfo([StringTable('040C04B0', [StringStruct('CompanyName', 'OpenFront Super Intelligence (projet open source)'),
+    StringStruct('FileDescription', {DESCRIPTIONS.get(name, 'OpenFront SI')!r}), StringStruct('FileVersion', {vs!r}),
+    StringStruct('InternalName', {('OFSI-' + name)!r}), StringStruct('LegalCopyright', 'Projet open source OpenFront SI'),
+    StringStruct('OriginalFilename', {exe!r}), StringStruct('ProductName', 'OpenFront SI'), StringStruct('ProductVersion', {vs!r})])]),
+    VarFileInfo([VarStruct('Translation', [1036, 1200])])])
+"""
+    f = pathlib.Path(work) / f"version_{name}.txt"; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(txt, encoding="utf-8"); return f
+
+
 def build_one(name, out, work):
     exe_name = f"OFSI-{name}"
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if is_onedir(name) else "--onefile", "--name", exe_name, "--distpath", str(out), "--workpath", str(work / name), "--specpath", str(work / name),
-           "--paths", str(ROOT), "--console", "--exclude-module", "unittest"]
+           "--paths", str(ROOT), "--console", "--exclude-module", "unittest", "--noupx"]                # UPX : compression typique des logiciels malveillants
+    if os.name == "nt": cmd += ["--version-file", str(version_file(name, work))]
     for h in HIDDEN if name != "Lite" else LITE_HIDDEN: cmd += ["--hidden-import", h]
     if name == "Lite":                                                                          # taille minimale : ni interface graphique, ni tests, ni pydoc/xml/sqlite
         for m in ("tkinter", "unittest", "pydoc", "xml", "sqlite3", "distutils", "lib2to3", "idlelib", "turtle", "curses", "pdb", "doctest", "distributed.exe.cli", "distributed.exe.manager", "distributed.exe.nativegui", "distributed.worker.worker"): cmd += ["--exclude-module", m]

@@ -28,7 +28,9 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/exe.yml
       - name: PyInstaller
-        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: '1'       # chargeur recompile depuis les sources : le chargeur precompile, commun a beaucoup de logiciels malveillants, est signale par les antivirus
+        run: python -m pip install --disable-pip-version-check --no-binary pyinstaller pyinstaller==6.22.3
       - name: Compiler OFSI-Setup seul
         run: python -m distributed.exe.build --out dist-rapide --only Setup --no-smoke
       - uses: actions/upload-artifact@v7
@@ -71,7 +73,9 @@ jobs:
       - name: Worker regression (Ed25519, bundles)
         run: python -m unittest distributed.tests.test_units -v
       - name: Install PyInstaller
-        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: '1'       # chargeur recompile depuis les sources : le chargeur precompile, commun a beaucoup de logiciels malveillants, est signale par les antivirus
+        run: python -m pip install --disable-pip-version-check --no-binary pyinstaller pyinstaller==6.22.3
       - name: Ephemeral Ed25519 key (exercises bundle signature verification)
         run: |
           python -c "import os; from distributed.common import ed25519; sk = os.urandom(32); open('ci_sk.hex','w').write(sk.hex()); open('ci_pk.hex','w').write(ed25519.public_key(sk).hex())"
@@ -247,7 +251,9 @@ jobs:
         with:
           python-version: '3.13.13'
       - name: Install PyInstaller
-        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: '1'       # chargeur recompile depuis les sources : le chargeur precompile, commun a beaucoup de logiciels malveillants, est signale par les antivirus
+        run: python -m pip install --disable-pip-version-check --no-binary pyinstaller pyinstaller==6.22.3
       - name: Python autonome 3.13 (python-build-standalone, SHA256SUMS verifie)
         shell: python
         env:
