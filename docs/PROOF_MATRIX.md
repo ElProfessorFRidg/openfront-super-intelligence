@@ -2,6 +2,24 @@
 
 > **Mise à jour partielle du 2026-12-07** (branche de travail, aucune partie jouée) : §12, §16, §20, R7 et R9 réconciliés avec le code ; le reste de la matrice garde la base 23ee51b et est **PÉRIMÉ** d'après `python ofsi/proof_check.py` (fraîcheur calculée : fichiers `ofsi/`/`adapter/` modifiés depuis la base). Les preuves par sous-exigence sont dans `docs/str_subreq.json` (STR-083 §D). Triage des notes ouvertes : `docs/TRIAGE_STR_2026-12-07.md`.
 
+## Mise à jour 2026-12-07 (16:20 UTC) — résultats mesurés depuis la base 23ee51b
+
+Chaque chiffre est recopié de sa source et n'a pas été recalculé ici ; rien ne relève un statut à PASS pour une capacité d'intelligence.
+
+| Exigence / question | Mesure (source) | Statut |
+|---|---|---|
+| Progression neuronale par imitation (it2, it2b, e08) vs v5, 108 paires, graines 75 M | survie v5 97 > it2b 82 > it2 = e08 76 ; victoires v5 57 > it2b 46 > e08 42 > it2 40 ; it2 vs v5 survie p = 0,0005 ; règles séquentielles H1–H4 : « continuer », aucun succès (`reports/pipeline_it2*_compare.txt`, JOURNAL 2026-12-04) | **NÉGATIF / NON DÉMONTRÉ** |
+| H5 : it3 (DAgger long) > it2b, 270 paires, graines 78 M, pré-enregistré | victoires 120 vs 117/270 (p = 0,822), survie 213 vs 202 (Holm 0,630) → **NON CONFIRMÉE, incertain** (`reports/h5_verdict.json`) | **NON DÉMONTRÉ** |
+| Élève vs professeur v5 (exploratoire, 78 M) | it3 vs v5 : victoires 120 vs 131 (p = 0,30) ; **survie 213 vs 237 (p brut = 0,0056)** : v5 meilleur en survie (JOURNAL 2026-12-05) | **v5 non battu** |
+| H6 : PPO local u782 (200 192 décisions, CPU) > it2b, 270 paires, graines 90 M, pré-enregistré | victoires **81 vs 109/270, Holm p = 0,013, PPO PIRE** ; survie 191 vs 195 (p = 0,77) (`reports/h6_verdict.json`) | **NÉGATIF significatif** |
+| Spawn vs jeu post-spawn (E1/E3, STR-087/088), graines 91 M, pré-enregistré | bras NA1, NA2, A0/A1/B0_CTRL terminés (bruts committés, **non analysés**) ; B1_CTRL, A2_CTRL en cours ; verdict unique `e1e3_verdict.py --stage final` en attente | **EN COURS** |
+| Perception riche sv5 (STR-089/090), pilote hors ligne | porte G1 (prédiction) : ΔMSE +0,017 [0,008 ; 0,027] et +0,021 [0,008 ; 0,034] (2 graines) → GO ; choix d'apparition indiscernable du contrôle ; G2 (270 paires, 93 M) pré-enregistrée, non jouée (`reports/programme_perception/pilote_sv5/`) | **PARTIEL (proxy hors ligne)** |
+| CUDA / calcul distribué sur PC réel | PC Windows RTX 5060 (sti2d-port23) : tâche `ppo_train` CUDA réelle exécutée via le coordinateur (r2 : 17 mises à jour ; r3 : 67 mises à jour, 60 032 décisions, checkpoint `c390e80a…`) ; échecs de profil OFSI_FRACS diagnostiqués et corrigés à distance (JOURNAL 2026-12-07) | **PARTIEL : exécution CUDA prouvée, aucune évaluation de force** |
+| Références publiques | inchangé : aucun match exécuté contre un agent public (licences / dépendance LLM, `docs/RESEARCH_REGISTRY.md`) | **BLOQUÉ / NON FAIT** |
+| Graines/cartes finales (82 M+, GiantWorldMap/Australia/MiddleEast) | jamais consommées | réservées |
+
+**Lecture d'ensemble.** Au 2026-12-07, le seul gain de force confirmé du projet reste le professeur scripté v5 > v2. Aucune variante neuronale (BC, DAgger, PPO) ne bat v5. Le PPO CPU a dégradé it2b de façon significative. Les prochaines décisions dépendent du verdict E1/E3 : il dira si le déficit vient de l'apparition ou du jeu.
+
 Légende : **PASS** = exigence satisfaite ET mesurée ; **PARTIEL** = une partie existe/est mesurée ; **NON FAIT** = aucun code ; **BLOQUÉ** = impossible avec les ressources actuelles (raison donnée). **EXPLORATOIRE** = p-value obtenue sur graines de SÉLECTION déjà consommées, sans correction de multiplicité : sert à trier, jamais à conclure.
 Règles : un statut ne monte que sur une MESURE reproductible citée (fichier + commande) ; « le code existe » ne vaut jamais PASS pour une capacité d'intelligence ; un statut ne descend qu'avec sa justification (tableau « Changements de statut »). Fichier maintenu à la main ; chaque chiffre ci-dessous a été relu dans sa source (JOURNAL, rapport ou JSON de `benchmarks/`). Les comptes de victoires/survies et les McNemar exacts des comparaisons à horizon 2500 ont été **recalculés le 2026-12-03 depuis les JSON** (lecture seule, aucune partie jouée) et concordent avec le JOURNAL, sauf mention contraire dans « Contradictions ».
 Commande de vérification d'une comparaison : `python ofsi/rl2/compare_big.py benchmarks/<REF>.json benchmarks/<CAND>.json [--mde 0.15]` (refuse désormais deux horizons ou deux profils différents).
