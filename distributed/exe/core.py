@@ -62,8 +62,9 @@ def installed_exe(home):
     demarrage est le schema type d'un cheval de Troie pour Defender (« Trojan:Win32/Bearfoos.A!ml » mesure le 2026-12-07). Sinon : <dossier>/bin."""
     name = "OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"; root = pathlib.Path(home.root)
     la = os.environ.get("LOCALAPPDATA", "")
-    if IS_WINDOWS and la and os.path.normcase(os.path.normpath(str(root.parent))) == os.path.normcase(os.path.normpath(la)):
-        return pathlib.Path(la) / "Programs" / "OpenFrontSI" / name
+    same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))      # realpath : chemin court (RUNNER~1) = chemin long
+    if IS_WINDOWS and la and same(str(root.parent), la):
+        return pathlib.Path(os.path.realpath(la)) / "Programs" / "OpenFrontSI" / name
     return root / "bin" / name
 
 

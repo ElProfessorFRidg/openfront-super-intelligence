@@ -1006,7 +1006,7 @@ class InstalledExeLocationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             la = pathlib.Path(d) / "AppData" / "Local"; (la / "OFSI").mkdir(parents=True)
             with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(la)}):
-                self.assertEqual(core.installed_exe(core.Home(la / "OFSI")), la / "Programs" / "OpenFrontSI" / "OFSI-Setup.exe")   # emplacement standard des applications
+                self.assertEqual(core.installed_exe(core.Home(la / "OFSI")), pathlib.Path(os.path.realpath(la)) / "Programs" / "OpenFrontSI" / "OFSI-Setup.exe")   # emplacement standard des applications
                 self.assertEqual(core.installed_exe(core.Home(pathlib.Path(d) / "autre")), (pathlib.Path(d) / "autre").resolve() / "bin" / "OFSI-Setup.exe")
             # installation existante (ancien bin/) toujours utilisee si la nouvelle copie n'existe pas encore
             with mock.patch.object(core, "IS_WINDOWS", True), mock.patch.object(core, "FROZEN", True), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(la)}):
