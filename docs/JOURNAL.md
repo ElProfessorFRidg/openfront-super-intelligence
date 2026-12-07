@@ -1642,3 +1642,12 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
   - redémarrage propre du superviseur et du worker par une tâche planifiée ponctuelle, supprimée ensuite ;
   - vérification que le worker relancé voit bien `fine` et `share`.
 - **Relance** : `gpu_ppo_it2b_1m_r2` (profil de tâche `OFSI_OBS=v3`) tourne sur CUDA à environ 46 décisions/s, avec des mises à jour qui progressent. Le correctif durable (variables transmises par le profil de tâche et refus explicite d'un profil incompatible avec le checkpoint) est en préparation sur une branche du coordinateur ; il attend une version signée et un redéploiement.
+
+### 2026-12-07 14:20 UTC — PC GPU : échec de r2, relance r3 épinglée
+- `gpu_ppo_it2b_1m_r2` a atteint 17 mises à jour (15 232 décisions) sur **sti2d-port23** (w_b9ec8781), puis son bail a expiré (cause inconnue côté PC, non diagnostiquée).
+- Le planificateur a réattribué la tâche à un **second PC, sti2d-port22** (w_2f394e55, agent 2.8). Celui-ci n'a pas `OFSI_FRACS=fine` ni `OFSI_SPAWNFEAT=share` : même `AssertionError` (24 niveaux ≠ 5), 3 fois → `failed`.
+- La console à distance est désactivée sur port22 (activation = PIN de l'utilisateur) : correction machine impossible de ce côté.
+- Relance **`gpu_ppo_it2b_1m_r3`** : paramètres identiques, init it2b (611f4274…), `placement.workers = [w_b9ec8781]`.
+- Correctif durable inchangé : agent 2.9, qui passe OFSI_FRACS/OFSI_SPAWNFEAT dans l'`env` de tâche, plus préflight du profil. Il attend le redéploiement du coordinateur (branche `plan/worker-manager-v2`) et une version signée.
+- Résultat d'entraînement EXPLORATOIRE : aucune conclusion de force.
+- E1/E3 : A1_CTRL terminé (bruts committés, non analysés) ; B0_CTRL en cours (40/180 à 14:11).
