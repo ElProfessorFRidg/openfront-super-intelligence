@@ -51,6 +51,8 @@ def record(home, how=None, **extra):
     """Ajoute une ligne au journal des lancements (borne a MAX_LINES)."""
     how = how or os.environ.get(HOW_ENV) or "direct (double-clic, terminal ou tache planifiee)"
     row = {"t": core.now_iso(), "how": how, **identity(), **extra}
+    from distributed.common import logpolicy
+    if not logpolicy.enabled_home(home.root): return row                   # journaux desactives (defaut) : rien sur le disque
     f = pathlib.Path(home.root) / "logs" / "launch.log"
     try:
         f.parent.mkdir(parents=True, exist_ok=True)

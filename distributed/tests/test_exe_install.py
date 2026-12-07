@@ -1014,3 +1014,37 @@ class InstalledExeLocationTests(unittest.TestCase):
                 self.assertEqual(core.self_exe(home), str(old))
                 new = core.installed_exe(home); new.parent.mkdir(parents=True); new.write_bytes(b"y")
                 self.assertEqual(core.self_exe(home), str(new))
+
+
+class AutoPythonTests(unittest.TestCase):
+    """PC sans Python (mesure le 2026-12-07) : installation automatique par winget, sinon installateur python.org dont la signature est verifiee."""
+    def test_winget_first_then_found(self):
+        from unittest import mock
+        import subprocess as sp
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); ins = runtime.Installer(home, "cpu", {}, log=lambda *a: None)
+            calls = []
+            def fake_run(cmd, **kw): calls.append(cmd); return sp.CompletedProcess(cmd, 0, "Installe", "")
+            picks = iter([None, "C:/Python313/python.exe"])
+            with mock.patch.object(runtime.shutil, "which", lambda n: "winget.exe" if n == "winget" else None), mock.patch.object(runtime.subprocess, "run", fake_run), \
+                 mock.patch.object(runtime, "_pick_python", lambda h, c: next(picks)):
+                runtime._pick_python(home, {})                                            # premier appel : aucun Python
+                self.assertEqual(ins._install_python_windows(), "C:/Python313/python.exe")
+            self.assertIn("--scope", calls[0]); self.assertIn("user", calls[0]); self.assertIn("Python.Python.3.13", calls[0])
+
+    def test_python_org_installer_refused_without_valid_signature(self):
+        from unittest import mock
+        import subprocess as sp
+        with tempfile.TemporaryDirectory() as d:
+            home = core.Home(d); ins = runtime.Installer(home, "cpu", {}, log=lambda *a: None)
+            exe = pathlib.Path(d) / "python-3.13.13-amd64.exe"; exe.write_bytes(b"x")
+            ran = []
+            def fake_run(cmd, **kw):
+                ran.append(cmd)
+                if cmd[0] == "powershell.exe": return sp.CompletedProcess(cmd, 0, "NotSigned|", "")
+                return sp.CompletedProcess(cmd, 0, "", "")
+            with mock.patch.object(runtime.shutil, "which", lambda n: None), mock.patch.object(runtime.subprocess, "run", fake_run), \
+                 mock.patch.object(ins, "_dl", lambda url, dest, **k: {"path": str(exe)}):
+                self.assertIsNone(ins._install_python_windows())
+            self.assertFalse(any(str(c[0]).endswith(".exe") and "python-3" in str(c[0]) for c in ran))   # installateur jamais lance
+            self.assertFalse(exe.exists())

@@ -115,6 +115,7 @@ def choose_variant(gpus=None, force=None, py_tag=None, torch_version=None, avail
     if py_tag is None and available is None:
         try: py_tag = python_tag(_pick_python(core.Home(core.default_home()), {}))
         except Exception: py_tag = None
+        if py_tag is None and core.IS_WINDOWS: py_tag = "cp" + "".join(PY_WIN_VERSION.split(".")[:2])     # aucun Python : celui qu'on installera (3.13)
     avail = available or (lambda v: wheel_available(v, tv, py_tag, proxy=proxy))
     skipped = []
     for need, tag in CUDA_MATRIX:
@@ -239,6 +240,9 @@ def safe_extract(archive, dest, strip=0):
                 t.chmod(m.mode & 0o777 | 0o200)
 
 
+PY_WIN_VERSION = "3.13.13"          # installateur officiel python.org (repli quand winget est absent) ; roues PyTorch publiees pour cp313
+
+
 class Installer:
     def __init__(self, home, variant, cfg=None, bundle_dir=None, proxy="", cafile=None, log=print, lock=None, base_python=None, allow_unsigned=False, public_key="", node_base="https://nodejs.org/dist", engine_tar_url=None):
         self.home, self.variant, self.cfg = home, variant, cfg or {}; self.p = Paths(home, variant); self.log = log
@@ -272,11 +276,53 @@ class Installer:
         reuse = None if (self.base_python or bundled) else self.python_with_torch()
         if reuse: self.log(f"     PyTorch {reuse[1]} deja installe dans {reuse[0]} : reutilise (aucun telechargement de PyTorch)")
         py = self.base_python or bundled or (reuse[0] if reuse else None) or _pick_python(self.home, self.cfg) or self._standalone_python()
+        if not py and core.IS_WINDOWS and not self.cfg.get("no_auto_python"): py = self._install_python_windows()      # aucun Python : installe automatiquement
         if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
         _run([py, "-m", "venv", *(["--system-site-packages"] if reuse else []), str(self.p.venv)], env=self._env(), log=self.log)
         self._save("venv", base_python=py)
+
+    def _install_python_windows(self):
+        """Installe Python 3.13 POUR CE COMPTE, sans droits administrateur : 1) winget (--scope user) ; 2) sinon l'installateur officiel de python.org,
+        telecharge par le meme proxy, dont la signature Authenticode (Python Software Foundation) est verifiee avant execution, installe en silencieux
+        dans <dossier>/python/Python313 (pas de PATH modifie, pas de lanceur, pas de raccourci). Retourne le chemin de python.exe ou None."""
+        from distributed.exe import setupx
+        target = self.home.root / "python" / "Python313"
+        winget = shutil.which("winget")
+        if winget:
+            self.log("     Aucun Python trouve : installation de Python 3.13 par winget (pour ce compte, sans droits administrateur)...")
+            try:
+                r = subprocess.run([winget, "install", "--id", "Python.Python.3.13", "-e", "--source", "winget", "--scope", "user", "--silent",
+                                    "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500, env=self._env(), **hidden_kwargs())
+                self.log(f"     winget : code {r.returncode} {(r.stdout or r.stderr or '').strip().splitlines()[-1:] or ''}")
+            except (OSError, subprocess.SubprocessError) as e: self.log(f"     winget indisponible ({type(e).__name__}: {e})")
+            py = _pick_python(self.home, self.cfg)
+            if py: self.log(f"     Python installe : {py}"); return py
+        url = f"https://www.python.org/ftp/python/{PY_WIN_VERSION}/python-{PY_WIN_VERSION}-amd64.exe"
+        self.log(f"     Installation de Python {PY_WIN_VERSION} depuis python.org (installateur officiel, pour ce compte, sans droits administrateur)...")
+        try:
+            exe = pathlib.Path(self._dl(url, self.p.root / "dl" / pathlib.PurePosixPath(url).name)["path"])
+        except Exception as e: self.log(f"     telechargement de Python impossible : {e}"); return None
+        ps = ("$s = Get-AuthenticodeSignature -LiteralPath $env:OFSI_PYEXE; "
+              "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)")
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=120, env={**os.environ, "OFSI_PYEXE": str(exe)}, **hidden_kwargs())
+            status, _, subject = (r.stdout or "").strip().partition("|")
+        except (OSError, subprocess.SubprocessError) as e: status, subject = "Erreur", str(e)
+        if status != "Valid" or "Python Software Foundation" not in subject:
+            self.log(f"     installateur de Python REFUSE : signature {status or 'absente'} ({subject[:120]})"); exe.unlink(missing_ok=True); return None
+        target.mkdir(parents=True, exist_ok=True)
+        try:
+            r = subprocess.run([str(exe), "/quiet", "InstallAllUsers=0", "PrependPath=0", "Include_launcher=0", "Include_test=0", "Shortcuts=0",
+                                "AssociateFiles=0", "Include_doc=0", f"TargetDir={target}"], capture_output=True, timeout=1500, **hidden_kwargs())
+            self.log(f"     installateur de Python : code {r.returncode}")
+        except (OSError, subprocess.SubprocessError) as e: self.log(f"     installation de Python impossible : {e}"); return None
+        py = target / "python.exe"
+        if py.is_file() and setupx.probe_python(str(py))["ok"]: self.log(f"     Python installe : {py}"); return str(py)
+        return None
 
     def _standalone_python(self):
         """Python autonome (type python-build-standalone) quand le systeme n'en a pas : archive du bundle, ou python_url + python_sha256 (obligatoire) de la configuration. Jamais sans empreinte."""

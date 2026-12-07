@@ -34,7 +34,8 @@ def set_log_file(path):
 
 
 def log(*a):
-    """Journal : console (si elle existe : lancement manuel) ET fichier worker-data/worker.log (toujours : demarrage automatique sans console). Rotation a 5 Mo."""
+    """Journal : console (si elle existe : lancement manuel) ET, seulement si les journaux sont ACTIVES (distributed/common/logpolicy), fichier
+    worker-data/worker.log. Par defaut rien n'est ecrit sur le disque. Rotation a 5 Mo."""
     msg = " ".join(str(x) for x in a)
     try: print(time.strftime("%H:%M:%S"), msg, flush=True)
     except Exception: pass                                          # pythonw.exe : pas de console
@@ -56,7 +57,9 @@ class Worker:
         self.cfg = {**DEFAULTS, **cfg, "limits": {**DEFAULTS["limits"], **cfg.get("limits", {})}}
         self.base = pathlib.Path(self.cfg["work_dir"]).resolve()
         for d in ("cache", "versions", "outbox", "logs", "e"): (self.base / d).mkdir(parents=True, exist_ok=True)
-        set_log_file(self.base / "worker.log")
+        from distributed.common import logpolicy as _LP
+        self._lp = _LP
+        set_log_file(self.base / "worker.log" if _LP.enabled({**self.cfg, **self.limits()}) else None)   # journal sur disque : seulement si active
         self.state_f = self.base / "state.json"; self.state = json.loads(self.state_f.read_text()) if self.state_f.exists() else {}
         self.runtime = self.cfg["runtime_root"] and str(pathlib.Path(self.cfg["runtime_root"]).resolve())
         self.python = HW.find_python(self.runtime, self.cfg["python"]); self.node = HW.find_node(self.runtime)
@@ -216,7 +219,7 @@ class Worker:
             self.autostart = AS.status(self.pkg); self.autostart_t = time.time()
         return self.autostart
 
-    PERF_KEYS = ("profile", "slots", "max_cores", "max_ram_gb", "use_gpu", "max_task_hours", "night_hours", "night_profile", "day_profile", "extreme_optin")
+    PERF_KEYS = ("profile", "slots", "max_cores", "max_ram_gb", "use_gpu", "max_task_hours", "night_hours", "night_profile", "day_profile", "extreme_optin", "logs")
 
     def apply_limits_want(self, want):
         """Mode et performances choisis depuis le tableau de bord : fusionnes dans worker-data/limits.json (None = retour au defaut du PC). Sans redemarrage :
@@ -232,6 +235,7 @@ class Worker:
         if new == cur: return False
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(new, indent=1)); os.replace(tmp, f)
         log("mode / performances modifies depuis le tableau de bord : " + ", ".join(f"{k}={want[k]}" for k in want if k in self.PERF_KEYS))
+        set_log_file(self.base / "worker.log" if self._lp.enabled({**self.cfg, **self.limits()}) else None)     # journaux actives/desactives a chaud
         try: self.effective()
         except Exception: pass
         return True
@@ -417,7 +421,11 @@ class Worker:
 
     def _execute(self, task, man, slot, tid, tag):
         t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False
-        logf = self.base / "logs" / (f"{tid}.log" if slot is None else f"{tid}_{str(task['lease_id'])[-8:]}.log")
+        keep_logs = self._lp.enabled({**self.cfg, **self.limits()})
+        if keep_logs: logf = self.base / "logs" / (f"{tid}.log" if slot is None else f"{tid}_{str(task['lease_id'])[-8:]}.log")
+        else:                                                              # journaux desactives : sortie de la tache dans un fichier TEMPORAIRE, supprime apres l'envoi
+            import tempfile
+            logf = pathlib.Path(tempfile.gettempdir()) / f"ofsi-{os.getpid()}-{uuid.uuid4().hex[:8]}.log"
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
             run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
@@ -511,6 +519,9 @@ class Worker:
                 result = run.result()
                 for p, kind in run.artifacts(): arts.append({"sha": self.upload(p, kind, tid, p.name), "kind": kind, "name": p.name, "size": p.stat().st_size})
             except Exception as e: outcome, error = "failed", f"collecte du resultat impossible : {e}\n" + "\n".join(run.tail(40))
+        if not keep_logs:
+            try: logf.unlink(missing_ok=True)                            # l'erreur (fin de sortie) est deja lue : rien ne reste sur le disque
+            except OSError: pass
         body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
                 "exit_code": rc, "error_class": env_err if isinstance(env_err, str) else ("env" if env_err else ""), "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
                 "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
@@ -532,7 +543,7 @@ class Worker:
     def run(self, once=False, max_tasks=None):
         self.hw = HW.detect(self.base, self.runtime, self.cfg["python"]); self.hw["agent"] = AGENT_VERSION
         background = sys.stdout is None or os.path.basename(sys.executable).lower() == "pythonw.exe" or bool(os.environ.get("OFSI_NONINTERACTIVE"))
-        log(f"mode : {'arriere-plan, sans fenetre' if background else 'console (lancement manuel)'} | journal : {self.base / 'worker.log'} | journaux des taches : {self.base / 'logs'} | demarrage a {time.strftime('%F %T')}")
+        log(f"mode : {'arriere-plan, sans fenetre' if background else 'console (lancement manuel)'} | journaux : {('ACTIVES (' + str(self.base / 'worker.log') + ', ' + str(self.base / 'logs') + ')') if _LOG['path'] else 'desactives (rien ecrit sur le disque ; activer : logs=true)'} | demarrage a {time.strftime('%F %T')}")
         log(f"materiel : {self.hw.get('cpu_model')} | {self.hw['cores']} coeurs | {self.hw['ram_gb']} Go | GPU {[g['name'] for g in self.hw['gpus']] or 'aucun'} | "
             f"moteur {'OK' if self.hw['engine'] else 'ABSENT (' + self.hw.get('engine_error', '') + ')'} | torch {self.hw.get('torch_version', 'absent')}")
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage

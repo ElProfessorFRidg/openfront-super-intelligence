@@ -51,6 +51,7 @@ def build_parser():
     p = P("wizard", help="assistant d'installation guide (questions, test de connexion, installation, demarrage)"); p.add_argument("--answers", help="fichier JSON de reponses (sans question)")
     P("version", help="version et protocole")
     p = P("supervise", help="(interne) boucle du superviseur au premier plan"); p.add_argument("--launched-by", default="", help="(interne) mecanisme qui lance (journal des lancements)")
+    p = P("journaux", help="journaux sur disque (worker.log, taches, installation, lancements) : desactives par defaut"); p.add_argument("state", nargs="?", choices=["on", "off"])
     p = P("remote-commands", help="autoriser/interdire les commandes a distance du tableau de bord SUR CE PC (local uniquement)"); p.add_argument("state", nargs="?", choices=["on", "off", "never"])
     p = P("diag-launch", help="diagnostic du lancement : compte, session, demarrage auto de ce compte et de la machine, comptes du PC, derniers lancements")
     p = sub.add_parser("worker-run", help="(interne) execute le worker Python embarque"); p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -240,6 +241,22 @@ def dispatch(a, home, as_json):
     if c == "wizard": return _mod("wizard").main((["--home", a.home] if getattr(a, "home", None) else []) + (["--answers", a.answers] if a.answers else []))
     if c == "connect": return _mod("connect").run(a)
     if c == "setup": return _mod("setupx").run(a, home)
+    if c == "journaux":
+        cfg = core.read_json(home.config, None)
+        if cfg is None: core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent : installer d'abord."); return core.EXIT_CONFIG
+        if a.state:
+            cfg["logs"] = a.state == "on"; core.write_json_atomic(home.config, cfg)
+            lim = home.data / "limits.json"                     # le reglage du tableau de bord (limits.json) ne doit pas contredire le choix local
+            try:
+                l = json.loads(lim.read_text(encoding="utf-8")) if lim.exists() else None
+                if isinstance(l, dict) and "logs" in l: l["logs"] = cfg["logs"]; lim.write_text(json.dumps(l, indent=1), encoding="utf-8")
+            except (OSError, ValueError): pass
+            sup = _mod("supervisor")
+            if sup.status(home)["running"]: sup.stop_for_restart(home); sup.start_background(home)
+        from distributed.common import logpolicy
+        on = logpolicy.enabled_home(home.root)
+        core.emit({"ok": True, "logs": on}, as_json, ("ACTIVES : " + str(home.data / "worker.log") + ", " + str(home.data / "logs") + ", " + str(home.root / "logs")) if on
+                  else "desactives : rien n'est ecrit sur le disque (activer : OFSI-Setup journaux on)"); return core.EXIT_OK
     if c == "remote-commands":
         cfg = core.read_json(home.config, None)
         if cfg is None: core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent : installer d'abord."); return core.EXIT_CONFIG

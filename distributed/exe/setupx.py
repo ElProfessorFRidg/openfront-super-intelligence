@@ -34,6 +34,12 @@ def python_candidates(runtime_root="", configured=""):
         for c in (".venv/bin/python", ".venv/Scripts/python.exe", ".venv-gpu/Scripts/python.exe", ".venv-gpu/bin/python", "python/python.exe"):
             if (r / c).exists(): add(r / c, "runtime")
     for n in (("python.exe", "python") if core.IS_WINDOWS else ("python3", "python")): add(shutil.which(n), "PATH")
+    if core.IS_WINDOWS:                                                         # emplacements standard (winget / python.org par utilisateur ou machine, installation OFSI)
+        la = os.environ.get("LOCALAPPDATA", ""); pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+        for v in ("314", "313", "312", "311"):
+            for base in ((pathlib.Path(la) / "Programs" / "Python" / f"Python{v}") if la else None, pathlib.Path(pf) / f"Python{v}",
+                         (pathlib.Path(la) / "OFSI" / "python" / f"Python{v}") if la else None):
+                if base and (base / "python.exe").is_file(): add(base / "python.exe", "standard")
     if core.IS_WINDOWS and shutil.which("py"):                                  # py launcher : Python 3 reel, y compris installe hors PATH
         rc, o = _run(["py", "-3", "-c", "import sys;print(sys.executable)"], 15)
         if rc == 0 and o.strip(): add(o.strip().splitlines()[-1], "py-launcher")
@@ -216,10 +222,11 @@ def gpu_upgrade_running(home):
 def start_gpu_upgrade(home, variant):
     """Lance `runtime upgrade --variant <cuda>` DETACHE (aucune fenetre, survit a la fermeture de la console) ; sortie ajoutee au journal d'installation."""
     if gpu_upgrade_running(home): return {"ok": True, "pid": gpu_upgrade_running(home), "already": True}
-    (home.root / "logs").mkdir(parents=True, exist_ok=True)
+    (home.root / "logs").mkdir(parents=True, exist_ok=True)                # (le fichier pid de l'etape GPU y vit, journaux ou non)
     base = [core.self_exe(home)] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe"]
     cmd = base + ["--home", str(home.root), "runtime", "upgrade", "--variant", variant]
-    out = open(home.root / "logs" / "installation.log", "ab")
+    from distributed.common import logpolicy
+    out = open(home.root / "logs" / "installation.log", "ab") if logpolicy.enabled_home(home.root) else subprocess.DEVNULL   # journaux desactives : rien sur le disque
     kw = {"cwd": str(home.root), "stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT, "env": {**os.environ, "PYTHONUNBUFFERED": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"}}
     if core.IS_WINDOWS: kw.update(hidden_kwargs(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP))
     else: kw["start_new_session"] = True
@@ -263,13 +270,16 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     reussit on bascule dessus (`on_upgrade`), sinon on reste en CPU avec la raison."""
     from distributed.exe import runtime
     cfg = core.read_json(home.config, {}) or {}
-    logf = home.root / "logs" / "installation.log"; logf.parent.mkdir(parents=True, exist_ok=True)
-    def say(*a):                                               # ecran (immediat) + JOURNAL PERMANENT : apres un plantage il reste toujours une trace
+    from distributed.common import logpolicy
+    keep = logpolicy.enabled_home(home.root); logf = home.root / "logs" / "installation.log"
+    if keep: logf.parent.mkdir(parents=True, exist_ok=True)
+    def say(*a):                                               # ecran (immediat) + journal sur disque SEULEMENT si les journaux sont actives
         msg = " ".join(str(x) for x in a); print(msg, flush=True)
+        if not keep: return
         try:
             with open(logf, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
         except OSError: pass
-    say(f"     Journal d'installation : {logf}")
+    say(f"     Journal d'installation : {logf}" if keep else "     Journaux desactives : rien n'est ecrit sur le disque (activer : OFSI-Setup journaux on)")
     if not bundle: cfg = download_proxy(cfg, say)                   # reseau : MEME methode que la connexion au coordinateur, pour CHAQUE serveur de telechargement
     proxy = cfg.get("proxy", "") if cfg.get("proxy") != "none" else ""
     if not variant:
@@ -278,12 +288,12 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     else: v = variant
     def run_one(var, title):
         say(f"\n  === {title} : runtime {var} ===")
-        ins = runtime.Installer(home, var, cfg, bundle, log=say); ins.pip_log = str(logf.with_name(f"pip-{var}.log"))
+        ins = runtime.Installer(home, var, cfg, bundle, log=say); ins.pip_log = str(logf.with_name(f"pip-{var}.log")) if keep else None
         if dry_run: return {"ok": True, "dry_run": True, "variant": var, "root": str(ins.p.root), "steps": runtime.STEPS}
         try: r = ins.install()
         except Exception as e:
             say(f"     ERREUR pendant l'installation {var} : {type(e).__name__}: {e}")
-            say(f"     Details complets : {logf} et {ins.pip_log}"); raise
+            say(f"     Details complets : {logf} et {ins.pip_log}" if keep else "     Pour un journal complet : OFSI-Setup journaux on, puis relancez"); raise
         if r["ok"]:
             c = core.read_json(home.config, {}) or {}
             if c: c["runtime_root"] = str(ins.p.root); core.write_json_atomic(home.config, c)

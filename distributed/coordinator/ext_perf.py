@@ -10,7 +10,7 @@ import time
 from .store import J, L
 
 KEYS = {"profile": str, "slots": int, "max_cores": int, "max_ram_gb": float, "use_gpu": bool, "max_task_hours": float,
-        "night_hours": str, "night_profile": str, "day_profile": str, "extreme_optin": bool}
+        "night_hours": str, "night_profile": str, "day_profile": str, "extreme_optin": bool, "logs": bool}
 PROFILES = ("eco", "balanced", "high", "extreme", "night", "custom")
 MIN_AGENT = (2, 5)
 

@@ -142,13 +142,14 @@ export async function perfDialog(id) {
       <label class="f">Durée maximale d’une tâche (h)<input name="max_task_hours" type="number" min="0.1" max="720" step="0.5" value="${esc(val('max_task_hours'))}"></label>
       <label class="f">Plage de nuit (mode Nuit)<input name="night_hours" placeholder="22-7" value="${esc(val('night_hours'))}"></label>
       <label class="f" style="align-content:end"><span><input name="use_gpu" type="checkbox" ${cur.use_gpu !== false ? 'checked' : ''}> Autoriser le GPU</span></label>
-      <label class="f" style="align-content:end"><span><input name="extreme_optin" type="checkbox" ${cur.extreme_optin ? 'checked' : ''}> Autoriser le mode Extrême (PC dédié)</span></label></div>
+      <label class="f" style="align-content:end"><span><input name="extreme_optin" type="checkbox" ${cur.extreme_optin ? 'checked' : ''}> Autoriser le mode Extrême (PC dédié)</span></label>
+      <label class="f" style="align-content:end"><span><input name="logs" type="checkbox" ${cur.logs ? 'checked' : ''}> Journaux sur le disque du PC (désactivés par défaut : rien n’est écrit)</span></label></div>
     <p class="sub">Le PC applique sans redémarrer. Ses garde-fous (batterie, température, utilisateur actif, RAM libre) peuvent seulement <b>réduire</b> le mode choisi ; la raison s’affiche ci-dessus.</p>
     <p id="ps" role="status"></p><footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">${V.want ? '<button class="btn" type="button" data-cancel>Annuler la demande</button>' : ''}<button class="btn" type="button" data-x>Retour</button><button class="btn pri" type="submit">Appliquer au PC</button></footer></form>` });
   const f = d.el.querySelector('#pf'); f.querySelector('[data-x]').onclick = d.close;
   const c = f.querySelector('[data-cancel]'); if (c) c.onclick = async () => { try { await api('/api/v1/x/perf/' + encodeURIComponent(id) + '/cancel', {}); toast('Demande annulée.', 'ok'); d.close() } catch (er) { toast(er.message, 'err') } };
   f.onsubmit = async ev => {
-    ev.preventDefault(); const fd = new FormData(f), b = { profile: fd.get('profile') || null, use_gpu: fd.has('use_gpu'), extreme_optin: fd.has('extreme_optin'), night_hours: (fd.get('night_hours') || '').trim() || null };
+    ev.preventDefault(); const fd = new FormData(f), b = { profile: fd.get('profile') || null, use_gpu: fd.has('use_gpu'), extreme_optin: fd.has('extreme_optin'), logs: fd.has('logs'), night_hours: (fd.get('night_hours') || '').trim() || null };
     for (const n of ['slots', 'max_cores', 'max_ram_gb', 'max_task_hours']) b[n] = fd.get(n) ? Number(fd.get(n)) : null;
     const st = f.querySelector('#ps');
     try { const r = await api('/api/v1/x/perf/' + encodeURIComponent(id), b); toast(r.message || 'Réglage envoyé.', 'ok'); d.close() } catch (er) { st.textContent = er.message; st.className = 'err' }
