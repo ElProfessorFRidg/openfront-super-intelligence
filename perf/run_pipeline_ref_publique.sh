@@ -13,7 +13,7 @@ import sys; sys.path.insert(0, "."); from ofsi.rl2.league import make_agent
 make_agent("ext:alphafront:v19b", seed=0); print("reference ext:alphafront:v19b chargee (SHA verifie)")
 from ofsi.rl2 import ckpt as C; C.load("runs/_snap/spawn_it2b_last.pt", "cpu"); print("it2b OK")
 PY
-SREF="--maps World --bots 2 --difficulties Easy --games 90 --horizon 2500 --workers 4 --seed0 94000000"
+SREF="--maps World --bots 2 --nations disabled --difficulties Easy --games 90 --horizon 2500 --workers 4 --seed0 94000000"
 SOFS="--maps Europe,NorthAmerica,Asia --bots 20,100 --difficulties Medium --games 30 --horizon 2500 --workers 4 --seed0 94100000"
 for pair in "ref:ext:alphafront:v19b" "v5:teacher5" "it2b:spawngreedy:runs/_snap/spawn_it2b_last.pt"; do
   tag=${pair%%:*}; ag=${pair#*:}

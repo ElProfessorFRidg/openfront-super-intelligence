@@ -40,11 +40,12 @@ def plan_specs(plan):
                         key = f"bg{sd:08d}"
                         if key in out: raise Refus(f"plan : graine {key} en double entre strates")
                         out[key] = {"map": m, "bots": b, "difficulty": d, "overtime": True, "_seed": key, "_id": k, "_strate": st["nom"]}
+                        if st.get("nations", "default") != "default": out[key]["nations"] = st["nations"]
     if len(out) != plan["n_paires"]: raise Refus(f"plan : {len(out)} paires != n_paires {plan['n_paires']}")
     return out
 
 
-def _core(sp): return {k: sp.get(k) for k in ("map", "bots", "difficulty", "overtime", "_seed", "_id")}
+def _core(sp): return {k: sp.get(k) for k in ("map", "bots", "difficulty", "overtime", "_seed", "_id", "nations")}
 
 
 def load_arm(plan, specs, agent, srcs, tolerate_errors=False):

@@ -135,7 +135,7 @@ def play(job):
             from ofsi.rl2.eval_resume import SwitchAgent
             ag = SwitchAgent(_mk(_a)[0], _mk(_b)[0], int(_k)); planner = None
         else: ag, planner = _mk(agent)
-        cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact") if k in spec})
+        cfg = {k: spec[k] for k in ("map", "bots", "difficulty") if k in spec}; cfg.update({k: spec[k] for k in ("overtime", "compact", "nations") if k in spec})
         import collections; from ofsi.rl2.action_ledger import Ledger; ledger = Ledger(); trace = collections.deque(maxlen=14); obs = sess.start(cfg, spec["_seed"]); steps = 0; end = "horizon"; spawn_info = None; win = False; best_share = 0.0; tiles_hist = []; start_pop = None
         spawn_tile_chosen = spawn_tile_accepted = None; spawn_tile_exposed = False
         while steps < horizon:
@@ -196,12 +196,16 @@ def decode_seed(spec):
     if m == "game": return spec["_id"]
     return int(hashlib.sha256(("ofsi-decode-v1|" + str(spec["_seed"])).encode()).hexdigest()[:8], 16)
 
-def specs(maps, bots, diffs, games, seed0):
+def specs(maps, bots, diffs, games, seed0, nations=None):
+    """nations : None/"default" = nations de la carte (cle ABSENTE de la spec : specs des plans anterieurs inchangees) ; "disabled" ou un entier = cle `nations` ajoutee."""
     out, k = [], 0
     for m in maps:
         for b in bots:
             for d in diffs:
-                for g in range(games): k += 1; out.append({"map": m, "bots": b, "difficulty": d, "overtime": True, "_seed": f"bg{seed0 + k:08d}", "_id": k})
+                for g in range(games):
+                    k += 1; sp = {"map": m, "bots": b, "difficulty": d, "overtime": True, "_seed": f"bg{seed0 + k:08d}", "_id": k}
+                    if nations not in (None, "default"): sp["nations"] = nations
+                    out.append(sp)
     return out
 
 
@@ -219,11 +223,11 @@ def summarize(R):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--maps", default="World"); ap.add_argument("--bots", default="50"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=4)
+    ap = argparse.ArgumentParser(); ap.add_argument("--agent", required=True); ap.add_argument("--maps", default="World"); ap.add_argument("--bots", default="50"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=4); ap.add_argument("--nations", default="default", help="nations de la carte : default (cle absente de la spec), disabled, ou un entier")
     ap.add_argument("--horizon", type=int, default=600); ap.add_argument("--seed0", type=int, default=20000000); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--out", required=True); ap.add_argument("--adopt-unmanifested-partial", action="store_true", help="STR-044 : adopter un .partial.jsonl sans manifeste (ancien format) ; a n'utiliser que si les parametres sont EXACTEMENT identiques")
     ap.add_argument("--trace-decisions", type=int, default=0, help="STR-002/051 : journaliser les N premieres decisions de chaque partie dans <out>.decisions.jsonl (types decodes, cibles, fractions, masques, execute/invalide) ; 0 = desactive (defaut) ; sans effet sur les resultats ni sur les generateurs aleatoires")
     ap.add_argument("--final-confirmation", action="store_true", help="autorise les cartes/graines de CONFIRMATION FINALE (ofsi/rl2/reserved.py) ; a n'utiliser que pour la confirmation decidee et pre-enregistree"); a = ap.parse_args()
-    S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0)
+    S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0, nations=(a.nations if a.nations in ("default", "disabled") else int(a.nations)))
     from ofsi.rl2.reserved import check_eval as _reserve_check; _reserve_check(a.maps.split(","), a.seed0, len(S_), allow_final=a.final_confirmation)      # cartes/graines de confirmation finale refusees (code 10) sauf --final-confirmation
     part = pathlib.Path(a.out + ".partial.jsonl"); from ofsi.rl2.eval_resume import load_partial, make_manifest; R = load_partial(part, a.out + ".partial.meta.json", make_manifest(a, S_), adopt=a.adopt_unmanifested_partial)
     done = {r["spec"]["_id"] for r in R if "spec" in r}; todo = [s for s in S_ if s["_id"] not in done]; print(f"deja {len(done)} ; a jouer {len(todo)}", flush=True); t0 = time.time()

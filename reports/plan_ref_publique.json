@@ -2,19 +2,89 @@
   "id": "REF_PUBLIQUE_V19B",
   "document": "docs/PREREGISTRATION_REF_PUBLIQUE.md",
   "reference": "ext:alphafront:v19b",
-  "candidats": {"P1": "teacher5", "P2": "spawngreedy:runs/_snap/spawn_it2b_last.pt"},
+  "candidats": {
+    "P1": "teacher5",
+    "P2": "spawngreedy:runs/_snap/spawn_it2b_last.pt"
+  },
   "strates": [
-    {"nom": "S-ref", "maps": ["World"], "bots": [2], "difficulties": ["Easy"], "games": 90, "seed0": 94000000},
-    {"nom": "S-ofsi", "maps": ["Europe", "NorthAmerica", "Asia"], "bots": [20, 100], "difficulties": ["Medium"], "games": 30, "seed0": 94100000}
+    {
+      "nom": "S-ref",
+      "maps": [
+        "World"
+      ],
+      "bots": [
+        2
+      ],
+      "difficulties": [
+        "Easy"
+      ],
+      "games": 90,
+      "seed0": 94000000,
+      "nations": "disabled"
+    },
+    {
+      "nom": "S-ofsi",
+      "maps": [
+        "Europe",
+        "NorthAmerica",
+        "Asia"
+      ],
+      "bots": [
+        20,
+        100
+      ],
+      "difficulties": [
+        "Medium"
+      ],
+      "games": 30,
+      "seed0": 94100000
+    }
   ],
   "n_paires": 270,
   "horizon": 2500,
-  "profil": {"obs_profile": "v3", "spawnfeat": "share", "fracs": "fine"},
-  "perf_requis": {"OFSI_FAST": "1", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_PARAMMASK": "1", "OFSI_NSTART_FIX": "1"},
+  "profil": {
+    "obs_profile": "v3",
+    "spawnfeat": "share",
+    "fracs": "fine"
+  },
+  "perf_requis": {
+    "OFSI_FAST": "1",
+    "OFSI_MASKSTOP": "1",
+    "OFSI_DECODE_SEED": "hash",
+    "OFSI_PARAMMASK": "1",
+    "OFSI_NSTART_FIX": "1"
+  },
   "alpha_holm": 0.05,
   "critere": "victoires ; McNemar exact bilateral, sens candidat > reference exige ; Holm sur {P1, P2}",
-  "garde_fou": {"erreurs_techniques_max": 0.02, "actions_nulles_max": 0.5},
-  "cartes_interdites": ["GiantWorldMap", "Australia", "MiddleEast"],
-  "blocs_graines_interdits": [[76000000, 77999999], [82000001, 82999999], [90000001, 93999999]],
-  "puissance": {"outil": "python ofsi/rl2/power.py --discord 0.3 --gain 0.10,0.15 --n 270 --alpha 0.025", "n": 270, "discordance_hypothese": 0.30, "alpha_premier_holm": 0.025, "puissance_exacte_gain_10pts": 0.756, "puissance_exacte_gain_15pts": 0.990}
+  "garde_fou": {
+    "erreurs_techniques_max": 0.02,
+    "actions_nulles_max": 0.5
+  },
+  "cartes_interdites": [
+    "GiantWorldMap",
+    "Australia",
+    "MiddleEast"
+  ],
+  "blocs_graines_interdits": [
+    [
+      76000000,
+      77999999
+    ],
+    [
+      82000001,
+      82999999
+    ],
+    [
+      90000001,
+      93999999
+    ]
+  ],
+  "puissance": {
+    "outil": "python ofsi/rl2/power.py --discord 0.3 --gain 0.10,0.15 --n 270 --alpha 0.025",
+    "n": 270,
+    "discordance_hypothese": 0.3,
+    "alpha_premier_holm": 0.025,
+    "puissance_exacte_gain_10pts": 0.756,
+    "puissance_exacte_gain_15pts": 0.99
+  }
 }

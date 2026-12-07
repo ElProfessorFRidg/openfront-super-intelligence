@@ -40,12 +40,21 @@ def test_plan_270_paires_et_graines_autorisees():
     assert n[0] == 94000001 and n[-1] == 94100180
     assert not any(SPECS[s]["map"] in PLAN["cartes_interdites"] for s in SPECS)
     assert sum(SPECS[s]["_strate"] == "S-ref" for s in SPECS) == 90
+    assert all(SPECS[s].get("nations") == "disabled" for s in SPECS if SPECS[s]["_strate"] == "S-ref")
+    assert all("nations" not in SPECS[s] for s in SPECS if SPECS[s]["_strate"] == "S-ofsi")
+
+
+def test_refus_nations_differentes(tmp_path):
+    ref = arm(PLAN["reference"], lambda i: False, diag=DIAG_OK)
+    p1 = arm(PLAN["candidats"]["P1"], lambda i: True); p2 = arm(PLAN["candidats"]["P2"], lambda i: True)
+    p1["parties"][0]["spec"].pop("nations", None)        # graine S-ref jouee AVEC les nations de la carte
+    with pytest.raises(RV.Refus): run(tmp_path, ref, p1, p2)
 
 
 def test_specs_ordre_identique_a_eval_big():
     from ofsi.rl2 import eval_big as EB
     for st in PLAN["strates"]:
-        got = EB.specs(st["maps"], st["bots"], st["difficulties"], st["games"], st["seed0"])
+        got = EB.specs(st["maps"], st["bots"], st["difficulties"], st["games"], st["seed0"], nations=st.get("nations"))
         for g in got: assert {k: v for k, v in SPECS[g["_seed"]].items() if k != "_strate"} == g
 
 
