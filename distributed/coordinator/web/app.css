@@ -102,3 +102,12 @@ dl.facts{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0}dl.f
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 td[style*=background] .sub{color:inherit;opacity:.8}
+/* ---------- suivi : entrainements, vue d'ensemble du parc, experiences ---------- */
+.tr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+.tr-item{display:grid;gap:6px;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}.tr-item:hover{border-color:var(--line2)}
+.tr-item[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.trp{display:grid;gap:3px}.tr-charts{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.tr-chart{margin:0;padding:12px;display:grid;gap:6px;background:var(--card2)}.tr-chart figcaption{display:grid;gap:1px;font-size:13px}
+table.ov td{vertical-align:top}table.ov tr[data-machine-row]{cursor:pointer}table.ov tr[data-machine-row]:hover td{background:var(--card2)}
+.ov-m{display:grid;gap:2px;min-width:110px;margin-top:3px}
+@media(max-width:700px){.tr-list,.tr-charts{grid-template-columns:1fr}table.ov th:nth-child(6),table.ov td:nth-child(6){display:none}}

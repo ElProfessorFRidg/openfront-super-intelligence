@@ -6,6 +6,7 @@ import { spark } from '../charts.js';
 import { pcState, PC_STATES } from '../labels.js';
 import { menu } from '../ui.js';
 import { addMachine, createTask, workerControl } from '../operator.js';
+import { drawOverview, hwPanel } from './fleet.js';
 
 const ui = { f: 'all' };
 const AS = { task: 'activé · tous les utilisateurs, dès le démarrage de Windows', user: 'activé · ce compte Windows seulement', none: 'désactivé' };
@@ -26,8 +27,9 @@ export async function openMachine(id) {
   const hw = w.hw || {}, hist = state.history;
   const d = drawer({ title: w.name, sub: id, badges: `<span class="badge">${esc(PC_STATES[pcState(w)])}</span>`, body: String(h`${machineCard(w, { full: true })}<div class="card"><div class="card-h"><h3>Matériel détecté</h3></div><dl class="facts"><dt>Système</dt><dd>${hw.os || '—'} ${hw.arch || ''}</dd><dt>Processeur</dt><dd>${hw.cpu_model || '—'}</dd><dt>Cœurs</dt><dd>${hw.cores ?? '—'} logiques${hw.physical_cores ? ' · ' + hw.physical_cores + ' physiques' : ''}</dd><dt>Mémoire</dt><dd>${hw.ram_gb ?? '—'} Go</dd><dt>GPU</dt><dd>${(hw.gpus || []).map(g => g.name + ' (' + g.vram_gb + ' Go)').join(', ') || 'aucun'}</dd><dt>PyTorch</dt><dd>${hw.torch_version || (hw.torch === false ? 'absent' : '—')}${hw.cuda ? ' · CUDA' : ''}</dd><dt>Moteur</dt><dd>${hw.engine ? 'détecté' : 'absent : ' + (hw.engine_error || '')}</dd><dt>Disque libre</dt><dd>${hw.disk_free_gb ?? '—'} Go</dd></dl></div>
     <div class="card"><div class="card-h"><h3>Démarrage automatique</h3></div><p class="sub">${esc(autostartText(w))}</p></div>
-    <div class="card"><div class="card-h"><h3>Limites locales</h3></div><pre class="json">${JSON.stringify(w.limits || {}, null, 2)}</pre></div>`) });
+    <div class="card"><div class="card-h"><h3>Limites locales</h3></div><pre class="json">${JSON.stringify(w.limits || {}, null, 2)}</pre></div><div class="card" data-hwh hidden></div>`) });
   d.el.addEventListener('click', e => { const rb = e.target.closest('[data-act=rt]'); if (rb) openRuntime(rb.dataset.id) });
+  const hw_el = d.el.querySelector('[data-hwh]'); if (hw_el) hwPanel(hw_el, id, 24);
 }
 /* ---------- moteur (runtime) : statut reel rapporte par la machine, installation / reparation a distance, journal en direct ---------- */
 const RT_LABEL = { pending: ['En attente de la machine', 'warn'], sent: ['Transmise à la machine', 'warn'], running: ['Installation en cours', 'warn'], done: ['Terminée', 'ok'], failed: ['Échec', 'err'], refused: ['Refusée par la machine', 'err'], expired: ['Expirée (machine muette)', 'err'], cancelled: ['Annulée', ''] };
@@ -105,7 +107,7 @@ async function drawAgent(el) {
   el.onclick = e => { const b = e.target.closest('[data-au]'); if (b) agentUpdate(b.dataset.au).then(() => drawAgent(el)) };
 }
 export function mount(root) {
-  root.innerHTML = `<div class="bar-tools"><div class="seg" id="mf" role="group" aria-label="Filtre">${[['all', 'Toutes'], ['fav', 'Favoris'], ['on', 'En ligne'], ['busy', 'Occupées'], ['off', 'Hors ligne']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === ui.f}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn pri admin-only" id="am">${icon('plus').s}Ajouter un ordinateur</button></div><div id="au" class="card" hidden></div><div id="tr" class="card" hidden></div><div class="fleet" id="fl"></div>`;
+  root.innerHTML = `<div class="bar-tools"><div class="seg" id="mf" role="group" aria-label="Filtre">${[['all', 'Toutes'], ['fav', 'Favoris'], ['on', 'En ligne'], ['busy', 'Occupées'], ['off', 'Hors ligne']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === ui.f}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn pri admin-only" id="am">${icon('plus').s}Ajouter un ordinateur</button></div><section id="ov" class="card" hidden aria-label="Vue d’ensemble des machines"></section><div id="au" class="card" hidden></div><div id="tr" class="card" hidden></div><div class="fleet" id="fl"></div>`;
   const q = s => root.querySelector(s); if (!session.write) q('#am').hidden = true;
   function draw() {
     const S = state.status; if (!S) { q('#fl').innerHTML = '<div class="card sk" style="height:220px"></div>'.repeat(3); return }
@@ -117,8 +119,8 @@ export function mount(root) {
   }
   q('#mf').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return; ui.f = b.dataset.f; q('#mf').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw() };
   q('#am').onclick = addMachine; root.addEventListener('click', e => { if (e.target.closest('[data-act=add]')) addMachine(); const rb = e.target.closest('[data-act=rt]'); if (rb) openRuntime(rb.dataset.id) });
-  draw(); drawAgent(q('#au')); let lastAu = Date.now();
-  return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')) } } }, destroy() { } };
+  draw(); drawAgent(q('#au')); drawOverview(q('#ov'), openMachine); let lastAu = Date.now(), lastOv = Date.now();
+  return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')) } if (w === 'refresh' || Date.now() - lastOv > 10000) { lastOv = Date.now(); drawOverview(q('#ov'), openMachine) } } }, destroy() { } };
 }
 
 /* ---------- mode et performances (ext_perf) : le tableau de bord choisit, le PC applique et rapporte son profil EFFECTIF ---------- */

@@ -15,16 +15,18 @@ import * as dataPage from './pages/data.js';
 import * as versionsPage from './pages/versions.js';
 import * as pilotPage from './pages/pilot.js';
 import * as arena from './pages/arena.js';
+import * as training from './pages/training.js';
+import * as experimentsPage from './pages/experiments.js';
 import { createTask, addMachine } from './operator.js';
 import { pcMenu, openMachine } from './pages/machines.js';
 import { workerControl, taskControl } from './operator.js';
 
-let PAGES = { accueil: ['Accueil', 'home', home], taches: ['Tâches', 'tasks', tasks], comparateur: ['Comparateur', 'flask', compare], arene: ['Parties', 'play', arena], modeles: ['Modèles', 'box', models], donnees: ['Données', 'down', dataPage], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], versions: ['Versions', 'bolt', versionsPage], pilotage: ['Pilotage', 'bolt', pilotPage], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
+let PAGES = { accueil: ['Accueil', 'home', home], entrainements: ['Entraînements', 'pulse', training], taches: ['Tâches', 'tasks', tasks], experiences: ['Expériences', 'flask', experimentsPage], comparateur: ['Comparateur', 'flask', compare], arene: ['Parties', 'play', arena], modeles: ['Modèles', 'box', models], donnees: ['Données', 'down', dataPage], machines: ['Machines', 'server', machines], journaux: ['Journaux', 'logs', logs], versions: ['Versions', 'bolt', versionsPage], pilotage: ['Pilotage', 'bolt', pilotPage], diagnostics: ['Diagnostics', 'pulse', diag], admin: ['Administration', 'cog', admin] };
 let page = null, pageKey = '', root = $('#view');
 /* ---------- coque ---------- */
 function shell() {
   $('#nav').innerHTML = Object.entries(PAGES).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
-  const SHORT = { admin: 'Admin' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur', 'donnees', 'versions', 'modeles', 'arene', 'pilotage', ...(window.__ofsiExtPages || [])].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
+  const SHORT = { admin: 'Admin', entrainements: 'Entraîn.' }; $('#tabbar').innerHTML = Object.entries(PAGES).filter(([k]) => !['diagnostics', 'comparateur', 'donnees', 'versions', 'modeles', 'arene', 'pilotage', 'experiences', ...(window.__ofsiExtPages || [])].includes(k)).map(([k, [l, ic]]) => `<a href="#/${k}" data-p="${k}">${icon(ic).s}<span>${esc(SHORT[k] || l)}</span><b class="n" data-n="${k}" hidden></b></a>`).join('');
   $('#pal').innerHTML = `${icon('search').s}<span>Rechercher ou commander</span><kbd>Ctrl K</kbd>`; $('#bell').innerHTML = icon('bell').s; $('#out').innerHTML = icon('logout').s; themeIcon();
 }
 const themeIcon = () => { $('#th').innerHTML = (document.documentElement.dataset.theme === 'light' ? icon('sun') : icon('moon')).s };
@@ -62,7 +64,7 @@ addEventListener('hashchange', route);
 let pal = null;
 function commands() {
   const c = Object.entries(PAGES).map(([k, [l, ic]]) => ({ label: 'Aller à ' + l, ic, sub: 'page', run: () => go(k) }));
-  c.push({ label: 'Erreurs des dernières 24 h', ic: 'warn', sub: 'journaux', run: () => go('journaux', new URLSearchParams({ level: 'error' })) }, { label: 'Tâches échouées', ic: 'tasks', sub: 'tâches', run: () => go('taches', new URLSearchParams({ g: 'failed' })) }, { label: 'Actualiser maintenant', ic: 'refresh', run: () => { window.dispatchEvent(new CustomEvent('ofsi:refresh')); live.loadAlerts() } },
+  c.push({ label: 'Erreurs des dernières 24 h', ic: 'warn', sub: 'journaux', run: () => go('journaux', new URLSearchParams({ level: 'error' })) }, { label: 'Tâches échouées', ic: 'tasks', sub: 'tâches', run: () => go('taches', new URLSearchParams({ g: 'failed' })) }, { label: 'Interventions requises', ic: 'warn', sub: 'expériences', run: () => go('experiences') }, { label: 'Actualiser maintenant', ic: 'refresh', run: () => { window.dispatchEvent(new CustomEvent('ofsi:refresh')); live.loadAlerts() } },
     { label: 'Basculer le thème clair / sombre', ic: 'sun', run: toggleTheme }, { label: (live.notifOn() ? 'Désactiver' : 'Activer') + ' les notifications', ic: 'bell', run: live.toggleNotifications }, { label: 'Copier le lien de cette vue', ic: 'link', run: () => copy(location.href, 'Lien copié.') },
     { label: 'Enregistrer cette vue…', ic: 'plus', run: saveView }, { label: 'Afficher les raccourcis clavier', ic: 'info', run: help }, { label: 'Se déconnecter', ic: 'logout', run: logout });
   if (session.write) c.push({ label: 'Créer une tâche…', ic: 'plus', sub: 'action', run: () => createTask().catch(e => toast(e.message, 'err')) }, { label: 'Ajouter un ordinateur…', ic: 'server', sub: 'action', run: addMachine });
@@ -84,14 +86,14 @@ function openPalette() {
   el.querySelector('#pq').oninput = () => { sel = 0; draw() }; el.querySelector('#pl').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) runI(+li.dataset.i) }; scrim.onclick = close; draw(); el.querySelector('#pq').focus();
 }
 function help() {
-  import('./ui.js').then(({ dialog }) => dialog({ title: 'Raccourcis clavier', body: `<dl class="facts"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Commandes rapides</dd><dt><kbd>g</kbd> puis <kbd>a</kbd> <kbd>t</kbd> <kbd>c</kbd> <kbd>o</kbd> <kbd>p</kbd> <kbd>n</kbd> <kbd>v</kbd> <kbd>m</kbd> <kbd>j</kbd> <kbd>d</kbd> <kbd>x</kbd></dt><dd>Accueil · Tâches · Comparateur · Modèles · Parties · Données · Versions · Machines · Journaux · Diagnostics · Administration</dd><dt><kbd>/</kbd></dt><dd>Rechercher dans les journaux</dd><dt><kbd>?</kbd></dt><dd>Cette aide</dd><dt><kbd>Échap</kbd></dt><dd>Fermer la fenêtre ou le panneau</dd></dl>` }));
+  import('./ui.js').then(({ dialog }) => dialog({ title: 'Raccourcis clavier', body: `<dl class="facts"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Commandes rapides</dd><dt><kbd>g</kbd> puis <kbd>a</kbd> <kbd>e</kbd> <kbd>r</kbd> <kbd>t</kbd> <kbd>c</kbd> <kbd>o</kbd> <kbd>p</kbd> <kbd>n</kbd> <kbd>v</kbd> <kbd>m</kbd> <kbd>j</kbd> <kbd>d</kbd> <kbd>x</kbd></dt><dd>Accueil · Entraînements · Expériences · Tâches · Comparateur · Modèles · Parties · Données · Versions · Machines · Journaux · Diagnostics · Administration</dd><dt><kbd>/</kbd></dt><dd>Rechercher dans les journaux</dd><dt><kbd>?</kbd></dt><dd>Cette aide</dd><dt><kbd>Échap</kbd></dt><dd>Fermer la fenêtre ou le panneau</dd></dl>` }));
 }
 let g = 0;
 addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); pal ? pal.close() : openPalette(); return }
   const tag = (e.target.tagName || '').toLowerCase(); if (['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || $('#app').hidden) return;
   if (e.key === '?') { help(); return } if (e.key === '/') { e.preventDefault(); go('journaux'); setTimeout(() => page?.focusSearch?.(), 200); return }
-  if (g) { clearTimeout(g); g = 0; const m = { a: 'accueil', t: 'taches', c: 'comparateur', o: 'modeles', p: 'arene', n: 'donnees', v: 'versions', i: 'pilotage', m: 'machines', j: 'journaux', d: 'diagnostics', x: 'admin' }[e.key]; if (m) go(m); return } if (e.key === 'g') g = setTimeout(() => g = 0, 1200);
+  if (g) { clearTimeout(g); g = 0; const m = { a: 'accueil', e: 'entrainements', r: 'experiences', t: 'taches', c: 'comparateur', o: 'modeles', p: 'arene', n: 'donnees', v: 'versions', i: 'pilotage', m: 'machines', j: 'journaux', d: 'diagnostics', x: 'admin' }[e.key]; if (m) go(m); return } if (e.key === 'g') g = setTimeout(() => g = 0, 1200);
 });
 /* ---------- actions globales (delegation) ---------- */
 document.addEventListener('click', e => {
