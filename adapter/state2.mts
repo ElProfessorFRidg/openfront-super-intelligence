@@ -12,6 +12,15 @@ function buildablesAt(env: OFEnv, me: any, t: number, units: any[]): any[] {
 }
 
 const num = (b: bigint | number) => Number(b);
+/** OPT-IN (OFSI_MASKFIX=1, defaut OFF : sorties de state2 STRICTEMENT inchangees sans lui) : champs de legalite exacte pour les masques ATTACK_NEUTRAL (STR-002/085) et DELETE_UNIT (journal 2026-12-03). */
+export const MASKFIX = process.env.OFSI_MASKFIX === "1";
+/** Vrai ssi une attaque de terre neutre (targetID null) trouverait au moins une tuile a conquerir : MEME test que AttackExecution.refreshToConquer/addNeighbors
+ *  (voisin 4-connexe d'une tuile de MA frontiere, ni eau ni infranchissable, proprietaire = terra nullius). Sinon le moteur fait retreat() immediatement : ordre nul. */
+export function neutralFront(g: any, me: any, m: any): boolean {
+  const tn = g.terraNullius().smallID(); const nb: number[] = [0, 0, 0, 0];
+  for (const b of me.borderTiles()) { const n = m.neighbors4(b, nb); for (let i = 0; i < n; i++) { const t = nb[i]; if (!m.isWater(t) && !m.isImpassable(t) && m.ownerID(t) === tn) return true; } }
+  return false;
+}
 const STRUCT = [UnitType.City, UnitType.Port, UnitType.DefensePost, UnitType.Factory, UnitType.SAMLauncher, UnitType.MissileSilo] as const;
 const UPGRADABLE = [UnitType.City, UnitType.Port, UnitType.Factory, UnitType.SAMLauncher, UnitType.MissileSilo] as const;
 export const NUKES = [UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV] as const;
@@ -22,6 +31,10 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
   if (!me) return { tick: env.tick, spawnPhase: g.inSpawnPhase(), error: "agent introuvable" } as any;
   const cfg = g.config();
   const units = me.units().filter((u) => u.isActive()).map((u) => ({ id: u.id(), type: u.type(), x: m.x(u.tile()), y: m.y(u.tile()), level: u.level(), upgradable: (UPGRADABLE as readonly string[]).includes(u.type()) ? me.canUpgradeUnit(u) : false }));
+  if (MASKFIX) {                                                                   // OPT-IN (OFSI_MASKFIX=1) : conditions EXACTES de DeleteUnitExecution.init (unite active, sur MON territoire, sur terre) ; cooldown = win.canDeleteUnit, phase d'apparition = spawnPhase
+    const mine = me.smallID(); const act = me.units().filter((u) => u.isActive());
+    for (let i = 0; i < units.length; i++) { const t = act[i].tile(); (units[i] as any).delOk = m.isLand(t) && m.ownerID(t) === mine; }
+  }
   const unitCount: Record<string, number> = {}; for (const u of units) unitCount[u.type] = (unitCount[u.type] ?? 0) + 1;
   const out = me.outgoingAttacks().map((a) => ({ id: a.id(), target: a.target().isPlayer() ? (a.target() as any).id() : null, troops: Math.round(a.troops()), retreating: a.retreating() }));
   const inc = me.incomingAttacks().map((a) => ({ from: a.attacker().id(), troops: Math.round(a.troops()), retreating: a.retreating() }));
@@ -34,6 +47,7 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
     boatsMax: cfg.boatMaxNumber(), boats: me.unitCount(UnitType.TransportShip), units: unitCount,
     incomingAllianceRequests: me.incomingAllianceRequests().map((r: any) => r.requestor().id()),
   };
+  if (MASKFIX) (self as any).neutralFront = neutralFront(g, me, m);
   const others = g.players().filter((p) => p !== me && p.isAlive());
   // PERTINENCE STRATEGIQUE (remplace « frontiere puis taille ») : frontiere commune, attaque en cours entre nous, allies, demandes d'alliance entrantes, nations, puis taille.
   const hot = new Set<string>([...inc.map((a: any) => a.from), ...out.map((a: any) => a.target).filter((x: any) => x)]);

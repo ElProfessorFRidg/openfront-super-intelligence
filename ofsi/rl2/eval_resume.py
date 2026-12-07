@@ -21,6 +21,7 @@ def agent_files(spec):
 
 
 PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_PARAMMASK": "1", "OFSI_NSTART_FIX": "1"}
+OPTIN_FLAGS = {"OFSI_MASKFIX": "0"}            # drapeaux enregistres dans `perf.flags` seulement s'ils different de leur defaut (manifeste par defaut inchange)
 
 
 def perf_provenance():
@@ -43,13 +44,29 @@ def perf_provenance():
             if q.is_file() and "node_modules" not in q.parts: h2.update(str(q.relative_to(osi)).encode()); h2.update(q.read_bytes())
     try: dirty = subprocess.run(["git", "-C", str(root / "vendor" / "openfront-engine"), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=30).stdout.strip()
     except Exception: dirty = "?"
-    nat_default = root / "native"
+    # Drapeaux OPT-IN ajoutes apres coup (2026-12-07) : enregistres SEULEMENT s'ils sont demandes, pour que le manifeste des voies par defaut reste IDENTIQUE (reprises existantes intactes).
+    for k, d in OPTIN_FLAGS.items():
+        v = os.environ.get(k, d)
+        if v != d: flags[k] = v
+    nat_default = root / "native" / "ofsi_kernels" / "ofsi_kernels.node"         # chemin charge par adapter/fast.mts quand OFSI_NATIVE=1 sans OFSI_NATIVE_PATH (../../../native depuis vendor/openfront-engine/osi)
     eff = {}                                                                                                   # STR-085 : valeur EFFECTIVE des drapeaux d'integrite (celle lue par les modules), pas seulement l'environnement demande
     try:
         from ofsi.rl2 import model as _Mo, env2_multi as _Em
         eff = {"OFSI_MASKSTOP": bool(_Mo.MASKSTOP), "OFSI_PARAMMASK": bool(_Mo.PARAMMASK), "OFSI_NSTART_FIX": bool(_Em.NSTART_FIX)}
+        from ofsi.rl2 import space as _Sp
+        if _Sp.MASKFIX: eff["OFSI_MASKFIX"] = True                                                              # cle additive : absente sur la voie par defaut
     except Exception as e: eff = {"erreur": repr(e)[:80]}
-    return {"flags": flags, "effective": eff, "executed_daemon_sha256": h2.hexdigest() if osi.is_dir() else None, "engine_dirty": bool(dirty), "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat) if nat and os.path.isfile(nat) else None)}
+    # Binaire natif (STR-063/083) : hash du fichier que fast.mts CHARGERAIT, y compris le chemin par defaut (auparavant : None sans OFSI_NATIVE_PATH). Sans OFSI_NATIVE=1 : None (inchange).
+    nat_file = nat if nat else (str(nat_default) if flags["OFSI_NATIVE"] == "1" else "")
+    return {"flags": flags, "effective": eff, "executed_daemon_sha256": h2.hexdigest() if osi.is_dir() else None, "engine_dirty": bool(dirty), "adapter_sha256": h.hexdigest(), "engine_commit": eng, "native_sha256": (sha256_file(nat_file) if nat_file and os.path.isfile(nat_file) else None),
+            **({"native_requested_missing": nat_file} if flags["OFSI_NATIVE"] == "1" and not (nat_file and os.path.isfile(nat_file)) else {})}      # natif demande mais fichier absent : fast.mts retombe sur TS (repli visible ici)
+
+
+def native_handshake(proc):
+    """Etat natif REELLEMENT obtenu par un daemon lance (demande / charge / erreur), via la commande `fastinfo` (adapter/daemon.mts). A enregistrer dans les resultats d'une
+    evaluation qui utilise OFSI_NATIVE=1 : le hash du fichier ne prouve pas qu'il a ete charge (repli TS silencieux en cas d'echec d'import)."""
+    r = proc.call("fastinfo"); n = r.get("native") or {}
+    return {"requested": bool(n.get("requested")), "loaded": bool(n.get("loaded")), "error": n.get("error")}
 
 
 def make_manifest(a, specs):
