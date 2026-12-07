@@ -63,3 +63,6 @@ Interdits : 72 M–82 M, 76/77 M, 82 000 001+, 90 M, 91 M, 92 M ; cartes GiantWo
 
 ## 8. Ce que ce plan ne permet pas de conclure
 Une victoire de C sur A montrerait que l'information sv5 au tick 1, exploitée par cette tête, améliore l'apparition d'it2b sur ces cartes et populations ; elle ne montrerait ni une maîtrise de l'apparition (niveau d de la skill), ni un gain contre v5, ni une généralisation à Asia ou aux cartes finales, ni un effet de la perception post-apparition (non implémentée, T3).
+
+## Addendum 1 (2026-12-07 12:12 UTC, AVANT tout entraînement complet et toute partie d'évaluation)
+Deux redémarrages du conteneur (≈ 09:00 et ≈ 12:10 UTC) ont tué la collecte ; 380 parties étaient stockées (0 rejetée, 0 erreur ; aucune donnée perdue hors parties en cours, rejouées à la reprise). Pour terminer le pilote malgré des redémarrages probables, la collecte est **arrêtée à 400 parties** (`sv5pilot-train-0…399`, cible fixée avant de regarder toute perte, toute valeur hors ligne ou toute issue) ; les graines `sv5pilot-train-400…799` restent inutilisées. Recette d'entraînement, critère de choix d'époque, portes et analyse inchangés.
