@@ -173,6 +173,10 @@ def task_from_form(body, store):
     if obs not in ("v2", "v3"):
         raise ValueError("Profil d’observation inconnu.")
     env = {"OFSI_OBS": obs} if kind in ("ppo_train", "eval", "paired_eval") else {}
+    for key, field, ok in (("OFSI_FRACS", "fracs", ("v1", "fine")), ("OFSI_SPAWNFEAT", "spawnfeat", ("legacy", "share"))):     # facultatifs (checkpoints it2b/it3 : fine + share)
+        if body.get(field) not in (None, ""):
+            if body[field] not in ok or not env: raise ValueError(f"{field} : {' ou '.join(ok)} (tâches PPO / évaluation seulement).")
+            env[key] = body[field]
     for ref in [init_from, *(params.get(k) for k in ("agent", "agent_a", "agent_b"))]:
         if not isinstance(ref, dict):
             continue
@@ -187,6 +191,9 @@ def task_from_form(body, store):
             known = profile.get("OFSI_OBS", "v2")
             if known != obs:
                 raise ValueError(f"Le modèle source utilise le profil {known}. Sélectionnez ce profil pour le charger.")
+            for key in ("OFSI_FRACS", "OFSI_SPAWNFEAT"):         # grille de fractions / apparition du modele source : heritees si non precisees
+                if key in profile and key not in env: env[key] = profile[key]
+                elif key in profile and env[key] != profile[key]: raise ValueError(f"Le modèle source utilise {key}={profile[key]} : la tâche indique {env[key]}.")
     task = {"kind": kind, "name": name.strip(), "description": goal.strip() or scenario["description"],
             "params": params, "req": req, "priority": priority, "unit": unit, "est_cost": cost,
             "init_from": init_from, "compat_need": compat_need, "env": env,
