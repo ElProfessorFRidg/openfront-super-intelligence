@@ -1296,3 +1296,281 @@ Construire, entraîner et évaluer progressivement un catalogue complet de comp�
 ### 5 — Définition de livraison et preuves
 
 Matrice de suivi exhaustive par fonctionnalité et compétence : spécifié / implémenté / testé contre moteur / données collectées / modèle entraîné (checkpoint SHA, profil, seeds, budget) / évalué localement / évalué en parties complètes / intégré / non-régression / gain confirmé ou résultat négatif / blocage. Tests unitaires et intégration ne remplacent ni entraînement ni évaluation. Pour chaque lot, publier code, tests, manifestes, résultats et limites, puis revue indépendante ; PROOF_MATRIX et JOURNAL actualisés. Protocole commun à budget décisions/updates/paramètres comparable et analyse à temps de calcul égal, nouvelles graines pré-enregistrées, contrôles v3/v4/variantes et champion existant, stratification petites/grandes cartes et densités, plusieurs graines d'entraînement selon puissance et ressources ; preserve holdouts et blocs existants. Poursuivre la validation de toutes les familles STR-002 jusqu'à couverture documentée ; ne pas déclarer le programme terminé après une seule compétence, un test technique ou un petit pilote. Priorité utilisateur : produire un modèle général capable d'utiliser réellement une perception riche, pas seulement une collection de plans acceptés. Aucun succès garanti ; les conclusions doivent rester conditionnées aux mesures.
+
+
+## 2026-12-07 — STR-091 — P0 J2 intégral : contrat géospatial, vision V4/V5, chip, JSON, architecture et tests
+
+**Origine :** demande explicite du propriétaire du 7 décembre, suite STR-089/090 ; transcription intégrale de la [Page de spécifications OpenFront](https://chatgpt.com/space/page_f2c425e39cc481918e5552bd0380ce6a), adaptée au dépôt. **Statut :** spécification à examiner et exécuter, aucun entraînement, résultat ou implémentation revendiqué. **Sources dépôt relues :** docs/PROGRAMME_PERCEPTION_MULTICOMPETENCES.md, docs/PLAN_VISION_ET_INVASION.md, docs/strategy_notes_state.json sur main-vl3jm6 ; STR-069/075/089/090. STR-089 est marqué implementee dans le suivi mais ses preuves concernent uniquement lot 1 et prototype sv5 (25/25 tests rapportés), sans entraînement ; STR-090 reste acceptee avec lots ouverts. Ne pas modifier artificiellement les statuts du suivi Claude.
+
+**Règles de réconciliation obligatoires.** Les dimensions 64×64, 23 canaux proposés, K=64, budgets, pertes et seuils ci-dessous sont des hypothèses, pas des remplacements silencieux du contrat actuel. V3 historique a une grille 4×32² ; inventorier l'ordre et les 19 canaux V4 effectivement présents, réutiliser leurs composants et versionner toute divergence. Le prototype sv5 possède déjà des fenêtres multi-échelles et distances ; compléter les lacunes, ne pas dupliquer. Le document programme §7 définit des bras, gates G1/G2/G3 et puissance : conserver ces contrôles et les blocs réservés ; 150 paires ne constituent qu'un pilote éventuel, ne remplacent pas 270 (criblage) / 540 (confirmation) déjà proposés, ni une puissance recalculée préenregistrée. Ne pas affaiblir les seuils validés en cours de route. J2.0–J2.7 ci-dessous sont un découpage de livraison, à mapper aux lots existants. Périmètre strict moteur officiel en local/isolé, sans information cachée, sans contournement ni modification des règles. Préserver travaux utiles en cours et holdouts. Pour le spawn, tick 1 peut ne montrer aucun joueur ; tester WAIT=k comme bras distinct dans la fenêtre légale, aucun oracle sur les apparitions futures. Les préconditions JSON sont illustratives, à mapper aux prédicats BOAT exacts, sans imposer construction de transport/port. Les chiffres historiques sont rapportés, pas re-mesurés.
+
+### 1. Objectif et état de départ
+
+L'hypothèse centrale est que les blocages de l'IA ne viennent pas uniquement de PPO ou de sa récompense : le modèle ne dispose pas toujours d'une représentation exploitable de la géographie et des possibilités autour de lui. Il doit pouvoir distinguer un territoire libre accessible d'un territoire libre isolé, identifier une frontière menaçante, repérer une direction d'expansion et comprendre la position de ses ennemis à plusieurs échelles. Il doit ensuite apprendre à exploiter ces informations, et pas seulement les recevoir.
+
+> [!CALLOUT] 🎯
+>
+> **Définition de J2 terminé :** chaque fonctionnalité est conçue, implémentée, testée sur le moteur officiel, utilisée pour collecter des données, entraînée, évaluée individuellement, intégrée au modèle global puis validée en parties complètes. Un canal calculé, un flag optionnel ou des tests unitaires seuls ne suffisent pas.
+
+État rapporté dans « Surveillance OpenFront SI » : Vision V4 est annoncée avec 23 canaux contre 4 pour V3, une vue régionale 32 × 32 et 64 tuiles locales, mais les benchmarks récents restent en V3 et aucun modèle V4/V5 entraîné n'est démontré. Le prototype V5 pré-spawn est rapporté à 25/25 tests. Le dernier point A2/B3 NA2 est à 39 victoires sur 150 chacun (26 %), avec 79,3 % de survie pour B3 ; cela ne démontre ni une amélioration causale ni une meilleure politique de victoire. A0 CTRL et STR-002 restent à vérifier. Ces chiffres sont des observations historiques de la discussion, non une nouvelle vérification du dépôt.
+
+Les définitions exactes des 19 canaux et de l'interface du « chip » n'étant pas établies dans les éléments repris, le contrat ci-dessous constitue une proposition d'implémentation à réconcilier avec le code existant avant migration. Les dimensions, poids, seuils et budgets sont des valeurs initiales expérimentales, pas des performances mesurées.
+
+### 2. Contrat d'observation géographique
+
+Le modèle reçoit un snapshot cohérent du moteur à un tick t, exclusivement à partir des informations accessibles à l'agent selon les règles de la partie. Le moteur reste la source de vérité. Les champs inconnus sont représentés par un masque de validité et non par un faux zéro. Aucune information future, cachée ou réservée au superviseur d'entraînement ne doit entrer dans l'observation d'inférence.
+
+#### 2.1 Densité des nations et répartition ennemie
+
+| Signal | Définition et usage |
+|---|---|
+| Occupation par relation | Fractions de terrain terrestre appartenant à soi, aux alliés, aux adversaires et au neutre ; fractions rapportées aux tuiles terrestres observables. |
+| Densité des nations | Nombre d'identifiants de nations distincts dans une fenêtre / surface terrestre observée ; conserver aussi le compte brut. |
+| Concentration ennemie | Répartition de la surface ennemie par propriétaire et par secteur ; part du principal adversaire et entropie normalisée. |
+| Puissance des nations | Troupes, taille du territoire, capacité et ressources si observables ; ratios par rapport à soi. Ne pas inventer une localisation précise de troupes si le moteur ne fournit qu'un total national. |
+| Pression locale | Proportion de frontière exposée, puissance relative des voisins et distance jusqu'au contact ; indicateur dérivé, pas une mesure de troupes réellement placées sur chaque tuile. |
+| Dynamique | Variations sur plusieurs ticks : croissance territoriale, changement de frontière, nouvelles menaces, transports visibles et perte de terrain. |
+
+Pour chaque zone R : `occupation_ennemie = tuiles_ennemies / max(1, tuiles_terrestres_observées)` ; `densité_nations = nombre_nations_distinctes / max(1, tuiles_terrestres_observées)`. Conserver également la couverture d'observation. Pour chaque voisin, calculer son poids relatif parmi les voisins hostiles et une mesure de dominance ; ne pas agréger tous les pays en un ennemi unique.
+
+#### 2.2 Frontières et connectivité
+
+Construire un index de frontières à partir des adjacences légales du moteur. Une frontière est un ensemble d'arêtes entre tuiles de propriétaires distincts ; regrouper les arêtes connexes par voisin et secteur, en conservant plusieurs fronts distincts contre un même adversaire. Stocker longueur en arêtes, coordonnées représentatives, relation diplomatique, distance minimale au territoire propre, accès terrestre/maritime, goulots et évolution. La distance de chemin doit respecter les obstacles ; la distance euclidienne ne sert que de signal géométrique secondaire.
+
+Créer un graphe dynamique des nations et des régions : nœuds = nations ou composantes territoriales ; arêtes = voisinage terrestre, connexions maritimes réalisables ou relations diplomatiques. Distinguer une proximité spatiale d'une action légale. Pour une île sans bateau, la frontière terrestre accessible peut être vide ; la possibilité navale est un objectif conditionnel, pas une attaque immédiatement exécutable.
+
+#### 2.3 Potentiel d'expansion
+
+À partir de chaque secteur frontalier et position de placement candidate, estimer les tuiles neutres atteignables par flood-fill/BFS, le nombre de nouveaux contacts, le coût de conquête estimé, le terrain, les voies de sortie, les risques de contre-attaque et l'utilité stratégique (ports, accès futurs, désenclavement). En pré-spawn, calculer ces mesures par position candidate à partir des informations disponibles à ce moment-là.
+
+Définir un potentiel explicable pour amorcer le classement, sans le transformer en règle définitive : `P = w1*gain_neutre + w2*connectivité + w3*valeur_stratégique - w4*pression - w5*coût - w6*risque_enclavement`. Les termes sont normalisés sur [0,1] avec des références fixes, les poids sont calibrables et le modèle doit pouvoir apprendre à dépasser ce score. Séparer le gain géographique brut, la zone atteignable légalement et le gain conditionnel nécessitant une action préalable.
+
+### 3. Vision multi-échelles V4/V5
+
+| Vue | Dimensions initiales proposées | Rôle |
+|---|---|---|
+| Monde | 64 × 64 × C | Répartition globale, croissance des nations, zones libres, routes stratégiques. |
+| Régionale | 32 × 32 × C | Menaces, fronts et expansion autour d'une région du territoire. Plusieurs crops si territoire fragmenté. |
+| Locale | 64 tuiles candidates par vue + raster optionnel 32 × 32 × C | Décisions de placement, construction, expansion et actions précises. |
+| Pré-spawn V5 | K=64 positions candidates (masquées) + contexte mondial/régional | Comparer les emplacements avant engagement : voisins, potentiel, connectivité, risque de confinement. |
+
+Le raster mondial couvre l'ensemble de la carte. Les crops régionaux et locaux sont exprimés en coordonnées absolues, avec centre, emprise en tuiles, transformation grille→carte, masque de validité et résolution native. Point d'ancrage : centroïde de composante, frontière candidate ou zone d'intérêt ; ne pas utiliser uniquement le centroïde global d'un territoire discontinu. Conserver un budget initial de 4 crops régionaux et 8 crops locaux, puis mesurer l'intérêt d'une sélection dynamique. L'agrégation des cellules représente les fractions de surface, pas seulement le propriétaire majoritaire, afin de préserver les petits ennemis et passages étroits ; conserver les obstacles et fronts fins dans les vues locales et le graphe.
+
+#### 3.1 Canaux d'entrée
+
+Les 4 canaux V3 restent inchangés et ordonnés selon le code existant. L'extension ci-dessous propose 19 canaux géographiques supplémentaires (23 au total), à mapper explicitement aux définitions V4 réellement présentes. Les valeurs sont des fractions ou des distances/indices normalisés. Les masques de padding et de visibilité sont transmis séparément, indépendamment de C.
+
+| Index proposé | Canal | Calcul / interprétation |
+|---|---|---|
+| 4 | land_fraction | Fraction terrestre de la cellule. |
+| 5 | navigable_water_fraction | Fraction d'eau navigable selon le moteur. |
+| 6 | self_fraction | Surface propre / surface terrestre observée. |
+| 7 | ally_fraction | Surface alliée / surface terrestre observée. |
+| 8 | enemy_fraction | Surface hostile / surface terrestre observée. |
+| 9 | neutral_fraction | Surface neutre / surface terrestre observée. |
+| 10 | nation_density | Nations distinctes par surface terrestre dans le voisinage. |
+| 11 | enemy_dominance | Part du propriétaire hostile dominant parmi les tuiles hostiles. |
+| 12 | own_frontier_density | Arêtes de frontière propre par surface valide. |
+| 13 | hostile_frontier_density | Arêtes propre-hostile par surface valide. |
+| 14 | neutral_frontier_density | Arêtes propre-neutre par surface valide. |
+| 15 | distance_own | Distance légale ou géographique explicitement typée au territoire propre. |
+| 16 | distance_enemy | Distance terrestre au contact hostile, masquée si inaccessible. |
+| 17 | reachable_neutral | Fraction du neutre atteignable selon la composante de référence. |
+| 18 | expansion_potential | Score de potentiel local normalisé. |
+| 19 | relative_enemy_pressure | Indice dérivé de la puissance observable des voisins et du contact. |
+| 20 | chokepoint_score | Vulnérabilité/connectivité des passages et sorties. |
+| 21 | coastal_access | Potentiel d'accès maritime légal ou conditionnel. |
+| 22 | territory_delta | Variation signée d'occupation propre sur une fenêtre temporelle fixe. |
+
+Les identités ne sont jamais encodées comme un nombre ordinal dans les pixels. Conserver les ID dans les tables de nations, régions et candidats ; utiliser un embedding de relation/type et un graphe permutation-invariant. Les données navales détaillées (transports, trajets, ports, disponibilité) restent des entités structurées et ne sont pas perdues lors du pooling spatial.
+
+### 4. Architecture neuronale multi-compétence
+
+```mermaid
+flowchart TD
+  A[Moteur officiel et snapshot observable] --> B[Chip géospatial et index incrémental]
+  B --> C[Encodeurs monde région local]
+  B --> D[Graphe nations et fronts]
+  B --> E[Entités et actions légales]
+  C --> F[Fusion attention]
+  D --> F
+  E --> F
+  F --> G[Mémoire temporelle]
+  G --> H[Experts spécialisés]
+  H --> I[Arbitre OFCI et planificateur OFSO]
+  E --> I
+  I --> J[Validation légale moteur]
+  J --> K[Exécution et retour expérience]
+  K --> A
+```
+
+**Chip géospatial.** Couche de calcul déterministe en amont du modèle : lecture du snapshot, index spatial, cartes, distance, composantes, graphes, candidats et masques. Cache versionné par match/tick, invalidation sur changement d'occupation/diplomatie, mise à jour des régions touchées avec recalcul périodique exact. Ce chip ne doit pas décider seul : il produit une représentation testable et exploitable.
+
+**Encodeurs.** CNN légers à chaque échelle (poids partagés pour les crops d'une même échelle), GNN ou attention sur graphe pour nations/fronts, MLP pour économie/temps/état propre, embeddings pour candidats. Fusion par cross-attention avec un embedding d'état de 256 dimensions à titre de point de départ. Le modèle garde les embeddings individuels des candidats pour une tête de sélection pointer/attention. Les tailles sont des hyperparamètres.
+
+**Mémoire et anticipation.** GRU ou petit Transformer temporel sur 8–32 observations successives, avec état réinitialisé entre parties. Têtes auxiliaires prédictives : évolution de contrôle à horizon court, risque de perdre un front, expansion réalisable, ressources et réalisation des préconditions. Aucune vérité future dans les entrées ; les futurs observés servent uniquement de labels pendant l'entraînement.
+
+**Neural Lab / Specialist Lab.** Backbone partagé + têtes spécialisées pour placement, expansion, combat, défense, multi-front, marine, économie, diplomatie, armes, adaptation, conquête et fin de partie. Chaque expert produit une intention, un ou plusieurs candidats, une valeur estimée, une incertitude et des préconditions. Le routeur sélectionne une combinaison d'experts plutôt qu'un expert obligatoire par tick. Commencer par un modèle unique V4 pour isoler l'effet de la vision, puis comparer experts à budget de paramètres et de calcul comparable. Les compétences doivent être réellement entraînées et testées séparément avant intégration.
+
+### 5. Contrat JSON et tenseurs
+
+Le JSON est le contrat de debug, de replay et d'interopérabilité. En production, utiliser des tenseurs contigus float32/float16 ou BF16 selon le backend et des buffers binaires (manifest JSON + références), sans sérialisation des grilles à chaque décision. Versionner le schéma, l'ordre des canaux et l'encodage ; inclure des hashes de configuration, des données et du moteur. Le modèle n'ingère pas directement du texte JSON.
+
+#### 5.1 Exemple de snapshot (valeurs fictives)
+
+```json
+{
+  "schema_version": "ofsi.observation/1.0",
+  "vision_version": "v4.1-proposed",
+  "match_id": "fixture-001",
+  "tick": 120,
+  "phase": "in_game",
+  "map": {"width_tiles": 512, "height_tiles": 256, "ruleset": "fixture"},
+  "self": {"nation_id": 7, "territory_tiles": 1200, "troops": 15000, "gold": 9200},
+  "coverage": {"observable_land_fraction": 1.0},
+  "views": [
+    {"id": "world", "origin_xy": [0, 0], "extent_wh": [512, 256], "shape_chw": [23, 64, 64], "dtype": "float32", "layout": "CHW", "data_ref": "world.f32", "mask_ref": "world.mask"},
+    {"id": "region-0", "origin_xy": [96, 48], "extent_wh": [64, 64], "shape_chw": [23, 32, 32], "dtype": "float32", "layout": "CHW", "data_ref": "region-0.f32", "mask_ref": "region-0.mask"}
+  ],
+  "nations": [
+    {"id": 7, "relation": "self", "territory_tiles": 1200, "troops": 15000},
+    {"id": 18, "relation": "hostile", "territory_tiles": 900, "troops": 12000}
+  ],
+  "fronts": [
+    {"id": "f-18-0", "neighbor_id": 18, "edge_count": 47, "anchor_xy": [130, 81], "land_contact": true, "pressure": 0.62, "neutral_reachable_tiles": 0}
+  ],
+  "candidates": [
+    {"id": "c0", "kind": "expand", "xy": [118, 79], "target_nation_id": null, "reachable_tiles": 410, "potential": 0.81, "risk": 0.20, "legal_now": true},
+    {"id": "c1", "kind": "naval_attack", "xy": [201, 88], "target_nation_id": 18, "reachable_tiles": 0, "potential": 0.58, "risk": 0.43, "legal_now": false, "prerequisites": ["available_transport", "legal_route"]}
+  ],
+  "legal_actions": [{"action_id": "a0", "type": "expand", "candidate_id": "c0"}],
+  "history": {"delta_window_ticks": 20, "previous_tick": 100},
+  "masks": {"candidate_valid": [true, true], "candidate_legal_now": [true, false]}
+}
+```
+
+#### 5.2 Règles de schéma et passage au modèle
+
+Les exemples de fichiers `.f32` désignent des buffers relatifs au snapshot, avec exactement C×H×W valeurs little-endian ; le masque spatial contient au minimum validité et visibilité, et un masque de champs supplémentaires signale les valeurs inaccessibles. Les coordonnées sont des entiers en tuiles, origine en haut à gauche, x vers la droite, y vers le bas ; les conventions du moteur doivent être vérifiées et converties une fois à la frontière de l'adaptateur. La cellule (i,j) est l'intervalle de l'emprise de largeur Wtiles et hauteur Htiles divisé par la résolution raster. Les IDs sont opaques et stables pendant une partie.
+
+Entrées batchées proposées : monde `[B,23,64,64]`, régions `[B,R,23,32,32]`, local `[B,L,64,F_tile]`, nations `[B,N,F_nation]`, fronts `[B,E,F_front]`, candidats `[B,K,F_candidate]`, historique `[B,T,D]`, plus masques pour axes paddés et légalité. Les tailles N/E/K sont plafonnées avec conservation prioritaire des voisins et menaces ; journaliser le taux de troncature et garantir une action d'attente légale lorsqu'elle est prévue par le moteur. Pré-spawn : `self` peut être null, relation et origine définies par candidat, et seules les actions de placement autorisées sont proposées.
+
+Ajouter JSON Schema (types, champs obligatoires, bornes, enums, absence/null) et validation croisée hors JSON Schema (IDs uniques, références existantes, sommes de fractions, dimensions des buffers, ordre des masques, tick cohérent). Le registre des canaux et la normalisation doivent être identiques entre collecte, entraînement, évaluation et inférence. Sauvegarder ces métadonnées dans les checkpoints ; refuser les versions incompatibles au lieu de permuter silencieusement les canaux.
+
+### 6. Logique de décision et planification
+
+Le modèle doit comparer ses options à partir du contexte et pas simplement maximiser une récompense locale. OFCI (STR-075) arbitre les propositions, et OFSO (STR-069) constitue la voie expérimentale pour anticiper des futurs alternatifs. Ne pas prétendre que l'un est supérieur à PPO tant qu'un benchmark contrôlé ne l'établit pas.
+
+```text
+observation = chip.build(engine.snapshot_for(agent))
+embeddings = encoder(observation)
+state = memory.update(embeddings)
+proposals = specialists.propose(state, observation.candidates)
+plans = construct_conditional_plans(proposals, state)
+for plan in plans:
+    plan.score = learned_value(plan) - risk_penalty(plan)
+    plan.status = check_prerequisites(plan, observation)
+selected = arbiter.rank(plans, current_goal, uncertainty)
+step = selected.next_legal_step(observation)
+if step is absent: step = choose_legal_fallback_or_wait(observation)
+if engine.validate(step, current_tick): execute(step)
+else: refresh_snapshot_and_replan()
+log(observation_id, proposals, selected, executed_step, outcome)
+```
+
+Le plan stratégique persiste plusieurs ticks avec objectif, cible, sous-objectifs, préconditions, horizon, budget, score, motif d'abandon, état et dernière réévaluation. Exemple : une invasion navale fictive est retenue pour son potentiel, mais BOAT est temporairement illégal ; la tête marine identifie la précondition exacte (quota, troupes, cible, trajet selon le moteur), propose une action préparatoire uniquement si réellement nécessaire et légale, puis revalide. Ne pas inventer une construction préalable de transport ou de port : BOAT peut lancer directement un transport selon les règles ; un navire militaire et un transport sont distincts (STR-075). Une alliance nouvelle ou un risque devenu trop élevé annule ou adapte le plan. L'action finale est toujours revérifiée par le moteur officiel ; un plan conditionnel ne contourne jamais un masque d'action.
+
+Utiliser comme signaux de classement appris : gain attendu de territoire, probabilité de survie/victoire, coût en ressources, pression sur les autres fronts, expansion future, incertitude et coût de changement de plan. Une tête de risque et une tête de valeur globale évitent d'optimiser uniquement la conquête immédiate. La pénalité de risque et les poids initiaux sont calibrés par validation, avec ablations et suivi du sur-apprentissage.
+
+### 7. Apprentissage et méthode OFSO
+
+**Socle contrôlé :** V3/PPO existant (checkpoint et config figés), puis V4/PPO mêmes budgets et seeds, puis V4 + mémoire, puis multi-compétences. L'imitation peut amorcer une compétence, mais les règles heuristiques/teachers ne sont ni obligatoires ni des plafonds de performance. Comparer apprentissage sans professeur et imitation + RL ; échantillonner explicitement les échecs `territorial_stall`, `gold_hoard`, `no_land_frontier` et les situations rares. Les données doivent venir de parties officielles et scénarios reproductibles, avec séparation par seed/carte/adversaire.
+
+**OFSO — OpenFront Strategic Optimization (expérimental).** OFSO-0 : classer des candidats à l'aide de résultats contrefactuels courts si le moteur permet des snapshots/clones déterministes. OFSO-1 : ajouter le graphe et les objectifs conditionnels. OFSO-2 : modèle prédictif hybride, vérifier l'erreur par horizon et s'abstenir si incertain. OFSO-3 : population d'adversaires, apprentissage adaptatif, rétention des compétences et ciblage des faiblesses. Le déploiement d'une version dépend de sa validation, sans attendre la totalité de la recherche pour tester les modules déjà prêts.
+
+```math
+L_{OFSO}=L_{RL}+\alpha L_{plan}+\beta L_{world}+\gamma L_{skill}+\delta L_{retention}
+```
+
+Chaque perte est mesurée séparément. `L_RL` = objectif PPO ou autre baseline validée ; `L_plan` = classement/valeur de plans ; `L_world` = prédiction supervisée des conséquences ; `L_skill` = pertes spécialisées ; `L_retention` = régularisation/distillation sur compétences conservées. Les coefficients sont des hyperparamètres à ablater, y compris zéro. Si les clones du moteur ne sont pas fiables, utiliser des rollouts indépendants et des labels issus des trajectoires plutôt que des contrefactuels non fiables.
+
+### 8. Plan d'implémentation P0
+
+Les noms de modules ci-dessous sont logiques, à adapter aux chemins réels après inventaire du code. Chaque lot a ses tests, métriques, artefacts et critères de sortie ; aucun n'est considéré terminé à la seule création d'un fichier.
+
+| Lot | Livraison attendue | Critère de sortie |
+|---|---|---|
+| J2.0 Audit | Cartographier observation V3/V4/V5, chip, moteur, replay, dataset, modèle et workers ; lister les 23 canaux réellement présents. | Matrice existant/manquant, schema et baseline figés, tests de référence reproductibles. |
+| J2.1 Géographie | Index frontières, densités, composantes, distances, potentiel, graphe et candidats. | Fixtures exactes, parité avec moteur officiel, update incrémental = recalcul complet. |
+| J2.2 Vision | Encodeurs multi-échelles, masques, localisation des crops et pré-spawn V5 intégrés. | Observation et checkpoint versionnés, replay déterministe, validation JSON/tensors. |
+| J2.3 Collecte | Replay avec snapshots, actions légales, résultats, labels auxiliaires, cas rares et dataset versionné. | Contrôles de couverture, pas de fuite train/test ni d'information cachée. |
+| J2.4 Modèle | Baselines V4 puis V4+mémoire, entraînement réellement effectué et comparaison V3. | Checkpoints reproductibles, courbes, validation individuelle et parties complètes. |
+| J2.5 Labs | Neural Lab + Specialist Lab : scénarios dédiés, experts et intégration progressive. | Chaque compétence entraînée, testée isolément et en présence des autres. |
+| J2.6 OFCI/OFSO | Préconditions, objectifs persistants, arbitre, classement puis prédiction contrefactuelle si valide. | Actions légales, plans réévalués, comparaison à budget égal avec modèle unique. |
+| J2.7 Intégration | Worker/coordinator, compatibilité CPU/GPU, profils, dashboards, rollback et promotion. | Benchmark final apparié, critères de promotion satisfaits et documentation STR/JOURNAL. |
+
+Ne pas marquer J2 terminé à l'issue de J2.2 : les lots J2.3 à J2.7 sont aussi requis. Si un jalon de recherche échoue, documenter son résultat, corriger ou proposer une alternative mesurée ; distinguer explicitement implémenté, entraîné, évalué et promu.
+
+### 9. Plan de tests et critères d'acceptation
+
+| Test | Cas et vérification |
+|---|---|
+| G01 — Densité | Petite carte contrôlée avec 3 nations, surfaces connues, eau et zones inconnues ; densité et fractions exactes, divisions par zéro sûres. |
+| G02 — Frontières | Pays adjacents, diagonale non légale si moteur l'exclut, enclaves, composantes séparées, changement d'alliance ; arêtes et relations exactes. |
+| G03 — Expansion | Couloir, île, lac, terrain inaccessible, neutre isolé ; flood-fill exact, pas d'expansion impossible. |
+| G04 — Ennemis | Deux cartes de même proportion ennemie mais répartition différente ; le graphe/crops et dominance distinguent les situations. |
+| G05 — Multi-échelles | Projection aller-retour, coins, carte non carrée, padding, petites îles et frontières fines ; pas d'artefacts de majorité. |
+| G06 — Pré-spawn | Positions invalides, îles, densité forte/faible, candidats masqués ; placement légal et comparaison par seed. |
+| G07 — État évolutif | Changements territoriaux/diplomatiques, nouveaux ports/transports ; incrémental identique à recompute complet. |
+| C01 — Contrat | JSON valide, dimensions et références correctes, versions inconnues rejetées, roundtrip replay/tensors. |
+| C02 — Robustesse | Entités absentes, 0 voisins, tailles extrêmes, NaN, lots paddés, permutation des IDs ; sorties finies et invariantes à l'ordre non significatif. |
+| D01 — Décision | Candidats illégaux masqués, aucun mouvement disponible, changement d'alliance ; 0 action illégale exécutée. |
+| D02 — Plan | Transport absent puis obtenu, ressources insuffisantes, cible changeante ; préconditions, report, abandon et replanification corrects. |
+| D03 — Compétences | Fixtures dédiées à chacune des 12 compétences et conflits multi-front ; progression individuelle et intégrée. |
+| R01 — Moteur officiel | Replays déterministes, vérification de chaque action, timeout/crash, écarts simulation officielle vs accélérée ; régressions détectées. |
+| P01 — Performances | Mesurer P50/P95 du chip, encodage, inférence, décisions/s, mémoire CPU/GPU et coût rollout sur mêmes machines. |
+| A01 — Évaluation | Seeds appariées, cartes et adversaires non vus, tests Easy/Medium/difficultés disponibles, parties complètes et intervalles de confiance. |
+
+**Protocole expérimental.** Réserver un ensemble de validation et un ensemble final jamais utilisés pour ajuster les poids. Démarrer avec 150 parties appariées par bras comme les points de comparaison NA2, puis augmenter selon puissance statistique et variance. Évaluer V3, V4, V4+mémoire, V4+experts, V4+OFCI/OFSO ; ablater densité, frontières, expansion, graphe et échelles séparément. Comparer à nombre de décisions, temps de calcul et capacité de modèle explicitement documentés. Répéter sur au moins 3 seeds d'entraînement lorsque le budget le permet. Présenter différence appariée de taux de victoire avec IC à 95 %, survie, territoire, actions illégales, stalls, efficacité et débit. Ne pas confondre survie et victoire.
+
+**Portes de promotion proposées, à ratifier après baseline :** 100 % des tests bloquants G/C/D/R passent ; 0 action illégale exécutée sur le corpus ; aucun NaN et aucune fuite d'information ; débit d'inférence à au moins 80 % de la baseline V3 sur matériel de référence (ou budget révisé avec justification) ; gain de victoire Medium d'au moins 5 points et borne basse de l'IC apparié > 0 sur l'évaluation finale, sans perte de survie supérieure à 3 points et sans régression substantielle sur Easy. Ce sont des cibles expérimentales, non des résultats. Si elles ne sont pas atteintes, conserver la baseline, analyser les erreurs et relancer une expérience distincte.
+
+### 10. Exploitation et livrables
+
+Le dashboard doit exposer par expérience : vision/schema/checkpoint, seed et carte, distribution des canaux, saturation, couverture des crops et candidats, troncature, temps du chip et du modèle, routeur et experts sélectionnés, causes d'invalidation de plans, score/valeur, actions illégales rejetées, résultats des scénarios et des parties. Sur un replay, pouvoir superposer chaque carte d'entrée, afficher le graphe des voisins, les frontières, les zones neutres atteignables et les candidats avec scores ; tracer quelles données sont effectivement utilisées via ablations et sensibilité, pas uniquement via les poids d'attention.
+
+Livrables : registre des canaux et JSON Schema versionné ; adaptateur moteur + chip ; suite fixtures et tests de parité ; visualiseur replay ; collecteur/datasets et manifestes ; checkpoints V4/V5 et spécialisés ; rapport d'ablations ; journal expérimental ; dossier de promotion/rollback. Les workers utilisent exactement la même version du moteur, du schéma et des normalisations. Mettre à jour PROOF_MATRIX, JOURNAL et le registre de consultation STR lors de l'implémentation ; cette spécification est désormais archivée dans le STR.
+
+#### Sources de travail et décisions ouvertes
+
+Discussion « Surveillance OpenFront SI » du 5 au 7 décembre 2026 : priorité P0, J2 complet, STR-089/090 et état des expériences. Discussion du 2 décembre : OFSO / STR-069 ; du 3 décembre : OFCI / STR-075. À confirmer lors de J2.0 : définitions effectives des 23 canaux, format actuel des 64 tuiles locales, coût réel du chip, visibilité autorisée, support du moteur pour cloner un état, et seuils de promotion. Toute modification du contrat doit être versionnée et justifiée.
+
+> [!CALLOUT] ✅
+>
+> **Première action pour Claude/Codex :** auditer J2.0, confronter ce contrat au code existant et fournir un plan de migration avec tests. Puis exécuter les lots jusqu'à l'entraînement et à la validation complète, sans déclarer une fonctionnalité terminée parce qu'elle est seulement branchée ou optionnelle.
+
+
+## 2026-12-07 — STR-092 — P0 J2 : apprendre à exploiter la géographie, sélectionner les meilleures méthodes par preuve et terminer tous les lots
+
+**Statut :** complément exécutable à STR-089/090/091, aucune supériorité algorithmique affirmée. Dépendances STR-002/030/054/069/075/076/081/083, programme perception §7 et audits existants.
+
+### 092A — Architecture et exploitation des entrées
+
+1. Figer champion v3, moteur, normalisations, seeds, décodeur et budget ; inventorier v4, sv5, escorte, Neural Lab, Specialist Lab, OFSO/OFCI. Développer en worktrees isolés avec sous-agents Opus indépendants (chip/contrat, encodeur/décodeur, labs/entraînement, évaluation/perf), revue croisée et responsable d'intégration. Préserver les expériences utiles et ressources autorisées.
+2. Chip : atlas statique multi-résolution, index propriétaires/frontières incrémental, BFS multi-source, composantes et connectivité, cache par partie et tick, oracle exact. Mesurer rappel des candidats, menaces et fronts omis ; priorité aux frontières dangereuses et entités rares, budget adaptatif. À chaque candidat transmettre coordonnées, région, voisinages multi-rayons (25/50/100/200/400 si validés), distributions par identité/type, potentiel directionnel (secteurs angulaires), accessibilité terrestre/navale, relief, risques et historique. Estimer horizons 8/32/128 décisions ou autre grille préenregistrée, calibrer par rollouts ; les labels futurs ne sont jamais des entrées. Distinguer terres neutres inaccessibles et expansion faisable ; occupation, compte de nations, diversité, dominance et pression relative sont distincts.
+3. Comparer à taille et calcul comparables : PolicyV2/V4 standard, CNN multi-échelles + attention candidat-région, GNN ou set-transformer des nations/fronts, GRU ou petit Transformer temporel, puis experts partagés/routés. Fusion multi-contexte et pointer conditionné par action/candidat plutôt qu'un seul ctx global ; préserver type/param masks, STOP, action primitive libre, budget troupes/or et revalidation moteur. Isoler architecture de richesse d'observation (bras v3 masqué issu du même dataset). Mesurer latence et mémoire.
+4. Neural Lab causal : perturbations réalistes appariées des positions, frontières, densités, identités, menaces et accès ; contrôles négatifs, ablation de chaque canal/famille, activation patching si compatible, contrôle porte fermée. Sondes non linéaires si nécessaire. Mesurer changement de décision, valeur prédictive et issue moteur : attention/KL seule ne prouve pas une compréhension. Tester cartes nouvelles, petits/grands mondes, zones disjointes, îles, densités faibles/fortes et 100+ bots ; conserver cas adverses hors top-k.
+
+### 092B — Méthodes d'apprentissage comparatives (ordre, pas dogme)
+
+- Baseline PPO avec masques corrects, GAE, critique de valeur et reward terminal réel ; puis PPO récurrent avec séquences et resets corrects, à budget égal. Bras v4 sans auxiliaires, puis têtes prédictives de croissance, frontière/menace, accessibilité et valeur du candidat ; normaliser et ablater les poids pour éviter gradient dominant. Si PPO stagne, diagnostiquer observations ignorées, exploration, critique, récompense, action space et débit avant changement d'algorithme.
+- Démarrage avec ou sans professeur : BC/DAgger ciblé uniquement sur comportements validés ; OpenFront Zero indépendant (STR-081), exploration et curriculum gradué, self-play/population de champions anciens et spécialistes avec rotation et holdout. Aucun label professeur dans Zero ; pas de mélange naïf d'actions hors-politique dans PPO.
+- Specialist Lab : chaque famille STR-090/091, d'abord spawn et expansion/défense puis autres selon dépendances, sans supprimer les lots restants. Entraîner scénarios positifs, négatifs et rares, valider en conditions authentiques et mesurer transfert au généraliste. Têtes partagées, options hiérarchiques ou experts séparés selon résultats ; abstention et conditions d'arrêt, arbitrage des conflits et anti-oubli via replay/distillation avec données d'entraînement séparées. Suivre la valeur de chaque expert en présence des autres.
+- OFSO (STR-069) : ancrages de replay représentatifs et échecs (territorial_stall, gold_hoard, no_land_frontier), alternatives légales incluant champion et attente ; rollouts courts/longs sur moteur fidèle, comparaison appariée, critic de ranking de plans et distillation. Vérifier snapshot/restore et RNG ; si non fidèle, utiliser trajectoires/rejeu exact, jamais labels contrefactuels fictifs. Comparer modèle prédictif hybride avec/sans recherche et calibration d'incertitude. OFCI (STR-075) : commencer par ranker simple, experts numériques, préconditions, critique, abstention et budget ; débat borné seulement si marge de gain mesurable, contrôler à nombre égal de propositions et coût égal. Décision finale légale selon moteur ; mesurer coût d'opportunité et éviter survie passive.
+- Alternatives R&D si diagnostic justifie : actor-critic off-policy pour actions structurées (correction du décalage de distribution et provenance), apprentissage hors-ligne conservateur IQL/AWAC sur datasets de qualité et évaluation prospective, options hiérarchiques/SMDP pour objectifs durables (discount tenant compte de la durée), recherche limitée MCTS ou Dyna/world model si fidélité/coût le permettent. Comparer à PPO/OFSO sur mêmes jeux de test, budget d'interactions et temps ; pas de migration massive ni affirmation de supériorité sans preuve. Respecter décisions audit R&D STR-075/076 ; toute réouverture est une expérience nouvelle motivée.
+
+### 092C — Gates et exécution complète, pas un pilote seul
+
+- G0 : inventaire, schéma/registre et parité moteur, masques, absence de fuite et compatibilité checkpoint ; migration portes fermées. G1 : collecte riche, apprentissage réel et influence utile prouvée selon protocole du programme (contrôles et sondes). G2 : criblage exploratoire préenregistré à 270 paires selon programme existant, réviser puissance avant collecte si nécessaire. G3 : confirmation à 540 paires ou taille justifiée par calcul de puissance, McNemar/IC appariés, Holm et garde-fous du programme, sans réutiliser holdouts ni modifier après résultats. Comparer aussi temps réel égal et plusieurs seeds d'entraînement ; suivre conversion victoire vs survie, stalls, territoire, actions refusées, rappel de menaces, perfs par carte/densité. Aucune promotion si critères non remplis ; publier résultats négatifs et plan correctif.
+- J2 est P0 après sécurisation des expériences déjà lancées. Les huit lots STR-091 doivent être suivis jusqu'à données, checkpoints, évaluations individuelles, intégration et parties complètes. Réconcilier STR-089 'implementee' avec ses preuves limitées, sans effacer historique ; STR-090 et nouvelles notes : réponse par sous-exigence et SHA. Tenir matrice machine (spécifié/implémenté/testé/collecté/entraîné/évalué/intégré/promu ou rejet motivé/bloqué), journal, scripts reproductibles, manifestes, coûts et artefacts. Aucun statut final sur simple fichier, flag, test unitaire ou plan. Toute capacité rejetée expérimentalement exige preuve et alternative examinée, pas de report silencieux.
+- Livrable initial de la prochaine consultation : matrice J2.0 exhaustive, liste des lots actifs/dépendances, responsables, manifeste de référence et tests ; ensuite progression effective J2.1–J2.7 avec mesures et preuves. Ne pas relancer une simple itération V3 par défaut à la place du chantier. Consulter depuis review/strategy-notes, sans fusion de cette branche dans main-vl3jm6.
