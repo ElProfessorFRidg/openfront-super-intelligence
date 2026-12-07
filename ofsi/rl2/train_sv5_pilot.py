@@ -100,10 +100,18 @@ def train(a):
     opt = torch.optim.AdamW(head.parameters(), lr=a.lr, weight_decay=a.wd)
     cfg = {"schema": "ofsi-sv5pilot-train-1", "args": vars(a), "fragments": [(f, hashlib.sha256(open(f, "rb").read()).hexdigest()) for f in files], "n_parties": int(len(L["game"])), "split": {"train": int(len(tr)), "val": int(len(va)), "test": int(len(te))},
            "base_ckpt": a.base, "base_sha256": base_sha, "n_val": n_val, "h_principal": hmain, "params_tete": sum(p.numel() for p in head.parameters()), "meta_ckpt": C.meta(), "obs": S.OBS_PROFILE, "spawnfeat": S.SPAWNFEAT, "sv5_version": SV.VERSION}
-    (out / "config.json").write_text(json.dumps(cfg, indent=1, ensure_ascii=False)); mlog = open(out / "metrics.jsonl", "w")
-    e0 = {"epoch": 0, "val": evaluate(head, O, L, BS, Y, va, a.tau, hmain)}; mlog.write(json.dumps(e0) + "\n"); mlog.flush()
-    rng = np.random.default_rng(a.seed); best = (-1e9, None); t0 = time.time(); step = 0
-    for ep in range(1, a.epochs + 1):
+    rng = np.random.default_rng(a.seed); best = (-1e9, None); t0 = time.time(); step = 0; ep0 = 1; lp = out / "head_latest.pt"
+    if lp.exists() and (out / "metrics.jsonl").exists():          # REPRISE apres redemarrage : poids, optimiseur, generateurs, meilleur critere ; metriques tronquees a l'epoque reprise
+        pl = C.load(str(lp), "cpu"); prev = pl["config"]
+        if prev["fragments"] != cfg["fragments"] or prev["args"] != cfg["args"]: raise SystemExit(f"reprise refusee : donnees ou arguments differents de {lp}")
+        head.load_state_dict(pl["head"]); opt.load_state_dict(pl["opt"]); rng.bit_generator.state = pl["np_rng"]; torch.set_rng_state(pl["torch_rng"]); best = tuple(pl["best"]); step = pl["step"]; ep0 = pl["epoch"] + 1; cfg = prev
+        keep = [l for l in open(out / "metrics.jsonl") if l.strip() and json.loads(l).get("epoch", -1) <= pl["epoch"] and "reprise" not in l]
+        mlog = open(out / "metrics.jsonl", "w"); mlog.writelines(keep); mlog.write(json.dumps({"reprise": True, "depuis_epoque": pl["epoch"], "t": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n"); mlog.flush()
+        print(f"reprise a l'epoque {ep0}", flush=True)
+    else:
+        (out / "config.json").write_text(json.dumps(cfg, indent=1, ensure_ascii=False)); mlog = open(out / "metrics.jsonl", "w")
+        e0 = {"epoch": 0, "val": evaluate(head, O, L, BS, Y, va, a.tau, hmain)}; mlog.write(json.dumps(e0) + "\n"); mlog.flush()
+    for ep in range(ep0, a.epochs + 1):
         head.train(); perm = rng.permutation(tr); acc = {"l_val": 0.0, "l_pol": 0.0, "l_bc": 0.0, "n": 0}
         for i in range(0, len(perm), a.bs):
             b = perm[i:i + a.bs]; o = to_t(O, b, INPUT_KEYS); bs = torch.from_numpy(BS[b]); sc, val = head(o, bs)
@@ -121,8 +129,8 @@ def train(a):
         ev = evaluate(head, O, L, BS, Y, va, a.tau, hmain); rec = {"epoch": ep, "step": step, "train": trm, "val": ev, "sec": round(time.time() - t0, 1)}
         mlog.write(json.dumps(rec) + "\n"); mlog.flush()
         crit = -ev["mse_valeur"] if ev.get("mse_valeur") is not None else -trm["l_val"]                       # critere de choix FIXE AVANT : MSE de valeur en validation (sans validation : perte d'entrainement, fumee seulement)
-        save_head(str(out / "head_latest.pt"), head, a.base, base_sha, {"epoch": ep, "step": step, "arm": a.arm, "config": cfg})
         if crit > best[0]: best = (crit, ep); save_head(str(out / "head_best.pt"), head, a.base, base_sha, {"epoch": ep, "step": step, "arm": a.arm, "config": cfg, "critere": "min MSE valeur (validation)"})
+        save_head(str(lp), head, a.base, base_sha, {"epoch": ep, "step": step, "arm": a.arm, "config": cfg, "opt": opt.state_dict(), "np_rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(), "best": list(best)})      # APRES head_best (reprise sans perte)
         print(f"ep {ep:3d} | train val={trm['l_val']:.4f} pol={trm['l_pol']:.4f} bc={trm['l_bc']:.4f} | val mse={ev.get('mse_valeur', float('nan')):.4f} r2={ev.get('r2_principal')} rang={ev.get('classement_valeur')} gainK={ev.get('gain_tete_vs_v5_parmi_K')} | {time.time() - t0:.0f}s", flush=True)
     hb, _ = load_head(str(out / "head_best.pt")); fin = {"meilleure_epoque": best[1], "val": evaluate(hb, O, L, BS, Y, va, a.tau, hmain), "test": evaluate(hb, O, L, BS, Y, te, a.tau, hmain),
                                                        "init_identique_base_test": evaluate(SV5SpawnHead(d=a.d, layers=a.layers, n_val=n_val, use_sv5=(a.arm == "sv5")), O, L, BS, Y, te, a.tau, hmain)}
@@ -131,7 +139,7 @@ def train(a):
 
 def curves(run):
     """Courbes de perte (SVG autonome, sans dependance) : entrainement et validation par epoque."""
-    R = [json.loads(l) for l in open(pathlib.Path(run) / "metrics.jsonl") if l.strip()]; R = [r for r in R if "train" in r]
+    R = [json.loads(l) for l in open(pathlib.Path(run) / "metrics.jsonl") if l.strip()]; R = [r for r in R if "train" in r and "val" in r]
     if not R: return
     series = {"train l_val": [r["train"]["l_val"] for r in R], "train l_pol": [r["train"]["l_pol"] for r in R], "val mse_valeur": [r["val"].get("mse_valeur") for r in R], "train l_bc": [r["train"]["l_bc"] for r in R]}
     W, H, P = 720, 360, 40; cols = ["#1f77b4", "#ff7f0e", "#2ca02c", "#9467bd"]; allv = [v for s in series.values() for v in s if v is not None]; lo, hi = min(allv), max(allv)
