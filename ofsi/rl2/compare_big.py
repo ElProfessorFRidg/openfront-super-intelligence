@@ -62,6 +62,20 @@ def check_horizon(dr, dc, allow=False):
     return msg
 
 
+def check_errors(R, C, ids, allow=False):
+    """Lignes `error` d'eval_big (partie en echec technique : pas de `survit`/`win`) : auparavant KeyError: 'survit' (PROOF_MATRIX R9). Le protocole exige de resoudre les crashs AVANT
+    comparaison : REFUS (code 8) avec la liste des parties en erreur ; `--allow-errors` exclut la PAIRE entiere des deux cotes (jamais une moitie de paire) et l'affiche. Sans erreur : sortie inchangee."""
+    bad = [i for i in ids if "error" in R[i] or "error" in C[i]]
+    if not bad: return ids
+    side = lambda i: "+".join(n for n, D in (("ref", R), ("cand", C)) if "error" in D[i])
+    lst = "; ".join(f"{json.loads(i).get('_seed', '?')} ({side(i)})" for i in bad[:10]) + (" ..." if len(bad) > 10 else "")
+    if not allow:
+        print(f"COMPARAISON REFUSEE — {len(bad)} paire(s) contiennent une partie en ERREUR technique : {lst} ; rejouer ces parties (eval_resume les rejoue) ou relancer avec --allow-errors (paires exclues des deux cotes, a declarer).", flush=True)
+        raise SystemExit(8)
+    print(f"ATTENTION (forcee par --allow-errors) — {len(bad)} paire(s) EXCLUES des deux cotes pour erreur technique : {lst}", flush=True)
+    return [i for i in ids if i not in set(bad)]
+
+
 def mde_line(b, c, n, mde, alpha=0.05, target=0.8):
     """Ligne de diagnostic de puissance (--mde) ; import paresseux : le chemin sans --mde n'importe rien de plus."""
     import pathlib
@@ -78,6 +92,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("ref"); ap.add_argument("cand"); ap.add_argument("--allow-profile-mismatch", action="store_true"); ap.add_argument("--allow-horizon-mismatch", action="store_true", help="force une comparaison a horizons differents (a etiqueter NON COMPARABLE)")
     ap.add_argument("--mde", type=float, default=None, help="gain absolu minimal d'interet (fraction, 0 < G <= 1) : signale une puissance insuffisante (additif, sans effet sur le test)")
     ap.add_argument("--mde-power", type=float, default=0.8); ap.add_argument("--mde-alpha", type=float, default=0.05)
+    ap.add_argument("--allow-errors", action="store_true", help="exclure des DEUX cotes les paires dont une partie est en erreur technique (sinon REFUS code 8)")
     ap.add_argument("--decision-rules", default=None, metavar="HYP", help="ADDITIF (STR-078) : ajoute APRES la sortie habituelle le verdict pre-enregistre de l'hypothese HYP "
                     "(it2_vs_v5, it2b_vs_v5, it2_vs_e08, it2b_vs_e08, it2_vs_it2b ; docs/PREREGISTRATION_IT2.md) via ofsi/rl2/decision_rules.py ; code 7 si REFUS")
     ap.add_argument("--look", type=int, default=1, help="avec --decision-rules : numero du regard (1, 2, 3 = 108, 216, 324 paires)")
@@ -110,6 +125,8 @@ def _compare(a):
     for w in identity_warnings(dr, dc): print("identite differente (non bloquant) : " + w)
     R, C = load(a.ref), load(a.cand); ids = sorted(set(R) & set(C))
     if len(ids) != len(R) or len(ids) != len(C): print(f"identite differente (non bloquant) : parties non appariees ignorees : ref {len(R) - len(ids)}, cand {len(C) - len(ids)} (specs differentes ou parties manquantes)")
+    ids = check_errors(R, C, ids, getattr(a, "allow_errors", False))
+    if not ids: print("0 parties appariees : aucune comparaison possible"); raise SystemExit(9)
     print(f"{len(ids)} parties appariees")
     for key, lab in (("survit", "survie"), ("win", "victoire")):
         cand = sum(1 for i in ids if C[i][key] and not R[i][key]); ref = sum(1 for i in ids if R[i][key] and not C[i][key])
