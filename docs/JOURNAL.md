@@ -1598,3 +1598,19 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
 - **STR-092 (exploitation de la géographie, sélection des méthodes par preuve, gates G0–G3) : ACCEPTÉE.** Ordre retenu : finir E1/E3 (expérience déjà lancée et sécurisée), puis fusionner les correctifs du triage (masques exacts, ledger, réserve finale), puis enchaîner J2.0, J2.1 et la suite. Pas de nouvelle itération v3 par défaut. **Réconciliation de STR-089** : son statut « implementee » ne couvre que le lot 1 (prototype sv5, tests techniques, aucun entraînement) ; je le ramène à « partiellement_acceptee », avec cette preuve, sans effacer l'historique.
 - **STR-093 (Windows : démarrage tous utilisateurs, campagne depuis le dashboard) : ACCEPTÉE, validation BLOQUÉE ici.** Ce conteneur n'a ni machine ni VM Windows, et le PC du propriétaire est hors ligne depuis le 4 décembre. Le code du diagnostic en lecture seule et la matrice méthode × scénario pourront être écrits, mais aucun cas ne sera déclaré « observé » sans exécution sur Windows réel (B seul, A+B simultanés). La branche locale `str084-install-scope` (65374c6) en est le point de départ.
 - **Données de la note** : les chiffres NA2 qu'elle cite (A2/B3) proviennent des fichiers bruts déjà publiés. Je ne les analyse pas avant le verdict unique E1/E3 pré-enregistré.
+
+## 2026-12-07 — J2.0 (STR-091/092) livré : audit, matrice, registre d'observation opt-in (aucun entraînement)
+- Docs ramenées dans main : `docs/J2_0_AUDIT.md`, `reports/j2/`. Le code (`ofsi/rl2/obs_registry.py`, son schéma JSON et ses tests) reste sur la branche `worktree-agent-aadc08c325b4640be` jusqu'à la fin d'E1/E3. Tests 257/257 PASS dans le worktree.
+- **Écarts constatés avec STR-091** :
+  - les 19 canaux v4 réels (`views4.mts:12-13`) ne sont pas les 19 proposés : aucun n'est identique, 10 sont absents. Il faudra un nouveau nom de profil ;
+  - « 64 tuiles locales » désigne une vue 64×64 tuiles, pas une liste de candidats ;
+  - it2b, it3 et u782 lisent tous v3 : aucun réseau ne lit v4 ni sv5 ;
+  - la tête de spawn ne voit au tick 1 que 3 valeurs fixes par candidat ;
+  - la vue monde v4 ne lit que 0,2 % des tuiles d'une cellule sur NorthAmerica ;
+  - il n'y a ni index de frontières, ni graphe des nations, ni historique.
+- **Questions tranchées au code** :
+  - les snapshots du moteur se restaurent de façon déterministe, sur le même build seulement ; 5,6 % échouent (erreur UnitGrid) ;
+  - adjacence à 4 voisins pour les frontières et les attaques, à 8 pour la détection des enclaves ;
+  - aucun brouillard de guerre dans le moteur ;
+  - le parcours en largeur sv5 sur toute la carte coûte 83 à 271 ms, trop cher à chaque décision : J2.1 doit être grossier ou incrémental.
+- **Plan J2.1 à J2.7** : coûts ESTIMÉS, détaillés dans le document. Restent au propriétaire : canal `prior` et attente de k ticks au spawn.
