@@ -159,6 +159,19 @@ def promote(h2h_wins, h2h_n, regress_worse, regress_better, min_n=40, alpha_floo
     return {"promote": bool(ok_n and lb > alpha_floor and ok_reg), "duels": h2h_n, "wilson_lower": round(lb, 3), "p_regression": round(p_reg, 3), "raisons": {"assez_de_duels": ok_n, "borne_basse>0.5": lb > alpha_floor, "pas_de_regression": ok_reg}}
 
 
+def league_manifest(names, a=None):
+    """STR-085 : manifeste EXPLICITE d'une ligue (cle additive du JSON de sortie) : drapeaux d'integrite demandes ET effectifs (dont OFSI_NSTART_FIX, qui change self[19] en MultiSession),
+    profil d'observation, SHA-256 des fichiers d'agents, code. Sans lui, deux ligues de meme code avec un drapeau oppose etaient indiscernables (resultats anterieurs a re-valider)."""
+    import os, subprocess
+    from ofsi.rl2.eval_resume import perf_provenance, agent_files, sha256_file
+    root = pathlib.Path(__file__).resolve().parents[2]
+    try: head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception: head = ""
+    files = sorted({f for n in names for f in agent_files(n)})
+    return {"schema": 1, "perf": perf_provenance(), "obs": S.OBS_PROFILE, "fracs": S.FRAC_PROFILE, "spawnfeat": S.SPAWNFEAT, "n_players": S.N_PLAYERS, "git_head": head,
+            "agents_sha256": {f: sha256_file(f) for f in files}, "params": ({k: getattr(a, k) for k in ("rounds", "maps", "difficulty", "bots")} if a is not None else None)}
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--agents", required=True, help="liste separee par des virgules"); ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--maps", default="Onion,Pangaea,Caucasus"); ap.add_argument("--difficulty", default="Easy"); ap.add_argument("--bots", type=int, default=6); ap.add_argument("--out", default="benchmarks/league.json")
@@ -178,4 +191,4 @@ if __name__ == "__main__":
         for i, j, s in games: W[i, j] += s; N[i, j] += 1; W[j, i] += 1 - s; N[j, i] += 1
         mat = [[(round(float(W[i, j] / N[i, j]), 2) if N[i, j] else None) for j in range(len(names))] for i in range(len(names))]
         print(json.dumps({"classement": sorted(table, key=lambda x: -x["force_BT"]), "matrice_taux_victoire_ligne_vs_colonne": mat}, ensure_ascii=False, indent=1))
-        pathlib.Path(a.out).write_text(json.dumps({"agents": names, "matches": matches, "table": table, "matrice": mat, "secondes": round(time.time() - t0)}, indent=1), encoding="utf-8")
+        pathlib.Path(a.out).write_text(json.dumps({"agents": names, "matches": matches, "table": table, "matrice": mat, "secondes": round(time.time() - t0), "manifeste": league_manifest(names, a)}, indent=1), encoding="utf-8")
