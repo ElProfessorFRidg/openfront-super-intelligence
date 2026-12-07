@@ -7,7 +7,10 @@ import { star } from '../util.js';
 
 export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${esc(label || t)}</span>`) };
 export function progressOf(t) {
-  const p = t.progress || {}, step = p.update ?? p.step;
+  const p = t.progress || {};
+  if (t.kind === 'ppo_train' && t.params?.max_decisions > 0 && typeof p.env_steps === 'number')      // cible en decisions (max_decisions) : avancement = env_steps
+    return { step: p.env_steps, total: t.params.max_decisions, frac: Math.min(1, p.env_steps / t.params.max_decisions), unit: 'décisions' };
+  const step = p.update ?? p.step;
   const total = p.total ?? p.total_steps ?? p.limit ?? (t.kind === 'ppo_train' ? t.params?.updates : t.kind === 'synthetic' ? t.params?.steps : undefined);
   return { step: typeof step === 'number' ? step : null, total: typeof total === 'number' && total > 0 ? total : null, frac: typeof step === 'number' && typeof total === 'number' && total > 0 ? Math.min(1, step / total) : null };
 }
@@ -15,7 +18,7 @@ export function progressBar(t, compact = false) {
   if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i style="width:100%"></i></div>`);
   const p = progressOf(t);
   if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : '—'}</span>`);
-  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(p.step)} / ${esc(p.total)} · ${Math.round(p.frac * 100)} %</span></div>`);
+  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(num(p.step))} / ${esc(num(p.total))}${p.unit ? ' ' + p.unit : ''} · ${Math.round(p.frac * 100)} %</span></div>`);
 }
 export const taskLabel = t => t.name || t.id;
 export const kindLabel = k => KINDS[k] || k;
