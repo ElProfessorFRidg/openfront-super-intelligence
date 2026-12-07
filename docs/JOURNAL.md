@@ -1660,3 +1660,10 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
 - Code : josh-freeman = AGPL-3.0 ; le dépôt djmango n'a **pas** de fichier LICENSE. Aucun code ne sera copié dans le dépôt. Les deux dépôts sont clonés en lecture seule dans `/home/user/ext_refs` (non versionné).
 - Résultats publiés par djmango (README, non vérifiés par nous) : palier 26/100, « clears the easy tiers… stops where several nations share the map ».
 - Étude de faisabilité (observation, version du moteur, voie d'intégration, protocole apparié) confiée à un sous-agent en lecture seule → `docs/FAISABILITE_REFERENCES_PUBLIQUES.md`. Aucun match n'est joué avant la fin d'E1/E3 et un pré-enregistrement.
+
+### 2026-12-07 18:15 UTC — Conteneur recyclé vers 16:47 : E1/E3 interrompu puis repris
+- Le conteneur a été recyclé vers 16:47 UTC (dernière écriture du journal) : `uptime` à 0 minute à 18:13. B1_CTRL était à 54/180.
+- Le pipeline a été relancé avec la reprise automatique : les fichiers terminés (NA1, NA2, A0/A1/B0_CTRL) sont conservés et les parties de B1_CTRL déjà jouées sont reprises. Les graines et paramètres sont inchangés (reprise refusée si l'identité change).
+- Perte : environ 1 h 25 de calcul. Les résultats ne changent pas, car les parties sont déterministes et la reprise est vérifiée par le manifeste.
+- Contrôle toutes les 60 min (rappel programmé) pour détecter un nouveau recyclage plus tôt.
+- PC port23 et port22 hors ligne depuis environ 16:00 : `gpu_ppo_it2b_1m_r3` reste prête (mise à jour 67), et la commande en file sur port22 n'est pas exécutée.
