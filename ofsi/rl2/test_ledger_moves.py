@@ -1,5 +1,5 @@
 """Surestimation du ledger (JOURNAL 2026-12-03 : 46/46 deplacements « acceptes » contre 17 reels ; STR-035/036/074 : `efficaces` sans acceptation).
-(1) synthetique : deux ordres de deplacement sur les MEMES navires dans une decision -> seul le dernier peut etre credite ; un ordre dont les navires s'ELOIGNENT de la destination n'est pas credite ;
+(1) synthetique : deux ordres de deplacement sur les MEMES navires dans une decision -> seul le dernier peut etre credite ; navires immobiles -> non credite ;
     `efficaces_acceptees` <= min(efficaces, acceptees) et absent quand l'attaque n'est pas acceptee ;
 (2) moteur (FourIslands compacte, overrides de TEST infiniteGold/instantBuild comme test_escort.py) : ordres MOVE_WARSHIPS (parfois DEUX dans la meme decision, cibles differentes) ;
     oracle = cible de patrouille des navires relue dans le moteur (warships_info) juste apres l'ordre ; on compare les acceptations du ledger CORRIGE et de l'ANCIEN critere (position changee)
@@ -22,9 +22,9 @@ def synth():
     L = Ledger(); L.step(b, {}, cands, [(M, S.OFF["warship"][0] + 0, None), (M, S.OFF["warship"][0] + 1, None)], st_of(a1))
     for _ in range(4): L.step(st_of(a1), {}, {}, [], st_of(a1))
     s = L.summary()["MOVE_WARSHIPS"]; assert s["executees"] == 2 and s.get("acceptees") == 1, s        # ancien critere : 2 acceptees
-    L2 = Ledger(); a2 = copy.deepcopy(ws); a2[0].update(x=55, y=55)                                     # s'eloigne de (10,10)
-    L2.step(b, {}, cands, [(M, S.OFF["warship"][0] + 0, None)], st_of(a2))
-    for _ in range(4): L2.step(st_of(a2), {}, {}, [], st_of(a2))
+    L2 = Ledger()                                                                                       # navires immobiles pendant toute la fenetre : non credite
+    L2.step(b, {}, cands, [(M, S.OFF["warship"][0] + 0, None)], st_of(ws))
+    for _ in range(4): L2.step(st_of(ws), {}, {}, [], st_of(ws))
     assert L2.summary()["MOVE_WARSHIPS"].get("acceptees", 0) == 0, L2.summary()
     A = S.T["ATTACK_PLAYER"]; pl = [{"id": "p1"}]
     def att(accepted):
@@ -35,7 +35,7 @@ def synth():
     acc, rej = att(True), att(False)
     assert acc.get("efficaces") == 1 and acc.get("efficaces_acceptees") == 1, acc
     assert rej.get("efficaces") == 1 and rej.get("efficaces_acceptees", 0) == 0, rej          # gain de tuiles sans acceptation : « efficace » historique, pas « efficace acceptee »
-    print("PASS ledger synthetique : ordre ecrase non credite, eloignement non credite, efficaces_acceptees exige l'acceptation", flush=True)
+    print("PASS ledger synthetique : ordre ecrase non credite, navires immobiles non credites, efficaces_acceptees exige l'acceptation", flush=True)
 
 
 def old_move_ok(b, after, ids):

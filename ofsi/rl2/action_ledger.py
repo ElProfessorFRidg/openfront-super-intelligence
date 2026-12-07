@@ -84,10 +84,10 @@ class Ledger:
         if name == "CANCEL_ATTACK": aid = it.get("attackID"); return any(a["id"] == aid and a["retreating"] for a in after["outgoingAttacks"]) or all(a["id"] != aid for a in after["outgoingAttacks"])
         if name == "CANCEL_BOAT": return self._take("boat_gone")
         if name == "DELETE_UNIT": return all(u["id"] != it.get("unitId") for u in after["units"])
-        if name in MOVES:                                      # PROXY : au moins un navire que CET ordre commande encore (ids_eff) s'est RAPPROCHE de sa destination ; un ordre ecrase n'est jamais credite
-            ids = p.get("ids_eff", set(it.get("unitIds", []))); W = (b.get("map") or {}).get("w") or 1; tx, ty = it["tile"] % W, it["tile"] // W
-            d2 = lambda st: {u["id"]: (u["x"] - tx) ** 2 + (u["y"] - ty) ** 2 for u in st["units"] if u["id"] in ids}; d0, d1 = d2(b), d2(after)
-            return any(k in d0 and d1[k] < d0[k] for k in d1)
+        if name in MOVES:                                      # PROXY : un navire que CET ordre commande encore (ids_eff) a bouge ; un ordre ecrase par un ordre posterieur n'est jamais credite
+            # (un critere « rapprochement de la destination » a ete essaye : 10/28 faux negatifs sur test_escort.py game, routes contournant les iles ; ecarte.) Limite : une patrouille bouge aussi sans ordre.
+            ids = p.get("ids_eff", set(it.get("unitIds", []))); mv = lambda st: {u["id"]: (u["x"], u["y"]) for u in st["units"] if u["id"] in ids}
+            return bool(ids) and mv(b) != mv(after)
         pid = it.get("recipient") or it.get("targetID") or it.get("requestor") or it.get("target"); q = next((x for x in after["players"] if x["id"] == pid), None); q0 = next((x for x in b["players"] if x["id"] == pid), None)
         if name == "EMBARGO_ON": return None if q is None else bool(q["embargoedByMe"])
         if name == "EMBARGO_OFF": return None if q is None else (not q["embargoedByMe"])
