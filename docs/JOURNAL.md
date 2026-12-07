@@ -1651,3 +1651,12 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
 - Correctif durable inchangé : agent 2.9, qui passe OFSI_FRACS/OFSI_SPAWNFEAT dans l'`env` de tâche, plus préflight du profil. Il attend le redéploiement du coordinateur (branche `plan/worker-manager-v2`) et une version signée.
 - Résultat d'entraînement EXPLORATOIRE : aucune conclusion de force.
 - E1/E3 : A1_CTRL terminé (bruts committés, non analysés) ; B0_CTRL en cours (40/180 à 14:11).
+
+### 2026-12-07 16:35 UTC — Références publiques : poids publiés sous licence MIT (blocage de licence levé pour une comparaison locale)
+- Le registre (`docs/RESEARCH_REGISTRY.md`) indiquait « aucun match contre un agent public » (licences, poids non localisés). Vérification par l'API publique de Hugging Face (lecture des métadonnées seulement, aucun poids téléchargé) :
+  - `djmango/openfront-rl` : licence **MIT**, non restreint ; 238 fichiers dont `ppo_v11/latest.safetensors` (README : 38,6 M paramètres), ainsi que `ppo_v10` et `ppo_duo`.
+  - `djmango/openfront-tile-autoencoder` : MIT (encodeur ae_v32_nostatic).
+  - `mischievers/openfront-rl-agent` (josh-freeman) : MIT ; `best_model.pt`, `v19b/best_model.pt` (pickle : à charger uniquement avec `weights_only=True`, en isolement).
+- Code : josh-freeman = AGPL-3.0 ; le dépôt djmango n'a **pas** de fichier LICENSE. Aucun code ne sera copié dans le dépôt. Les deux dépôts sont clonés en lecture seule dans `/home/user/ext_refs` (non versionné).
+- Résultats publiés par djmango (README, non vérifiés par nous) : palier 26/100, « clears the easy tiers… stops where several nations share the map ».
+- Étude de faisabilité (observation, version du moteur, voie d'intégration, protocole apparié) confiée à un sous-agent en lecture seule → `docs/FAISABILITE_REFERENCES_PUBLIQUES.md`. Aucun match n'est joué avant la fin d'E1/E3 et un pré-enregistrement.
