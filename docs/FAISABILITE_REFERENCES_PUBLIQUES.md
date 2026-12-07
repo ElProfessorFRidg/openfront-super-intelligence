@@ -198,3 +198,22 @@ Cadre : `docs/PROTOCOLE_COMPARAISON.md` et la compétence d'intégrité (compara
 - Disponibilité du bloc de graines 66 M : seulement l'absence de trace par grep.
 - Que `switch:1:…` place bien la décision d'apparition sur l'agent A (à vérifier sur le pilote).
 - Tous les efforts (jours/semaines) sont des estimations.
+
+---
+
+## Addendum 2026-12-07 16:40 UTC : vérification directe des poids josh-freeman (relecteur principal)
+
+- Téléchargés dans `/home/user/ext_refs/weights_josh/` (hors dépôt), depuis HF `mischievers/openfront-rl-agent` (licence MIT).
+  - `best_model.pt` : SHA-256 `318595890c88c67d5b3bfd933e18f8b8615a88c188e84f7326af372ce7b820b1`, 1 820 277 octets.
+  - `v19b/best_model.pt` : SHA-256 `27c58dc5395db5d91a4fa9bb7ce5f75ddd0262b0f6a50cdb816ba42918821868`, 1 820 437 octets.
+- Les deux se chargent avec `torch.load(..., weights_only=True)` (aucun objet pickle arbitraire). Ce sont des state_dict bruts aux formes **identiques** :
+  - `backbone` : Linear(96→512), Linear(512→512), Linear(512→256) ;
+  - `action_type_head` : 17 sorties ;
+  - `target_head` : 16 sorties (= max_neighbors) ;
+  - `troop_head` : **5** sorties (5 niveaux de troupes, et non 3) ;
+  - `value_head` : 1 sortie.
+- `v19b/state.json` : update 1300, 21 299 200 pas, 6 604 épisodes, obs_dim 96, max_neighbors 16, hidden [512, 512, 256], difficulté **Easy**, 2 adversaires. Cartes d'entraînement : plains, big_plains, world, giantworldmap, ocean_and_land, half_land_half_ocean.
+- **Conséquences pour le protocole :**
+  1. Le niveau d'entraînement de cette référence est Easy avec 2 adversaires. La comparer seulement dans nos conditions (20/100 bots, nations) la placerait hors de sa distribution. Il faut au moins une strate « conditions de la référence » (Easy, 2 adversaires, plains/big_plains) en plus de nos conditions.
+  2. GiantWorldMap a servi à leur entraînement. Elle reste une carte de confirmation réservée chez nous : ne pas l'utiliser.
+  3. Toujours non vérifié : la sémantique exacte des 17 actions et des 96 entrées. Elle doit être rédigée depuis leur code (AGPL : on lit pour spécifier, on ne copie pas), puis testée sur des états connus avant tout match.
