@@ -95,6 +95,11 @@ def make_agent(spec, seed=0, *, device=None, isolate=False):
     if spec == "teacher3": return TeacherAgent(TeacherV3, seed)
     if spec.startswith("pgreedy:"): return NeuralAgent(spec[8:], device=device, param_mode="greedy", seed=seed, isolate_rng=isolate)
     if spec.startswith("capped:"): return NeuralAgent(spec[7:], device=device, param_mode="cap", seed=seed, isolate_rng=isolate)
+    if spec.startswith("sv5head:"):                                       # lot 2 perception (OPT-IN, exige OFSI_SPAWNVIEW=v5) : 'sv5head:<argmax|value>:<tete.pt>' ; base = reseau gele enregistre dans la tete
+        from ofsi.rl2.sv5_head import SV5HeadAgent
+        mode, _, path = spec[8:].partition(":")
+        if mode not in ("argmax", "value") or not path: raise ValueError(f"specification sv5head invalide : {spec!r} (attendu sv5head:<argmax|value>:<tete.pt>)")
+        return SV5HeadAgent(path, seed=seed, device=device or "cpu", isolate=isolate, spawn_mode=mode)
     if spec.startswith("spawngreedy:"): return NeuralAgent(spec[12:], device=device, seed=seed, isolate_rng=isolate, spawn_greedy=True)
     if spec.startswith("greedy:"): return NeuralAgent(spec[7:], device=device, sample=False, seed=seed, isolate_rng=isolate)           # decodage GLOUTON explicite (par defaut : echantillonne)
     return NeuralAgent(spec, device=device, seed=seed, isolate_rng=isolate)         # STR-014 : la graine est MAINTENANT propagee (defaut 0 : resultats d'eval_big inchanges)
