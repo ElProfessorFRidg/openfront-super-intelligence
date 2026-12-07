@@ -156,10 +156,29 @@ export async function perfDialog(id) {
 }
 
 /* ---------- console a distance (ext_rcmd) : seulement si le PC l'a autorisee LOCALEMENT (OFSI-Setup remote-commands on) ---------- */
+/** Copie dans le presse-papiers depuis le gestionnaire de clic ; repli : selection du texte (Ctrl C) si l'API est refusee. Retour visible « Copié ». */
+export function copyWithFeedback(btn, text) {
+  const done = (ok, msg) => { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = msg; btn.classList.toggle('ok', ok); setTimeout(() => { if (btn.isConnected) { btn.textContent = old; btn.classList.remove('ok') } }, 1600) };
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    (btn.closest('dialog,.dlg,.drawer') || document.body).append(ta); ta.focus(); ta.select(); let ok = false;
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    ta.remove();
+    if (ok) { done(true, 'Copié'); return }
+    const show = document.createElement('textarea'); show.value = text; show.className = 'mono'; show.rows = 6; show.style.width = '100%'; show.setAttribute('aria-label', 'Texte à copier (Ctrl C)');
+    btn.closest('.card,.row')?.after(show); show.focus(); show.select(); done(false, 'Sélectionné : Ctrl C');
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => done(true, 'Copié'), fallback); else fallback();
+}
 export async function consoleDialog(id) {
   const { dialog } = await import('../ui.js');
   let V; try { V = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)) } catch (e) { toast(e.message, 'err'); return }
-  const hist = v => (v.history || []).map(c => `<div class="card" style="padding:8px"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><pre class="json" style="white-space:pre-wrap;max-height:90px">${esc(c.code)}</pre>${c.output ? `<pre class="json" style="white-space:pre-wrap;max-height:260px">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
+  const KL = { powershell: 'PowerShell', cmd: 'cmd', sh: 'sh', python: 'Python' };
+  const hist = v => (v.history || []).map(c => `<div class="card" style="padding:8px" data-rcid="${esc(c.id)}"><div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><div class="row rc-copy" style="gap:4px">${[['cmd', 'Copier la commande'], ['out', 'Copier le résultat'], ['both', 'Copier les deux']].map(([k, l]) => `<button class="btn sm ghost" type="button" data-copy="${k}" data-rcid="${esc(c.id)}" data-k="rcc-${esc(c.id)}-${k}" ${k === 'out' && !c.output ? 'disabled title="Aucune sortie pour le moment"' : ''}>${l}</button>`).join('')}</div></div><pre class="json" style="white-space:pre-wrap;max-height:90px">${esc(c.code)}</pre>${c.output ? `<pre class="json" style="white-space:pre-wrap;max-height:260px">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
+  /* copie : texte brut, horodaté, une commande ou tout l'historique (ordre chronologique) */
+  const fmtT = t => t ? new Date(t * 1000).toLocaleString('fr-FR') : '—';
+  const block = (c, v) => [`=== Commande ${c.id} ===`, `Horodatage : ${fmtT(c.t)} (envoi)${c.done_t ? ' · fin ' + fmtT(c.done_t) : ''}`, `PC : ${v.name} (${v.worker})`, `Type : ${KL[c.kind] || c.kind}`,
+    `Code de sortie : ${c.exit_code != null ? c.exit_code : '—'}${c.seconds != null ? ' · durée ' + c.seconds + ' s' : ''}`, `Statut : ${c.status}`, '--- Commande ---', c.code || '', '--- Sortie ---', c.output || '(aucune sortie)', ''].join('\n');
   const d = dialog({ title: 'Console à distance · ' + V.name, wide: true, body: `
     ${V.locked ? `<p class="err">Interdite par un verrou local sur ce PC (<code>OFSI-Setup remote-commands never</code>) : impossible de l’activer à distance.</p>`
       : !V.enabled ? (V.remote_enable_available ? `<form id="en" class="card" style="padding:10px"><b>Activer la console sur ce PC depuis l’interface</b><p class="sub">Protégé par deux sécurités du serveur : l’interrupteur <code>OFSI_RCMD_ENABLE</code> et le code secret <code>OFSI_RCMD_PIN</code> (Coolify → variables de l’application). 5 codes faux = blocage 15 min.</p><div class="row" style="gap:8px"><input name="pin" type="password" autocomplete="off" placeholder="Code secret" required style="max-width:220px"><button class="btn pri" type="submit">Activer</button></div><p id="es" role="status"></p></form>`
@@ -172,9 +191,17 @@ export async function consoleDialog(id) {
       <label class="f">Commande<textarea name="code" rows="5" class="mono" placeholder="Get-Process | Sort-Object CPU -Descending | Select-Object -First 10" required></textarea></label>
       <p class="sub">Exécutée avec les droits du compte Windows qui fait tourner le worker. Tout est tracé dans le journal du serveur et du PC.</p>
       <p id="rs" role="status"></p><footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" type="button" data-x>Fermer</button><button class="btn pri" type="submit" ${V.enabled && V.supported ? '' : 'disabled'}>Exécuter sur le PC</button></footer></form>
-    <h3 style="margin-top:14px">Historique</h3><div id="rh">${hist(V)}</div>` });
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px;gap:8px;flex-wrap:wrap"><h3>Historique</h3><button class="btn sm" type="button" data-copy="all" data-k="rcc-all">Copier tout l’historique</button></div><div id="rh">${hist(V)}</div>` });
   const f = d.el.querySelector('#rc'); f.querySelector('[data-x]').onclick = d.close; let alive = true, timer = null; d.onClose = () => { alive = false; clearTimeout(timer) };
-  const poll = async () => { if (!alive) return; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); d.el.querySelector('#rh').innerHTML = hist(v) } catch { } timer = setTimeout(poll, 2500) };
+  let cur = V;
+  const poll = async () => { if (!alive) return; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); cur = v; paint(d.el.querySelector('#rh'), hist(v)) } catch { } timer = setTimeout(poll, 2500) };
+  d.el.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-copy]'); if (!b || b.disabled) return;
+    const k = b.dataset.copy, c = (cur.history || []).find(x => x.id === b.dataset.rcid);
+    const text = k === 'all' ? [...(cur.history || [])].reverse().map(x => block(x, cur)).join('\n') : !c ? '' : k === 'cmd' ? c.code : k === 'out' ? (c.output || '') : block(c, cur);
+    if (!text) { toast('Rien à copier.', 'err'); return }
+    copyWithFeedback(b, text);
+  });
   f.onsubmit = async ev => { ev.preventDefault(); const st = f.querySelector('#rs');
     try { const r = await api('/api/v1/x/rcmd/' + encodeURIComponent(id), { kind: f.kind.value, code: f.code.value, timeout: Number(f.timeout.value) }); st.textContent = r.message; st.className = 'ok'; poll() } catch (e) { st.textContent = e.message; st.className = 'err' } };
   const en = d.el.querySelector('#en'); if (en) en.onsubmit = async ev => { ev.preventDefault(); const st = en.querySelector('#es');
