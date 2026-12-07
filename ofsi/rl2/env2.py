@@ -129,6 +129,7 @@ class Session:
         """actions : liste de (type, indice_banque, parametre). Retourne le resultat du step."""
         st, costs, cands = self.cur; intents = []
         for t, ptr, par in actions[:S.M_SUB]:
+            if S.param_violation(t, par): self.mask_viol_param = getattr(self, "mask_viol_param", 0) + 1      # STR-082 : distinct d'invalid_exec (getattr : vues MultiSession)
             try: it = S.decode(t, ptr, par, st, cands, st["units"])
             except Exception: it = None; self.invalid_exec += 1
             self.exec_n += 1

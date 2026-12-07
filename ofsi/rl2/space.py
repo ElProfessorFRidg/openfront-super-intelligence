@@ -38,6 +38,14 @@ def param_valid_table():
     v[T["EMOJI"]] = [i < len(EMOJI_IDX) for i in range(len(FRACS))]
     return v
 USES_PARAM = np.zeros(NT, bool); USES_PARAM[list(PARAM_TYPES)] = True
+_PV = None
+def param_violation(t, par):
+    """STR-082 : vrai si un parametre ENTIER (indice de la tete de parametres) est hors du domaine legal du type t (param_valid_table) ; flottant (professeur a ratio continu) ou None : jamais.
+    Compteur `mask_viol_param` (env2/ppo2/eval_big) DISTINCT des echecs de decodage (`invalid_exec`) : un indice hors domaine qui ne fait pas planter le decodeur reste visible."""
+    global _PV
+    if par is None or isinstance(par, float) or not USES_PARAM[t]: return False
+    if _PV is None: _PV = param_valid_table()
+    p = int(par); return not (0 <= p < len(_PV[t]) and _PV[t][p])
 # --- MASQUES EXACTS (OPT-IN : OFSI_MASKFIX=1 ; defaut OFF = masques legacy STRICTEMENT inchanges, benchmarks/checkpoints reproduits) -------------------------------------------
 #   ATTACK_NEUTRAL : legal seulement si une tuile neutre (terra nullius, terre franchissable) touche ma frontiere (self.neutralFront, adapter/state2.mts = test de AttackExecution) ;
 #                    sans elle le moteur fait retreat() a l'init : ordre NUL (STR-002/085 : cible_faible_v1 e08, 21/21 ordres sans effet, aucune frontiere neutre).

@@ -54,6 +54,7 @@ class MultiSession:
         for i, v in enumerate(self.views):
             st, costs, cands = v.cur
             for t, p, par in (actions[i] or [])[:S.M_SUB]:
+                if S.param_violation(t, par): v.mask_viol_param = getattr(v, "mask_viol_param", 0) + 1      # STR-082 : distinct d'invalid_exec
                 try: it = S.decode(t, p, par, st, cands, st["units"])
                 except Exception: it = None; v.invalid_exec += 1
                 v.exec_n += 1

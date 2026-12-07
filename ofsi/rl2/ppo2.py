@@ -39,7 +39,7 @@ class Curriculum:
             self.log.append({"update": upd, "from": self.stage, "to": self.stage + 1, "winrate": float(np.mean(self.hist)), "n": self.win}); self.stage += 1; self.hist.clear()
 
 
-def integ_scan(obs, types, ptrs, c):
+def integ_scan(obs, types, ptrs, c, params=None):
     """Controle d'integrite de la collecte (lecture seule, aucun tirage RNG) : sous-actions hors masque type/pointeur de l'observation, ordres APRES SPAWN
     a une decision d'apparition (seul SPAWN legal : symptome du defaut corrige par OFSI_MASKSTOP), decisions d'apparition vues."""
     sp, stop = S.T["SPAWN"], S.T["STOP"]
@@ -51,6 +51,7 @@ def integ_scan(obs, types, ptrs, c):
             c["subactions"] += 1
             if not tm[t]: c["mask_viol_type"] += 1
             elif t not in S.NO_PTR and not pm[t, int(ptrs[i, k])]: c["mask_viol_ptr"] += 1
+            if params is not None and S.param_violation(t, int(params[i, k])): c["mask_viol_param"] += 1      # STR-082 : parametre hors domaine du type (distinct des echecs de decodage)
             if spawn_only and k > 0: c["spawn_extra"] += 1
 
 
@@ -161,13 +162,13 @@ def main():
         if (rd / "STOP").exists(): print("STOP demande", flush=True); upd -= 1; break
         while (rd / "PAUSE").exists(): time.sleep(1)
         if a.max_decisions and steps_total >= a.max_decisions: print("budget atteint", flush=True); upd -= 1; break
-        t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval(); integ = collections.Counter({k: 0 for k in ("decisions", "spawn_decisions", "subactions", "mask_viol_type", "mask_viol_ptr", "spawn_extra", "nonfinite_lp_train")})
+        t0 = time.time(); R = collections.defaultdict(list); ends = []; model.eval(); integ = collections.Counter({k: 0 for k in ("decisions", "spawn_decisions", "subactions", "mask_viol_type", "mask_viol_ptr", "mask_viol_param", "spawn_extra", "nonfinite_lp_train")})
         if INFER_THREADS: train_threads = torch.get_num_threads(); torch.set_num_threads(INFER_THREADS)      # collecte seulement (voir INFER_THREADS)
         for t in range(T):
             batch = collate(obs, dev)
             with infer_ctx(), torch.autocast(**amp): out = model.act(batch)
             R["obs"].append(obs); R["types"].append(out["types"].cpu()); R["ptrs"].append(out["ptrs"].cpu()); R["params"].append(out["params"].cpu()); R["logp"].append(out["logp"].float().cpu()); R["val"].append(out["value"].float().cpu())
-            integ_scan(obs, R["types"][-1].numpy(), R["ptrs"][-1].numpy(), integ)
+            integ_scan(obs, R["types"][-1].numpy(), R["ptrs"][-1].numpy(), integ, R["params"][-1].numpy() if R.get("params") else None)
             rew, done, info = env.step([actions_from(out, i) for i in range(N)])
             tr = [i for i in range(N) if info[i] and info[i].get("final_obs") is not None]
             if tr:                                                      # troncature : r += gamma * V(etat final) (au lieu d'une valeur future nulle)

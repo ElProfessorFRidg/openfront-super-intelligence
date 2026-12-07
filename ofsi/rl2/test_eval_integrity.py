@@ -131,9 +131,10 @@ def test_behavior_identical_to_previous_version():
     if old is None: print("  (ignore : git show indisponible)"); return
     for kind in ("win", "loss_winner_other", "dead", "dead_obs_none", "horizon", "spawn_failed"):
         a, ag_a = run(play, kind); b, ag_b = run(old, kind)
-        strip = lambda d: {k: v for k, v in d.items() if k not in ("secondes", "integrite", "_trace_decisions")}
+        strip = lambda d: {k: v for k, v in d.items() if k not in ("secondes", "integrite", "_trace_decisions", "mask_viol_param")}
         assert strip(a) == strip(b), (kind, {k for k in strip(a) if strip(a)[k] != strip(b).get(k)})
-        assert set(a) - set(b) == {"integrite"}, set(a) - set(b)
+        assert set(a) - set(b) == {"integrite", "mask_viol_param"}, set(a) - set(b)      # champs ADDITIFS (mask_viol_param : STR-082, 2026-12-07)
+        assert a["mask_viol_param"] == 0
 
 
 def test_integrity_block_spawn_tiles_and_identity():
