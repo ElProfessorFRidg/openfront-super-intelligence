@@ -30,8 +30,10 @@ COMPAT_FOR = {
 }
 # Variables d'environnement qu'une tache peut fixer (profils du projet). Tout le reste est refuse. Elles font partie de l'empreinte de la tache,
 # sont heritees du modele source (init_from) et une difference de profil entre un checkpoint et la tache qui le reprend BLOQUE la tache.
-TASK_ENV = {"OFSI_OBS": r"v2|v3", "OFSI_REWARD": r"linear|log", "OFSI_N_PLAYERS": r"[1-9][0-9]{0,2}", "OFSI_AGG": r"0|1"}
-PROFILE_KEYS = ["OFSI_OBS", "OFSI_N_PLAYERS", "OFSI_AGG", "OFSI_REWARD"]
+# OFSI_FRACS (grille de fractions : v1 = 5 niveaux, fine = 24) et OFSI_SPAWNFEAT (caracteristique d'apparition : legacy | share) font partie de l'architecture
+# enregistree dans chaque checkpoint (`arch.n_fracs`, `arch.spawnfeat`) : un checkpoint it2b/it3 exige OFSI_OBS=v3, OFSI_FRACS=fine, OFSI_SPAWNFEAT=share.
+TASK_ENV = {"OFSI_OBS": r"v2|v3", "OFSI_REWARD": r"linear|log", "OFSI_N_PLAYERS": r"[1-9][0-9]{0,2}", "OFSI_AGG": r"0|1", "OFSI_FRACS": r"v1|fine", "OFSI_SPAWNFEAT": r"legacy|share"}
+PROFILE_KEYS = ["OFSI_OBS", "OFSI_N_PLAYERS", "OFSI_AGG", "OFSI_REWARD", "OFSI_FRACS", "OFSI_SPAWNFEAT"]
 
 
 def check_task_env(env):

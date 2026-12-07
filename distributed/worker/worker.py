@@ -11,14 +11,15 @@ Usage : python -m distributed.worker.worker --config worker.json"""
 import argparse, json, os, pathlib, platform, random, shutil, signal, sys, threading, time, traceback, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy
+from distributed.common.protocol import Client, HTTPError, sha256_file, check_task_env, system_proxy, PROFILE_KEYS
 from distributed.common import bundle as B, slots as SL
 from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagnostics as DG, deploy as DEP, agent_update as AU, runtime_remote as RR, remote_cmd as _RC  # noqa: F401 (inclus dans l'EXE)
 from distributed.worker.runners import KINDS
+from distributed.worker import ckpt_profile as CKP
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "2.8"                                  # 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "2.9"                                  # 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -395,7 +396,7 @@ class Worker:
                    OFSI_AGENT_DIR=str(self.pkg), OFSI_AGENT_RESTART_BY_COMMAND="1")
         if eff["max_ram_gb"]: env["OFSI_MAX_RAM_GB"] = str(eff["max_ram_gb"])          # indicatif pour les taches ; le garde-fou applique reste min_free_ram_gb
         if self.node: env["OFSI_NODE"] = self.node
-        for k in ("OFSI_OBS", "OFSI_REWARD", "OFSI_N_PLAYERS", "OFSI_AGG"): env.pop(k, None)     # jamais herite de la machine : seul le profil de la tache compte
+        for k in PROFILE_KEYS: env.pop(k, None)     # jamais herite de la machine (OFSI_FRACS/OFSI_SPAWNFEAT compris) : seul le profil de la tache compte
         env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
         use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
@@ -425,8 +426,11 @@ class Worker:
                 dst = (vdir / i["path"]).resolve()
                 if not str(dst).startswith(str(vdir.resolve())) or ".." in i["path"]: raise ValueError(f"chemin d'entree interdit {i['path']}")
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(self.fetch(i["sha"]), dst)
-            if task.get("resume_sha"): run.place_ckpt(self.fetch(task["resume_sha"]), "ckpt_latest.pt", task["resume_sha"]); run.last_ck = task["resume_sha"]
-            elif task.get("init_sha"): init_path = run.place_ckpt(self.fetch(task["init_sha"]), "init.pt", task["init_sha"])
+            start_ck = None
+            if task.get("resume_sha"): start_ck = run.place_ckpt(self.fetch(task["resume_sha"]), "ckpt_latest.pt", task["resume_sha"]); run.last_ck = task["resume_sha"]
+            elif task.get("init_sha"): init_path = start_ck = run.place_ckpt(self.fetch(task["init_sha"]), "init.pt", task["init_sha"])
+            if task["kind"] == "ppo_train" and start_ck:               # profil de la tache == architecture du checkpoint ? sinon refus explicite AVANT de lancer
+                CKP.check(start_ck, env, "checkpoint de reprise" if task.get("resume_sha") else "checkpoint de depart (init_from)")
             for k in ("agent", "agent_a", "agent_b"):
                 if isinstance(task["params"].get(k), dict): agent_paths[k] = run.place_ckpt(self.fetch(task["params"][k]["sha"]), f"{k}.pt", task["params"][k]["sha"])
             if task["kind"] in ("eval", "paired_eval"): run.build(agent_paths=agent_paths)
@@ -494,6 +498,8 @@ class Worker:
             elif rc == 0: outcome = "succeeded"
             else: outcome = "failed"; error = "\n".join(run.tail(80))
         except Fatal: raise
+        except CKP.ProfileMismatch as e:                                  # erreur de configuration : classe « config », pas de reprise a l'identique
+            outcome = "failed"; error = f"ProfileMismatch: {e}"; rc = -1; env_err = "config"; log(f"{tag}{tid} refusee avant lancement : {e}")
         except Exception as e:
             outcome = "failed"; error = f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}"; rc = rc if rc is not None else -1
             if run and run.proc: run.kill()
@@ -506,7 +512,7 @@ class Worker:
                 for p, kind in run.artifacts(): arts.append({"sha": self.upload(p, kind, tid, p.name), "kind": kind, "name": p.name, "size": p.stat().st_size})
             except Exception as e: outcome, error = "failed", f"collecte du resultat impossible : {e}\n" + "\n".join(run.tail(40))
         body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
-                "exit_code": rc, "error_class": "env" if env_err else "", "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
+                "exit_code": rc, "error_class": env_err if isinstance(env_err, str) else ("env" if env_err else ""), "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
                 "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
                 "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
         final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}

@@ -244,7 +244,7 @@ Format : `examples/*.json`. Les champs clés d'une tâche sont :
 | `watch` | `{"metric", "patience", "min_delta", "on_stagnation": attention / suspend / cancel, "regression_drop"}` |
 | `obsolete_if` | tâches dont l'exécution rend celle-ci probablement obsolète (pénalité ×0,2 tant qu'elles tournent) |
 | `held` | créée en attente ; activée par une règle (`enable`) ou par Claude |
-| `env` | profils du projet **en liste blanche** : `OFSI_OBS` (v2/v3), `OFSI_REWARD` (linear/log), `OFSI_N_PLAYERS`, `OFSI_AGG`. Hérités du modèle source (`init_from`) ; un profil différent de celui du checkpoint **bloque** la tâche. Font partie de l'empreinte de la tâche. |
+| `env` | profils du projet **en liste blanche** : `OFSI_OBS` (v2/v3), `OFSI_REWARD` (linear/log), `OFSI_N_PLAYERS`, `OFSI_AGG`, `OFSI_FRACS` (v1/fine), `OFSI_SPAWNFEAT` (legacy/share). Jamais hérités de la machine. Hérités du modèle source (`init_from` par tâche) ; un profil différent de celui du checkpoint **bloque** la tâche. Avant de lancer un `ppo_train` depuis un checkpoint, le worker compare le profil à l'`arch` du checkpoint et refuse en classe `config` (sans nouvel essai). Une tâche partant d'it2b ou d'it3 doit porter `"env": {"OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share"}`. Font partie de l'empreinte de la tâche. |
 | `replica` | répétition volontaire d'une tâche identique (sinon elle est **dédupliquée** : calcul redondant évité) |
 
 Les règles d'expérience (`rules`) se déclenchent sur `task_succeeded` ou `task_failed`, avec des conditions sur le résultat
