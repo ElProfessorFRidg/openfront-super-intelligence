@@ -1614,3 +1614,13 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
   - aucun brouillard de guerre dans le moteur ;
   - le parcours en largeur sv5 sur toute la carte coûte 83 à 271 ms, trop cher à chaque décision : J2.1 doit être grossier ou incrémental.
 - **Plan J2.1 à J2.7** : coûts ESTIMÉS, détaillés dans le document. Restent au propriétaire : canal `prior` et attente de k ticks au spawn.
+
+## 2026-12-07 — PC sti2d-port23 (RTX 5060) de retour : entraînement GPU lancé (EXPLORATOIRE, entraînement seul)
+- Le coordinateur voit le PC en ligne : 16 cœurs, 31 Go de RAM, RTX 5060 8 Go, CUDA actif, torch 2.15.0+cu132. Les deux autres machines restent hors ligne.
+- Checkpoint it2b envoyé et épinglé sur le coordinateur (sha256 611f4274…, identique au sidecar local).
+- Expérience `pc_gpu_ppo_it2b_scale_20261207` (spécification : `distributed_research/submissions/pc_gpu_ppo_it2b_scale_20261207.json`) :
+  - **Recette** : PPO CUDA initialisé depuis it2b, même recette que H6 (`--real`, ancre KL 1,0), 1 000 000 de décisions, soit environ 5 fois H6.
+  - **Question** : est-ce que l'échelle change la tendance négative de H6 ?
+  - **Statut** : la tâche tourne sur le PC.
+  - **Version de code** : la version approuvée du coordinateur. Le code des branches récentes (perception, masques exacts) ne peut pas y aller sans nouvelle version signée, et la clé de signature n'est pas disponible.
+- **Aucune conclusion de force** possible sans évaluation appariée pré-enregistrée en local, sur un bloc de graines neuf. Le winrate interne du PPO n'est pas une mesure de force (H6).
