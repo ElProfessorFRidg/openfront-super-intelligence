@@ -63,6 +63,20 @@ def main():
     finally: os.environ.pop("OFSI_NATIVE"); os.environ.pop("OFSI_NATIVE_PATH"); os.unlink(p)
     assert h1["requested"] and not h1["loaded"] and h1["error"], h1
     print(f"PASS native_handshake moteur : defaut {h0} ; natif invalide -> requested True, loaded False, erreur « {h1['error'][:60]} »", flush=True)
+    # (7) eval_big : la ligne de resultat porte l'etat natif REEL quand OFSI_NATIVE=1 (cle absente sinon) ; partie courte, professeur v5, graines de developpement 20 M
+    import subprocess
+    out = pathlib.Path(tempfile.mkdtemp())
+    with tempfile.NamedTemporaryFile(suffix=".node", delete=False) as f: f.write(b"pas un module N-API"); p = f.name
+    try:
+        rows = {}
+        for k, extra in (("defaut", {}), ("natif", {"OFSI_NATIVE": "1", "OFSI_NATIVE_PATH": p})):
+            r = subprocess.run([sys.executable, "ofsi/rl2/eval_big.py", "--agent", "teacher5", "--maps", "Europe", "--bots", "20", "--games", "1", "--horizon", "3", "--workers", "1", "--seed0", "20000000", "--out", str(out / f"{k}.json")],
+                               cwd=ROOT, capture_output=True, text=True, timeout=600, env={**os.environ, "PYTHONPATH": str(ROOT), **extra})
+            assert r.returncode == 0, r.stdout[-800:] + r.stderr[-800:]
+            rows[k] = json.loads((out / f"{k}.json").read_text())["parties"][0]
+    finally: os.unlink(p)
+    assert "native" not in rows["defaut"] and rows["natif"]["native"]["requested"] and not rows["natif"]["native"]["loaded"], (rows["defaut"].get("native"), rows["natif"].get("native"))
+    print(f"PASS eval_big : ligne de resultat avec etat natif reel ({rows['natif']['native']}) seulement si OFSI_NATIVE=1", flush=True)
 
 
 if __name__ == "__main__":
