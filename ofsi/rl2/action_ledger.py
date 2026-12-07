@@ -1,13 +1,16 @@
 """Registre d'actions par type : PROPOSEES (regle declenchee) / SELECTIONNEES (retenues dans la liste finale) / EXECUTEES (decodees en intent moteur) /
 ACCEPTEES (effet observable dans l'etat suivant : le moteur rejette silencieusement les intents invalides, aucun retour direct) / EFFICACES (mesure par type quand elle est definie).
 Les niveaux « acceptee » et « efficace » sont des MESURES D'ETAT (jamais supposees) ; pour les types sans effet observable individuel (TARGET_PLAYER, EMOJI, ...) la valeur est None, pas 0.
+SURESTIMATIONS CONNUES (a ne jamais lire comme effet) : `efficaces` des attaques = gain de tuiles apres LATE decisions SANS exiger l'acceptation (cle `efficaces_acceptees` = les deux, 2026-12-07) ;
+`acceptees` reste un PROXY d'etat. Deplacements de navires (2026-12-07) : un ordre ecrase par un ordre posterieur de la meme decision n'est plus credite, et l'acceptation exige un rapprochement de la destination.
 Usage : ledger = Ledger(); a chaque pas : ledger.step(st_avant, costs, cands, actions, st_apres) ; ledger.summary()."""
 import collections
 from ofsi.rl2 import space as S
 
 BUILDS = {"BUILD_" + k: k for k in ("City", "Port", "Defense Post", "Factory", "SAM Launcher", "Missile Silo")}
 NUKES = {"NUKE_Atom Bomb": "Atom Bomb", "NUKE_Hydrogen Bomb": "Hydrogen Bomb", "NUKE_MIRV": "MIRV"}
-WINDOW, LATE = 3, 12                      # fenetre d'acceptation (decisions) ; delai de mesure d'efficacite (decisions)
+MOVES = ("MOVE_WARSHIPS", "MOVE_WARSHIPS_N")
+WINDOW, LATE = 3, 12                     # fenetre d'acceptation (decisions) ; delai de mesure d'efficacite (decisions)
 
 
 class Ledger:
@@ -27,6 +30,11 @@ class Ledger:
             self.c[name]["selectionnees_ledger"] += 1
             if it is None: continue
             self.c[name]["executees"] += 1; self.pending.append({"i": self.i, "name": name, "before": st, "costs": costs, "it": it, "acc": None, "eff": None, "ptr": ptr})
+        # Deplacements de navires (2026-12-07) : le moteur applique le DERNIER ordre move_warship d'un navire dans un meme pas ; un ordre anterieur n'est credite que pour ses navires
+        # non repris par un ordre posterieur de la meme decision (avant : les deux etaient « acceptes » des que les navires bougeaient, 46/46 contre 17 reels, JOURNAL 2026-12-03).
+        later = set()
+        for p in reversed([p for p in self.pending if p["i"] == self.i and p["name"] in MOVES]):
+            ids = set(p["it"].get("unitIds", [])); p["ids_eff"] = ids - later; later |= ids
         self.credit = self._credits(st, st_after)           # effets observes ce pas : chaque effet n'est attribue qu'a UN ordre (pas de double attribution)
         for p in self.pending:
             age = self.i - p["i"]
@@ -37,7 +45,9 @@ class Ledger:
             if age == WINDOW and p["acc"] is None and not p.get("na"): p["acc"] = False; self.c[p["name"]]["rejetees_ou_sans_effet"] += 1
             if age == LATE and p["eff"] is None:
                 e = self._effective(p, st_after)
-                if e is not None: p["eff"] = e; self.c[p["name"]]["efficaces" if e else "inefficaces"] += 1
+                if e is not None:
+                    p["eff"] = e; self.c[p["name"]]["efficaces" if e else "inefficaces"] += 1
+                    if e and p["acc"] is True: self.c[p["name"]]["efficaces_acceptees"] += 1      # STR-035/036/074 : « efficaces » (attaques) n'exige PAS l'acceptation (gain de tuiles quelle qu'en soit la cause) ; celle-ci l'exige
         self.pending = [p for p in self.pending if self.i - p["i"] <= LATE]
 
     def _credits(self, before, after):
@@ -74,7 +84,10 @@ class Ledger:
         if name == "CANCEL_ATTACK": aid = it.get("attackID"); return any(a["id"] == aid and a["retreating"] for a in after["outgoingAttacks"]) or all(a["id"] != aid for a in after["outgoingAttacks"])
         if name == "CANCEL_BOAT": return self._take("boat_gone")
         if name == "DELETE_UNIT": return all(u["id"] != it.get("unitId") for u in after["units"])
-        if name in ("MOVE_WARSHIPS", "MOVE_WARSHIPS_N"): ids = set(it.get("unitIds", [])); mv = lambda st: {u["id"]: (u["x"], u["y"]) for u in st["units"] if u["id"] in ids}; return mv(b) != mv(after)
+        if name in MOVES:                                      # PROXY : au moins un navire que CET ordre commande encore (ids_eff) s'est RAPPROCHE de sa destination ; un ordre ecrase n'est jamais credite
+            ids = p.get("ids_eff", set(it.get("unitIds", []))); W = (b.get("map") or {}).get("w") or 1; tx, ty = it["tile"] % W, it["tile"] // W
+            d2 = lambda st: {u["id"]: (u["x"] - tx) ** 2 + (u["y"] - ty) ** 2 for u in st["units"] if u["id"] in ids}; d0, d1 = d2(b), d2(after)
+            return any(k in d0 and d1[k] < d0[k] for k in d1)
         pid = it.get("recipient") or it.get("targetID") or it.get("requestor") or it.get("target"); q = next((x for x in after["players"] if x["id"] == pid), None); q0 = next((x for x in b["players"] if x["id"] == pid), None)
         if name == "EMBARGO_ON": return None if q is None else bool(q["embargoedByMe"])
         if name == "EMBARGO_OFF": return None if q is None else (not q["embargoedByMe"])
