@@ -8,7 +8,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--name", required=True); ap.add_argument("--envs", type=int, default=4); ap.add_argument("--collect", type=int, default=45000)
     ap.add_argument("--ppo-decisions", type=int, default=200000); ap.add_argument("--maps", default="World,Europe,NorthAmerica,Africa,Britannia,Oceania,Iceland,BlackSea,Caucasus,Canada"); ap.add_argument("--bots", default="20,50,100,200")
-    ap.add_argument("--eval-maps", default="Asia,SouthAmerica,GiantWorldMap,Australia,MiddleEast"); ap.add_argument("--eval-games", type=int, default=8); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--device", default="")
+    # 2026-12-07 : les cartes de CONFIRMATION FINALE (GiantWorldMap, Australia, MiddleEast) ne sont plus consommees par defaut (eval_big les refuse sans --final-confirmation)
+    ap.add_argument("--eval-maps", default="Asia,SouthAmerica"); ap.add_argument("--eval-games", type=int, default=8); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--device", default="")
     a = ap.parse_args(); env = dict(os.environ, OFSI_OBS="v3", OFSI_REWARD="log"); py = sys.executable; n = a.name
     data = f"data/pipe_{n}"; bc = f"runs/pipe_{n}_bc"; ppo = f"pipe_{n}_ppo"; ev = f"benchmarks/pipe_{n}"
     dev = ["--device", a.device] if a.device else []
