@@ -1672,3 +1672,24 @@ Le pipeline `perf/run_pipeline_e1e3.sh` a produit automatiquement `reports/e1e3/
 - Le conteneur a de nouveau été recyclé (à 21:17, `uptime` donnait 0 min) : A2_CTRL était à 49/180. Pipeline relancé avec la reprise automatique.
 - Les deux recyclages (vers 16:47, puis entre 20:16 et 21:17) ont suivi l'arrêt de la dernière attente suivie en arrière-plan. Hypothèse, non vérifiée : sans tâche suivie, la session est jugée inactive et son conteneur est récupéré. Parade : une attente suivie (≤ 2 h) est réarmée à chaque contrôle horaire.
 - Notes ChatGPT (21:17 UTC) : aucune nouvelle ni modifiée (93 inchangées).
+
+## 2026-12-07 — E1/E3 : VERDICT PRÉ-ENREGISTRÉ (analyse unique ; graines 91 M ; `reports/e1e3/verdict_e1e3.json`, plan SHA 6b8f37d5…)
+Le verdict a été produit par `ofsi/rl2/e1e3_verdict.py --stage final`, lancé automatiquement par le pipeline à 22:32 UTC, sans aucun regard intermédiaire hors de la règle de futilité pré-enregistrée. 8 bras, blocs NA1+NA2 (NorthAmerica, 300 paires) et CTRL (Europe et Asia, 180 paires) ; deux recyclages du conteneur, repris à l'identique.
+- **E1 (décodage de l'apparition d'it3 : tirage A2 / égalité uniforme A1, contre argmax A0, sur NA) : NON CONFIRMÉE, INCERTAINE.**
+  - A2 : victoires 20,0 % contre 16,3 % (+3,7 pts, p = 0,278, Holm 0,545) ; survie 75,7 % contre 66,7 % (+9,0 pts, IC Newcombe [+1,7 ; +16,1], p brut 0,020, **Holm 0,079**).
+  - A1 : victoires +3,7 pts (Holm 0,545) ; survie +7,7 pts (p brut 0,042, Holm 0,125).
+  - CTRL (Europe et Asia, descriptif) : A2 = A0 en victoires (0,600 / 0,600) ; A1 à −7,2 pts.
+  - Règle pré-enregistrée appliquée : **argmax conservé** ; on diagnostique les étiquettes et la représentation de la tête d'apparition, sans réentraînement par réflexe. Le signal de survie en faveur du tirage est NOTÉ, mais il ne passe pas Holm : ce n'est pas un résultat.
+- **E3 (même apparition imposée P_c : jeu d'it3 contre jeu de v5) : CONFIRMÉE, v5 meilleur.**
+  - Survie : it3 74,3 % contre v5 87,0 %, **−12,7 pts**, IC [−19,0 ; −6,2], discordantes 31 / 69, McNemar exact p = 0,00018, **Holm 0,00037**.
+  - Victoires : 20,0 % contre 25,3 %, −5,3 pts, p = 0,129 (non rejetée).
+  - Lecture pré-enregistrée (§ E3) : on identifie un **déficit de politique APRÈS l'apparition**. Il est à décomposer (E2, puis fin de partie). Le déficit d'it3 n'est donc pas réductible au choix du point d'apparition.
+- **Secondaire (descriptif, aucune confirmation)** :
+  - Échange 2×2 sur NA : effet de la position (P_v5 − P_it3) +7,2 pts de victoires (IC bootstrap [2,5 ; 12,2]) ; effet de l'agent (v5 − it3) à position égale +2,8 pts ([−2,0 ; 7,5]) ; interaction −3,7 pts ([−13 ; 6]). Le choix de position de v5 aide aux victoires, et le jeu de v5 aide surtout à la survie (E3).
+  - Placebo A/A (v5 natif contre v5 à égalité uniforme) : +1,0 pt de victoires (p = 0,85), −3,0 pts de survie : le dispositif ne fabrique pas d'écart.
+  - Bénéfice du choix d'it3 (A0 − A1) : −3,7 pts de victoires, −7,7 pts de survie (descriptif) ; le choix déterministe d'it3 ne fait pas mieux que le hasard parmi ses ex aequo.
+- **Conséquences** :
+  1. Les branches en attente sont fusionnées (triage a7c835f, J2.0 aadc08c, perception afbfa82, `ext-alphafront`) ; l'`adapter_sha256` change pour les expériences suivantes.
+  2. La priorité de recherche passe au jeu après l'apparition, c'est-à-dire **E2 (pré-enregistrée, bloc 92 M)**.
+  3. Le choix de l'apparition reste un levier secondaire : la porte G2 de perception (93 M) reste pertinente pour la position.
+  4. La comparaison avec la référence publique (94 M) est prête.
