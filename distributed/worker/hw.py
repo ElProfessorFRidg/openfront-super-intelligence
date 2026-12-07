@@ -115,9 +115,34 @@ def detect(work_dir, runtime_root="", python="", probe=True):
     return hw
 
 
+_CPU_PREV = [None]
+
+
+def cpu_percent():
+    """Utilisation processeur (%) depuis l'appel precedent. Windows : GetSystemTimes (os.getloadavg n'existe pas : la jauge affichait « n/d ») ;
+    Linux : /proc/stat. None au premier appel ou si indisponible."""
+    try:
+        if sys.platform.startswith("win"):
+            import ctypes
+            from ctypes import wintypes
+            i, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u)): return None
+            v = lambda f: (f.dwHighDateTime << 32) | f.dwLowDateTime
+            idle, total = v(i), v(k) + v(u)                      # kernel inclut idle
+        else:
+            with open("/proc/stat") as f: parts = [int(x) for x in f.readline().split()[1:]]
+            idle, total = parts[3] + (parts[4] if len(parts) > 4 else 0), sum(parts)
+    except Exception: return None
+    prev = _CPU_PREV[0]; _CPU_PREV[0] = (idle, total)
+    if not prev or total <= prev[1]: return None
+    return round(max(0.0, min(100.0, 100.0 * (1 - (idle - prev[0]) / (total - prev[1])))), 1)
+
+
 def live(work_dir):
     tot, avail = ram_gb(); g = gpus(max_age=45)
     try: load = os.getloadavg()[0]
     except (AttributeError, OSError): load = None
-    return {"ram_avail_gb": avail, "disk_free_gb": round(shutil.disk_usage(work_dir).free / 2**30, 1), "load1": load,
+    pct = cpu_percent()
+    if load is None and pct is not None: load = round(pct / 100 * (os.cpu_count() or 1), 2)      # Windows : equivalent « charge » pour la jauge
+    return {"ram_avail_gb": avail, "disk_free_gb": round(shutil.disk_usage(work_dir).free / 2**30, 1), "load1": load, "cpu_pct": pct,
             "gpu_util": [x["util"] for x in g], "vram_free_gb": [x["vram_free_gb"] for x in g]}

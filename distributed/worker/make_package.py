@@ -10,11 +10,12 @@ example = {"coordinator": a.coordinator, "enroll_token": "", "name": "", "work_d
            "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10, "keep_versions": 3,
            "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None, "active_hours": "", "min_free_ram_gb": 1.5}}
 with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
-    for sub in ("__init__.py", "allowed_scripts.json", "common", "worker"):
+    for sub in ("__init__.py", "allowed_scripts.json", "common", "worker", "exe"):      # exe : installation du runtime depuis le tableau de bord (runtime.Installer)
         p = ROOT / "distributed" / sub
         for f in ([p] if p.is_file() else sorted(p.rglob("*"))):
             if f.is_file() and "__pycache__" not in f.parts and "package" not in f.relative_to(ROOT / "distributed").parts[1:2]:
                 z.write(f, f.relative_to(ROOT).as_posix())
+    if (ROOT / "requirements-lock.txt").is_file(): z.write(ROOT / "requirements-lock.txt", "requirements-lock.txt")      # verrou des versions (runtime.lock_path)
     for f in sorted((ROOT / "distributed/worker/package").iterdir()): z.write(f, f.name)
     z.writestr("worker.example.json", json.dumps(example, indent=1))
     z.writestr("LISEZ-MOI-WORKER.txt", (ROOT / "distributed/worker/LISEZMOI.txt").read_text(encoding="utf-8"))

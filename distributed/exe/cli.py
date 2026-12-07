@@ -27,6 +27,7 @@ def build_parser():
     p.add_argument("--install-runtime", action="store_true", help="installe le runtime (venv + torch CPU/CUDA + Node + moteur) ; voir aussi la commande `runtime`"); p.add_argument("--bundle", help="bundle hors ligne (Full Setup)"); p.add_argument("--rollback-migration", action="store_true")
     P("status", help="etat du superviseur et du worker")
     p = P("start", help="demarrer le superviseur (arriere-plan visible dans status) ou --foreground"); p.add_argument("--foreground", action="store_true")
+    p.add_argument("--autostart", action="store_true", help="lance a l'ouverture de session (cle Run) : jamais de pause, aucune question")
     p = P("stop", help="arret propre (checkpoint)"); p.add_argument("--wait", type=int, default=120); p.add_argument("--force", action="store_true")
     P("pause", help="mettre en pause (checkpoint, la tache repart ailleurs)"); P("resume", help="reprendre")
     p = P("logs", help="journal du worker"); p.add_argument("-n", type=int, default=50); p.add_argument("-f", "--follow", action="store_true")
@@ -40,7 +41,7 @@ def build_parser():
     p.add_argument("--check", action="store_true", help="verifier seulement : une mise a jour est-elle disponible/autorisee ?")
     P("rollback", help="revenir a la version precedente saine")
     p = P("install", help="installer les EXE (A/B) dans le dossier d'installation"); p.add_argument("--source"); p.add_argument("--dry-run", action="store_true")
-    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build"])
+    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build", "upgrade"])
     p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
     p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--python-archive", help="bundle-build : archive Python autonome a inclure (machines sans Python)"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
     p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|refresh|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run", "refresh"])
@@ -49,7 +50,10 @@ def build_parser():
     p = P("uninstall", help="retirer demarrage auto et superviseur ; garde les donnees sauf --purge"); p.add_argument("--purge", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = P("wizard", help="assistant d'installation guide (questions, test de connexion, installation, demarrage)"); p.add_argument("--answers", help="fichier JSON de reponses (sans question)")
     P("version", help="version et protocole")
-    P("supervise", help="(interne) boucle du superviseur au premier plan")
+    p = P("supervise", help="(interne) boucle du superviseur au premier plan"); p.add_argument("--launched-by", default="", help="(interne) mecanisme qui lance (journal des lancements)")
+    p = P("journaux", help="journaux sur disque (worker.log, taches, installation, lancements) : desactives par defaut"); p.add_argument("state", nargs="?", choices=["on", "off"])
+    p = P("remote-commands", help="autoriser/interdire les commandes a distance du tableau de bord SUR CE PC (local uniquement)"); p.add_argument("state", nargs="?", choices=["on", "off", "never"])
+    p = P("diag-launch", help="diagnostic du lancement : compte, session, demarrage auto de ce compte et de la machine, comptes du PC, derniers lancements")
     p = sub.add_parser("worker-run", help="(interne) execute le worker Python embarque"); p.add_argument("rest", nargs=argparse.REMAINDER)
     return ap
 
@@ -69,7 +73,23 @@ def main(argv=None, default_cmd=None):
     except BaseException as e:                                                  # dernier filet : afficher l'erreur plutot qu'une fenetre qui disparait
         import traceback; traceback.print_exc(); print(f"Erreur inattendue : {type(e).__name__}: {e}"); return rc
     finally:
-        if argv is None: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
+        if argv is None and "--autostart" not in sys.argv: core.pause_before_close(rc)          # sans effet sans console propre (service, superviseur detache, terminal deja ouvert)
+
+
+def _worker_run(rest):
+    """Worker embarque. Mise a jour automatique sans toucher l'EXE : si `<dossier>/agent/` contient un agent signe PLUS RECENT (pose par le worker
+    depuis une version approuvee, voir worker/agent_update.py), il est charge a la place du code embarque. `--agent-validate <dossier>` : test d'import."""
+    from distributed.worker import agent_update as AU
+    if rest[:1] == ["--agent-validate"] and len(rest) > 1:
+        AU.activate_overlay(rest[1])
+        import distributed.worker.worker as w, distributed.worker.runners, distributed.common.protocol      # noqa: F401
+        print("AGENT=" + w.AGENT_VERSION); return core.EXIT_OK
+    cfg = rest[rest.index("--config") + 1] if "--config" in rest and rest.index("--config") + 1 < len(rest) else "worker.json"
+    from distributed.worker import worker as embedded
+    ov = AU.overlay_dir(pathlib.Path(cfg).resolve().parent, embedded.AGENT_VERSION)
+    if ov is not None: AU.activate_overlay(ov)
+    from distributed.worker import worker
+    sys.argv = ["worker"] + rest; worker.main(); return core.EXIT_OK
 
 
 def _not_configured(default_cmd):
@@ -79,14 +99,112 @@ def _not_configured(default_cmd):
     except Exception: return False
 
 
+def _configured(home):
+    """PC deja installe : configuration avec adresse du serveur ET (identite de machine deja obtenue OU jeton d'enrolement en attente)."""
+    cfg = core.read_json(home.config, None) or {}
+    if not cfg.get("coordinator"): return False
+    st = core.read_json(home.data / "state.json", None) or {}
+    return bool(st.get("token") or cfg.get("enroll_token"))
+
+
+def _runtime_ready(home, cfg):
+    """Runtime complet = installation terminee ET tests reels reussis (install.json) dans le dossier configure ou une variante existante."""
+    roots = [pathlib.Path(cfg["runtime_root"])] if cfg.get("runtime_root") else []
+    roots += sorted((home.root / "runtime").glob("*")) if (home.root / "runtime").is_dir() else []
+    for r in roots:
+        m = core.read_json(r / "install.json", None) or {}
+        if m.get("installed") and (m.get("smoke") or {}).get("ok"): return True
+    return False
+
+
+def _resume_gpu(home, cfg):
+    sx = _mod("setupx"); runtime = _mod("runtime")
+    rr = str(cfg.get("runtime_root") or "")
+    if not rr.replace("\\", "/").rstrip("/").endswith("/cpu"): return                       # deja en GPU (ou runtime unique) : rien a faire
+    if sx.gpu_upgrade_running(home): print("  GPU         : installation en cours en arriere-plan (voir logs/installation.log)"); return
+    try: v = runtime.choose_variant()["variant"]
+    except Exception: return
+    if runtime.is_cuda(v):
+        r = sx.start_gpu_upgrade(home, v); print(f"  GPU         : reprise de l'installation {v} en arriere-plan" + ("" if r.get("ok") else f" impossible : {r.get('error')}"))
+
+
+def _already_installed(home):
+    """Relance d'OFSI-Setup sur un PC deja configure : aucune question. Demarre le worker s'il ne tourne pas, puis affiche l'etat.
+    Reconfigurer reste possible explicitement : `OFSI-Setup wizard`."""
+    sup = _mod("supervisor"); cfg = core.read_json(home.config, {}) or {}; st = core.read_json(home.data / "state.json", None) or {}
+    print("=" * 64); print(f" OpenFront SI - deja installe sur ce PC (v{core.EXE_VERSION})"); print("=" * 64)
+    print(f"  Serveur     : {core.redact_url(cfg.get('coordinator', ''))}")
+    print(f"  Nom du PC   : {cfg.get('name') or '?'}")
+    print(f"  Machine     : {'enregistree (' + st['worker_id'] + ')' if st.get('worker_id') else 'en cours d enregistrement (premiere connexion)'}")
+    ld = None
+    try:
+        ld = _mod("launchdiag"); idt = ld.identity(); os.environ[ld.HOW_ENV] = "OFSI-Setup (relance par une personne)"
+        print(f"  Compte      : {idt['user']} | session {idt['session']} | {'administrateur' if idt['admin'] else 'utilisateur standard'}")
+    except Exception: pass
+    try:
+        if core.installed_copy_outdated(home):                # nouvel EXE : le worker qu'il contient remplace l'ancien (arret propre, copie, redemarrage plus bas)
+            was = sup.status(home)["running"]
+            if was:
+                print("  Mise a jour : arret propre du worker en cours (checkpoint)...", flush=True)
+                sup.stop_for_restart(home)    # l'ancien superviseur ne doit pas survivre (il relancerait l'ancien worker)
+            core.install_self(home); print("  Mise a jour : worker remplace par cette version" + (" (redemarrage)" if was else ""))
+            try:                                                   # le demarrage auto pointe vers l'EXE installe : reinscrit vers le nouvel emplacement
+                au0 = _mod("autostart")
+                if au0.current(home) in ("login", "boot"): au0.apply(home, au0.current(home), False, True)
+            except Exception: pass
+    except Exception as e: print(f"  Mise a jour : impossible de remplacer la copie installee ({e})")
+    if not _runtime_ready(home, cfg):                       # installation interrompue (runtime incomplet) : on la TERMINE avant de lancer le worker
+        print("  Runtime     : incomplet -> reprise de l'installation (Python, PyTorch, Node, moteur ; plusieurs Go, reprenable)...")
+        s0 = sup.status(home)
+        if s0["running"]: sup.request_stop(home, 120)              # le runtime ne se remplace pas sous un worker qui l utilise (Windows : acces refuse)
+        def _ready(r):                                       # CPU pret : le worker demarre tout de suite (le GPU suit)
+            if not sup.status(home)["running"]: print("  Worker      : " + ("demarre (CPU)." if sup.start_background(home).get("ok") else "non demarre"))
+        def _upgrade(r):                                     # GPU pret et teste : redemarrage du worker sur le nouveau runtime
+            sup.stop_for_restart(home); print("  Worker      : " + ("redemarre sur le GPU." if sup.start_background(home).get("ok") else "non redemarre"))
+        try:
+            r = _mod("setupx").install_runtime(home, on_ready=_ready, on_upgrade=_upgrade, detach_gpu=True)
+            print("  Runtime     : " + ("installe (" + str(r.get("variant")) + ")" if r.get("ok") else "ECHEC des tests - " + str(r.get("smoke", {}))[:300]))
+        except Exception as e:
+            print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ
+    else: _resume_gpu(home, cfg)                            # CPU pret mais GPU attendu et absent (fenetre fermee pendant l'etape 2) : reprise en arriere-plan
+    s = sup.status(home)
+    if s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
+    else:
+        r = sup.start_background(home)
+        print("  Worker      : " + ("demarre a l'instant." if r.get("ok") else "NON demarre - " + str(r.get("error", "?"))))
+    au = _mod("autostart")
+    try:
+        mode = au.current(home)
+        if mode == "manual":                                    # garanti : le worker repart tout seul apres un redemarrage du PC
+            ap = au.apply(home, "login", False, True); mode = au.current(home) if ap.get("ok") else f"NON active ({ap.get('error')})"
+        d = au.describe(home) if hasattr(au, "describe") else {}
+        print("  Demarrage auto : " + {"login": "active (a l'ouverture de session)", "boot": "active (au demarrage de Windows, avant session)"}.get(mode, str(mode))
+              + (f" - via {d['detail']}" if d.get("via") else ""))
+        for pb in d.get("problems", []): print(f"  ATTENTION   : {pb}")
+    except Exception as e: print(f"  Demarrage auto : etat inconnu ({e})")
+    try:
+        if ld is not None:
+            sm = ld.summary(home)
+            if sm.get("per_user_install") and sm.get("other_accounts"):
+                print(f"  ATTENTION   : installation propre a CE compte ; {sm['other_accounts']} autre(s) compte(s) sur ce PC "
+                      f"({sm.get('other_accounts_with_ofsi', 0)} avec OFSI lisible) : le worker ne demarre PAS quand ils ouvrent leur session.")
+            print("  Diagnostic  : `OFSI-Setup diag-launch` (comptes, sessions, demarrage auto, derniers lancements)")
+    except Exception: pass
+    print("\nVous pouvez FERMER cette fenetre : le worker tourne en arriere-plan et se pilote depuis le tableau de bord.")
+    print("Reconfigurer (autre serveur, autre code) : lancer `OFSI-Setup wizard` dans un terminal.")
+    return core.EXIT_OK
+
+
 def _main(argv=None, default_cmd=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "worker-run":                                  # worker embarque dans l'EXE : ne passe pas par argparse (arguments du worker)
-        from distributed.worker import worker
-        sys.argv = ["worker"] + argv[1:]; worker.main(); return core.EXIT_OK
+        return _worker_run(argv[1:])
     ap = build_parser()
     commands = set(next(act for act in ap._actions if isinstance(act, argparse._SubParsersAction)).choices)
-    if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty(): default_cmd = "wizard"          # double-clic sur OFSI-Setup : assistant guide
+    if default_cmd == "setup" and not argv and sys.stdin and sys.stdin.isatty():          # double-clic sur OFSI-Setup
+        home0 = core.Home(core.default_home())
+        if _configured(home0): return _already_installed(home0)                            # deja installe : rien a ressaisir, on verifie que le worker tourne
+        default_cmd = "wizard"                                                             # premiere fois : assistant guide
     elif not argv and _not_configured(default_cmd):
         print("Ce PC n'est pas encore configure : lancement de l'assistant d'installation (ou OFSI-Setup).\n"); default_cmd = "wizard"
     if default_cmd and not any(x in commands for x in argv) and not any(x in argv for x in ("-h", "--help", "--version")): argv = [default_cmd] + argv      # EXE de produit : commande par defaut seulement si aucune autre n'est donnee
@@ -123,15 +241,47 @@ def dispatch(a, home, as_json):
     if c == "wizard": return _mod("wizard").main((["--home", a.home] if getattr(a, "home", None) else []) + (["--answers", a.answers] if a.answers else []))
     if c == "connect": return _mod("connect").run(a)
     if c == "setup": return _mod("setupx").run(a, home)
-    if c in ("status", "start", "supervise", "stop", "pause", "resume"):
+    if c == "journaux":
+        cfg = core.read_json(home.config, None)
+        if cfg is None: core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent : installer d'abord."); return core.EXIT_CONFIG
+        if a.state:
+            cfg["logs"] = a.state == "on"; core.write_json_atomic(home.config, cfg)
+            lim = home.data / "limits.json"                     # le reglage du tableau de bord (limits.json) ne doit pas contredire le choix local
+            try:
+                l = json.loads(lim.read_text(encoding="utf-8")) if lim.exists() else None
+                if isinstance(l, dict) and "logs" in l: l["logs"] = cfg["logs"]; lim.write_text(json.dumps(l, indent=1), encoding="utf-8")
+            except (OSError, ValueError): pass
+            sup = _mod("supervisor")
+            if sup.status(home)["running"]: sup.stop_for_restart(home); sup.start_background(home)
+        from distributed.common import logpolicy
+        on = logpolicy.enabled_home(home.root)
+        core.emit({"ok": True, "logs": on}, as_json, ("ACTIVES : " + str(home.data / "worker.log") + ", " + str(home.data / "logs") + ", " + str(home.root / "logs")) if on
+                  else "desactives : rien n'est ecrit sur le disque (activer : OFSI-Setup journaux on)"); return core.EXIT_OK
+    if c == "remote-commands":
+        cfg = core.read_json(home.config, None)
+        if cfg is None: core.emit({"ok": False, "error": "worker.json absent"}, as_json, "worker.json absent : installer d'abord."); return core.EXIT_CONFIG
+        if a.state:
+            cfg["allow_remote_commands"] = {"on": True, "off": False, "never": "never"}[a.state]; core.write_json_atomic(home.config, cfg)
+            sup = _mod("supervisor")
+            if sup.status(home)["running"]: sup.stop_for_restart(home); sup.start_background(home)          # pris en compte tout de suite (worker relance)
+        v = cfg.get("allow_remote_commands"); on = v is True
+        core.emit({"ok": True, "allow_remote_commands": v}, as_json, ("ACTIVEES" if on else "INTERDITES (verrou local : jamais activables depuis l'interface)" if v == "never" else "desactivees (activables depuis l'interface avec le code secret du serveur)") + " : commandes a distance sur ce PC"
+                  + (" (PowerShell/cmd/Python executes avec les droits de ce compte ; desactiver : OFSI-Setup remote-commands off)" if on else ""))
+        return core.EXIT_OK
+    if c in ("status", "start", "supervise", "stop", "pause", "resume", "diag-launch"):
         supervisor = _mod("supervisor")
         if c == "status":
             st = supervisor.status(home); core.emit(st, as_json, f"{st['state']}" + (f" (superviseur PID {st['supervisor_pid']}, worker PID {st['worker_pid']})" if st["running"] else "") + (f" - {st['reason']}" if st["reason"] else "")); return core.EXIT_OK
         if c == "start":
             if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes`"}, as_json, "worker.json absent : lancer `setup --url https://... --yes`."); return core.EXIT_CONFIG
             if a.foreground: return supervisor.run_supervisor(home)
+            if getattr(a, "autostart", False): os.environ[_mod("launchdiag").HOW_ENV] = "ouverture de session (cle Run du compte)"
             r = supervisor.start_background(home); core.emit(r, as_json, "Superviseur demarre." if r["ok"] else f"Echec : {r['error']}"); return core.EXIT_OK if r["ok"] else (core.EXIT_RUNNING if "deja" in r.get("error", "") else core.EXIT_ERROR)
-        if c == "supervise": return supervisor.run_supervisor(home)
+        if c == "supervise":
+            if getattr(a, "launched_by", ""): os.environ[_mod("launchdiag").HOW_ENV] = {"tache": "tache planifiee (ouverture de session / demarrage)"}.get(a.launched_by, a.launched_by)[:80]
+            return supervisor.run_supervisor(home)
+        if c == "diag-launch":
+            ld = _mod("launchdiag"); snap = ld.snapshot(home); core.emit(snap, as_json, ld.render(snap)); return core.EXIT_OK
         if c == "stop":
             r = supervisor.force_stop(home) if a.force else supervisor.request_stop(home, a.wait); core.emit(r, as_json, "Arrete." if r["ok"] else r["error"]); return core.EXIT_OK if r["ok"] else core.EXIT_ERROR
         r = supervisor.set_pause(home, c == "pause"); core.emit(r, as_json, "En pause (la tache repart d'un checkpoint)." if c == "pause" else "Reprise."); return core.EXIT_OK
@@ -198,6 +348,9 @@ def dispatch(a, home, as_json):
 
 def _runtime_cmd(a, home, as_json):
     runtime = _mod("runtime"); cfg = _runtime_cfg(home)
+    if a.action == "upgrade":                                   # processus DETACHE lance par l'installation : runtime GPU puis bascule du worker
+        if not a.variant: core.emit({"ok": False, "error": "--variant requis"}, as_json, "--variant requis"); return core.EXIT_USAGE
+        r = _mod("setupx").gpu_upgrade(home, a.variant); return core.EXIT_OK if r.get("ok") else core.EXIT_PREREQ
     if a.action == "variant":
         v = runtime.choose_variant(None, a.variant); core.emit(v, as_json, f"Variante : {v['variant']} ({v['reason']})"); return core.EXIT_OK
     if a.action == "bundle-build":
@@ -205,7 +358,7 @@ def _runtime_cmd(a, home, as_json):
         sk = open(a.secret_key_file).read().strip() if a.secret_key_file else None
         m = runtime.build_bundle(a.out, (a.variant or "cpu"), secret_hex=sk, proxy=cfg.get("proxy", ""), python_archive=a.python_archive, log=(lambda *x: print(*x, file=sys.stderr)))
         core.emit({"ok": True, "files": len(m["files"]), "signed": bool(m.get("signature")), "variant": m["variant"]}, as_json, f"Bundle {m['variant']} : {len(m['files'])} fichiers" + (" signe" if m.get("signature") else " NON signe")); return core.EXIT_OK
-    variant = (a.variant or runtime.choose_variant()["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
+    variant = (a.variant or runtime.choose_variant(log=lambda m: print(m, flush=True))["variant"]) if a.action in ("install",) else (a.variant or _detect_installed_variant(home))
     if not variant: core.emit({"ok": False, "error": "aucun runtime installe : `runtime install`"}, as_json, "Aucun runtime installe : `runtime install`."); return core.EXIT_PREREQ
     ins = runtime.Installer(home, variant, cfg, a.bundle, log=(lambda *x: print(*x, file=sys.stderr)), allow_unsigned=a.allow_unsigned, public_key=a.public_key or "")
     if a.action == "verify": r = ins.verify(); core.emit(r, as_json, "Runtime sain." if r["ok"] else "Etapes defectueuses : " + ", ".join(r["failed_steps"])); return core.EXIT_OK if r["ok"] else core.EXIT_PREREQ

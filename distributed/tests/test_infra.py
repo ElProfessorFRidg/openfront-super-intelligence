@@ -410,7 +410,7 @@ class StopControl(unittest.TestCase):
         """Redemarrage depuis l'interface : le worker sort SANS STOPPED, donc le lanceur (.bat) le relance."""
         self.c.add_worker("R"); self.c.wait(lambda: any(w["online"] and w["name"] == "R" for w in self.c.admin.get("/api/v1/workers")), 60)
         self.c.admin.post(f"/api/v1/workers/{self.c.wid('R')}/control", {"action": "restart"})
-        self.assertEqual(self.wait_exit("R"), 0); self.assertFalse((self.data("R") / "STOPPED").exists(), "STOPPED empecherait le lanceur de relancer le worker")
+        self.assertEqual(self.wait_exit("R"), 75); self.assertFalse((self.data("R") / "STOPPED").exists(), "STOPPED empecherait le lanceur de relancer le worker")
         self.assertIn("redemarrage demande depuis l'interface", (self.data("R") / "worker.log").read_text(errors="replace"))
 
     def test_autostart_want_is_durable_reported_and_failure_raises_alert(self):

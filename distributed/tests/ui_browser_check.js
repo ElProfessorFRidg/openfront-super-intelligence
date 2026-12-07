@@ -55,6 +55,8 @@ const shots = process.env.OFSI_SHOTS || '.';
   console.log('machine renamed:', (await p.innerText('#fl')).includes('PC-renommé') ? 'ok' : 'KO');
   await p.click('.pc [data-act=pc-menu] >> nth=0'); await p.click('text=Activer le mode canari'); await p.click('.dlg button.pri, dialog button.pri, [role=dialog] button.pri >> nth=0').catch(() => { }); await sleep(1000);
   console.log('machine canary:', (await p.evaluate(() => fetch('/api/v1/status', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()))).workers[0].canary ? 'ok' : 'KO');
+  console.log('runtime card:', (await p.innerText('.pc [data-rt-state] >> nth=0')).includes('installation en cours (étape pip)') && (await p.innerText('.pc .rt-lines >> nth=0')).includes('Démarrage auto') ? 'ok' : 'KO');
+  await p.click('.pc [data-act=rt] >> nth=0'); await p.waitForSelector('.drawer [data-rtlog]', { timeout: 8000 }); console.log('runtime drawer log:', (await p.innerText('.drawer [data-rtlog]')).includes('Collecting torch') && (await p.innerText('.drawer')).includes('pilote 581.15') ? 'ok' : 'KO'); await sleep(600); await p.keyboard.press('Escape'); await sleep(300);
   await p.evaluate(() => location.hash = '#/taches?g=all'); await sleep(900); await p.click('tr.rw:has-text("Éval professeur")'); await p.waitForSelector('.drawer'); await sleep(600);
   console.log('task version button on succeeded task:', await p.locator('.drawer [data-do=version]').count()); await p.keyboard.press('Escape'); await sleep(300);
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800);

@@ -19,6 +19,9 @@ WEB = pathlib.Path(__file__).with_name("web")                       # interface 
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
 
 
+CANARY_MIN_AGENT = "1.9"     # auto-test canari : agents < 1.9 cassent le moteur sous Windows (liens npm), le verdict revoquerait une bonne version (2026-12-02)
+
+
 class Throttle:
     """Limitation de debit des ECHECS d'authentification/enrolement par client (anti force brute) : fenetre glissante, memoire bornee. Les requetes valides ne sont
     jamais comptees ; un client bloque recoit 429 + Retry-After. Derriere un proxy local (Caddy), l'adresse client vient de X-Forwarded-For (premier saut) SEULEMENT si
@@ -144,6 +147,7 @@ class App:
                        **({"tasks": [{"id": x["id"], "name": x["name"], "kind": x["kind"], "status": x["status"], "progress": L(x["progress"], {})} for x in rs]} if len(rs) > 1 else {}),
                        "slots": SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), "free_slots": SL.free_slots(SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), len(rs)),
                        "idle_reason": w["idle_reason"] if w["online"] and (not r or len(rs) < SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])) else ""})
+        EXT.decorate_workers(self, ws)                     # extensions : statut systeme rapporte, installation du runtime (ext_runtime)
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
         att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
         idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
@@ -328,6 +332,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/worker/hello" and method == "POST":
             b = self._json()
             with app.store.tx() as db:
+                if (b.get("agent") or "")[:40] != (w["agent"] or ""):         # nouvel agent : les echecs passes sur cette machine ne disent plus rien
+                    app.planner.clear_exclusions(db, w["id"], f"agent {w['agent'] or '?'} -> {(b.get('agent') or '?')[:12]}")
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
             if b.get("restarted"): app.planner.worker_restarted(w["id"])
@@ -343,7 +349,10 @@ class Handler(BaseHTTPRequestHandler):
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
-            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.heartbeat(w["id"], b)
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
+            if isinstance(b.get("limits"), dict):                      # mode modifie pendant une tache (tableau de bord) : limites a jour sans attendre un claim
+                with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            r = app.planner.heartbeat(w["id"], b)
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
@@ -356,14 +365,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_complete(self, b):
         """Selftest d'une version canari : succes -> version approuvee (deploiement progressif) ; echec definitif -> revoquee (rollback automatique)."""
-        app = self.app; t = app.store.q1("SELECT kind,status,resolved,result FROM tasks WHERE id=?", (b.get("task_id"),))
+        app = self.app; t = app.store.q1("SELECT id,kind,status,resolved,result,error_class FROM tasks WHERE id=?", (b.get("task_id"),))
         if not t or t["kind"] != "selftest": return
-        vid = L(t["resolved"], {}).get("version"); v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
+        vid = L(t["resolved"], {}).get("version")
+        if t["id"] != f"selftest_{vid}": return          # SEUL l'auto-test canari de CETTE version decide (pas « Verifier le moteur d'un PC », ni une campagne)
+        v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
         if not v or v["status"] != "canary": return
         res = L(t["result"], {}) or {}
         with app.store.tx() as db:
             if t["status"] == "succeeded" and res.get("ok") and "auto_approve" in (v["notes"] or ""):
                 db.execute("UPDATE versions SET status='approved' WHERE id=?", (vid,)); app.store.event(db, "version_approved", "success", version=vid, by="selftest canari")
+            elif t["status"] == "failed" and (t["error_class"] or "") in ("oom", "gpu", "disk", "network", "env", "timeout"):
+                # probleme de LA machine (reseau, disque, runtime...) : il ne dit rien du code ; la version reste en canari, le proprietaire est alerte
+                app.store.event(db, "version_selftest_inconclusive", "warning", version=vid, attention=True, error_class=t["error_class"],
+                                why="auto-test en echec pour une raison propre a la machine : version laissee en canari (ni approuvee ni revoquee)")
             elif t["status"] == "failed" or (t["status"] == "succeeded" and not res.get("ok")):
                 db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
                 app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
@@ -506,7 +521,7 @@ class Handler(BaseHTTPRequestHandler):
             if st == "canary":   # deploiement progressif : un auto-test sur une machine avant toute generalisation
                 app.planner.submit({"experiment": {"id": "versions", "title": "Validation des versions (canari)", "priority": 50},
                                     "tasks": [{"id": f"selftest_{m.group(1)}", "name": f"auto-test {m.group(1)}", "kind": "selftest", "version": m.group(1), "est_cost": 120, "max_attempts": 2,
-                                               "req": {"cores": 1, "ram_gb": 1}}]})
+                                               "req": {"cores": 1, "ram_gb": 1, "min_agent": CANARY_MIN_AGENT}}]})
             return self._send(200, {"ok": True, "status": st})
         m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/control", p)
         if m:

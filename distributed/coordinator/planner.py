@@ -45,8 +45,10 @@ class Planner:
                 if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
                 t = {**t, "env": check_task_env(t.get("env"))}
                 policy = self._placement(db, t.get("placement"))
-                fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""})
-                dup = db.execute("SELECT id FROM tasks WHERE fingerprint=? OR id=?", (fp, t.get("id") or "")).fetchone()
+                pw = sorted(str(x) for x in ((t.get("placement") or {}).get("workers") or [])) if isinstance(t.get("placement"), dict) else []
+                fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""}
+                                 | ({"workers": pw} if pw else {}))          # meme tache pour deux PC differents : deux taches (plus de fusion)
+                dup = db.execute("SELECT id FROM tasks WHERE (fingerprint=? AND status NOT IN ('failed','cancelled')) OR id=?", (fp, t.get("id") or "")).fetchone()   # renvoyer une tache echouee la relance
                 if dup: out["duplicates"].append(dup["id"]); continue
                 tid = t.get("id") or ("t_" + secrets.token_hex(5)); deps = list(t.get("deps", []))
                 for k in ("agent", "agent_a", "agent_b"):        # agent produit par une autre tache -> dependance dure ajoutee automatiquement
@@ -262,6 +264,9 @@ class Planner:
         need = (1, 4) if "agent_params" in L(t["params"], {}) else (1, 0)          # agent 1.4 : parametres JSON (agent_params), moteur en chemin court
         have = tuple(int(x) if x.isdigit() else 0 for x in ((w["agent"] or "1.0").split(".") + ["0", "0"])[:2])
         if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
+        if req.get("min_agent"):                                                     # ex. auto-test canari : jamais sur un agent qui fausserait le verdict
+            want = tuple(int(x) if x.isdigit() else 0 for x in (str(req["min_agent"]).split(".") + ["0", "0"])[:2])
+            if have < want: return False, f"agent {req['min_agent']} requis (cette machine : {w['agent'] or '1.0'}) : relancer OFSI-Setup sur le PC"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
         return True, ""
 
@@ -479,7 +484,7 @@ class Planner:
         now = time.time(); last = db.execute("SELECT MAX(t) m, COUNT(*) n FROM metrics WHERE task_id=? AND json_extract(row,'$.source')='coordinateur'", (tid,)).fetchone()
         if last["m"] and now - last["m"] < self.PULSE_EVERY_S: return
         row = {"update": int(last["n"] or 0) + 1, "source": "coordinateur", "elapsed_s": round(now - (t.get("started") or now), 1)}
-        for k in ("load1", "ram_avail_gb", "disk_free_gb"):
+        for k in ("load1", "cpu_pct", "ram_avail_gb", "disk_free_gb"):
             if isinstance(live.get(k), (int, float)) and not isinstance(live.get(k), bool): row[k] = live[k]
         for k in ("gpu_util", "vram_free_gb"):
             v = live.get(k)
@@ -645,12 +650,14 @@ class Planner:
         cls, scope = incidents.classify(err, code, body.get("error_class")); pol = incidents.POLICY[cls]
         excluded = L(t["excluded"], []); req = L(t["req"], {})
         if pol["exclude"] and worker_id not in excluded: excluded.append(worker_id)                       # probleme propre a la machine : ne pas y retourner
+        pl = L(t["placement"], {}) if "placement" in t.keys() else {}
+        stuck = bool(pl.get("workers")) and set(map(str, pl["workers"])) <= set(map(str, excluded))       # reservee a des PC tous exclus : ne partirait jamais
         if cls == "oom": req["ram_gb"] = round(max(req.get("ram_gb", 2), 2) * 1.5, 1)
         retry = pol["retry"] and attempts < t["max_attempts"]
         delay = incidents.backoff_s(cls, attempts) if retry else 0.0
         db.execute("UPDATE tasks SET status=?, attempts=?, excluded=?, req=?, reason=?, lease_id=NULL, lease_worker=NULL, control='', updated=?, finished=CASE WHEN ? THEN NULL ELSE ? END, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), attention=?, not_before=?, error_class=? WHERE id=?",
-                   ("ready" if retry else "failed", attempts, J(excluded), J(req), f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""),
-                    0 if retry else 1, time.time() + delay if retry else 0, cls, tid))
+                   ("ready" if retry else "failed", attempts, J(excluded), J(req), (f"aucun PC autorise restant (tous ont echoue : {cls}) ; " if retry and stuck else "") + f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""),
+                    0 if retry and not stuck else 1, time.time() + delay if retry else 0, cls, tid))
         self._account(db, t, body)
         self.s.event(db, "task_failed", "warning" if retry else "error", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=not retry,
                      error_class=cls, scope=scope, exit_code=code, attempt=attempts, retry=retry, retry_in_s=round(delay), human_needed=pol["human"] and not retry, advice=pol["note"],
@@ -660,13 +667,17 @@ class Planner:
             self._publish_task(db, {**t, "attempts": attempts}, worker_id, body, "failed"); self._rules(db, t["experiment_id"], tid, "task_failed", {"error_class": cls})
         return {"accepted": True, "retry": retry, "error_class": cls}
 
+    def clear_exclusions(self, db, worker_id, why=""): return clear_exclusions_db(db, worker_id, why, self.s)
+
     def _breaker(self, db, worker_id):
         """Disjoncteur par machine (CTRL-09) : trop d'echecs de classe machine dans l'heure -> quarantaine temporaire, evenement visible, jamais de blocage definitif."""
-        since = time.time() - incidents.BREAKER_WINDOW_S; recent = []
-        for r in db.execute("SELECT data FROM events WHERE type='task_failed' AND worker_id=? AND t>? ORDER BY seq DESC LIMIT 20", (worker_id, since)).fetchall():
-            recent.append((L(r["data"], {}) or {}).get("error_class", "crash"))
         w = db.execute("SELECT trips, quarantine_until FROM workers WHERE id=?", (worker_id,)).fetchone()
         if not w or (w["quarantine_until"] or 0) > time.time(): return
+        if w["trips"] and (w["quarantine_until"] or 0) < time.time() - 24 * 3600:             # 24 h sans quarantaine : l'escalade repart de zero
+            db.execute("UPDATE workers SET trips=0 WHERE id=?", (worker_id,)); w = {"trips": 0, "quarantine_until": w["quarantine_until"]}
+        since = max(time.time() - incidents.BREAKER_WINDOW_S, w["quarantine_until"] or 0); recent = []   # les echecs deja « punis » ne recomptent pas
+        for r in db.execute("SELECT data FROM events WHERE type='task_failed' AND worker_id=? AND t>? ORDER BY seq DESC LIMIT 20", (worker_id, since)).fetchall():
+            recent.append((L(r["data"], {}) or {}).get("error_class", "crash"))
         dur = incidents.breaker_quarantine(recent, w["trips"] or 0)
         if dur:
             db.execute("UPDATE workers SET quarantine_until=?, trips=trips+1 WHERE id=?", (time.time() + dur, worker_id))
@@ -824,3 +835,13 @@ def _cond(result, c):
     try:
         return {"<": lambda: v < x, "<=": lambda: v <= x, ">": lambda: v > x, ">=": lambda: v >= x, "==": lambda: v == x, "!=": lambda: v != x, "exists": lambda: v is not None}[op]()
     except TypeError: return False
+
+
+def clear_exclusions_db(db, worker_id, why="", store=None):
+    """La machine a change (nouvel agent, runtime repare) : elle redevient eligible pour les taches NON terminees qui l'avaient exclue."""
+    n = 0
+    for r in db.execute("SELECT id, excluded FROM tasks WHERE status NOT IN ('succeeded','failed','cancelled') AND excluded LIKE ?", (f'%"{worker_id}"%',)).fetchall():
+        ex = [x for x in (L(r["excluded"], []) or []) if x != worker_id]
+        db.execute("UPDATE tasks SET excluded=?, attention=0 WHERE id=?", (J(ex), r["id"])); n += 1
+    if n and store is not None: store.event(db, "exclusions_cleared", "info", worker=worker_id, count=n, why=why[:120])
+    return n
