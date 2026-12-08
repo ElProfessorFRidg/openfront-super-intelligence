@@ -274,12 +274,13 @@ def dispatch(a, home, as_json):
             st = supervisor.status(home); core.emit(st, as_json, f"{st['state']}" + (f" (superviseur PID {st['supervisor_pid']}, worker PID {st['worker_pid']})" if st["running"] else "") + (f" - {st['reason']}" if st["reason"] else "")); return core.EXIT_OK
         if c == "start":
             if not home.config.exists(): core.emit({"ok": False, "error": "worker.json absent : lancer `setup --url ... --yes`"}, as_json, "worker.json absent : lancer `setup --url https://... --yes`."); return core.EXIT_CONFIG
-            if a.foreground: return supervisor.run_supervisor(home)
+            if a.foreground: supervisor.mark_manual_stop(home, False); return supervisor.run_supervisor(home)
             if getattr(a, "autostart", False): os.environ[_mod("launchdiag").HOW_ENV] = "ouverture de session (cle Run du compte)"
             r = supervisor.start_background(home); core.emit(r, as_json, "Superviseur demarre." if r["ok"] else f"Echec : {r['error']}"); return core.EXIT_OK if r["ok"] else (core.EXIT_RUNNING if "deja" in r.get("error", "") else core.EXIT_ERROR)
         if c == "supervise":
-            if getattr(a, "launched_by", ""): os.environ[_mod("launchdiag").HOW_ENV] = {"tache": "tache planifiee (ouverture de session / demarrage)"}.get(a.launched_by, a.launched_by)[:80]
-            return supervisor.run_supervisor(home)
+            if getattr(a, "launched_by", ""): os.environ[_mod("launchdiag").HOW_ENV] = {"tache": "tache planifiee (ouverture de session / demarrage)", "watchdog": "tache de surveillance (relance automatique)"}.get(a.launched_by, a.launched_by)[:80]
+            if getattr(a, "launched_by", "") == "tache": supervisor.mark_manual_stop(home, False)       # demarrage/ouverture de session : nouveau depart
+            return supervisor.run_supervisor(home, watchdog=getattr(a, "launched_by", "") == "watchdog")
         if c == "diag-launch":
             ld = _mod("launchdiag"); snap = ld.snapshot(home); core.emit(snap, as_json, ld.render(snap)); return core.EXIT_OK
         if c == "stop":

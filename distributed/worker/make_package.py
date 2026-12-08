@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser(); ap.add_argument("--coordinator", default=""); ap.add_argument("--public-key", default=""); ap.add_argument("--out", default="ofsi-worker.zip")
 a = ap.parse_args()
 example = {"coordinator": a.coordinator, "enroll_token": "", "name": "", "work_dir": "worker-data", "runtime_root": ".", "public_key": a.public_key,
-           "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10, "keep_versions": 3,
+           "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 120, "cache_gb": 10, "keep_versions": 3,
            "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None, "active_hours": "", "min_free_ram_gb": 1.5}}
 with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
     for sub in ("__init__.py", "allowed_scripts.json", "common", "worker", "exe"):      # exe : installation du runtime depuis le tableau de bord (runtime.Installer)

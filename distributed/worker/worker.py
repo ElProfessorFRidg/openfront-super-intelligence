@@ -21,7 +21,7 @@ LIVE_EVERY_S = 10                                       # spectateur en direct :
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
 AGENT_VERSION = "3.0"                                  # 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
-            "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 300, "cache_gb": 10,
+            "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 120, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
                                            "active_hours": "", "min_free_ram_gb": 1.0}}
 
@@ -117,6 +117,31 @@ class Worker:
                 if not self.state.get("running"): self.state.pop("running", None)
             self.save_state()
 
+    def _note_rd(self, task, slot, rd):
+        """Dossier de run de la tentative en cours : au redemarrage apres coupure, son checkpoint local (plus recent que le dernier envoye) est sauve."""
+        with self._slock:
+            e = self.state.get("current") if slot is None else (self.state.get("running") or {}).get(task["lease_id"])
+            if isinstance(e, dict) and e.get("lease_id", task["lease_id"]) == task["lease_id"]: e["rd"] = str(rd); self.save_state()
+
+    def rescue_checkpoints(self):
+        """Apres une coupure : envoie le dernier checkpoint COMPLET laisse sur le disque par chaque tentative interrompue.
+        Retourne [{task_id, lease_id, checkpoint_sha}] pour le coordinateur (qui ne l'accepte que si la tache n'est pas repartie ailleurs)."""
+        out = []
+        entries = ([self.state["current"]] if isinstance(self.state.get("current"), dict) else []) + \
+                  [{**v, "lease_id": k} for k, v in (self.state.get("running") or {}).items() if isinstance(v, dict)]
+        for e in entries:
+            rd = e.get("rd")
+            if not rd or not e.get("task_id") or not e.get("lease_id"): continue
+            ck, sh = pathlib.Path(rd) / "ckpt_latest.pt", pathlib.Path(rd) / "ckpt_latest.pt.sha256"
+            try:
+                if not (ck.exists() and sh.exists()): continue
+                want = sh.read_text().strip()
+                if sha256_file(ck) != want: log(f"checkpoint local de {e['task_id']} incomplet (coupure pendant l'ecriture) : ignore"); continue
+                sha = self.upload(ck, "checkpoint", e["task_id"], "ckpt_latest.pt")
+                if sha: out.append({"task_id": e["task_id"], "lease_id": e["lease_id"], "checkpoint_sha": sha}); log(f"checkpoint local de {e['task_id']} sauve apres coupure ({sha[:12]})")
+            except Exception as ex: log(f"checkpoint local de {e.get('task_id')} non sauve : {type(ex).__name__}: {ex}")
+        return out
+
     def busy(self): return "current" in self.state or bool(self.state.get("running"))
 
     # ------------------------------------------------------------------ reseau avec reprise
@@ -161,9 +186,10 @@ class Worker:
             except ValueError: pass
         return lim
 
-    def hello(self, restarted):
+    def hello(self, restarted, rescued=None):
         self._sent_limits = self.limits()
         body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
+        if rescued: body["rescued"] = rescued
         try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
         except Exception: pass
         try: body["system"] = RR.system_report(self); self.rt.last_system = time.time()     # statut reel (runtime, moteur, GPU/pilote, demarrage auto, lancement)
@@ -429,6 +455,7 @@ class Worker:
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
             run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
+            self._note_rd(task, slot, run.rd)
             init_path = None; agent_paths = {}
             for i in task.get("inputs", []):                                   # donnees / modeles d'entree (verifies par SHA-256)
                 dst = (vdir / i["path"]).resolve()
@@ -549,7 +576,12 @@ class Worker:
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
         self.stopped_on_request = False
         threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
-        self.enroll(); restarted = self.busy(); self.hello(restarted)
+        self.enroll(); restarted = self.busy()
+        rescued = []
+        if restarted:
+            try: rescued = self.rescue_checkpoints()
+            except Exception as e: log(f"sauvegarde des checkpoints locaux impossible : {type(e).__name__}")
+        self.hello(restarted, rescued)
         if restarted:
             log("redemarrage apres interruption : le coordinateur reattribue la ou les taches depuis leur dernier checkpoint")
             with self._slock: self.state.pop("current", None); self.state.pop("running", None); self.save_state()

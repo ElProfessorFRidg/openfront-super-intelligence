@@ -336,7 +336,9 @@ class Handler(BaseHTTPRequestHandler):
                     app.planner.clear_exclusions(db, w["id"], f"agent {w['agent'] or '?'} -> {(b.get('agent') or '?')[:12]}")
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
-            if b.get("restarted"): app.planner.worker_restarted(w["id"])
+            if b.get("restarted"):
+                rescued = [r for r in (b.get("rescued") or [])[:16] if isinstance(r, dict) and app.store.artifact_confirmed(str(r.get("checkpoint_sha", ""))[:64])]
+                app.planner.worker_restarted(w["id"], rescued)
             EXT.worker_hello(app, w["id"], b)
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
             return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
