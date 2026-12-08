@@ -8,6 +8,8 @@ from distributed.exe import core
 STATE = "state.json"
 BACKOFF_MIN, BACKOFF_MAX = 5, 300
 CRASHLOOP_N, CRASHLOOP_WINDOW = 8, 600
+CRASHLOOP_COOLDOWN = 900                       # boucle de plantages : pause longue puis nouvel essai (avant : abandon definitif, machine hors ligne des jours)
+MANUAL_STOP = "manual_stop"                    # marqueur d'arret VOULU (utilisateur, interface) : la tache de surveillance ne relance pas
 GRACE_S = 180
 
 
@@ -130,10 +132,24 @@ class Backoff:
     def reset(self): self.n = 0
 
 
-def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=None):
-    """Boucle principale. Retourne un code de sortie : 0 arret demande/termine, 2 erreur fatale du worker, 3 deja en cours, 4 crashloop."""
+def manual_stop_path(home): return home.supervisor_dir / MANUAL_STOP
+
+
+def mark_manual_stop(home, on):
+    home.supervisor_dir.mkdir(parents=True, exist_ok=True)
+    if on: manual_stop_path(home).write_text(core.now_iso())
+    else: manual_stop_path(home).unlink(missing_ok=True)
+
+
+def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=None, watchdog=False, crashloop_cooldown=CRASHLOOP_COOLDOWN):
+    """Boucle principale. Retourne un code de sortie : 0 arret demande/termine, 2 erreur fatale du worker, 3 deja en cours, 4 crashloop (seulement si
+    crashloop_cooldown est None ; sinon pause de crashloop_cooldown s puis nouvel essai). watchdog=True (tache de surveillance periodique) : ne relance
+    pas un worker arrete volontairement (marqueur manual_stop) ni en erreur fatale (reparation necessaire)."""
     from distributed.worker.worker import acquire_lock
     home.ensure()
+    if watchdog:
+        if manual_stop_path(home).exists(): return 0
+        if read_state(home).get("state") == "fatal" and not status(home)["running"]: return 0
     lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
     if lock is None: print("un superviseur tourne deja pour ce dossier", flush=True); return 3
     (home.supervisor_dir / "supervisor.pid").write_text(str(os.getpid()))
@@ -171,7 +187,7 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
             rc = proc.returncode
             write_state(home, last_exit={"code": rc, "time": core.now_iso(), "ran_s": round(time.time() - started)}, worker_pid=None)
             if stopping["v"] or stop_req.exists(): break
-            if (home.data / "STOPPED").exists(): write_state(home, state="stopped", reason="arret demande au worker"); break
+            if (home.data / "STOPPED").exists(): mark_manual_stop(home, True); write_state(home, state="stopped", reason="arret demande au worker"); break
             if rc == 75:                                  # le worker demande a etre relance (redemarrage depuis l'interface, nouvel agent installe) : pas un crash
                 restarts += 1; write_state(home, state="restarting", restarts=restarts, reason="redemarrage demande par le worker"); time.sleep(2); continue
             if rc == 0: write_state(home, state="stopped", reason="le worker s'est termine normalement"); break
@@ -183,7 +199,14 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
             now = time.time(); crashes = [t for t in crashes if now - t < CRASHLOOP_WINDOW] + [now]
             if time.time() - started > 120: bo.reset()
             if len(crashes) >= CRASHLOOP_N:
-                write_state(home, state="crashloop", reason=f"{CRASHLOOP_N} arrets anormaux en {CRASHLOOP_WINDOW // 60} min : relance interrompue (OFSI-Manager diagnose)"); code = 4; break
+                if crashloop_cooldown is None:
+                    write_state(home, state="crashloop", reason=f"{CRASHLOOP_N} arrets anormaux en {CRASHLOOP_WINDOW // 60} min : relance interrompue (OFSI-Manager diagnose)"); code = 4; break
+                write_state(home, state="crashloop", reason=f"{CRASHLOOP_N} arrets anormaux en {CRASHLOOP_WINDOW // 60} min : nouvel essai dans {crashloop_cooldown // 60} min (OFSI-Manager diagnose)")
+                end = time.time() + crashloop_cooldown
+                while time.time() < end and not stopping["v"] and not stop_req.exists(): sleep(min(0.5, crashloop_cooldown))
+                crashes = []; bo.reset()
+                if max_runs and runs >= max_runs: break
+                continue
             restarts += 1; d = bo.next()
             write_state(home, state="crashed", restarts=restarts, reason=f"worker arrete (code {rc}), relance dans {d:.0f} s")
             end = time.time() + d
@@ -199,6 +222,7 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
 
 def start_background(home):
     """Lance un superviseur detache (aucune fenetre) ; visible via `status` et dans la liste des processus."""
+    mark_manual_stop(home, False)                         # demarrage explicite : la surveillance automatique reprend
     if status(home)["supervised"]: return {"ok": False, "error": "deja en cours", "pid": status(home)["supervisor_pid"]}
     exe = [core.self_exe(home), "supervise"] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe", "supervise"]
     cmd = exe + ["--home", str(home.root)]
@@ -216,6 +240,7 @@ def start_background(home):
 
 def request_stop(home, wait=60):
     """Arret gracieux : demande au superviseur (stop.request) ; a defaut au worker seul (fichier STOP, lanceur .bat historique)."""
+    mark_manual_stop(home, True)                          # arret voulu : la tache de surveillance ne relance pas (start l'efface)
     st = status(home)
     if not st["running"]: return {"ok": True, "already_stopped": True}
     if st["supervised"]: (home.supervisor_dir / "stop.request").write_text(core.now_iso())
@@ -236,6 +261,7 @@ def stop_for_restart(home, wait=GRACE_S + 20):
 
 
 def force_stop(home):
+    mark_manual_stop(home, True)
     st = status(home); killed = []
     for pid in (st.get("worker_pid"), st.get("supervisor_pid")):
         if pid and core.pid_alive(pid):

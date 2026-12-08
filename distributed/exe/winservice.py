@@ -48,7 +48,7 @@ def install_plan(home, account=None, password_env=None, exe=None):
     create = ["sc.exe", "create", SERVICE_NAME, "binPath=", cmdline, "start=", "delayed-auto", "DisplayName=", DISPLAY]
     if account: create += ["obj=", account] + (["password=", os.environ.get(password_env, "")] if password_env else [])
     plan = [create, ["sc.exe", "description", SERVICE_NAME, DESCRIPTION],
-            ["sc.exe", "failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/30000/restart/60000/none/0"], ["sc.exe", "failureflag", SERVICE_NAME, "1"]]
+            ["sc.exe", "failure", SERVICE_NAME, "reset=", "3600", "actions=", "restart/30000/restart/60000/restart/300000"], ["sc.exe", "failureflag", SERVICE_NAME, "1"]]
     app = home.root
     for d in (home.versions, home.root / "bin", home.root / "service"):
         plan.append(["icacls.exe", str(d), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"])    # SYSTEM, Administrateurs : controle total ; Utilisateurs : lecture/execution

@@ -7,13 +7,15 @@ from distributed.exe import core
 
 TASK = "OpenFrontSI-Supervisor"                # distinct de l'ancienne tache 'OpenFrontSI-Worker' (autostart.ps1) : pas d'ecrasement
 LEGACY_TASK = "OpenFrontSI-Worker"
+WATCH_TASK = "OpenFrontSI-Watchdog"            # toutes les WATCH_MIN minutes : relance le superviseur s'il est mort (verrou = aucun doublon ; arret voulu respecte)
+WATCH_MIN = 5
 RUN_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"; RUN_VALUE = "OpenFrontSI"   # repli quand le planificateur est interdit (PC d'entreprise : « Acces refuse »)
 UNIT = "ofsi-worker.service"
 
 
-def self_command(home):
+def self_command(home, by="tache"):
     base = [core.self_exe(home)] if core.FROZEN else [sys.executable, "-X", "utf8", "-m", "distributed.exe"]
-    return base + ["supervise", "--home", str(home.root), "--launched-by", "tache"]
+    return base + ["supervise", "--home", str(home.root), "--launched-by", by]
 
 
 def run_key_command(home):
@@ -53,10 +55,16 @@ def plan(home, mode):
     if mode not in ("manual", "login", "boot", "off"): raise ValueError("mode : manual|login|boot|off")
     acts = []
     if core.IS_WINDOWS:
-        tr = subprocess.list2cmdline(self_command(home))
-        if mode in ("manual", "off"): acts.append({"run": ["schtasks", "/Delete", "/TN", TASK, "/F"], "ignore_errors": True})
-        elif mode == "login": acts.append({"run": ["schtasks", "/Create", "/TN", TASK, "/TR", tr, "/SC", "ONLOGON", "/RL", "LIMITED", "/F"]})
-        else: acts.append({"run": ["schtasks", "/Create", "/TN", TASK, "/TR", tr, "/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"], "needs_admin": True})
+        tr = subprocess.list2cmdline(self_command(home)); wtr = subprocess.list2cmdline(self_command(home, "watchdog"))
+        if mode in ("manual", "off"):
+            acts.append({"run": ["schtasks", "/Delete", "/TN", TASK, "/F"], "ignore_errors": True})
+            acts.append({"run": ["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"], "ignore_errors": True})
+        elif mode == "login":
+            acts.append({"run": ["schtasks", "/Create", "/TN", TASK, "/TR", tr, "/SC", "ONLOGON", "/RL", "LIMITED", "/F"]})
+            acts.append({"run": ["schtasks", "/Create", "/TN", WATCH_TASK, "/TR", wtr, "/SC", "MINUTE", "/MO", str(WATCH_MIN), "/RL", "LIMITED", "/F"], "ignore_errors": True})
+        else:
+            acts.append({"run": ["schtasks", "/Create", "/TN", TASK, "/TR", tr, "/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"], "needs_admin": True})
+            acts.append({"run": ["schtasks", "/Create", "/TN", WATCH_TASK, "/TR", wtr, "/SC", "MINUTE", "/MO", str(WATCH_MIN), "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"], "needs_admin": True, "ignore_errors": True})
         return acts
     if mode in ("manual", "off"):
         acts += [{"run": ["systemctl", "--user", "disable", "--now", UNIT], "ignore_errors": True}, {"remove": str(pathlib.Path.home() / ".config/systemd/user" / UNIT)},
@@ -89,7 +97,7 @@ def apply(home, mode, dry_run=False, consent=False):
                 pathlib.Path(a["remove"]).unlink(missing_ok=True); results.append({"removed": a["remove"]})
             else:
                 r = subprocess.run(a["run"], capture_output=True, text=True, **hidden_kwargs())
-                if r.returncode != 0 and core.IS_WINDOWS and mode == "login" and a["run"][:2] == ["schtasks", "/Create"]:
+                if r.returncode != 0 and core.IS_WINDOWS and mode == "login" and a["run"][:4] == ["schtasks", "/Create", "/TN", TASK]:
                     ok, out = _run_key("add", home)              # planificateur interdit (strategie d'entreprise) : cle Run de l'utilisateur, sans droits admin
                     if ok: results.append({"fallback": "run_key", "schtasks_error": (r.stderr or r.stdout).strip()[:200]}); continue
                     return {"ok": False, "error": f"planificateur : {(r.stderr or r.stdout).strip()[:200]} ; cle Run : {out.strip()[:200]}", "results": results}
