@@ -180,3 +180,13 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 4. §20/§16 : obs v4 entraînée avec ablations (unités adverses visibles), action d'escorte.
 5. R4/R8 : release signée du worker (PC/GPU) et exécution du job `validate-nvidia` — actions du propriétaire.
 6. §25/§28 : réexécuter planificateur et ligue après les correctifs STR-015/STR-010 avant de les citer.
+
+## Mise à jour 2026-12-08 (05:30 UTC)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| E1 (décodage apparition it3) | NON CONFIRMÉE (survie +9,0 pts, Holm 0,079) | `reports/e1e3/verdict_e1e3.json` | argmax conservé |
+| E3 (jeu it3 vs v5 à apparition imposée) | CONFIRMÉE, v5 meilleur (survie −12,7 pts, Holm 0,00037) | idem | déficit APRÈS apparition → E2 |
+| Référence publique P1 (v5 > v19b réimpl.) | CONFIRMÉE (+37,4 pts victoires, Holm 1,6e-30) | `reports/ref_publique_verdict.json`, plan SHA d12872b4 | réimplémentation, 1,31 action masquée/décision ; écart concentré en S-ofsi (hors distribution de v19b) ; S-ref : +7,8 pts descriptif |
+| Référence publique P2 (it2b > v19b réimpl.) | CONFIRMÉE (+30,4 pts, Holm 4,1e-25) | idem | mêmes réserves |
+| Garde-fou « actions nulles » | défaut de conception (0 par construction) | `ofsi/ext/alphafront.py:381-392` | à remplacer par un seuil `ref_allowed_ours_not`/décision dans les plans futurs |
+| Autres références publiques (djmango ppo_v11) | NON comparée | `docs/FAISABILITE_REFERENCES_PUBLIQUES.md` | runtime Rust/libtorch requis, code sans licence |
