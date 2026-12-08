@@ -117,6 +117,31 @@ class Worker:
                 if not self.state.get("running"): self.state.pop("running", None)
             self.save_state()
 
+    def _note_rd(self, task, slot, rd):
+        """Dossier de run de la tentative en cours : au redemarrage apres coupure, son checkpoint local (plus recent que le dernier envoye) est sauve."""
+        with self._slock:
+            e = self.state.get("current") if slot is None else (self.state.get("running") or {}).get(task["lease_id"])
+            if isinstance(e, dict) and e.get("lease_id", task["lease_id"]) == task["lease_id"]: e["rd"] = str(rd); self.save_state()
+
+    def rescue_checkpoints(self):
+        """Apres une coupure : envoie le dernier checkpoint COMPLET laisse sur le disque par chaque tentative interrompue.
+        Retourne [{task_id, lease_id, checkpoint_sha}] pour le coordinateur (qui ne l'accepte que si la tache n'est pas repartie ailleurs)."""
+        out = []
+        entries = ([self.state["current"]] if isinstance(self.state.get("current"), dict) else []) + \
+                  [{**v, "lease_id": k} for k, v in (self.state.get("running") or {}).items() if isinstance(v, dict)]
+        for e in entries:
+            rd = e.get("rd")
+            if not rd or not e.get("task_id") or not e.get("lease_id"): continue
+            ck, sh = pathlib.Path(rd) / "ckpt_latest.pt", pathlib.Path(rd) / "ckpt_latest.pt.sha256"
+            try:
+                if not (ck.exists() and sh.exists()): continue
+                want = sh.read_text().strip()
+                if sha256_file(ck) != want: log(f"checkpoint local de {e['task_id']} incomplet (coupure pendant l'ecriture) : ignore"); continue
+                sha = self.upload(ck, "checkpoint", e["task_id"], "ckpt_latest.pt")
+                if sha: out.append({"task_id": e["task_id"], "lease_id": e["lease_id"], "checkpoint_sha": sha}); log(f"checkpoint local de {e['task_id']} sauve apres coupure ({sha[:12]})")
+            except Exception as ex: log(f"checkpoint local de {e.get('task_id')} non sauve : {type(ex).__name__}: {ex}")
+        return out
+
     def busy(self): return "current" in self.state or bool(self.state.get("running"))
 
     # ------------------------------------------------------------------ reseau avec reprise
@@ -161,9 +186,10 @@ class Worker:
             except ValueError: pass
         return lim
 
-    def hello(self, restarted):
+    def hello(self, restarted, rescued=None):
         self._sent_limits = self.limits()
         body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
+        if rescued: body["rescued"] = rescued
         try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
         except Exception: pass
         try: body["system"] = RR.system_report(self); self.rt.last_system = time.time()     # statut reel (runtime, moteur, GPU/pilote, demarrage auto, lancement)
@@ -429,6 +455,7 @@ class Worker:
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
             run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
+            self._note_rd(task, slot, run.rd)
             init_path = None; agent_paths = {}
             for i in task.get("inputs", []):                                   # donnees / modeles d'entree (verifies par SHA-256)
                 dst = (vdir / i["path"]).resolve()
@@ -549,7 +576,12 @@ class Worker:
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
         self.stopped_on_request = False
         threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
-        self.enroll(); restarted = self.busy(); self.hello(restarted)
+        self.enroll(); restarted = self.busy()
+        rescued = []
+        if restarted:
+            try: rescued = self.rescue_checkpoints()
+            except Exception as e: log(f"sauvegarde des checkpoints locaux impossible : {type(e).__name__}")
+        self.hello(restarted, rescued)
         if restarted:
             log("redemarrage apres interruption : le coordinateur reattribue la ou les taches depuis leur dernier checkpoint")
             with self._slock: self.state.pop("current", None); self.state.pop("running", None); self.save_state()

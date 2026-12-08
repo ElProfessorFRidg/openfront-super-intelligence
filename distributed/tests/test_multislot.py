@@ -114,6 +114,21 @@ class PlannerSlots(unittest.TestCase):
         self.app.store.kv_set(P._aff_key("p"), {"worker": self.w, "until": 0})
         self.assertEqual(self.pl.claim(other)["task"]["id"], "p")
 
+    def test_local_checkpoint_rescued_after_power_cut(self):
+        """Checkpoint local plus recent que le dernier envoye : adopte au redemarrage (bail encore la, ou bail expire sans reprise ailleurs)."""
+        other = enroll(self.app, "O3"); setw(self.app, other, {}); setw(self.app, self.w, {})
+        self.sub(syn("q"), syn("r"))
+        a = self.pl.claim(self.w)["task"]
+        self.pl.worker_restarted(self.w, [{"task_id": a["id"], "lease_id": a["lease_id"], "checkpoint_sha": "a" * 64}])
+        self.assertEqual(self.app.store.q1("SELECT checkpoint_sha FROM tasks WHERE id=?", (a["id"],))["checkpoint_sha"], "a" * 64)
+        b = self.pl.claim(self.w)["task"]; self.assertEqual(b["id"], a["id"]); self.assertEqual(b["resume_sha"], "a" * 64)
+        with self.app.store.tx() as db: db.execute("UPDATE tasks SET lease_expires=0 WHERE id=?", (b["id"],))
+        self.pl.sweep()                                                                           # PC eteint longtemps : bail expire, tache pas reprise
+        self.pl.worker_restarted(self.w, [{"task_id": b["id"], "lease_id": b["lease_id"], "checkpoint_sha": "b" * 64}])
+        self.assertEqual(self.app.store.q1("SELECT checkpoint_sha FROM tasks WHERE id=?", (b["id"],))["checkpoint_sha"], "b" * 64)
+        self.pl.worker_restarted(self.w, [{"task_id": b["id"], "lease_id": "autre", "checkpoint_sha": "c" * 64}])   # autre tentative : refuse
+        self.assertEqual(self.app.store.q1("SELECT checkpoint_sha FROM tasks WHERE id=?", (b["id"],))["checkpoint_sha"], "b" * 64)
+
     def test_vram_sum_per_gpu(self):
         gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
         setw(self.app, self.w, {"slots": 2}, hw=gpu)

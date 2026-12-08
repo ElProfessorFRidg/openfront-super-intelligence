@@ -51,6 +51,13 @@ def _valid_key(v): return None if not v or (len(v) == 64 and all(c in "012345678
 EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True, "bundle": ""}   # bundle "" = telecharger (aucune question)
 
 
+def default_autostart():
+    """boot (avant toute ouverture de session : PC verrouille, redemarrage de Windows Update, coupure de courant) quand l'assistant a les droits
+    administrateur ; sinon login (ouverture de session, sans droits)."""
+    try: return "boot" if autostart.is_admin() else "login"
+    except Exception: return "login"
+
+
 def sibling_bundle():
     """Full Setup : dossier `bundle/` (bundle.json) a cote de l'EXE ou du dossier courant -> (chemin, variante, signe?) ; None sinon."""
     for base in (pathlib.Path(sys.argv[0] if sys.argv and sys.argv[0] else ".").resolve().parent, pathlib.Path.cwd()):
@@ -92,10 +99,10 @@ def run(home_arg=None, io=None, components=True):
     if code:          # installation EXPRESS : le code suffit ; une seule confirmation, reglages recommandes (modifiables ensuite dans OFSI-Manager)
         say(f"Code de connexion reconnu : serveur {core.redact_url(code['url'])}, jeton fourni" + (", cle de signature fournie" if code["public_key"] else "") + ".")
         io.answers = {**{"url": code["url"], "token": code["token"], "public_key": code["public_key"], "update_url": code["releases"]}, **io.answers}
-        if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage a l'ouverture de session, runtime complet) ?", True):
+        if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage automatique (avant ouverture de session si administrateur), runtime complet) ?", True):
             sb = sibling_bundle()
             if sb: say(f"Paquet complet detecte a cote de l'installateur : {sb['variant']} (installation HORS LIGNE, rien a telecharger pour le runtime).")
-            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **({"bundle": sb["path"]} if sb else {}),
+            io.answers = {**EXPRESS, "autostart": default_autostart(), "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **({"bundle": sb["path"]} if sb else {}),
                           "install_exes": bool(code["releases"]), **io.answers}       # sans adresse de releases : cet EXE suffit (il est copie dans le dossier ci-dessous)
     home = core.Home(io.ask("home", "1/8  Dossier d'installation", home_arg or str(core.default_home()))); home.ensure(); cfg = core.read_json(home.config, {}) or {}
     legacy = setupx.detect_v14(home)
@@ -124,7 +131,7 @@ def run(home_arg=None, io=None, components=True):
     upd = io.ask("update_url", "     Adresse des releases/mises a jour (Entree = aucune)", cfg.get("update_url", ""), validate=lambda v: None if not v or v.startswith(("https://", "file://")) else "https:// ou file://")
     profile = io.ask("profile", "5/8  Profil de ressources", cfg.get("profile", "balanced"), choices=tuple(supervisor.PROFILES))
     gpu = io.yes("gpu", "     Utiliser le GPU s'il est compatible ?", (cfg.get("limits") or {}).get("use_gpu", True))
-    mode = io.ask("autostart", "6/8  Demarrage automatique : manual (a la main) / login (ouverture de session) / boot (avant login, droits admin)", "login", choices=("manual", "login", "boot"))
+    mode = io.ask("autostart", "6/8  Demarrage automatique : manual (a la main) / login (ouverture de session) / boot (avant login, droits admin)", default_autostart(), choices=("manual", "login", "boot"))
     do_exes = components and io.yes("install_exes", "7/8  Installer les EXE dans le dossier (mises a jour A/B) ?", True)
     do_rt = components and io.yes("install_runtime", "     Installer le runtime d'entrainement (Python, PyTorch, Node, moteur ; quelques Go) ?", True)
     # ---- ecriture

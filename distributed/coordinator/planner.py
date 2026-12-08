@@ -815,6 +815,7 @@ class Planner:
                 state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
                 db.execute("UPDATE tasks SET status=?, attempts=?, lease_id=NULL, lease_worker=NULL, control='', reason=?, attention=? WHERE id=?",
                            (state, attempts, "bail expire (machine eteinte ou coupure reseau)", int(state == "failed"), t["id"]))
+                if t["lease_id"]: _kv_put(db, f"lastlease.{t['id']}", {"lease_id": t["lease_id"], "worker": t["lease_worker"]})   # checkpoint local recuperable au retour
                 self.s.event(db, "lease_expired", "warning", task=t["id"], worker=t["lease_worker"], experiment=t["experiment_id"], attention=state == "failed",
                              resume_from=t["checkpoint_sha"] or "debut", retry=state == "ready")
                 out["expired"].append(t["id"])
@@ -824,9 +825,18 @@ class Planner:
             self._refresh(db)
         return out
 
-    def worker_restarted(self, worker_id):
-        """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration."""
+    def worker_restarted(self, worker_id, rescued=None):
+        """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration.
+        rescued = checkpoints locaux sauves par le worker (artefacts deja confirmes) : adoptes seulement si la tache n'est pas repartie ailleurs."""
+        by_lease = {str(r["lease_id"]): str(r["checkpoint_sha"]) for r in (rescued or []) if r.get("lease_id") and r.get("checkpoint_sha")}
         with self.s.tx() as db:
+            for r in rescued or []:                                                               # bail deja expire (PC eteint longtemps) mais tache pas reprise
+                t = db.execute("SELECT id,status,experiment_id FROM tasks WHERE id=?", (str(r.get("task_id", "")),)).fetchone()
+                last = _kv_read(db, f"lastlease.{t['id']}") if t else None
+                if t and t["status"] == "ready" and last and last.get("lease_id") == r.get("lease_id") and last.get("worker") == worker_id:
+                    db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (by_lease[str(r["lease_id"])], t["id"]))
+                    _kv_put(db, _aff_key(t["id"]), {"worker": worker_id, "until": time.time() + AFFINITY_S})
+                    self.s.event(db, "checkpoint_rescued", "info", task=t["id"], worker=worker_id, experiment=t["experiment_id"], sha=by_lease[str(r["lease_id"])])
             for t in db.execute("SELECT * FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall():
                 rk = f"restarts.{t['id']}"; n = _kv_read(db, rk, 0) + 1; _kv_put(db, rk, n)
                 free = n <= FREE_RESTARTS                                                         # coupure de courant / veille : pas une tentative ratee
@@ -835,6 +845,9 @@ class Planner:
                 why = "machine redemarree" if state != "failed" else "machine redemarree : limite de tentatives atteinte (la tache fait-elle redemarrer la machine ?)"
                 db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=?, reason=?, attention=? WHERE id=?", (state, attempts, why, int(state == "failed"), t["id"]))
                 if state == "ready": _kv_put(db, _aff_key(t["id"]), {"worker": worker_id, "until": time.time() + AFFINITY_S})   # reprise immediate sur cette machine
+                if state in ("ready", "suspended") and by_lease.get(str(t["lease_id"])):
+                    db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (by_lease[str(t["lease_id"])], t["id"]))
+                    self.s.event(db, "checkpoint_rescued", "info", task=t["id"], worker=worker_id, experiment=t["experiment_id"], sha=by_lease[str(t["lease_id"])])
                 self.s.event(db, "task_requeued" if state != "failed" else "task_failed", "warning" if state != "failed" else "error", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
                              reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut", attempt=attempts, attention=state == "failed")
             self._refresh(db)
