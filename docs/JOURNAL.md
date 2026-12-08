@@ -1698,3 +1698,7 @@ Le verdict a été produit par `ofsi/rl2/e1e3_verdict.py --stage final`, lancé 
 - `perf/run_pipeline_ref_publique.sh` (plan `reports/plan_ref_publique.json`, amendements A1 et A2 committés avant la première partie, commit 9cb1f06) : 3 bras (`ext:alphafront:v19b`, `teacher5`, it2b) × (S-ref 90 + S-ofsi 180) = 810 parties. Le SHA de la référence est vérifié au chargement.
 - Aucune analyse intermédiaire. Le verdict sera unique, rendu par `ofsi/ext/ref_verdict.py` après le marqueur `benchmarks/ref94.done`.
 - Ensuite, dans l'ordre : E2 (92 M), puis la porte G2 de perception (93 M).
+
+### 2026-12-08 00:53 UTC — Troisième redémarrage du conteneur (référence publique reprise)
+- Redémarrage vers 00:50 UTC, **alors qu'une attente suivie tournait** : l'hypothèse « recyclage pour inactivité seulement » (entrée du 21:18) n'est donc pas suffisante. Les redémarrages surviennent aussi avec une tâche active.
+- Le pipeline de la référence publique a été relancé : il reprend v5/S-ofsi à 83/180 (« deja 83 ; a jouer 97 »), avec la même identité vérifiée par le manifeste.
