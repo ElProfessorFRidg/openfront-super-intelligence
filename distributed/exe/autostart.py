@@ -87,8 +87,10 @@ def apply(home, mode, dry_run=False, consent=False):
     if core.IS_WINDOWS and mode in ("login", "boot") and not dry_run and subprocess.run(["schtasks", "/Query", "/TN", LEGACY_TASK], capture_output=True, **hidden_kwargs()).returncode == 0:
         results.append({"warning": f"l'ancienne tache '{LEGACY_TASK}' (autostart.ps1) existe : un seul superviseur/worker demarrera (verrou), mais supprimez-en une"})
     if core.IS_WINDOWS and not dry_run and mode in ("manual", "off", "boot"): _run_key("delete")      # un seul mecanisme actif a la fois
+    fell_back = False
     for a in acts:
         if dry_run: results.append({"dry_run": a}); continue
+        if fell_back and WATCH_TASK in a.get("run", []): continue          # planificateur interdit : pas de tache de surveillance possible (cle Run seule)
         if a.get("only_if_exists") and not os.path.exists(a["only_if_exists"]): continue
         if a.get("needs_admin") and not is_admin(): results.append({"skipped": a, "reason": "droits administrateur requis"}); continue
         try:
@@ -99,7 +101,7 @@ def apply(home, mode, dry_run=False, consent=False):
                 r = subprocess.run(a["run"], capture_output=True, text=True, **hidden_kwargs())
                 if r.returncode != 0 and core.IS_WINDOWS and mode == "login" and a["run"][:4] == ["schtasks", "/Create", "/TN", TASK]:
                     ok, out = _run_key("add", home)              # planificateur interdit (strategie d'entreprise) : cle Run de l'utilisateur, sans droits admin
-                    if ok: results.append({"fallback": "run_key", "schtasks_error": (r.stderr or r.stdout).strip()[:200]}); continue
+                    if ok: fell_back = True; results.append({"fallback": "run_key", "schtasks_error": (r.stderr or r.stdout).strip()[:200]}); continue
                     return {"ok": False, "error": f"planificateur : {(r.stderr or r.stdout).strip()[:200]} ; cle Run : {out.strip()[:200]}", "results": results}
                 if r.returncode != 0 and not a.get("ignore_errors"): return {"ok": False, "error": f"{' '.join(a['run'])} : {(r.stderr or r.stdout).strip()[:300]}", "results": results}
                 results.append({"ran": a["run"], "rc": r.returncode})

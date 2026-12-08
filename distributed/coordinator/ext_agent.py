@@ -58,7 +58,8 @@ def _may_try(s, wid, target, forced):
     t = _tries(s, wid)
     if t.get("target") != target: return True
     if forced and t.get("forced_at", 0) > t.get("t", 0): return True
-    return t.get("n", 0) < MAX_TRIES and time.time() - t.get("t", 0) > TRY_GAP_S
+    if t.get("n", 0) >= MAX_TRIES: return time.time() - t.get("t", 0) > 86400          # essais epuises : nouvelle serie chaque jour (sinon machine bloquee sur un vieil agent)
+    return time.time() - t.get("t", 0) > TRY_GAP_S
 
 
 def _note_try(s, wid, target, how, ref=""):

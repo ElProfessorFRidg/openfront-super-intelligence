@@ -24,6 +24,25 @@ DEFAULT_RATE = {"seconds": 1.0, "decisions": 4.0, "games": 0.004, "updates": 0.0
 WATCH_DEFAULT = {"patience": 30, "min_delta": 0.01, "mode": "max", "on_stagnation": "attention", "regression_drop": 0.15}
 
 
+AFFINITY_S = 600            # apres une coupure (machine redemarree / bail expire), la tache reste reservee 10 min a sa machine : reprise sur place au retour
+FREE_RESTARTS = 3           # redemarrages de machine non comptes comme tentatives (coupure de courant, veille) avant de compter
+
+
+def _aff_key(task_id): return f"affinity.{task_id}"
+
+
+def _kv_put(db, k, v): db.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, J(v)))
+
+
+def _kv_read(db, k, default=None):
+    r = db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone(); return L(r[0], default) if r else default
+
+
+def _reserved_for_other(db, task_id, worker_id, now):
+    a = _kv_read(db, _aff_key(task_id))
+    return bool(a and a.get("worker") and a["worker"] != worker_id and a.get("until", 0) > now)
+
+
 class Planner:
     def __init__(self, store):
         self.s = store
@@ -383,6 +402,7 @@ class Planner:
             gpu_backlog = any(L(t["req"], {}).get("gpu") is True for t in ready)
             scored, rejected = [], {}
             for t in ready:
+                if _reserved_for_other(db, t["id"], worker_id, now): rejected.setdefault("reservee a sa machine d'origine (reprise apres coupure)", []).append(t["id"]); continue
                 if exps.get(t["experiment_id"], {}).get("status") == "paused": rejected.setdefault("experience en pause", []).append(t["id"]); continue
                 priority = exps.get(t["experiment_id"], {}).get("priority", 0)
                 s, vid, swhy = self._candidate(db, t, w, cap, priority, gpu_backlog, running_ids, now)
@@ -808,10 +828,13 @@ class Planner:
         """Le worker redemarre (extinction brutale) : on libere tout de suite ses baux au lieu d'attendre leur expiration."""
         with self.s.tx() as db:
             for t in db.execute("SELECT * FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall():
-                attempts = t["attempts"] + 1; retry = attempts < t["max_attempts"] + 2          # STR-077C (B5) : meme plafond que sweep (marge de 2 pour les coupures)
+                rk = f"restarts.{t['id']}"; n = _kv_read(db, rk, 0) + 1; _kv_put(db, rk, n)
+                free = n <= FREE_RESTARTS                                                         # coupure de courant / veille : pas une tentative ratee
+                attempts = t["attempts"] + (0 if free else 1); retry = attempts < t["max_attempts"] + 2          # STR-077C (B5) : meme plafond que sweep (marge de 2 pour les coupures)
                 state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
                 why = "machine redemarree" if state != "failed" else "machine redemarree : limite de tentatives atteinte (la tache fait-elle redemarrer la machine ?)"
                 db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=?, reason=?, attention=? WHERE id=?", (state, attempts, why, int(state == "failed"), t["id"]))
+                if state == "ready": _kv_put(db, _aff_key(t["id"]), {"worker": worker_id, "until": time.time() + AFFINITY_S})   # reprise immediate sur cette machine
                 self.s.event(db, "task_requeued" if state != "failed" else "task_failed", "warning" if state != "failed" else "error", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
                              reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut", attempt=attempts, attention=state == "failed")
             self._refresh(db)

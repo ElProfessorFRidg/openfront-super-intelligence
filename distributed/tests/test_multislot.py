@@ -100,6 +100,20 @@ class PlannerSlots(unittest.TestCase):
         self.assertEqual(st[t2["id"]]["status"], "ready"); self.assertEqual(st[t3["id"]]["lease_worker"], other)
         self.assertEqual(st[t3["id"]]["status"], "leased")
 
+    def test_resume_on_same_machine_after_power_cut(self):
+        """PC eteint en pleine tache : au retour la tache lui est reservee (reprise sur place), sans compter de tentative ; ailleurs apres AFFINITY_S."""
+        other = enroll(self.app, "O2"); setw(self.app, other, {}); setw(self.app, self.w, {})
+        self.sub(syn("p"))
+        t = self.pl.claim(self.w)["task"]; self.pl.worker_restarted(self.w)
+        row = self.app.store.q1("SELECT status,attempts FROM tasks WHERE id='p'"); self.assertEqual((row["status"], row["attempts"]), ("ready", 0))
+        self.assertIsNone(self.pl.claim(other)["task"])                                           # reservee a la machine d'origine
+        self.assertEqual(self.pl.claim(self.w)["task"]["id"], "p")                               # reprise sur place
+        with self.app.store.tx() as db: db.execute("UPDATE tasks SET lease_expires=0 WHERE id='p'")
+        self.pl.sweep()                                                                           # machine disparue (bail expire) : pas de reservation, la tache ne reste pas inactive
+        from distributed.coordinator import planner as P
+        self.app.store.kv_set(P._aff_key("p"), {"worker": self.w, "until": 0})
+        self.assertEqual(self.pl.claim(other)["task"]["id"], "p")
+
     def test_vram_sum_per_gpu(self):
         gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
         setw(self.app, self.w, {"slots": 2}, hw=gpu)
