@@ -37,8 +37,10 @@ def plan_seeds(block="main"):
 
 
 def load(path, agent=None):
+    """path : un fichier .partial.jsonl ou plusieurs separes par des virgules (amendement A2 : bras = selection initiale + graines restantes ; doublon -> REFUS)."""
     R = {}
-    for l in pathlib.Path(path).read_text().splitlines():
+    lines = [l for one in str(path).split(",") for l in pathlib.Path(one).read_text().splitlines()]
+    for l in lines:
         if not l.strip(): continue
         r = json.loads(l)
         if "error" in r: raise Refus(f"{path} : partie en erreur {r['spec']['_seed']}")
@@ -70,6 +72,25 @@ def pair_arm(ctrl, arm, seeds, n_check=None):
     return out, {"non_declenchees": len(untrig), "controle_determinisme": len(check), "declenchees": len(seeds) - len(untrig)}
 
 
+def pair_arm_complet(ctrl, arm, seeds):
+    """Amendement A2 (docs/PREREGISTRATION_E2.md) : le temoin a ete joue avec le seuil fantome par defaut (0,40) au lieu de 0,25, donc
+    « non declenchee dans le temoin » n'implique pas « non declenchee dans le bras ». Remede fige AVANT toute lecture d'issue : TOUTES les graines du plan
+    sont jouees dans le bras (aucune imputation) ; controle de determinisme = TOUTES les graines non declenchees PAR LE BRAS LUI-MEME (seuil 0,25)
+    doivent etre identiques au temoin ; et toute graine declenchee dans le temoin (0,40) doit l'etre dans le bras (0,25 <= 0,40). Un seul ecart -> REFUS."""
+    miss = [s for s, _, _ in seeds if s not in arm]
+    if miss: raise Refus(f"A2 : {len(miss)} graine(s) du plan absente(s) du bras (ex. {miss[:3]}) : toutes les graines doivent etre jouees")
+    extra = set(arm) - {s for s, _, _ in seeds}
+    if extra: raise Refus(f"A2 : graines hors plan dans le bras : {sorted(extra)[:3]}")
+    untrig = [s for s, _, _ in seeds if not triggered(arm[s])]
+    bad = [s for s in untrig if any(arm[s].get(k) != ctrl[s].get(k) for k in COMPARE)]
+    if bad: raise Refus(f"A2 : controle de determinisme ECHOUE sur {len(bad)} graine(s) non declenchee(s) par le bras (ex. {bad[:3]})")
+    incoh = [s for s, _, _ in seeds if triggered(ctrl[s]) and not triggered(arm[s])]
+    if incoh: raise Refus(f"A2 : {len(incoh)} graine(s) declenchee(s) a 0,40 dans le temoin mais pas a 0,25 dans le bras (ex. {incoh[:3]})")
+    out = {s: (m, b, ctrl[s], arm[s]) for s, m, b in seeds}
+    return out, {"regle": "A2 (toutes les graines jouees, aucune imputation)", "non_declenchees_bras": len(untrig), "controle_determinisme": len(untrig), "declenchees_bras": len(seeds) - len(untrig),
+                 "declenchees_temoin_seuil_040": sum(1 for s, _, _ in seeds if triggered(ctrl[s]))}
+
+
 def mcnemar(pairs, key):
     n11 = n10 = n01 = n00 = 0
     for m, b, c, a in pairs.values():
@@ -88,7 +109,7 @@ def describe(pairs):
     for s, (m, b, c, a) in pairs.items():
         d = cells.setdefault(f"{m}-{b}", {"n": 0, "victoires_temoin": 0, "victoires_bras": 0, "survie_temoin": 0, "survie_bras": 0})
         d["n"] += 1; d["victoires_temoin"] += bool(c["win"]); d["victoires_bras"] += bool(a["win"]); d["survie_temoin"] += bool(c["survit"]); d["survie_bras"] += bool(a["survit"])
-    trig = [(c, a) for (m, b, c, a) in pairs.values() if triggered(c)]
+    trig = [(c, a) for (m, b, c, a) in pairs.values() if triggered(a)]          # A2 : declenchement du BRAS (seuil 0,25)
     ev = lambda r, k: (r.get("e2") or {}).get(k) or 0
     mean = lambda v: round(sum(v) / len(v), 2) if v else None
     return {"cellules": cells, "declenchees": {"n": len(trig),
@@ -104,15 +125,15 @@ def verdict(ctrl_p, hold_p, sam_p=None, cap_p=None):
     if miss: raise Refus(f"temoin incomplet : {len(miss)} graines manquantes")
     extra = set(ctrl) - {s for s, _, _ in seeds}
     if extra: raise Refus(f"graines hors plan dans le temoin : {sorted(extra)[:3]}")
-    hold = load(hold_p, PLAN["agents"]["hold"]); ph, info_h = pair_arm(ctrl, hold, seeds)
-    prim = mcnemar(ph, "win"); rep = {"plan_sha256": PLAN_SHA256, "primaire_victoires_hold_vs_temoin": prim, "selection_hold": info_h}
+    hold = load(hold_p, PLAN["agents"]["hold"]); ph, info_h = pair_arm_complet(ctrl, hold, seeds)
+    prim = mcnemar(ph, "win"); rep = {"plan_sha256": PLAN_SHA256, "amendements": ["A1 (borne SAM)", "A2 (toutes les graines jouees ; determinisme sur les graines non declenchees par le bras)"], "primaire_victoires_hold_vs_temoin": prim, "selection_hold": info_h}
     sec = {"survie_hold_vs_temoin": mcnemar(ph, "survit")}
     if sam_p:
-        sam = load(sam_p, PLAN["agents"]["sam"]); ps, info_s = pair_arm(ctrl, sam, seeds); rep["selection_sam"] = info_s
+        sam = load(sam_p, PLAN["agents"]["sam"]); ps, info_s = pair_arm_complet(ctrl, sam, seeds); rep["selection_sam"] = info_s
         pair_sh = {s: (m, b, ph[s][3], ps[s][3]) for s, (m, b, c, a) in ps.items()}     # bras = sam, reference = hold (budget egal)
         sec["victoires_sam_vs_hold"] = mcnemar(pair_sh, "win"); rep["descriptif_sam"] = describe(ps)
     if cap_p:
-        cap = load(cap_p, PLAN["agents"]["cap"]); pc, info_c = pair_arm(ctrl, cap, seeds); rep["selection_cap"] = info_c
+        cap = load(cap_p, PLAN["agents"]["cap"]); pc, info_c = pair_arm_complet(ctrl, cap, seeds); rep["selection_cap"] = info_c
         sec["victoires_cap_vs_temoin"] = mcnemar(pc, "win"); rep["descriptif_cap"] = describe(pc)
     hl = P.holm([v["p"] for v in sec.values()], PLAN["alpha"])
     for (k, v), h in zip(sec.items(), hl): v["p_holm"] = h["p_ajuste"]; v["rejet_holm"] = h["rejet"]
@@ -139,6 +160,19 @@ def selftest():
     miss = {k: v for k, v in hold.items() if k != seeds[0][0]}
     try: pair_arm(ctrl, miss, seeds); raise AssertionError("graine declenchee manquante non refusee")
     except Refus: pass
+    # ---- A2 : toutes les graines jouees ; une graine non declenchee a 0,40 dans le temoin peut l'etre a 0,25 dans le bras (et alors differer)
+    full = {s: dict(ctrl[s], e2={"agent_demande": PLAN["agents"]["hold"]}) for s, _, _ in seeds}
+    for i, (s, _, _) in enumerate(seeds):
+        if i % 2 == 0: full[s] = hold[s]
+    late = [s for i, (s, _, _) in enumerate(seeds) if i % 2 == 1][5:12]                       # declenchees seulement a 0,25 : issue differente, legitime
+    for s in late: full[s] = dict(full[s], tick=1234, win=not full[s]["win"], e2_agent={"decisions_declenchees": 3})
+    p2, i2 = pair_arm_complet(ctrl, full, seeds); assert i2["declenchees_bras"] == 187 and i2["controle_determinisme"] == 173, i2
+    assert pair_arm_complet.__doc__ and len(p2) == 360
+    for broken, why in ((dict(full, **{late[0] + "x": full[late[0]]}), "hors plan"), ({k: v for k, v in full.items() if k != seeds[1][0]}, "manquante"),
+                        (dict(full, **{seeds[1][0]: dict(full[seeds[1][0]], tick=1)}), "determinisme"),
+                        (dict(full, **{seeds[0][0]: dict(full[seeds[0][0]], e2_agent={"decisions_declenchees": 0})}), "incoherence 0,40/0,25")):
+        try: pair_arm_complet(ctrl, broken, seeds); raise AssertionError(f"A2 non refuse : {why}")
+        except Refus: pass
     return True
 
 

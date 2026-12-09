@@ -37,11 +37,15 @@ done_json "$OUT/ctrl_asia.json" || run --agent "$CTRL" --maps Asia --bots 20,100
 done_json "$OUT/hold.json" || run --agent "$HOLD" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --out "$OUT/hold.json"
 done_json "$OUT/hold_asia.json" || run --agent "$HOLD" --maps Asia --bots 20,100 --games 30 --seed0 92001000 --seeds-from "$OUT/ctrl_asia.json.partial.jsonl" --out "$OUT/hold_asia.json"
 done_json "$OUT/sam.json" || run --agent "$SAM" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --out "$OUT/sam.json"
-# ---- 4. verdict (plan fige ; REFUS si determinisme/plan non respectes)
-python ofsi/rl2/e2_verdict.py --ctrl "$OUT/ctrl.json.partial.jsonl" --hold "$OUT/hold.json.partial.jsonl" --sam "$OUT/sam.json.partial.jsonl" --out "$OUT/verdict.json" | tee -a "$LOG"
+# ---- 3b. amendement A2 (docs/PREREGISTRATION_E2.md) : graines restantes (non declenchees a 0,40 dans le temoin, hors check20) jouees dans chaque bras : aucune imputation
+done_json "$OUT/hold_rest.json" || run --agent "$HOLD" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --select rest --out "$OUT/hold_rest.json"
+done_json "$OUT/sam_rest.json" || run --agent "$SAM" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --select rest --out "$OUT/sam_rest.json"
+# ---- 4. verdict (plan fige + A2 ; REFUS si determinisme/plan non respectes)
+python ofsi/rl2/e2_verdict.py --ctrl "$OUT/ctrl.json.partial.jsonl" --hold "$OUT/hold.json.partial.jsonl,$OUT/hold_rest.json.partial.jsonl" --sam "$OUT/sam.json.partial.jsonl,$OUT/sam_rest.json.partial.jsonl" --out "$OUT/verdict.json" | tee -a "$LOG"
 # ---- 5. (secondaire, seulement si le budget le permet ; deja pre-enregistre) : bras cap
 if [ "${E2_CAP:-0}" = "1" ]; then
   done_json "$OUT/cap.json" || run --agent "$CAP" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --out "$OUT/cap.json"
-  python ofsi/rl2/e2_verdict.py --ctrl "$OUT/ctrl.json.partial.jsonl" --hold "$OUT/hold.json.partial.jsonl" --sam "$OUT/sam.json.partial.jsonl" --cap "$OUT/cap.json.partial.jsonl" --out "$OUT/verdict_avec_cap.json" | tee -a "$LOG"
+  done_json "$OUT/cap_rest.json" || run --agent "$CAP" --maps NorthAmerica,Europe --bots 20,100 --games 90 --seed0 92000000 --seeds-from "$OUT/ctrl.json.partial.jsonl" --select rest --out "$OUT/cap_rest.json"
+  python ofsi/rl2/e2_verdict.py --ctrl "$OUT/ctrl.json.partial.jsonl" --hold "$OUT/hold.json.partial.jsonl,$OUT/hold_rest.json.partial.jsonl" --sam "$OUT/sam.json.partial.jsonl,$OUT/sam_rest.json.partial.jsonl" --cap "$OUT/cap.json.partial.jsonl,$OUT/cap_rest.json.partial.jsonl" --out "$OUT/verdict_avec_cap.json" | tee -a "$LOG"
 fi
 echo "[$(date -Is)] pipeline E2 termine" | tee -a "$LOG"

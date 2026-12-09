@@ -59,6 +59,7 @@ def select_specs(S_, seeds_from, select):
     out = []
     if "triggered" in select: out += [s for s in S_ if trig(ctrl[s["_seed"]])]
     if "check20" in select: out += [s for s in S_ if not trig(ctrl[s["_seed"]])][:20]
+    if "rest" in select: out += [s for s in S_ if not trig(ctrl[s["_seed"]])][20:]          # amendement A2 : graines restantes (complement exact de triggered+check20)
     return sorted(out, key=lambda s: s["_id"])
 
 
@@ -75,7 +76,7 @@ def main(argv=None):
     ap.add_argument("--replay", default=None, help="JSON de reference (mode rejeu retrospectif)"); ap.add_argument("--seeds", default=None, help="graines a rejouer (mode rejeu), separees par des virgules")
     ap.add_argument("--maps", default="Europe,NorthAmerica,Asia"); ap.add_argument("--bots", default="20,100"); ap.add_argument("--difficulties", default="Medium"); ap.add_argument("--games", type=int, default=45)
     ap.add_argument("--seed0", type=int, default=None); ap.add_argument("--allow-workers", action="store_true")
-    ap.add_argument("--seeds-from", default=None, help="bras temoin (.partial.jsonl) : ne jouer que la selection --select (triggered, check20, triggered+check20)"); ap.add_argument("--select", default="triggered+check20"); a = ap.parse_args(argv)
+    ap.add_argument("--seeds-from", default=None, help="bras temoin (.partial.jsonl) : ne jouer que la selection --select (triggered, check20, triggered+check20, rest [A2])"); ap.add_argument("--select", default="triggered+check20"); a = ap.parse_args(argv)
     if a.workers > 2 and not a.allow_workers: raise SystemExit("au plus 2 travailleurs tant qu'une autre evaluation tourne (--allow-workers pour lever)")
     check_daemon()
     out = pathlib.Path(a.out).resolve(); evdir = pathlib.Path(str(out) + ".events"); evdir.mkdir(parents=True, exist_ok=True)      # ABSOLU : le demon tourne dans vendor/openfront-engine
