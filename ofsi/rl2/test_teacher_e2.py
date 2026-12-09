@@ -108,6 +108,28 @@ def t_modes():
     check("mode none : jamais de SAM ajoute (aucun SAM force)", check_none)
 
 
+def t_sam_many_candidates():
+    """Amendement A1 (2026-12-09) : plus de 208 candidats d'amelioration faisaient sortir l'index de la ligne de masque (IndexError, bras sam).
+    Le masque UPGRADE n'est vrai que dans son bloc de 16 pointeurs : borner la boucle au bloc ne change AUCUN choix quand l'ancien code ne plantait pas."""
+    uo, usz = S.OFF["upgrade"]; ok_eq = True; ok_run = True; ok_ptr = True
+    for i, n_up in enumerate((20, 60, 150, 208, 209, 300)):
+        rng = random.Random(100 + i); o, st, c, ca = synth(rng, share=0.6, sams=4)
+        c = dict(c, **{"SAM Launcher": 10 ** 18})  # force la branche UPGRADE (pas de construction de SAM)
+        ca["upgrade"] = [{"id": 900 + k, "type": "SAM Launcher", "level": 1, "x": 0.5, "y": 0.5, "cost": [125_000]} for k in range(n_up)]
+        row = o["ptr_mask"][S.T["UPGRADE"]]
+        ok_ptr &= not row[:uo].any() and not row[uo + usz:].any()
+        new = [j for j in range(uo, uo + min(n_up, usz)) if row[j]]
+        old = [j for j in range(uo, min(uo + n_up, len(row))) if row[j]]
+        ok_eq &= new == old
+        t = TeacherV5E2(seed=4, e2_mode="sam", sam_max_levels=50); first_state(t)
+        try:
+            x = t.act(o, st, c, ca); ok_run &= all(uo <= a[1] < uo + usz for a in x if S.TYPES[a[0]] == "UPGRADE")
+        except IndexError: ok_run = False
+    check("A1 : masque UPGRADE nul hors de son bloc", ok_ptr)
+    check("A1 : choix bornes identiques a l'ancien code sur toute la zone ou il ne plantait pas", ok_eq)
+    check("A1 : sam ne plante plus avec > 208 candidats, pointeurs UPGRADE dans le bloc", ok_run)
+
+
 if __name__ == "__main__":
-    for f in (t_none_identical, t_off_trigger_identical, t_modes): f()
+    for f in (t_none_identical, t_off_trigger_identical, t_modes, t_sam_many_candidates): f()
     print(f"{len(OK)}/{len(OK)} PASS")

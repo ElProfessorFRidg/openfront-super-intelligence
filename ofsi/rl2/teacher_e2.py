@@ -88,14 +88,14 @@ class TeacherV5E2(TeacherV5):
         cx = (sum(c[0] for c in cities) / len(cities), sum(c[1] for c in cities) / len(cities)) if cities else None
         if tm[T["BUILD_SAM Launcher"]] and gold - spent >= costs.get("SAM Launcher", 1e18):
             o, c = S.OFF["tiles_SAM Launcher"][0], cands.get("tiles_SAM Launcher") or []
-            sl = [j for j in range(o, o + len(c)) if obs["ptr_mask"][T["BUILD_SAM Launcher"]][j]]
+            sl = [j for j in range(o, o + min(len(c), S.OFF["tiles_SAM Launcher"][1])) if obs["ptr_mask"][T["BUILD_SAM Launcher"]][j]]  # A1 : borne au bloc de pointeurs
             far = [j for j in sl if all((c[j - o]["x"] * W - u["x"]) ** 2 + (c[j - o]["y"] * H - u["y"]) ** 2 >= 30 ** 2 for u in sams)] or sl
             if far:
                 j = min(far, key=lambda j: ((c[j - o]["x"] - cx[0]) ** 2 + (c[j - o]["y"] - cx[1]) ** 2) if cx else j)
                 self._count("ajoutees", "BUILD_SAM Launcher"); return acts + [(T["BUILD_SAM Launcher"], int(j), 0)]
         if tm[T["UPGRADE"]] and not any(S.TYPES[a[0]] == "UPGRADE" for a in acts):
             uo = S.OFF["upgrade"][0]; uc = cands.get("upgrade") or []
-            js = [j for j in range(uo, uo + len(uc)) if obs["ptr_mask"][T["UPGRADE"]][j] and uc[j - uo]["type"] == "SAM Launcher" and uc[j - uo]["cost"] and gold - spent >= uc[j - uo]["cost"][0]]
+            js = [j for j in range(uo, uo + min(len(uc), S.OFF["upgrade"][1])) if obs["ptr_mask"][T["UPGRADE"]][j] and uc[j - uo]["type"] == "SAM Launcher" and uc[j - uo]["cost"] and gold - spent >= uc[j - uo]["cost"][0]]
             if js:
                 j = min(js, key=lambda j: uc[j - uo]["level"]); self._count("ajoutees", "UPGRADE_SAM"); return acts + [(T["UPGRADE"], int(j), 0)]
         return acts
