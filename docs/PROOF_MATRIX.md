@@ -190,3 +190,12 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | Référence publique P2 (it2b > v19b réimpl.) | CONFIRMÉE (+30,4 pts, Holm 4,1e-25) | idem | mêmes réserves |
 | Garde-fou « actions nulles » | défaut de conception (0 par construction) | `ofsi/ext/alphafront.py:381-392` | à remplacer par un seuil `ref_allowed_ours_not`/décision dans les plans futurs |
 | Autres références publiques (djmango ppo_v11) | NON comparée | `docs/FAISABILITE_REFERENCES_PUBLIQUES.md` | runtime Rust/libtorch requis, code sans licence |
+
+## Mise à jour 2026-12-09 (12:20 UTC) — E2 (bloc 92 M, plan 52ea9fa7, amendements A1 et A2)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| E2 primaire (`hold` > v5, victoires) | **NON CONFIRMÉE** (−1,94 pt, IC95 [−6,97 ; +3,10], p = 0,52) | `reports/e2/verdict.json`, bruts `reports/e2/{ctrl,hold,hold_rest}.json*` | résultat négatif consigné ; hétérogénéité NorthAmerica/Europe descriptive seulement |
+| E2 secondaire (`sam` > `hold`, budget égal) | **CONFIRMÉE** (+7,5 pts, IC95 [+2,56 ; +12,39], Holm 0,0081) | idem + `reports/e2/{sam,sam_rest}.json*` | `sam` vs v5 NON testé (+5,6 pts descriptif) : confirmation sur bloc neuf requise avant adoption |
+| E2 survie `hold` vs v5 | non rejetée (−1,11 pt, Holm 0,34) | idem | — |
+| Déterminisme des bras E2 | PASS (80/80 graines non déclenchées identiques au témoin, par bras) | `pair_arm_complet` (A2) | défaut de configuration du témoin (seuil fantôme 0,40) attrapé par le vérificateur et corrigé par A2 avant lecture |
+| Télémétrie de progression (STR-097) | implémentée, consultable sur 4 contrôles consécutifs | `reports/e2_telemetrie/` | aveugle par construction (présence de `error` et graine seulement) |
