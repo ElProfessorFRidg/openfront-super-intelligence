@@ -1756,3 +1756,8 @@ Pipeline terminé à 12:05 UTC (`reports/e2/verdict.json`, analyse unique par `e
 - **Conséquences** : (1) la règle `hold` n'est pas adoptée ; (2) la piste `sam` est retenue comme candidate : un test confirmatoire `sam` vs v5 sur un bloc de graines neuf et pré-enregistré est nécessaire avant toute adoption ; (3) la leçon A2 (paramètres du déclencheur fantôme identiques aux bras) entre dans le modèle de pré-enregistrement. Exclusions locales E2 retirées de `.git/info/exclude` ; tous les bruts sont publiés.
 
 ### 2026-12-09 12:20 UTC — Notes ChatGPT : aucune nouvelle ni modifiée (97 inchangées)
+
+### 2026-12-09 12:50 UTC — Porte G2 de perception (bloc 93 M) : G0 relancé, outil de décision, lancement
+- G0 sur le code gelé : tests sv5 et spawn_view 0 échec ; fumée 12 parties techniques sans erreur (`reports/perception_g2/g0_smoke.json`) ; empreintes des têtes conformes au plan gelé.
+- Addendum 2 au pré-enregistrement (règle G2 stricte, zone intermédiaire, contrôles d'identité issus de la leçon A2 d'E2, identité technique sur `bg93900001-10`). Outil `ofsi/rl2/g2_decision.py` (selftest), pipeline `perf/run_pipeline_g2.sh`.
+- Lancement après ce commit. 560 parties prévues (20 d'identité, 270 C, 270 A). Criblage EXPLORATOIRE : aucun résultat de G2 ne sera cité comme confirmation.
