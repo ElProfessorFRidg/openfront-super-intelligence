@@ -96,7 +96,7 @@ def main(argv=None):
         return
     # ---- mode prospectif (pipeline E2 uniquement)
     if a.seed0 is None: raise SystemExit("--seed0 obligatoire (bloc pre-enregistre)")
-    if not (92_000_000 <= a.seed0 < 93_000_000): raise SystemExit("E2 : graines du bloc 92 000 001+ uniquement (docs/PREREGISTRATION_E2.md)")
+    if not (92_000_000 <= a.seed0 < 93_000_000 or 96_000_000 <= a.seed0 < 97_000_000): raise SystemExit("E2/E4 : graines des blocs 92 M (docs/PREREGISTRATION_E2.md) ou 96 M (docs/PREREGISTRATION_E4.md) uniquement")
     from ofsi.rl2.eval_big import specs, summarize
     from ofsi.rl2.eval_resume import load_partial, make_manifest
     S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0)

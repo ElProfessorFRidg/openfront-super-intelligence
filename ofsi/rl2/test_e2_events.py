@@ -3,7 +3,7 @@
 2. faits moteur cites dans docs/E2_MOTEUR_ET_INSTRUMENTATION.md toujours vrais (cout/portee/recharge SAM, ogives, cibles du SAM, cout MIRV) ;
 3. instrumentation DESACTIVEE par defaut : daemon.mts n'importe pas nukeevents ; daemon_e2 n'installe rien sans OFSI_NUKE_EVENTS_DIR ; e2_events.enabled() faux sans variable ;
 4. fonctions pures de e2_events (tables MIRV/bombes, episodes de meneur, resume) sur un journal synthetique ;
-5. e2_eval refuse > 2 travailleurs et toute graine hors du bloc 92 000 001+ ; e2_mechanics n'utilise les overrides que dans son scenario de test."""
+5. e2_eval refuse > 2 travailleurs et toute graine hors des blocs 92 M (E2) et 96 M (E4) ; e2_mechanics n'utilise les overrides que dans son scenario de test."""
 import os, re, sys, json, pathlib, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -94,7 +94,7 @@ def t_pure():
 def t_guards():
     from ofsi.rl2 import e2_eval as E
     old = os.environ.get("OFSI_DAEMON"); os.environ["OFSI_DAEMON"] = str(ROOT / "adapter/daemon_e2.mts")      # chemin existant : seul le garde-fou teste peut refuser
-    for argv, msg in ((["--agent", "teacher5", "--out", "/tmp/x", "--workers", "3"], "travailleurs"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "78000000"], "92 000 001")):
+    for argv, msg in ((["--agent", "teacher5", "--out", "/tmp/x", "--workers", "3"], "travailleurs"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "78000000"], "92 M"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "97000000"], "96 M")):
         try: E.main(argv); ok = False
         except SystemExit as e: ok = msg in str(e)
         check(f"e2_eval refuse ({msg})", ok)
