@@ -1,16 +1,16 @@
-# Télémétrie E4 (aveugle) — 2026-12-10T15:50:31+00:00
+# Télémétrie E4 (aveugle) — 2026-12-10T16:50:32+00:00
 
 Télémétrie opérationnelle seulement (STR-097) : aucune victoire, survie, récompense ni analyse intermédiaire. Généré par `perf/e2_telemetry.py`.
 
-- Pipeline actif : **oui** ; uptime du conteneur : 958 min ; verdict : pas encore
-- Débit depuis le contrôle précédent : 29.0 parties/h
-- Note : check-in 15:50 UTC
+- Pipeline actif : **oui** ; uptime du conteneur : 1018 min ; verdict : pas encore
+- Débit depuis le contrôle précédent : 31.0 parties/h
+- Note : check-in 16:50 UTC
 
 | Bras | Valides / prévu | Erreurs isolées (cumul) | Erreurs dans le partiel | Terminé (.json final) |
 |---|---|---|---|---|
 | ident_1 | 10 / 10 | 0 | 0 | oui |
 | ident_2 | 10 / 10 | 0 | 0 | oui |
-| ctrl | 584 / 1080 | 0 | 0 | non |
+| ctrl | 615 / 1080 | 0 | 0 | non |
 | sam | 0 / 1080 | 0 | 0 | non |
 
 Historique complet : `reports/e4_telemetrie/historique.jsonl`. Les erreurs isolées sont rejouées par la reprise (`eval_resume`) ; une graine n'est comptée qu'une fois.
