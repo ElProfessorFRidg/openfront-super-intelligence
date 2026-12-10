@@ -1,6 +1,6 @@
 # Pré-enregistrement E4 — confirmation de `sam` contre v5 (suite d'E2)
 
-**Statut : écrit le 2026-12-10 (≈ 02:10 UTC), AVANT toute partie du bloc 96 M.** Aucune graine 96 000 001+ n'a été jouée à la rédaction. Plan figé dans `ofsi/rl2/e4_verdict.py` (`PLAN`, empreinte **`PLAN_SHA256 = 34985e1d882833f72c899f469c02ee53ca0eaf4c27dcc7a193bd3609fa06bdc6`**, affichée par `python ofsi/rl2/e4_verdict.py --plan`). Ce document ne sera plus modifié après le premier lancement ; toute correction sera un amendement daté.
+**Statut : écrit le 2026-12-10 (≈ 01:40 UTC, commit 136c392), AVANT toute partie du bloc 96 M.** (Heure corrigée après lancement : la première version indiquait par erreur ≈ 02:10 ; aucun autre changement.) Aucune graine 96 000 001+ n'a été jouée à la rédaction. Plan figé dans `ofsi/rl2/e4_verdict.py` (`PLAN`, empreinte **`PLAN_SHA256 = 34985e1d882833f72c899f469c02ee53ca0eaf4c27dcc7a193bd3609fa06bdc6`**, affichée par `python ofsi/rl2/e4_verdict.py --plan`). Ce document ne sera plus modifié après le premier lancement ; toute correction sera un amendement daté.
 
 ## 1. Motivation (ce qu'E2 a montré et n'a pas montré)
 - E2 (bloc 92 M, `docs/PREREGISTRATION_E2.md`, `reports/e2/verdict.json`) a **confirmé** `sam` > `hold` à budget égal (+7,5 pts de victoires, Holm 0,0081) et n'a **pas** confirmé `hold` > v5.
