@@ -199,3 +199,11 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | E2 survie `hold` vs v5 | non rejetée (−1,11 pt, Holm 0,34) | idem | — |
 | Déterminisme des bras E2 | PASS (80/80 graines non déclenchées identiques au témoin, par bras) | `pair_arm_complet` (A2) | défaut de configuration du témoin (seuil fantôme 0,40) attrapé par le vérificateur et corrigé par A2 avant lecture |
 | Télémétrie de progression (STR-097) | implémentée, consultable sur 4 contrôles consécutifs | `reports/e2_telemetrie/` | aveugle par construction (présence de `error` et graine seulement) |
+
+## Mise à jour 2026-12-10 (01:45 UTC) — Porte G2 perception (bloc 93 M, plan fea997f2, addendum 2)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| G2 tête sv5 (C) vs même tête sans sv5 (A), victoires | **ZONE INTERMÉDIAIRE** (+1,48 pt, IC95 [−4,88 ; +7,83]) | `reports/perception_g2/decision_g2.json`, bruts `g2_{C,A}.json*` | criblage exploratoire, p descriptifs ; G3 non lancé (règle figée) |
+| G2 survie | C **inférieur** en descriptif (−9,63 pts, IC95 [−15,51 ; −3,76]) | idem | non confirmatoire ; pire cellule World-100 −17,8 pts |
+| Identité technique / contrôles A2 | PASS (A×2 identique sur 10 graines ; aucun REFUS de `g2_decision.py`) | `reports/perception_g2/{ident_a1,ident_a2}.json`, `pipeline.log` | — |
+| Perception (§ modèle du monde / apparition) | **non démontrée** : pas d'apport de sv5 à l'apparition | idem | piste en attente d'un diagnostic hors ligne et d'un plan neuf |
