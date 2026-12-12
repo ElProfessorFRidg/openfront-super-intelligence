@@ -1,0 +1,15 @@
+# Registre de contestation (skill challenger-openfront)
+
+Chaque expérience terminée est contestée ici avant d'être citée. Le nom du fichier de résultat sert de clé.
+
+## 2026-12-12 — reports/e4/verdict.json
+verdict : MIEUX (pré-enregistré « SUCCÈS ») — victoires `sam` vs v5 +6,67 pts, IC95 [+3,76 ; +9,56], McNemar exact p = 9,4e-6, 166/94 discordantes, n = 1 080 ; survie −0,46 pt, IC95 [−1,39 ; +0,45], NS.
+outil : `ofsi/rl2/e4_verdict.py` (plan figé) ; `scripts/verdict.py` du skill non applicable (format `benchmarks/*eval*.json`), chiffres recalculés indépendamment par le contradicteur.
+objections retenues : (1) gain porté par l'Europe, NorthAmerica non démontré (74/58, p = 0,19) ; (2) survie : 14/23 discordantes pour le témoin, innocuité non démontrée ; (3) contrôles d'intégrité du script plus faibles qu'annoncé, mais vérifications renforcées propres ; (4) descriptifs MIRV pas exactement reproductibles.
+objections écartées : appariement, doublons, erreurs, recyclages, code modifié en cours de run (toutes vérifiées propres) ; analyse a posteriori (aucune).
+symptômes : plafond du professeur (le gain vient d'une règle scriptée, pas de l'élève) ; généralisation (hétérogénéité par carte).
+proposé :
+1) Diagnostic hors ligne, sans nouvelle partie : pourquoi `sam` aide en Europe et pas en NorthAmerica (fréquence des MIRV/missiles reçus par carte, moment du déclenchement, or consacré aux SAM) — 1 à 2 h CPU ; sortie : hypothèse testable pour un plan neuf.
+2) Confirmation de généralisation pré-enregistrée sur bloc neuf : `sam` vs v5 sur Asia et World (+ NorthAmerica en primaire séparé), avec contrôles d'intégrité renforcés (déterminisme sur graines gagnées, hachage surcouche, compteurs reprise) — ≈ 2 jours ; succès = McNemar p ≤ 0,05 par famille de cartes (Holm).
+3) Distillation : réentraîner l'élève neuronal sur le professeur v5+`sam` (famille A/B du catalogue) pour transformer le gain scripté en progression neuronale — gros chantier, nécessite un plan dédié.
+lancé : rien pour l'instant (le n° 1 ne joue aucune partie et passe en premier ; le n° 2 attend son résultat pour fixer les familles de cartes).

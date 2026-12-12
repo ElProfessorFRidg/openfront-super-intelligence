@@ -207,3 +207,11 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | G2 survie | C **inférieur** en descriptif (−9,63 pts, IC95 [−15,51 ; −3,76]) | idem | non confirmatoire ; pire cellule World-100 −17,8 pts |
 | Identité technique / contrôles A2 | PASS (A×2 identique sur 10 graines ; aucun REFUS de `g2_decision.py`) | `reports/perception_g2/{ident_a1,ident_a2}.json`, `pipeline.log` | — |
 | Perception (§ modèle du monde / apparition) | **non démontrée** : pas d'apport de sv5 à l'apparition | idem | piste en attente d'un diagnostic hors ligne et d'un plan neuf |
+
+## Mise à jour 2026-12-12 (04:55 UTC) — E4 confirmation `sam` vs v5 (bloc 96 M, plan 34985e1d)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| Règle `sam` > v5, victoires (pré-enregistré, confirmatoire) | **CONFIRMÉ** (+6,67 pts, IC95 [+3,76 ; +9,56], p = 9,4e-6, 1 080 paires) | `reports/e4/verdict.json`, bruts `reports/e4/{ctrl,sam}.json*` | gain porté par l'Europe ; NorthAmerica non démontré (74/58, p = 0,19, descriptif) |
+| Survie `sam` vs v5 | non rejeté (−0,46 pt, IC95 [−1,39 ; +0,45]) | idem | innocuité non démontrée |
+| Intégrité du run (recyclages, code gelé, appariement) | PASS (contradicteur indépendant, vérifications renforcées propres) | `docs/CHALLENGES.md`, `docs/JOURNAL.md` 2026-12-12 | contrôles du script à renforcer pour les prochains plans |
+| Progression neuronale / références publiques | **non concernées par E4** | — | `sam` est une règle scriptée du professeur |
