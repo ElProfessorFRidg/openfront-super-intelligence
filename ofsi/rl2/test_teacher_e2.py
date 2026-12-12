@@ -64,7 +64,7 @@ def t_none_identical():
 
 
 def t_off_trigger_identical():
-    for mode in ("hold", "cap", "hold_cap", "sam"):
+    for mode in ("hold", "cap", "hold_cap", "sam", "pression", "sam_pression"):
         a, b = TeacherV5(seed=11), TeacherV5E2(seed=11, e2_mode=mode); first_state(a); first_state(b); same = True
         for i in range(150):
             rng1, rng2 = random.Random(100 + i), random.Random(100 + i); lead = i % 2 == 0; share = 0.1 + 0.25 * random.Random(i).random()      # meneur mais part < 0,40, ou pas meneur
@@ -130,6 +130,37 @@ def t_sam_many_candidates():
     check("A1 : sam ne plante plus avec > 208 candidats, pointeurs UPGRADE dans le bloc", ok_run)
 
 
+def t_pression():
+    """E5 : pression n'agit que sous declenchement ET troupes/max >= seuil ; au plus une ATTACK_PLAYER, legale, dosee <= 0,95 ; sam_pression = sam + au plus une attaque."""
+    po, sz = S.OFF["players"]; ap = S.T["ATTACK_PLAYER"]
+    v, h = TeacherV5(seed=21), TeacherV5E2(seed=21, e2_mode="pression", trig_share=0.25, pression_seuil=0.60); first_state(v); first_state(h); same_hi = True
+    lo = TeacherV5E2(seed=21, e2_mode="pression", trig_share=0.25, pression_seuil=0.40); first_state(lo); ok = True; added = 0
+    sm, sp = TeacherV5E2(seed=21, e2_mode="sam", trig_share=0.25), TeacherV5E2(seed=21, e2_mode="sam_pression", trig_share=0.25, pression_seuil=0.40); first_state(sm); first_state(sp); sup = True
+    for i in range(200):
+        args = [synth(random.Random(500 + i), lead=True, share=0.3 + 0.3 * random.Random(i).random()) for _ in range(5)]   # troupes/max = 0,5 dans synth
+        xv, xh, xl, xs, xp = v.act(*args[0]), h.act(*args[1]), lo.act(*args[2]), sm.act(*args[3]), sp.act(*args[4])
+        same_hi &= xv == xh
+        extra = [a for a in xl if a not in xv]; added += len(extra)
+        ok &= len(extra) <= 1 and len(xl) <= max(S.M_SUB, len(xv)) and (not extra or not any(S.TYPES[a[0]] == "ATTACK_PLAYER" for a in xv))
+        for a in extra: ok &= a[0] == ap and po <= a[1] < po + sz and bool(args[2][0]["ptr_mask"][ap][a[1]]) and 0 < a[2] <= 0.95
+        sup &= xp[:len(xs)] == xs and len(xp) - len(xs) <= 1
+    dl = TeacherV5E2(seed=21, e2_mode="pression", trig_share=0.25, pression_seuil=0.40); first_state(dl)   # instance separee : ses compteurs ne faussent pas ceux de lo
+    direct = 0; ok_d = True                                    # en partie reelle v5 n'emet que 0,76 action/decision (E4) ; les etats synthetiques saturent M_SUB : on teste aussi _pression directement
+    for i in range(200):
+        o, st, c, ca = synth(random.Random(900 + i), lead=True, share=0.5)
+        for p in st["players"]: p["troops"] = min(p["troops"], 20_000)
+        o = S.build_obs(st, c, ca, {"land_total": 1_000_000, "n_start": 100, "grid": np.zeros((4, S.G, S.G), np.float32)})
+        x = dl._pression([], o, st)
+        if x:
+            direct += 1; a = x[0]; D = st["players"][a[1] - po]["troops"]
+            ok_d &= len(x) == 1 and a[0] == ap and bool(o["ptr_mask"][ap][a[1]]) and 0 < a[2] <= 0.95 and D == min(st["players"][j - po]["troops"] for j in range(po, po + min(len(st["players"]), sz)) if o["ptr_mask"][ap][j])
+    check(f"_pression direct : cible = voisin attaquable le plus faible, attaque legale ({direct}/200)", ok_d and direct > 50)
+    check("_pression : rien si deja une ATTACK_PLAYER", dl._pression([(ap, po, 0.5)], o, st) == [(ap, po, 0.5)])
+    check("pression : seuil 0,60 > troupes/max 0,5 => identique a v5 sous declenchement", same_hi and h.e2["decisions_declenchees"] > 100 and not h.e2["ajoutees"])
+    check(f"pression : seuil 0,40 => au plus une ATTACK_PLAYER legale, dosee <= 0,95 ({added} ajoutees)", ok and lo.e2["ajoutees"].get("ATTACK_PLAYER_pression", 0) == added)
+    check("sam_pression = actions de sam + au plus une attaque", sup)
+
+
 if __name__ == "__main__":
-    for f in (t_none_identical, t_off_trigger_identical, t_modes, t_sam_many_candidates): f()
+    for f in (t_none_identical, t_off_trigger_identical, t_modes, t_sam_many_candidates, t_pression): f()
     print(f"{len(OK)}/{len(OK)} PASS")
