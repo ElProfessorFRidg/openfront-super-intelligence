@@ -1,0 +1,646 @@
+{
+ "v5": {
+  "scanner": "D_attribution",
+  "entree": "ledgers eval_big",
+  "regle": "part (executees - acceptees - rejetees)/executees >= seuil_part ; efficaces > acceptees (ATTACK_*)",
+  "seuil": {
+   "seuil_part": 0.5
+  },
+  "n_unites": 108,
+  "n_anomalies": 3,
+  "anomalies": [
+   {
+    "type": "ATTACK_NEUTRAL",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 4286,
+    "efficaces": 11528,
+    "inefficaces": 5365,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   },
+   {
+    "type": "ALLY_REQUEST",
+    "code": "D_acceptation_non_attribuable",
+    "executees": 9782,
+    "non_tranchees": 9782,
+    "part": 1.0,
+    "structurel": true
+   },
+   {
+    "type": "ATTACK_PLAYER",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 4825,
+    "efficaces": 14735,
+    "inefficaces": 1960,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   }
+  ],
+  "stats": {
+   "par_type": {
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 9782,
+     "executees": 9782,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 9782,
+     "part_non_tranchee": 1.0,
+     "structurel": true
+    },
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 17105,
+     "executees": 17105,
+     "acceptees": 4286,
+     "rejetees_ou_sans_effet": 12776,
+     "efficaces": 11528,
+     "inefficaces": 5365,
+     "non_tranchees": 43,
+     "part_non_tranchee": 0.0025,
+     "structurel": false
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 16958,
+     "executees": 16958,
+     "acceptees": 4825,
+     "rejetees_ou_sans_effet": 12065,
+     "efficaces": 14735,
+     "inefficaces": 1960,
+     "non_tranchees": 68,
+     "part_non_tranchee": 0.004,
+     "structurel": false
+    },
+    "BOAT": {
+     "selectionnees_ledger": 8845,
+     "executees": 8845,
+     "acceptees": 2160,
+     "rejetees_ou_sans_effet": 6661,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 24,
+     "part_non_tranchee": 0.0027,
+     "structurel": false
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 13456,
+     "executees": 13456,
+     "acceptees": 12960,
+     "rejetees_ou_sans_effet": 492,
+     "efficaces": 10414,
+     "inefficaces": 2396,
+     "non_tranchees": 4,
+     "part_non_tranchee": 0.0003,
+     "structurel": false
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 2736,
+     "executees": 2736,
+     "acceptees": 2036,
+     "rejetees_ou_sans_effet": 683,
+     "efficaces": 1709,
+     "inefficaces": 286,
+     "non_tranchees": 17,
+     "part_non_tranchee": 0.0062,
+     "structurel": false
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 580,
+     "executees": 580,
+     "acceptees": 563,
+     "rejetees_ou_sans_effet": 17,
+     "efficaces": 542,
+     "inefficaces": 17,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Missile Silo": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 4,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 333,
+     "executees": 333,
+     "acceptees": 332,
+     "rejetees_ou_sans_effet": 1,
+     "efficaces": 316,
+     "inefficaces": 12,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 189,
+     "executees": 189,
+     "acceptees": 179,
+     "rejetees_ou_sans_effet": 10,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 1116,
+     "executees": 1116,
+     "acceptees": 1089,
+     "rejetees_ou_sans_effet": 27,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    }
+   },
+   "hors_ledger": {
+    "derniere_decision_mort": 8
+   },
+   "parties_attaque_efficaces_gt_acceptees": 215
+  },
+  "limites": [
+   "« acceptee » reste un PROXY (credit d'etat dans 3 decisions), pas un retour du moteur",
+   "ordres de la decision d'apparition : voir scanner A"
+  ]
+ },
+ "e08_corrige": {
+  "scanner": "D_attribution",
+  "entree": "ledgers eval_big",
+  "regle": "part (executees - acceptees - rejetees)/executees >= seuil_part ; efficaces > acceptees (ATTACK_*)",
+  "seuil": {
+   "seuil_part": 0.5
+  },
+  "n_unites": 108,
+  "n_anomalies": 4,
+  "anomalies": [
+   {
+    "type": "ALLY_REQUEST",
+    "code": "D_acceptation_non_attribuable",
+    "executees": 8472,
+    "non_tranchees": 8472,
+    "part": 1.0,
+    "structurel": true
+   },
+   {
+    "type": "ATTACK_PLAYER",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 4668,
+    "efficaces": 14705,
+    "inefficaces": 1595,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   },
+   {
+    "type": "ATTACK_NEUTRAL",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 2579,
+    "efficaces": 8865,
+    "inefficaces": 4019,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   },
+   {
+    "type": "EMBARGO_ALL_ON",
+    "code": "D_acceptation_non_attribuable",
+    "executees": 2,
+    "non_tranchees": 2,
+    "part": 1.0,
+    "structurel": true
+   }
+  ],
+  "stats": {
+   "par_type": {
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 8472,
+     "executees": 8472,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 8472,
+     "part_non_tranchee": 1.0,
+     "structurel": true
+    },
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 13110,
+     "executees": 13110,
+     "acceptees": 2579,
+     "rejetees_ou_sans_effet": 10488,
+     "efficaces": 8865,
+     "inefficaces": 4019,
+     "non_tranchees": 43,
+     "part_non_tranchee": 0.0033,
+     "structurel": false
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 16547,
+     "executees": 16547,
+     "acceptees": 4668,
+     "rejetees_ou_sans_effet": 11813,
+     "efficaces": 14705,
+     "inefficaces": 1595,
+     "non_tranchees": 66,
+     "part_non_tranchee": 0.004,
+     "structurel": false
+    },
+    "BOAT": {
+     "selectionnees_ledger": 6919,
+     "executees": 6919,
+     "acceptees": 1834,
+     "rejetees_ou_sans_effet": 5062,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 23,
+     "part_non_tranchee": 0.0033,
+     "structurel": false
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 10215,
+     "executees": 10215,
+     "acceptees": 9867,
+     "rejetees_ou_sans_effet": 348,
+     "efficaces": 8066,
+     "inefficaces": 1695,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 1991,
+     "executees": 1991,
+     "acceptees": 1522,
+     "rejetees_ou_sans_effet": 448,
+     "efficaces": 1211,
+     "inefficaces": 272,
+     "non_tranchees": 21,
+     "part_non_tranchee": 0.0105,
+     "structurel": false
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 385,
+     "executees": 385,
+     "acceptees": 376,
+     "rejetees_ou_sans_effet": 9,
+     "efficaces": 333,
+     "inefficaces": 39,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Missile Silo": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 1,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 381,
+     "executees": 381,
+     "acceptees": 369,
+     "rejetees_ou_sans_effet": 12,
+     "efficaces": 341,
+     "inefficaces": 23,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "CANCEL_BOAT": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 3,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "DELETE_UNIT": {
+     "selectionnees_ledger": 13,
+     "executees": 13,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 13,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "DONATE_GOLD": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "DONATE_TROOPS": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "EMBARGO_ALL_ON": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 2,
+     "part_non_tranchee": 1.0,
+     "structurel": true
+    },
+    "EMBARGO_OFF": {
+     "selectionnees_ledger": 10,
+     "executees": 10,
+     "acceptees": 10,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "EMOJI": {
+     "selectionnees_ledger": 1,
+     "executees": 0,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": true
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 131,
+     "executees": 131,
+     "acceptees": 57,
+     "rejetees_ou_sans_effet": 73,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 1,
+     "part_non_tranchee": 0.0076,
+     "structurel": false
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 220,
+     "executees": 220,
+     "acceptees": 206,
+     "rejetees_ou_sans_effet": 14,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    }
+   },
+   "hors_ledger": {
+    "derniere_decision_mort": 23
+   },
+   "parties_attaque_efficaces_gt_acceptees": 213
+  },
+  "limites": [
+   "« acceptee » reste un PROXY (credit d'etat dans 3 decisions), pas un retour du moteur",
+   "ordres de la decision d'apparition : voir scanner A"
+  ]
+ },
+ "e08_ancien": {
+  "scanner": "D_attribution",
+  "entree": "ledgers eval_big",
+  "regle": "part (executees - acceptees - rejetees)/executees >= seuil_part ; efficaces > acceptees (ATTACK_*)",
+  "seuil": {
+   "seuil_part": 0.5
+  },
+  "n_unites": 108,
+  "n_anomalies": 4,
+  "anomalies": [
+   {
+    "type": "ALLY_REQUEST",
+    "code": "D_acceptation_non_attribuable",
+    "executees": 8604,
+    "non_tranchees": 8604,
+    "part": 1.0,
+    "structurel": true
+   },
+   {
+    "type": "ATTACK_PLAYER",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 3043,
+    "efficaces": 8188,
+    "inefficaces": 570,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   },
+   {
+    "type": "ATTACK_NEUTRAL",
+    "code": "D_efficacite_sans_acceptation",
+    "acceptees": 1547,
+    "efficaces": 5329,
+    "inefficaces": 3183,
+    "preuve": "action_ledger.py:38-40,92 : _effective (attaque) = tuiles(t+12) > tuiles(t), sans condition d'acceptation ni consommation de credit"
+   },
+   {
+    "type": "EMBARGO_ALL_ON",
+    "code": "D_acceptation_non_attribuable",
+    "executees": 2,
+    "non_tranchees": 2,
+    "part": 1.0,
+    "structurel": true
+   }
+  ],
+  "stats": {
+   "par_type": {
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 8604,
+     "executees": 8604,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 8604,
+     "part_non_tranchee": 1.0,
+     "structurel": true
+    },
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 8703,
+     "executees": 8703,
+     "acceptees": 1547,
+     "rejetees_ou_sans_effet": 7129,
+     "efficaces": 5329,
+     "inefficaces": 3183,
+     "non_tranchees": 27,
+     "part_non_tranchee": 0.0031,
+     "structurel": false
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 8914,
+     "executees": 8914,
+     "acceptees": 3043,
+     "rejetees_ou_sans_effet": 5819,
+     "efficaces": 8188,
+     "inefficaces": 570,
+     "non_tranchees": 52,
+     "part_non_tranchee": 0.0058,
+     "structurel": false
+    },
+    "BOAT": {
+     "selectionnees_ledger": 3331,
+     "executees": 3331,
+     "acceptees": 1624,
+     "rejetees_ou_sans_effet": 1691,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 16,
+     "part_non_tranchee": 0.0048,
+     "structurel": false
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 841,
+     "executees": 841,
+     "acceptees": 833,
+     "rejetees_ou_sans_effet": 8,
+     "efficaces": 693,
+     "inefficaces": 106,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 615,
+     "executees": 615,
+     "acceptees": 488,
+     "rejetees_ou_sans_effet": 112,
+     "efficaces": 325,
+     "inefficaces": 128,
+     "non_tranchees": 15,
+     "part_non_tranchee": 0.0244,
+     "structurel": false
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 80,
+     "executees": 80,
+     "acceptees": 80,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 75,
+     "inefficaces": 5,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 213,
+     "executees": 213,
+     "acceptees": 211,
+     "rejetees_ou_sans_effet": 2,
+     "efficaces": 203,
+     "inefficaces": 4,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "CANCEL_BOAT": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 1,
+     "rejetees_ou_sans_effet": 3,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "DELETE_UNIT": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 3,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "DONATE_TROOPS": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "EMBARGO_ALL_ON": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 0,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 2,
+     "part_non_tranchee": 1.0,
+     "structurel": true
+    },
+    "EMBARGO_OFF": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 3,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 9,
+     "executees": 9,
+     "acceptees": 3,
+     "rejetees_ou_sans_effet": 5,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 1,
+     "part_non_tranchee": 0.1111,
+     "structurel": false
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 15,
+     "executees": 15,
+     "acceptees": 15,
+     "rejetees_ou_sans_effet": 0,
+     "efficaces": 0,
+     "inefficaces": 0,
+     "non_tranchees": 0,
+     "part_non_tranchee": 0.0,
+     "structurel": false
+    }
+   },
+   "hors_ledger": {
+    "derniere_decision_mort": 37
+   },
+   "parties_attaque_efficaces_gt_acceptees": 209
+  },
+  "limites": [
+   "« acceptee » reste un PROXY (credit d'etat dans 3 decisions), pas un retour du moteur",
+   "ordres de la decision d'apparition : voir scanner A"
+  ]
+ }
+}

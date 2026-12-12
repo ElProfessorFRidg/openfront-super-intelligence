@@ -1,0 +1,47 @@
+{
+ "experiment": {
+  "id": "pc_gpu_ppo_it2b_scale_20261207",
+  "title": "RTX 5060 - PPO CUDA depuis it2b, echelle x5 par rapport a H6 (entrainement seul)",
+  "hypothesis": "EXPLORATOIRE, entrainement seulement : le PPO ancre sur it2b (recette H6, KL 1,0, --real) a 1 000 000 de decisions sur GPU. H6 (200 192 decisions, CPU) etait significativement PIRE qu'it2b ; ce run mesure si l'echelle change la tendance. Aucune conclusion de force sans evaluation appariee pre-enregistree locale (bloc de graines neuf) ; le winrate interne n'est pas une mesure de force. Relance r2 : la 1re tentative avait plante (OFSI_FRACS=v1 sur le PC, corrige a distance via la console : setx OFSI_FRACS=fine, OFSI_SPAWNFEAT=share, superviseur redemarre).",
+  "priority": 60
+ },
+ "tasks": [
+  {
+   "id": "gpu_ppo_it2b_1m_r2",
+   "kind": "ppo_train",
+   "params": {
+    "device": "cuda",
+    "proc_env": true,
+    "real": true,
+    "envs": 14,
+    "T": 64,
+    "mb": 224,
+    "epochs": 4,
+    "max_decisions": 1000000,
+    "ckpt_every": 10,
+    "seed": 20261207,
+    "lr": "3e-5",
+    "kl_ref": 1.0,
+    "value_warmup": 8
+   },
+   "init_from": {
+    "sha": "611f42743ad59f0b6f1fd0ae5e218e6630b9139645f842a0d925fa94452ffc38"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "os": "windows",
+    "cores": 16,
+    "ram_gb": 12,
+    "gpu": true,
+    "vram_gb": 6
+   },
+   "est_cost": 1000000,
+   "unit": "decisions",
+   "priority": 60,
+   "value": 1.0,
+   "env": {
+    "OFSI_OBS": "v3"
+   }
+  }
+ ]
+}
