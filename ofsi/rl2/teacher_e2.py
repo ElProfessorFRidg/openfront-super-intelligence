@@ -25,11 +25,11 @@ MODES = ("none", "hold", "cap", "hold_cap", "sam", "pression", "sam_pression")
 class TeacherV5E2(TeacherV5):
     name = "teacher_v5_e2"
 
-    def __init__(self, seed=0, e2_mode="none", trig_share=0.40, cap_pct=63.0, sam_max_levels=60, pression_seuil=0.60, **kw):
+    def __init__(self, seed=0, e2_mode="none", trig_share=0.40, cap_pct=63.0, sam_max_levels=60, pression_seuil=0.60, pression_bateau=False, pression_rupture=False, **kw):
         super().__init__(seed=seed, **kw)
         assert e2_mode in MODES, f"e2_mode inconnu {e2_mode}"
         self.e2_mode, self.trig_share, self.cap_pct, self.sam_max_levels = e2_mode, float(trig_share), float(cap_pct), int(sam_max_levels)
-        self.pression_seuil = float(pression_seuil)
+        self.pression_seuil, self.pression_bateau, self.pression_rupture = float(pression_seuil), bool(pression_bateau), bool(pression_rupture)
         self.land_all = 0; self.e2 = {"decisions_declenchees": 0, "premiere_decision_declenchee": None, "retirees": {}, "ajoutees": {}, "n_decisions": 0}
 
     # ---------- observables ----------
@@ -53,7 +53,7 @@ class TeacherV5E2(TeacherV5):
         if self.e2_mode in ("hold", "hold_cap", "sam", "sam_pression"): res = self._drop_city_spending(res, cands)
         if self.e2_mode in ("cap", "hold_cap"): res = self._cap_expansion(res, st)
         if self.e2_mode in ("sam", "sam_pression"): res = self._sam(res, obs, st, costs, cands)
-        if self.e2_mode in ("pression", "sam_pression"): res = self._pression(res, obs, st)
+        if self.e2_mode in ("pression", "sam_pression"): res = self._pression(res, obs, st, cands)
         return res
 
     def _count(self, k, name):
@@ -102,7 +102,7 @@ class TeacherV5E2(TeacherV5):
                 j = min(js, key=lambda j: uc[j - uo]["level"]); self._count("ajoutees", "UPGRADE_SAM"); return acts + [(T["UPGRADE"], int(j), 0)]
         return acts
 
-    def _pression(self, acts, obs, st):
+    def _pression(self, acts, obs, st, cands=None):
         """E5 (exploratoire E4 : l'agent depasse thesaurise ses troupes) : sous declenchement, si troupes / maximum >= pression_seuil
         et qu'aucune attaque de joueur n'est deja ordonnee, attaquer le voisin attaquable le plus faible, avec la regle de dosage de v5
         (jusqu'a 1,67 x ses troupes, au moins 1,22 x, sans entamer la reserve de defense)."""
@@ -117,6 +117,8 @@ class TeacherV5E2(TeacherV5):
             why = "sans_voisin_frontalier" if not fr else ("voisins_frontaliers_tous_allies" if all(p.get("allied") for p in fr) else "voisins_frontaliers_non_attaquables")
             self._count("pression_rejets", "aucun_voisin_attaquable"); self._count("pression_sans_cible", why)
             if fr and any(p.get("allied") for p in fr): self._count("pression_sans_cible", "au_moins_un_allie_frontalier")
+            if self.pression_bateau and not fr: return self._pression_bateau(acts, obs, st, cands_boat=(cands or {}).get("boat"))
+            if self.pression_rupture and fr and all(p.get("allied") for p in fr): return self._pression_rupture(acts, obs, st)
             return acts
         threat = sum(a["troops"] for a in st["incomingAttacks"] if not a["retreating"])
         avail = troops - max(self.def_mult * threat, self.floor_frac * mx)
@@ -124,3 +126,24 @@ class TeacherV5E2(TeacherV5):
         if amt < 1.22 * D or amt < 1500: self._count("pression_rejets", "dosage_insuffisant"); return acts
         self._count("ajoutees", "ATTACK_PLAYER_pression")
         return acts + [(T["ATTACK_PLAYER"], int(j), float(min(0.95, amt / troops)))]
+
+    def _pression_bateau(self, acts, obs, st, cands_boat=None):
+        """Pression sans voisin frontalier : bateau vers le JOUEUR atteignable le plus faible (dosage de v5 pour les bateaux)."""
+        if any(S.TYPES[a[0]] == "BOAT" for a in acts) or not cands_boat: self._count("pression_rejets", "bateau_impossible"); return acts
+        s = st["self"]; troops, mx = float(s["troops"]), float(max(1, s["maxTroops"])); bo, bsz = S.OFF["boat"]; m = obs["ptr_mask"][T["BOAT"]]
+        js = [j for j in range(bo, bo + min(len(cands_boat), bsz)) if m[j] and cands_boat[j - bo].get("owner") is not None]
+        if not js: self._count("pression_rejets", "bateau_sans_cible_joueur"); return acts
+        threat = sum(a["troops"] for a in st["incomingAttacks"] if not a["retreating"])
+        avail = troops - max(self.def_mult * threat, self.floor_frac * mx)
+        j = min(js, key=lambda j: float(cands_boat[j - bo].get("ownerTroops") or 0)); D = float(cands_boat[j - bo].get("ownerTroops") or 0); amt = min(avail, max(1500.0, 1.67 * D))
+        if amt < 1500 or amt < 1.22 * D: self._count("pression_rejets", "bateau_dosage_insuffisant"); return acts
+        self._count("ajoutees", "BOAT_pression"); return acts + [(T["BOAT"], int(j), float(min(0.95, amt / troops)))]
+
+    def _pression_rupture(self, acts, obs, st):
+        """Pression quand tous les voisins frontaliers sont allies : rompre l'alliance avec le plus faible (l'attaque suit aux decisions suivantes)."""
+        if any(S.TYPES[a[0]] == "ALLY_BREAK" for a in acts): return acts
+        po, sz = S.OFF["players"]; pl = st["players"]; m = obs["ptr_mask"][T["ALLY_BREAK"]]
+        js = [j for j in range(po, po + min(len(pl), sz)) if m[j] and pl[j - po].get("border") and pl[j - po].get("allied")]
+        if not js: self._count("pression_rejets", "rupture_impossible"); return acts
+        j = min(js, key=lambda j: float(pl[j - po]["troops"])); self._count("ajoutees", "ALLY_BREAK_pression")
+        return acts + [(T["ALLY_BREAK"], int(j), 0)]

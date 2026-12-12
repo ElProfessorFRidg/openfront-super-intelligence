@@ -161,6 +161,33 @@ def t_pression():
     check("sam_pression = actions de sam + au plus une attaque", sup)
 
 
+def t_pression_bateau_rupture():
+    """Extensions de la pression (desactivees par defaut) : bateau si aucun joueur frontalier ; rupture si tous les voisins frontaliers sont allies."""
+    ctx = lambda: {"land_total": 1_000_000, "n_start": 100, "grid": np.zeros((4, S.G, S.G), np.float32)}
+    bo, bsz = S.OFF["boat"]; po, psz = S.OFF["players"]
+    on = TeacherV5E2(seed=31, e2_mode="pression", pression_seuil=0.40, pression_bateau=True, pression_rupture=True); off = TeacherV5E2(seed=31, e2_mode="pression", pression_seuil=0.40)
+    nb = nr = 0; ok_b = ok_r = ok_off = True
+    for i in range(100):
+        o, st, c, ca = synth(random.Random(1300 + i), lead=True, share=0.5)
+        for p in st["players"]: p["border"] = False; p["troops"] = min(p["troops"], 20_000)
+        ca["boat"] = [{"tile": 5 + k, "x": k, "y": k, "landmassSize": 1000, "owner": (None if k == 0 else st["players"][k % len(st["players"])]["id"]), "ownerType": "NATION", "ownerTiles": 1000, "ownerTroops": (0 if k == 0 else 1000 * k)} for k in range(6)]
+        o = S.build_obs(st, c, ca, ctx())
+        x = on._pression([], o, st, ca); y = off._pression([], o, st, ca); ok_off &= y == []
+        if x:
+            nb += 1; a = x[0]; tgt = ca["boat"][a[1] - bo]
+            ok_b &= len(x) == 1 and a[0] == S.T["BOAT"] and bool(o["ptr_mask"][S.T["BOAT"]][a[1]]) and tgt["owner"] is not None and 0 < a[2] <= 0.95 and tgt["ownerTroops"] == min(b["ownerTroops"] for k, b in enumerate(ca["boat"]) if b["owner"] is not None and o["ptr_mask"][S.T["BOAT"]][bo + k])
+        o, st, c, ca = synth(random.Random(1500 + i), lead=True, share=0.5)
+        for p in st["players"]: p["border"] = True; p["allied"] = True; p["canBreak"] = True
+        o = S.build_obs(st, c, ca, ctx())
+        x = on._pression([], o, st, ca); y = off._pression([], o, st, ca); ok_off &= y == []
+        if x:
+            nr += 1; a = x[0]
+            ok_r &= len(x) == 1 and a[0] == S.T["ALLY_BREAK"] and bool(o["ptr_mask"][S.T["ALLY_BREAK"]][a[1]]) and st["players"][a[1] - po]["troops"] == min(p["troops"] for k, p in enumerate(st["players"][:psz]) if o["ptr_mask"][S.T["ALLY_BREAK"]][po + k])
+    check(f"pression_bateau : bateau vers le joueur atteignable le plus faible, jamais la terre neutre ({nb}/100)", ok_b and nb > 50)
+    check(f"pression_rupture : rompt avec l'allie frontalier le plus faible ({nr}/100)", ok_r and nr > 50)
+    check("extensions desactivees par defaut : aucune action", ok_off)
+
+
 if __name__ == "__main__":
-    for f in (t_none_identical, t_off_trigger_identical, t_modes, t_sam_many_candidates, t_pression): f()
+    for f in (t_none_identical, t_off_trigger_identical, t_modes, t_sam_many_candidates, t_pression, t_pression_bateau_rupture): f()
     print(f"{len(OK)}/{len(OK)} PASS")
