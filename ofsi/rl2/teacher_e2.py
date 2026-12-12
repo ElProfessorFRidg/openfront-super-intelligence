@@ -112,7 +112,12 @@ class TeacherV5E2(TeacherV5):
         if len(acts) >= S.M_SUB: self._count("pression_rejets", "m_sub"); return acts
         po, sz = S.OFF["players"]; pl = st["players"]; m = obs["ptr_mask"][T["ATTACK_PLAYER"]]
         js = [j for j in range(po, po + min(len(pl), sz)) if m[j]]
-        if not js: self._count("pression_rejets", "aucun_voisin_attaquable"); return acts
+        if not js:
+            fr = [p for p in pl if p.get("border")]
+            why = "sans_voisin_frontalier" if not fr else ("voisins_frontaliers_tous_allies" if all(p.get("allied") for p in fr) else "voisins_frontaliers_non_attaquables")
+            self._count("pression_rejets", "aucun_voisin_attaquable"); self._count("pression_sans_cible", why)
+            if fr and any(p.get("allied") for p in fr): self._count("pression_sans_cible", "au_moins_un_allie_frontalier")
+            return acts
         threat = sum(a["troops"] for a in st["incomingAttacks"] if not a["retreating"])
         avail = troops - max(self.def_mult * threat, self.floor_frac * mx)
         j = min(js, key=lambda j: float(pl[j - po]["troops"])); D = float(pl[j - po]["troops"]); amt = min(avail, 1.67 * D)
