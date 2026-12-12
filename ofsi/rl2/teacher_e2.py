@@ -57,7 +57,7 @@ class TeacherV5E2(TeacherV5):
         return res
 
     def _count(self, k, name):
-        d = self.e2[k]; d[name] = d.get(name, 0) + 1
+        d = self.e2.setdefault(k, {}); d[name] = d.get(name, 0) + 1
 
     def _drop_city_spending(self, acts, cands):
         keep = []
@@ -107,13 +107,15 @@ class TeacherV5E2(TeacherV5):
         et qu'aucune attaque de joueur n'est deja ordonnee, attaquer le voisin attaquable le plus faible, avec la regle de dosage de v5
         (jusqu'a 1,67 x ses troupes, au moins 1,22 x, sans entamer la reserve de defense)."""
         s = st["self"]; troops, mx = float(s["troops"]), float(max(1, s["maxTroops"]))
-        if troops / mx < self.pression_seuil or len(acts) >= S.M_SUB or any(S.TYPES[a[0]] == "ATTACK_PLAYER" for a in acts): return acts
+        if troops / mx < self.pression_seuil: self._count("pression_rejets", "troupes_sous_seuil"); return acts
+        if any(S.TYPES[a[0]] == "ATTACK_PLAYER" for a in acts): self._count("pression_rejets", "deja_attaque"); return acts
+        if len(acts) >= S.M_SUB: self._count("pression_rejets", "m_sub"); return acts
         po, sz = S.OFF["players"]; pl = st["players"]; m = obs["ptr_mask"][T["ATTACK_PLAYER"]]
         js = [j for j in range(po, po + min(len(pl), sz)) if m[j]]
-        if not js: return acts
+        if not js: self._count("pression_rejets", "aucun_voisin_attaquable"); return acts
         threat = sum(a["troops"] for a in st["incomingAttacks"] if not a["retreating"])
         avail = troops - max(self.def_mult * threat, self.floor_frac * mx)
         j = min(js, key=lambda j: float(pl[j - po]["troops"])); D = float(pl[j - po]["troops"]); amt = min(avail, 1.67 * D)
-        if amt < 1.22 * D or amt < 1500: return acts
+        if amt < 1.22 * D or amt < 1500: self._count("pression_rejets", "dosage_insuffisant"); return acts
         self._count("ajoutees", "ATTACK_PLAYER_pression")
         return acts + [(T["ATTACK_PLAYER"], int(j), float(min(0.95, amt / troops)))]
