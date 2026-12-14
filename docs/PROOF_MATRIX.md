@@ -215,3 +215,12 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | Survie `sam` vs v5 | non rejeté (−0,46 pt, IC95 [−1,39 ; +0,45]) | idem | innocuité non démontrée |
 | Intégrité du run (recyclages, code gelé, appariement) | PASS (contradicteur indépendant, vérifications renforcées propres) | `docs/CHALLENGES.md`, `docs/JOURNAL.md` 2026-12-12 | contrôles du script à renforcer pour les prochains plans |
 | Progression neuronale / références publiques | **non concernées par E4** | — | `sam` est une règle scriptée du professeur |
+
+## Mise à jour 2026-12-14 (02:45 UTC) — E5 règle « pression » ajoutée à `sam` (bloc 97 M, plan 13caa3fc)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| `sam_pression` > `sam`, victoires NorthAmerica (pré-enregistré, confirmatoire) | **CONFIRMÉ** (+7,96 pts, IC95 [+4,89 ; +11,02], p = 5,5e-7, 1 080 paires ; 20 bots 97/55, 100 bots 92/48) | `reports/e5/verdict.json`, bruts `reports/e5/{ctrl,pression}.json*` | NorthAmerica seulement ; Europe/Asia/World non testés |
+| Survie `sam_pression` vs `sam` | **DÉGRADÉE** (−1,57 pt, IC95 [−2,73 ; −0,45], p = 0,0076, rejet Holm) | idem | coût surtout à 100 bots ; la rupture d'alliance est suspecte (exploratoire) |
+| Volet responsable (attaque / bateau / rupture) | **non démontré** | `docs/CHALLENGES.md` 2026-12-14 | sous-groupes post-traitement, exploratoires |
+| Intégrité du run | PASS (contradicteur neuf, recalcul indépendant identique) | `docs/CHALLENGES.md`, `reports/e5/contradicteur/` | issues visibles dans `pipeline.log` (non consulté) ; bras non rejoué en identité |
+| Progression neuronale / références publiques | **non concernées par E5** | — | règle scriptée du professeur |
