@@ -39,3 +39,8 @@ Le pipeline tourne depuis un **worktree git gelé** (`/home/user/ofsi_e6`, commi
 
 ## 8. Ce que ce plan ne permet pas de conclure
 Seulement l'effet du volet « rupture » dans `sam_pression` en NorthAmerica, 20 et 100 bots, Medium, horizon 2 500. Rien sur l'Europe, Asia, World ou les cartes finales ; rien sur les volets bateau et attaque pris isolément ; pas de progression **neuronale** (règle scriptée du professeur) ; rien sur les références publiques.
+
+## Amendement 1 — 2026-12-14 02:35 UTC (avant toute partie jouée du plan)
+- **Horodatage** : l'en-tête indique « ≈ 03:10 UTC » par erreur ; le plan a été écrit puis commité à **02:24:08 UTC** (commit 032f34a, poussé avant tout lancement). Aucune autre modification.
+- **Lancement 1 avorté (technique)** à 02:25 UTC : les 10 premières parties d'identité (`bg98900001-10`, témoin) ont toutes échoué AVANT de jouer avec « tsconfig du moteur non appliquee (useDefineForClassFields) », car le moteur est atteint par un lien symbolique depuis le worktree et `tsx` exige le chemin réel de la tsconfig (même cause que la note de `ofsi/rl2/test_escort.py`). 0 partie jouée, aucune issue produite. Fichiers déplacés tels quels dans `reports/e6_echec_lancement_1/` (trace), pas réutilisés.
+- **Relance** à 02:31 UTC avec la seule variable d'environnement `TSX_TSCONFIG_PATH=/home/user/openfront-super-intelligence/vendor/openfront-engine/tsconfig.json` (chemin réel de la même tsconfig, moteur inchangé db8bf7c4) ; code, plan, graines et bras inchangés. Toute relance ultérieure (recyclage) doit passer cette même variable.
