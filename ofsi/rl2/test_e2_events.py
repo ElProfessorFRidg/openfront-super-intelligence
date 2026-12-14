@@ -94,7 +94,7 @@ def t_pure():
 def t_guards():
     from ofsi.rl2 import e2_eval as E
     old = os.environ.get("OFSI_DAEMON"); os.environ["OFSI_DAEMON"] = str(ROOT / "adapter/daemon_e2.mts")      # chemin existant : seul le garde-fou teste peut refuser
-    for argv, msg in ((["--agent", "teacher5", "--out", "/tmp/x", "--workers", "3"], "travailleurs"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "78000000"], "92 M"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "98000000"], "97 M")):
+    for argv, msg in ((["--agent", "teacher5", "--out", "/tmp/x", "--workers", "3"], "travailleurs"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "78000000"], "92 M"), (["--agent", "teacher5", "--out", "/tmp/x", "--seed0", "99000000"], "98 M")):
         try: E.main(argv); ok = False
         except SystemExit as e: ok = msg in str(e)
         check(f"e2_eval refuse ({msg})", ok)

@@ -96,7 +96,7 @@ def main(argv=None):
         return
     # ---- mode prospectif (pipeline E2 uniquement)
     if a.seed0 is None: raise SystemExit("--seed0 obligatoire (bloc pre-enregistre)")
-    if not (92_000_000 <= a.seed0 < 93_000_000 or 96_000_000 <= a.seed0 < 98_000_000): raise SystemExit("E2/E4/E5 : graines des blocs 92 M (docs/PREREGISTRATION_E2.md), 96 M (docs/PREREGISTRATION_E4.md) ou 97 M (E5) uniquement")
+    if not (92_000_000 <= a.seed0 < 93_000_000 or 96_000_000 <= a.seed0 < 99_000_000): raise SystemExit("E2/E4/E5/E6 : graines des blocs 92 M (docs/PREREGISTRATION_E2.md), 96 M (E4), 97 M (E5) ou 98 M (E6) uniquement")
     from ofsi.rl2.eval_big import specs, summarize
     from ofsi.rl2.eval_resume import load_partial, make_manifest
     S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0)
@@ -106,7 +106,7 @@ def main(argv=None):
     with mp.Pool(a.workers, maxtasksperchild=1) as pool:
         for r in pool.imap_unordered(_job, [(s, a.agent, a.horizon, evdir) for s in todo], chunksize=1):
             R.append(r); part.open("a").write(json.dumps(r) + "\n")
-            print(f"[{len(R)}/{len(S_)}]", r["spec"]["map"], r["spec"]["bots"], r.get("end", r.get("error")), "mirv_sur_agent", (r.get("e2") or {}).get("mirv_sur_agent"), flush=True)
+            print(f"[{len(R)}/{len(S_)}]", r["spec"]["_seed"], r["spec"]["map"], r["spec"]["bots"], "ERREUR " + str(r["error"])[:200] if "error" in r else "ok", flush=True)   # issue JAMAIS affichee (contestation E5, objection 3)
     from ofsi.rl2.eval_big import code_identity, profile_identity
     rep = {"agent": a.agent, "horizon": a.horizon, "code": code_identity(), "profil": profile_identity(), "daemon": os.environ.get("OFSI_DAEMON"), "secondes": round(time.time() - t0), "resume": summarize(R), "parties": R}
     tmp = pathlib.Path(str(out) + ".tmp"); tmp.write_text(json.dumps(rep, indent=1)); os.replace(tmp, out)

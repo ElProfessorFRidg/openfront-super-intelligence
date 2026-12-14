@@ -8,7 +8,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 EXPS = {"e2": ("reports/e2", "reports/e2_telemetrie", "run_pipeline_e2.sh", {"ctrl": 360, "ctrl_asia": 60, "hold": 273, "hold_asia": 60, "sam": 273, "hold_rest": 87, "sam_rest": 87}),
         "g2": ("reports/perception_g2", "reports/perception_g2_telemetrie", "run_pipeline_g2.sh", {"ident_a1": 10, "ident_a2": 10, "g2_C": 270, "g2_A": 270}),
         "e4": ("reports/e4", "reports/e4_telemetrie", "run_pipeline_e4.sh", {"ident_1": 10, "ident_2": 10, "ctrl": 1080, "sam": 1080}),
-    "e5": ("reports/e5", "reports/e5_telemetrie", "run_pipeline_e5.sh", {"ident_1": 10, "ident_2": 10, "ctrl": 1080, "pression": 1080})}
+    "e5": ("reports/e5", "reports/e5_telemetrie", "run_pipeline_e5.sh", {"ident_1": 10, "ident_2": 10, "ctrl": 1080, "pression": 1080}),
+    "e6": ("reports/e6", "reports/e6_telemetrie", "run_pipeline_e6.sh", {"ident_complet_1": 10, "ident_complet_2": 10, "ident_sans_rupture_1": 10, "ident_sans_rupture_2": 10, "complet": 1080, "sans_rupture": 1080})}
 E2 = OUT = PREVU = PIPE = None
 
 
