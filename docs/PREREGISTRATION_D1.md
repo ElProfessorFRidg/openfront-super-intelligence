@@ -1,0 +1,72 @@
+# Pré-enregistrement D1 — distillation neuronale du professeur `sam_pression` complet (écrit AVANT toute donnée D1, 2026-12-15)
+
+## 1. Contexte (faits)
+- **Professeur actuel en NorthAmerica** : `TeacherV5E2` en mode `sam_pression` complet. E5 a montré `sam_pression` > `sam` en victoires (+7,96 pts, p = 5,5e-7), avec un coût en survie de −1,57 pt. E6 n'a pas confirmé d'effet du retrait de la rupture, donc la variante complète est conservée (règle § 3 d'E6, `reports/e6/verdict.json`).
+- **Meilleur élève neuronal mesuré** : it3 (`runs/_snap/spawn_it3_last.pt`, BC sur données v5). Il est nettement sous le professeur : en exploratoire sel78 NorthAmerica, it3 gagne 11/90 parties contre 28/90 pour v5. Aucun champion neuronal n'est promu. PPO a dégradé l'élève (H6).
+- **Critère de MISSION.txt visé** : « progression neuronale / apprentissage réel démontré » (PROOF_MATRIX : NON DÉMONTRÉ). E4 à E6 ont amélioré le professeur scripté, pas l'élève.
+
+## 2. Hypothèse (confirmatoire)
+**H7** : ré-entraîner l'élève (recette it3 inchangée) sur un agrégat comprenant une nouvelle collecte DAgger étiquetée par le professeur `sam_pression` complet sur NorthAmerica augmente les victoires de l'élève en NorthAmerica par rapport à it3.
+
+L'hypothèse peut être fausse. Voici pourquoi :
+- les nouvelles données ne forment qu'une partie de l'agrégat ;
+- la règle de pression ne se déclenche que lorsque l'agent mène ;
+- l'élève it3 mène rarement en NorthAmerica.
+
+## 3. Bras
+- **Candidat it4.**
+  - **Collecte** : `collect_v2.py --teacher e2 --teacher-params '{"e2_mode": "sam_pression", "trig_share": 0.25, "pression_seuil": 0.6, "pression_bateau": true, "pression_rupture": true}' --student runs/_snap/spawn_it3_last.pt --beta 0.5 --maps NorthAmerica --bots 20,100 --difficulties Medium --decisions 60000 --max-steps 2500 --overtime --envs 4 --shard 2000 --seed 715` → `data/dagger_e2na_it4`.
+  - **Entraînement BC** : la recette d'it3 à l'identique (12 époques, loser-weight 1,0, EMA 0,999, patience 4), sur `demos_v5 + spawn_v5 + dagger_spawn_it2 + dagger_late_it3 + dagger_e2na_it4`.
+  - **Checkpoint** : le **dernier époque** est retenu (`runs/_snap/spawn_it4_last.pt`), sans aucune sélection sur les graines d'évaluation.
+- **Référence it3** : `runs/_snap/spawn_it3_last.pt`, dont l'empreinte est vérifiée par le pipeline.
+- **Portée d'un succès** : il validerait la **recette entière** (données en plus, distribution NorthAmerica, étiquettes du nouveau professeur, pas SGD supplémentaires). Il ne prouverait pas l'effet causal des seules étiquettes `sam_pression`. Un contrôle à budget égal, avec des étiquettes v5 sur les mêmes états, reste une étude future sur un bloc neuf.
+
+## 4. Évaluation, graines, effectif
+- **Évaluation** : `eval_big.py`, NorthAmerica × 20 et 100 bots × 540 parties, soit **1 080 paires**.
+  - Horizon 2 500, Medium, overtime, décodage `hash`.
+  - Drapeaux d'intégrité MASKSTOP, PARAMMASK et NSTART_FIX activés ; profil v3 / fine / share.
+- **Bloc NEUF 99 000 001 – 99 001 080** (`reserved.PREREG_SEED_BLOCKS["d1_distillation"]`, bloc 99 M).
+  - Interdits : 82 M (`FINAL_SEED_BLOCK`), GiantWorldMap, Australia, MiddleEast, et tout bloc déjà consommé.
+  - Graines 99 950 001 – 99 999 999 réservées aux fumées techniques.
+  - La graine de collecte 715 est dans un espace de noms distinct (`c715-`) et ne recoupe pas les graines `bg`.
+- **Identité technique** : chaque bras est joué deux fois sur `bg99900001`–`bg99900010` (NorthAmerica, 20 bots). Les issues doivent être identiques, sinon le pipeline s'arrête (code 8). Ces issues ne sont pas interprétées.
+- **Puissance** (`ofsi/rl2/power.py`, exacte, bilatérale, α = 0,05, n = 1 080) : la discordance des victoires est inconnue.
+
+  | Discordance | Puissance pour +3 pts | Puissance pour +5 pts |
+  |---|---|---|
+  | 0,20 | 0,57 | 0,95 |
+  | 0,25 | 0,48 | 0,90 |
+  | 0,30 | 0,42 | 0,84 |
+
+## 5. Analyse (une seule, à 1 080 paires, `ofsi/rl2/d1_verdict.py`)
+- **Plan figé** : `PLAN_SHA256 = d4f48028…` (empreinte affichée par `--plan`).
+- **Primaire** : victoires it4 vs it3, McNemar **exact bilatéral**, α = 0,05.
+  - **IT4_MEILLEUR** si p ≤ 0,05 et « it4 seul » > « it3 seul ».
+  - **IT4_PIRE** si p ≤ 0,05 dans l'autre sens (le résultat est consigné).
+  - Sinon **NON CONFIRMÉ**, qui n'est pas une égalité.
+  - La différence en points et l'IC 95 % de Newcombe sont rapportés.
+- **Secondaire** (Holm, α = 0,05) : survie it4 vs it3.
+- **Descriptif** (aucun test) : victoires et survie par cellule (20 et 100 bots).
+- **Règle de décision fixée d'avance.**
+  - Si le primaire conclut IT4_MEILLEUR, it4 devient le **meilleur élève mesuré** et la matrice de preuves passe « progression neuronale » à « démontrée en NorthAmerica (contre it3) ».
+    - Une réserve est ajoutée si la survie est significativement dégradée (Holm).
+    - Cela n'établit rien contre le professeur, ni sur les autres cartes.
+  - Dans tous les autres cas, it3 reste le meilleur élève et le critère reste NON DÉMONTRÉ.
+- **REFUS** (aucun verdict) : agent, horizon, profil ou drapeaux différents du plan ; git_dirty ; identité moteur ou adaptateur différente entre bras ; graine hors plan, en double, manquante ou en erreur ; n ≠ 1 080.
+- **Aucune analyse intermédiaire.**
+  - Le journal du pipeline n'affiche aucune issue : la sortie d'`eval_big` est filtrée, seules les lignes de reprise et d'erreur sont gardées.
+  - La progression se mesure au nombre de lignes des `.partial.jsonl`.
+  - Aucune issue n'est lue avant le verdict.
+
+## 6. Interdits
+- Pas de sélection de checkpoint sur ces graines.
+- Pas de changement de recette après regard sur un résultat.
+- Pas d'extension du bloc de graines.
+- En cas d'échec technique, l'étape est relancée à l'identique (reprise par marqueurs et `eval_resume`), jamais « réparée » d'après les résultats.
+- Toute déviation fait l'objet d'un amendement daté, écrit AVANT le verdict.
+
+## 7. Fumée technique (avant le lancement, non conservée)
+- `collect_v2` a été lancé avec l'élève it3 et le professeur `sam_pression` complet : 1 environnement, NorthAmerica-20, graine de collecte 998, sortie dans le scratchpad.
+- Résultat : un épisode de 1 374 décisions et un fragment `.npz` au format habituel, à environ 4 décisions/s.
+- Aucune mesure n'en est tirée.
+- Le démon standard est utilisé. `daemon_e2.mts` n'ajoute qu'une instrumentation en lecture seule ; le professeur ne lit que l'observation `state2`.

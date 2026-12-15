@@ -1851,3 +1851,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - Règle de décision § 3 : professeur NorthAmerica = `sam_pression` complet.
 - Contradicteur neuf : chiffres recalculés identiques ; objections dans `docs/CHALLENGES.md` (sur-lecture du nul, survie sous-puissante, journal incomplet autour des recyclages). Matrice de preuves mise à jour.
 - Suite : pré-enregistrer la distillation neuronale du professeur complet (BC/DAgger depuis it3, évaluation vs it3 sur bloc neuf).
+
+### 2026-12-15 — D1 pré-enregistré : distillation neuronale du professeur `sam_pression` complet (élève it4 vs it3, bloc 99 M)
+- `docs/PREREGISTRATION_D1.md` ; plan figé `ofsi/rl2/d1_verdict.py` (`PLAN_SHA256 = d4f48028…`, selftest 12/12) ; pipeline `perf/run_pipeline_d1.sh` ; bloc 99 M réservé (`reserved.py`, `d1_distillation`).
+- Recette it3 inchangée, une seule donnée ajoutée : collecte DAgger (élève it3, β = 0,5) étiquetée par `sam_pression` complet en NorthAmerica 20/100 bots, 60 000 décisions, graine 715. Évaluation it4 vs it3 sur 1 080 paires NorthAmerica, primaire victoires bilatéral, secondaire survie (Holm), identité technique sur les deux bras.
+- Fumée technique (scratchpad, non conservée) : collecte élève + professeur e2 fonctionnelle. Durée attendue : collecte ≈ 1 à 2 h, BC ≈ 5 h, évaluations ≈ 13 h.
