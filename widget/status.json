@@ -1,34 +1,29 @@
 {
-  "at": "2026-11-26T09:00:00+01:00",
-  "state": "idle",
-  "phase": "Audit de perf après les 4 initialisations",
-  "now": "Bras B évalué : Easy 7/24, Medium 2/24",
+  "at": "2026-12-14T02:24:00Z",
+  "state": "run",
+  "phase": "E6 : ablation de la rupture d'alliance",
+  "now": "E6 en cours (télémétrie aveugle)",
+  "live": "main-vl3jm6/reports/e6_telemetrie/ETAT.md",
   "next": [
-    "Remplacer la recette PPO (ancrage KL, lr plus bas)",
-    "Audit du débit : viser 100 puis 500 dec/s",
-    "Relancer les bras A, C, D après le correctif"
+    "Verdict E6 dès que sans_rupture est fini",
+    "Pré-enregistrer la distillation du professeur",
+    "Collecte de distillation quand le CPU se libère"
   ],
   "errors": [
-    { "t": "Recette PPO v2 dégrade la politique imitée", "open": true },
-    { "t": "Bras A, C, D plantés (console.info sur stdout)", "open": false }
+    { "t": "sam_pression : survie -1,57 pt (plus de morts)", "open": true },
+    { "t": "Recyclages du conteneur, repris à l'identique", "open": false }
   ],
-  "run": { "name": "arm_B_bc", "done": 120320, "total": 120000, "rate": 0 },
+  "run": null,
   "wins": [
-    { "d": "Easy", "w": 7, "n": 24 },
-    { "d": "Medium", "w": 2, "n": 24 }
+    { "d": "20 bots", "w": 199, "n": 540 },
+    { "d": "100 bots", "w": 204, "n": 540 }
   ],
   "ref": [
-    { "d": "Easy", "w": 22, "n": 24 },
-    { "d": "Medium", "w": 6, "n": 24 }
+    { "d": "20 bots", "w": 157, "n": 540 },
+    { "d": "100 bots", "w": 160, "n": 540 }
   ],
-  "hist": [
-    { "name": "arm_A_random", "easy": 0, "medium": 0 },
-    { "name": "arm_C_ssl", "easy": 0, "medium": 0 },
-    { "name": "arm_B_bc", "easy": 29, "medium": 8 }
-  ],
+  "hist": [],
   "maps": [
-    { "m": "Caucasus", "w": 3, "n": 4 },
-    { "m": "Africa", "w": 3, "n": 4 },
-    { "m": "Iceland", "w": 2, "n": 4 }
+    { "m": "NorthAmerica", "w": 403, "n": 1080 }
   ]
 }
