@@ -224,3 +224,12 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | Volet responsable (attaque / bateau / rupture) | **non démontré** | `docs/CHALLENGES.md` 2026-12-14 | sous-groupes post-traitement, exploratoires |
 | Intégrité du run | PASS (contradicteur neuf, recalcul indépendant identique) | `docs/CHALLENGES.md`, `reports/e5/contradicteur/` | issues visibles dans `pipeline.log` (non consulté) ; bras non rejoué en identité |
 | Progression neuronale / références publiques | **non concernées par E5** | — | règle scriptée du professeur |
+
+## Mise à jour 2026-12-15 (17:45 UTC) — E6 ablation de la rupture d'alliance dans `sam_pression` (bloc 98 M, plan 386a743e)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| Victoires sans rupture vs complet (pré-enregistré, primaire bilatéral) | **NON CONFIRMÉ** (0,00 pt, IC95 Newcombe [−2,69 ; +2,69], McNemar exact p = 1,0 ; discordantes 110/110 ; 1 080 paires) | `reports/e6/verdict.json`, bruts `reports/e6/{complet,sans_rupture}.json*` | pas une égalité : puissance 0,28 pour 2 pts, effet détectable à 80 % ≈ 3,9 pts ; seuls des effets > ±2,7 pts sont exclus (estimation, pas un test d'équivalence) |
+| Survie sans rupture vs complet (secondaire, Holm) | **NON CONFIRMÉ** (+0,46 pt, IC95 [−0,55 ; +1,49], p = p_holm = 0,46) | idem | puissance 0,45 pour 1 pt : un coût de la rupture de l'ordre de celui d'E5 n'est pas exclu |
+| Décision (§ 3, fixée d'avance) | professeur NorthAmerica = `sam_pression` **complet** (rupture conservée) | `docs/PREREGISTRATION_E6.md` § 3 | — |
+| Intégrité du run | PASS (contradicteur neuf, recalcul indépendant identique ; divergence entre bras si et seulement si rupture : 680/680 divergent, 400/400 sans rupture identiques ; identité 2×2 déterministe ; reprises après 2 recyclages sans doublon) | `docs/CHALLENGES.md` 2026-12-15, `reports/e6/contradicteur/` | `pipeline.log` incomplet autour des recyclages (tampon), unicité établie sur les données ; effet moteur de la rupture vérifié par le registre de l'agent seulement |
+| Progression neuronale / références publiques | **non concernées par E6** | — | règle scriptée du professeur |
