@@ -78,6 +78,7 @@ def main():
     st["at"] = datetime.fromtimestamp(ctime(ref) or 0, timezone.utc).isoformat()
     st["run"] = None
     st["hist"] = []
+    st.pop("health", None)
 
     # live telemetry: the newest telemetry file of any experiment, whatever its format
     # (reports/eX_telemetrie/ETAT.md for the E runs, reports/<exp>/telemetrie.md for D1 and later)
@@ -151,6 +152,24 @@ def main():
                         st["run"]["eta"] = int((t_last + left_arm / rate * 3600) * 1000)
                         st["run"]["end"] = int((t_last + left_all / rate * 3600) * 1000)
                     st["step"] = cut(f"{exp} · éval {a} ({k}/{len(arms)})", 32)
+                # run health: games per hour between consecutive checks (all arms together), and pauses
+                pts = []
+                for r in rows:
+                    try:
+                        pts.append((datetime.strptime(r[0], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp(), sum(vals(r, ix) for ix, _ in arms)))
+                    except ValueError:
+                        pass
+                rates, gaps = [], 0
+                for (t0, d0), (t1, d1) in zip(pts, pts[1:]):
+                    h = (t1 - t0) / 3600
+                    if h <= 0:
+                        continue
+                    if t1 > pts[-1][0] - 86400 and h > 1.5:
+                        gaps += 1
+                    if d1 >= d0 and arms:
+                        rates.append(round((d1 - d0) / h))
+                if pts:
+                    st["health"] = {"rates": rates[-8:], "gaps": gaps, "last": int(pts[-1][0] * 1000)}
 
     # journal
     journal = show(ref, "docs/JOURNAL.md") or ""
@@ -165,7 +184,10 @@ def main():
             st["phase"] = cut(heads[-1], 48)
     if tele_now:
         st["now"] = cut(tele_now, 60)
-    nxt =re.findall(r"(?:Prochaine étape|Suite)[^:\n]*:\s*([^\n]+)", journal)
+    starts = [m.start() for m in re.finditer(r"^#{2,3} ", journal, re.M)]
+    recent = journal[starts[-2]:] if len(starts) >= 2 else journal  # older "next steps" are already done
+    st["next"] = []
+    nxt = re.findall(r"(?:Prochaine étape|Suite)[^:\n]*:\s*([^\n]+)", recent)
     if nxt:
         txt = re.sub(r"\([^)]*\)", "", nxt[-1])
         parts = re.split(r",?\s+puis\s+|\s*;\s*|\.\s+|\s+et\s+(?=lancer)", txt)
@@ -251,7 +273,128 @@ def main():
         notes = show(nref, "docs/STRATEGY_NOTES.md") or ""
         if notes:
             break
-    st["notes"] = [{"id": i, "t": cut(re.sub(r"\([^)]*\)", "", t).strip(), 44)} for i, t in re.findall(r"^## [\d-]+ — (STR-\d+) — (.+)$", notes, re.M)[-3:][::-1]]
+    st["notes"] = [{"id": i, "t": cut(re.sub(r"\([^)]*\)", "", t).strip().split(" : ")[0], 34)} for i, t in re.findall(r"^## [\d-]+ — (STR-\d+) — (.+)$", notes, re.M)[-3:][::-1]]
+
+    # answers to the strategy notes (docs/strategy_notes_state.json, kept by the dev session)
+    try:
+        ns = json.loads(show(ref, "docs/strategy_notes_state.json") or "{}").get("notes") or {}
+    except ValueError:
+        ns = {}
+    statut = {k: (v or {}).get("statut") for k, v in ns.items() if isinstance(v, dict)}
+    for n in st.get("notes", []):
+        n["s"] = (statut.get(n["id"]) or "").replace("_", " ")
+    counts = {}
+    for v in statut.values():
+        if v:
+            counts[v] = counts.get(v, 0) + 1
+    st["answers"] = counts
+
+    # the decision rule fixed before the current experiment's verdict
+    rule = []
+    pre_txt = show(ref, f"docs/PREREGISTRATION_{exp}.md") or "" if exp else ""
+    sec = re.search(r"^## *5\..*?(?=^## )", pre_txt, re.M | re.S)
+    for line in (sec[0] if sec else "").splitlines():
+        m = re.match(r"\s*- \*\*([A-Z0-9_ ]{4,})\*\*\s*(.+)", line)
+        if m:
+            rule.append(cut(re.sub(r"[*`]", "", f"{m[1]} {m[2]}"), 60))
+        elif re.match(r"\s*- Sinon \*\*", line):
+            rule.append(cut(re.sub(r"[*`-]", "", line).strip(), 60))
+    st["rule"] = rule[:3]
+
+    # proof matrix: how many requirements per status
+    proof = show(ref, "docs/PROOF_MATRIX.md") or ""
+    pc = {}
+    for line in proof.splitlines():
+        if line.startswith("|") and not re.match(r"^\|\s*-", line):
+            last = line.strip().strip("|").split("|")[-1]
+            for key in ("PASS", "PARTIEL", "NON FAIT", "BLOQUÉ", "FAIL"):
+                if key in last.upper():
+                    pc[key] = pc.get(key, 0) + 1
+                    break
+    st["proof"] = pc
+
+    # the wall: best measured win rate per difficulty (a file with 50 games or more), byte regex on the results
+    best = {}
+    try:
+        ls = [l.split("\t") for l in git("ls-tree", "-r", ref, "--", "benchmarks", "reports").splitlines()]
+        blobs = [(a.split()[2], b) for a, b in ls if b.endswith(".json") and "partial" not in b]
+        proc = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        import threading
+        def feed():
+            proc.stdin.write("".join(x + "\n" for x, _ in blobs).encode()); proc.stdin.close()
+        threading.Thread(target=feed, daemon=True).start()
+        game = re.compile(rb'"difficulty": ?"(Easy|Medium|Hard|Impossible)"[^{]{0,300}?"win": ?(true|false)')
+        for sha, path in blobs:
+            size = int(proc.stdout.readline().split()[2]); data = proc.stdout.read(size); proc.stdout.read(1)
+            c = {}
+            for m in game.finditer(data):
+                w = c.setdefault(m[1].decode(), [0, 0]); w[0] += m[2] == b"true"; w[1] += 1
+            for k, (w, n) in c.items():
+                # rank by the Wilson lower bound, so 6/6 on a tiny sample does not beat 50/96
+                lb = (w / n + 1.92 / n - 1.96 * ((w / n * (1 - w / n) + 0.96 / n) / n) ** 0.5) / (1 + 3.84 / n)
+                if n >= 20 and (k not in best or lb > best[k]["lb"]):
+                    best[k] = {"w": w, "n": n, "lb": lb}
+        proc.wait()
+    except Exception as e:
+        print(f"wall: {e}", file=sys.stderr)
+    st["wall"] = [{"d": d, "w": best[d]["w"], "n": best[d]["n"]} if d in best else {"d": d, "w": 0, "n": 0} for d in ("Easy", "Medium", "Hard", "Impossible")]
+
+    # the curve: overall win rate of each experiment's arm and its control, oldest first
+    curve = []
+    for f in verdicts:
+        m = re.match(r"reports/(e\d+|d\d+)/verdict\.json$", f)
+        if not m:
+            continue
+        try:
+            cells = (json.loads(show(ref, f) or "{}").get("descriptif") or {}).get("cellules") or {}
+        except ValueError:
+            continue
+        cells = [c for c in cells.values() if isinstance(c, dict) and c.get("n") and "victoires_bras" in c]
+        n = sum(c["n"] for c in cells)
+        if n:
+            curve.append({"x": m[1].upper(), "a": round(100 * sum(c["victoires_bras"] for c in cells) / n, 1),
+                          "b": round(100 * sum(c.get("victoires_temoin", 0) for c in cells) / n, 1), "n": n})
+    st["curve"] = sorted(curve, key=lambda p: (p["x"][0] != "E", int(p["x"][1:])))[-6:]
+
+    # open pull requests (public API, token of the Action when there is one)
+    st["prs"] = None
+    try:
+        import urllib.request
+        rq = urllib.request.Request("https://api.github.com/repos/ElProfessorFRidg/openfront-super-intelligence/pulls?state=open&per_page=10",
+                                    headers={"Accept": "application/vnd.github+json", "User-Agent": "ofsi-widget",
+                                             **({"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]} if os.environ.get("GITHUB_TOKEN") else {})})
+        prs = json.load(urllib.request.urlopen(rq, timeout=10))
+        st["prs"] = [{"n": p["number"], "t": cut(p["title"], 44), "u": p["html_url"]} for p in prs][:6]
+    except Exception as e:
+        print(f"prs: {e}", file=sys.stderr)
+
+    # coordinator: machines and tasks with the read token (secret of the Action), else only whether it answers
+    url = os.environ.get("OFSI_COORD_URL", "https://ofsi.57.128.183.60.sslip.io").rstrip("/")
+    co = {"up": False}
+    try:
+        import urllib.request
+        co["up"] = bool(json.load(urllib.request.urlopen(url + "/healthz", timeout=8)).get("ok"))
+        tok = os.environ.get("OFSI_READ_TOKEN")
+        if tok:
+            rq = urllib.request.Request(url + "/api/v1/status", headers={"Authorization": "Bearer " + tok})
+            sd = json.load(urllib.request.urlopen(rq, timeout=10))
+            ws = []
+            for w in sd.get("workers") or []:
+                if not isinstance(w, dict):
+                    continue
+                name = str(w.get("name") or w.get("hostname") or w.get("id") or "?")
+                online = bool(w.get("online", w.get("state") in ("online", "busy", "idle")))
+                task = w.get("task") or w.get("current_task") or ""
+                if isinstance(task, dict):
+                    task = task.get("id") or ""
+                ws.append({"m": cut(name, 16), "on": online, "t": cut(str(task), 28)})
+            co["workers"] = ws[:6]
+            tasks = sd.get("tasks") or {}
+            if isinstance(tasks, dict):
+                co["tasks"] = {k: v for k, v in tasks.items() if isinstance(v, int) and v}
+    except Exception as e:
+        print(f"coordinator: {e}", file=sys.stderr)
+    st["coord"] = co
 
     if errs:
         errors.insert(0, {"t": cut(f"{errs} erreurs isolées sur {exp or 'le run'}", 60), "open": True})

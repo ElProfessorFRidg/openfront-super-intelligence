@@ -3,9 +3,7 @@
   "state": "run",
   "phase": "D1 : distillation neuronale du professeur",
   "now": "D1 : éval it4 · fichiers collecte 26 · ckpt BC 12",
-  "next": [
-    "Pré-enregistrer la distillation neuronale du professeur"
-  ],
+  "next": [],
   "errors": [],
   "run": {
     "name": "D1 éval it4",
@@ -109,16 +107,117 @@
   "notes": [
     {
       "id": "STR-101",
-      "t": "Accélérer l'éval D1 : partager les graines"
+      "t": "Accélérer l'éval D1",
+      "s": "differee"
     },
     {
       "id": "STR-100",
-      "t": "Correction de STR-098 : E6 n'a pas été coupé"
+      "t": "Correction de STR-098",
+      "s": "acceptee"
     },
     {
       "id": "STR-099",
-      "t": "D1 après verdict : tableau apparié"
+      "t": "D1 après verdict",
+      "s": "acceptee"
     }
   ],
-  "step": "D1 · éval it4 (1/2)"
+  "answers": {
+    "partiellement_acceptee": 22,
+    "implementee": 27,
+    "differee": 22,
+    "acceptee": 29,
+    "validee_experimentalement": 1
+  },
+  "rule": [
+    "IT4_MEILLEUR si p ≤ 0,05 et « it4 seul » > « it3 seul »",
+    "IT4_PIRE si p ≤ 0,05 dans l'autre sens (le résultat est",
+    "Sinon NON CONFIRMÉ, qui n'est pas une égalité"
+  ],
+  "proof": {
+    "PARTIEL": 3,
+    "NON FAIT": 1,
+    "PASS": 4
+  },
+  "wall": [
+    {
+      "d": "Easy",
+      "w": 23,
+      "n": 24
+    },
+    {
+      "d": "Medium",
+      "w": 19,
+      "n": 30
+    },
+    {
+      "d": "Hard",
+      "w": 5,
+      "n": 96
+    },
+    {
+      "d": "Impossible",
+      "w": 0,
+      "n": 0
+    }
+  ],
+  "curve": [
+    {
+      "x": "E4",
+      "a": 38.4,
+      "b": 31.8,
+      "n": 1080
+    },
+    {
+      "x": "E5",
+      "a": 37.3,
+      "b": 29.4,
+      "n": 1080
+    },
+    {
+      "x": "E6",
+      "a": 37.5,
+      "b": 37.5,
+      "n": 1080
+    }
+  ],
+  "prs": [
+    {
+      "n": 7,
+      "t": "Relance automatique des workers",
+      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/7"
+    },
+    {
+      "n": 5,
+      "t": "Workers Windows : moteur, mises à jour EXE",
+      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/5"
+    },
+    {
+      "n": 2,
+      "t": "Calcul distribué : coordinateur VPS, workers",
+      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/2"
+    },
+    {
+      "n": 1,
+      "t": "Portage Linux et suite du cahier des charges",
+      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/1"
+    }
+  ],
+  "coord": {
+    "up": true
+  },
+  "step": "D1 · éval it4 (1/2)",
+  "health": {
+    "rates": [
+      56,
+      59,
+      52,
+      57,
+      58,
+      53,
+      51,
+      51
+    ],
+    "gaps": 0,
+    "last": 1797438000000
+  }
 }

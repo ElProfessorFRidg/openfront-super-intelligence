@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: widget-status
@@ -36,6 +37,10 @@ jobs:
 
       - name: Build status.json
         run: python3 widget/build_status.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # optional: read-only token of the coordinator, for the machines page (Settings > Secrets > Actions)
+          OFSI_READ_TOKEN: ${{ secrets.OFSI_READ_TOKEN }}
 
       - name: Commit if changed
         run: |
