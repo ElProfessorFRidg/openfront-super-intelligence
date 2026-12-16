@@ -118,6 +118,27 @@ def main():
                 nums = [f"{h} {v}" for h, v in zip(head[2:], last[2:]) if v.isdigit() and v != "0" and "erreur" not in h.lower()]
                 errs = sum(int(v) for h, v in zip(head, last) if "erreur" in h.lower() and v.isdigit())
                 tele_now = f"{exp} : {stage}" + (" · " + " · ".join(nums[:2]) if nums else "")
+                # evaluation arms: "lignes eval it4", "lignes eval it3"... counts only, never outcomes
+                arms = [(i, h.split()[-1]) for i, h in enumerate(head) if re.match(r"lignes eval ", h, re.I)]
+                prereg = show(ref, f"docs/PREREGISTRATION_{exp}.md") or ""
+                tot = re.search(r"([\d  ]+)\s*paires", prereg)
+                total = int(re.sub(r"\D", "", tot[1])) if tot and re.sub(r"\D", "", tot[1]) else 1080
+                vals = lambda r, i: int(r[i]) if i < len(r) and r[i].isdigit() else 0
+                cur = next(((i, a) for i, a in arms if vals(last, i) < total), None)
+                if cur and vals(last, cur[0]) > 0:
+                    i, a = cur
+                    rate = 0
+                    if len(rows) > 1:
+                        try:
+                            t1 = datetime.strptime(rows[-1][0], "%Y-%m-%d %H:%M")
+                            t0 = datetime.strptime(rows[-2][0], "%Y-%m-%d %H:%M")
+                            h = (t1 - t0).total_seconds() / 3600
+                            rate = round((vals(last, i) - vals(rows[-2], i)) / h) if h > 0 else 0
+                        except ValueError:
+                            pass
+                    k = arms.index(cur) + 1
+                    st["run"] = {"name": f"{exp} éval {a}", "done": vals(last, i), "total": total, "rate": max(rate, 0), "unit": "parties", "per": "/h"}
+                    st["step"] = cut(f"{exp} · éval {a} ({k}/{len(arms)})", 32)
 
     # journal
     journal = show(ref, "docs/JOURNAL.md") or ""
@@ -158,6 +179,7 @@ def main():
                 return k
             m, b = k.rsplit("-", 1)
             return f"{abbr(m)} {b}" if several else f"{b} bots"
+        st["src"] = vf.split("/")[1].split("_")[0].upper()[:4]
         st["wins"] = [{"d": lab(k)[:10], "w": c["victoires_bras"], "n": c["n"]} for k, c in cells.items()][:4]
         st["ref"] = [{"d": lab(k)[:10], "w": c.get("victoires_temoin", 0), "n": c["n"]} for k, c in cells.items()][:4]
         maps = {}
