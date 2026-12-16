@@ -181,15 +181,26 @@ def main():
                 cur = next(((i, a) for i, a in arms if vals(last, i) < total), None)
                 if cur and vals(last, cur[0]) > 0:
                     i, a = cur
+                    # total throughput: every arm and every machine (the telemetry counts the merged games of the cloud
+                    # and of the PCs together), averaged over the last 3 h, so that packets merged once an hour
+                    # do not make it jump. The ETAs below divide what is left by this total.
                     rate = 0
-                    if len(rows) > 1:
+                    allix = [j for ix, _ in arms for j in ix]
+                    when = []
+                    for r in rows:
                         try:
-                            t1 = datetime.strptime(rows[-1][0], "%Y-%m-%d %H:%M")
-                            t0 = datetime.strptime(rows[-2][0], "%Y-%m-%d %H:%M")
-                            h = (t1 - t0).total_seconds() / 3600
-                            rate = round((vals(last, i) - vals(rows[-2], i)) / h) if h > 0 else 0
-                        except ValueError:
+                            when.append((datetime.strptime(r[0], "%Y-%m-%d %H:%M"), vals(r, allix)))
+                        except (ValueError, IndexError):
                             pass
+                    if len(when) > 1:
+                        t1, d1 = when[-1]
+                        t0, d0 = when[-2]
+                        for tr, dr in reversed(when[:-1]):
+                            if (t1 - tr).total_seconds() > 3 * 3600:
+                                break
+                            t0, d0 = tr, dr
+                        h = (t1 - t0).total_seconds() / 3600
+                        rate = round((d1 - d0) / h) if h > 0 else 0
                     k = arms.index(cur) + 1
                     st["run"] = {"name": f"{exp} éval {a}", "done": vals(last, i), "total": total, "rate": max(rate, 0), "unit": "parties", "per": "/h"}
                     if rate > 0:
