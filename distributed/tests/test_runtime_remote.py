@@ -184,3 +184,93 @@ class WorkerSide(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoFalseSuccess(Base):
+    """Jamais de « Terminee » trompeuse : repli CPU sur un PC avec GPU, worker non revenu apres le redemarrage, autre runtime au retour (cas reel :
+    PC MSI, RTX 3050, pilote 566.14 < 580 exige par torch 2.15+cu132 -> installe en CPU et affiche « Terminee » ; worker jamais revenu)."""
+    GPU = {"name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU", "driver": "566.14", "vram_gb": 6.0}
+
+    def sysb(self, variant, cuda):
+        return {"runtime": {"present": True, "variant": variant, "torch": "2.15.0+" + variant, "cuda": cuda, "smoke_ok": True}, "engine": {"ok": True}, "gpus": [self.GPU]}
+
+    def install(self, requested=None, variant="cpu", lines=(), restart=True, cuda=False):
+        jid = self.adm.post(f"/api/v1/x/runtime/{self.wid}/install", {"variant": requested} if requested else {})["job"]["job"]; self.wk.post("/api/v1/worker/claim", {})
+        if lines: self.wk.post("/api/v1/worker/runtime/progress", {"job": jid, "lines": list(lines)})
+        self.wk.post("/api/v1/worker/runtime/result", {"job": jid, "ok": True, "variant": variant, "smoke": {"ok": True, "checks": [{"name": "python_torch", "ok": True}]},
+                                                       "restart": restart, "system": self.sysb(variant, cuda)})
+        return jid
+
+    def test_cpu_fallback_with_gpu_is_degraded_with_reason_and_alert(self):
+        self.install(lines=["variante choisie : cpu (pilote NVIDIA 566 trop ancien (torch 2.15.0 exige cu132, pilote >= 580) : mettez a jour le pilote NVIDIA pour utiliser le GPU : repli CPU explicite)"])
+        j = self.view()["job"]; self.assertEqual(j["status"], "degraded")
+        for s in ("RTX 3050", "566.14", "CPU", "pilote NVIDIA 566 trop ancien", "mettez a jour le pilote"): self.assertIn(s, j["warning"])
+        ev = self.events("runtime_install_degraded"); self.assertEqual(len(ev), 1); self.assertEqual(ev[0]["attention"], 1); self.assertEqual(self.events("runtime_install_ok"), [])
+        st = [w for w in self.adm.get("/api/v1/workers") if w["id"] == self.wid][0]; self.assertEqual(st["runtime_job"]["status"], "degraded"); self.assertIn("566.14", st["runtime_job"]["warning"])
+        al = [a for a in self.adm.get("/api/v1/alerts")["alerts"] if a["key"] == "attention:runtime_install_degraded"]
+        self.assertEqual(len(al), 1); self.assertIn("RTX 3050", al[0]["detail"]); self.assertTrue(al[0]["advice"])
+
+    def test_explicit_cpu_or_no_gpu_stays_done(self):
+        self.install(requested="cpu"); self.assertEqual(self.view()["job"]["status"], "done")
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cpu", False)})
+        GPU, self.GPU = self.GPU, None
+        try:
+            jid = self.adm.post(f"/api/v1/x/runtime/{self.wid}/install", {})["job"]["job"]; self.wk.post("/api/v1/worker/claim", {})
+            self.wk.post("/api/v1/worker/runtime/result", {"job": jid, "ok": True, "variant": "cpu", "smoke": {"ok": True}, "system": {"runtime": {"present": True}, "gpus": []}})
+            self.assertEqual(self.view()["job"]["status"], "done")
+        finally: self.GPU = GPU
+
+    def test_worker_not_back_after_restart_is_flagged(self):
+        jid = self.install(requested="cu132", variant="cu132", cuda=True); self.assertEqual(self.view()["job"]["status"], "done")
+        X.tick(self.app); self.assertEqual(self.view()["job"]["status"], "done")                                   # encore dans le delai
+        j = self.app.store.kv_get("rt.job." + jid); j["finished"] -= X.RETURN_S + 1; self.app.store.kv_set("rt.job." + jid, j)
+        X.tick(self.app); j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("reconnecte", j["warning"]); self.assertIn("stop --force", j["warning"])
+        self.assertEqual(len(self.events("runtime_install_degraded")), 1); X.tick(self.app); self.assertEqual(len(self.events("runtime_install_degraded")), 1)   # une seule alerte
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cu132", True)})
+        j = self.view()["job"]; self.assertTrue(j["returned"]); self.assertIn("revenu", j["note"]); self.assertEqual(self.app.store.kv_get("rt.await", {}), {})
+
+    def test_back_on_other_runtime_or_without_cuda_is_flagged(self):
+        self.install(requested="cu132", variant="cu132", cuda=True)
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cpu", False)})
+        j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("« cpu »", j["warning"])
+        self.install(requested="cu132", variant="cu132", cuda=True)
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cu132", False)})
+        j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("ne voit pas le GPU", j["warning"])
+        self.install(requested="cu132", variant="cu132", cuda=True)
+        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cu132", True)})
+        j = self.view()["job"]; self.assertEqual(j["status"], "done"); self.assertTrue(j["returned"])
+
+    def test_gpu_unused_alert(self):
+        hw = {"cores": 22, "ram_gb": 31.7, "os": "Windows 11", "gpus": [self.GPU], "torch": True, "torch_version": "2.15.0+cpu", "cuda": False}
+        self.wk.post("/api/v1/worker/hello", {"hw": hw, "agent": "3.2"})
+        al = [a for a in self.adm.get("/api/v1/alerts")["alerts"] if a["key"] == f"gpu_unused:{self.wid}"]
+        self.assertEqual(len(al), 1); self.assertIn("566.14", al[0]["detail"]); self.assertIn("pilote", al[0]["advice"])
+        self.wk.post("/api/v1/worker/hello", {"hw": {**hw, "cuda": True, "torch_version": "2.15.0+cu132"}, "agent": "3.2"})
+        self.assertFalse([a for a in self.adm.get("/api/v1/alerts")["alerts"] if a["key"].startswith("gpu_unused")])
+
+
+class WorkerCpuFallback(unittest.TestCase):
+    def test_supervisor_status_never_says_ready_without_worker(self):
+        from unittest import mock
+        from distributed.exe import core, supervisor as SV
+        d = _tmp("ofsi_sv_")
+        try:
+            home = core.Home(d); home.ensure()
+            probe = lambda p: p.name == "supervisor.lock"                                                    # superviseur vivant, worker sans verrou
+            with mock.patch.object(SV, "_lock_probe", probe):
+                SV.write_state(home, state="ready", worker_pid=123); self.assertEqual(SV.status(home)["state"], "starting")
+                st = SV.read_state(home); st["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() - 600)); core.write_json_atomic(home.supervisor_dir / SV.STATE, st)
+                s = SV.status(home); self.assertEqual(s["state"], "worker-absent"); self.assertIn("stop --force", s["reason"]); self.assertFalse(s["worker_ok"])
+            with mock.patch.object(SV, "_lock_probe", lambda p: True): self.assertEqual(SV.status(home)["state"], "ready")
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+
+class WorkerSideFallback(WorkerSide):
+    def test_auto_choice_falls_back_to_cpu_with_gpu_reports_warning(self):
+        self.w.hw["gpus"] = [NoFalseSuccess.GPU]
+        jid = self.adm.post(f"/api/v1/x/runtime/{self.wid}/install", {})["job"]["job"]
+        self.w.rt.factory = self.factory(); self.w.rt.chooser = lambda proxy="": {"variant": "cpu", "reason": "pilote NVIDIA 566 trop ancien (torch 2.15.0 exige cu132, pilote >= 580)"}
+        self.w.on_command(self.wk.post("/api/v1/worker/claim", {}))
+        self.wait(lambda: self.view()["job"]["status"] not in X.ACTIVE)
+        j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("566", j["warning"]); self.assertIn("pilote NVIDIA 566 trop ancien", j["result"]["reason"])
+        self.assertIn("ATTENTION", "\n".join(j["log"]))

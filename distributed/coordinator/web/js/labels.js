@@ -22,6 +22,7 @@ export const EVENTS = {
   lease_expired: ['Bail expiré', 'warn', 'warn'], disk_low: ['Disque presque plein', 'warn', 'warn'], storage_full: ['Stockage plein', 'warn', 'err'], publish_error: ['Erreur de publication', 'warn', 'warn'], publish_conflict: ['Conflit de publication', 'warn', 'warn'],
   new_checkpoint: ['Nouveau checkpoint', 'box', 'info'], new_best_metric: ['Nouveau meilleur score', 'bolt', 'ok'], new_champion: ['Nouveau champion', 'bolt', 'ok'], regression: ['Régression détectée', 'warn', 'err'], stagnation: ['Stagnation', 'pulse', 'warn'],
   version_uploaded: ['Version déposée', 'box', ''], version_approved: ['Version approuvée', 'check', 'ok'], version_revoked: ['Version révoquée', 'x', 'warn'], decision: ['Décision d’attribution', 'tasks', ''], experiment_created: ['Expérience créée', 'flask', ''],
+  runtime_install_requested: ['Installation du moteur demandée', 'refresh', 'info'], runtime_install_ok: ['Moteur installé', 'check', 'ok'], runtime_install_degraded: ['Moteur installé avec réserve', 'warn', 'warn'], runtime_install_failed: ['Installation du moteur en échec', 'warn', 'err'],
   enroll_token_created: ['Jeton d’enrôlement créé', 'user', ''], artifact_gc: ['Nettoyage du stockage', 'trash', ''], promotion_refused: ['Promotion refusée', 'warn', 'warn'],
 };
 export const eventInfo = e => EVENTS[e.type] || [e.type.replaceAll('_', ' '), 'info', e.severity === 'error' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : ''];

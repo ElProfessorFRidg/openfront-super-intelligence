@@ -153,11 +153,16 @@ class RemoteInstall:
                 try: ch = chooser(run_cfg.get("proxy", "") if run_cfg.get("proxy") != "none" else "")
                 except TypeError: ch = chooser()                         # selecteur de test sans argument
                 variant = ch["variant"]; self.log(f"variante choisie : {variant} ({ch.get('reason', '')})")
+                res["reason"] = str(ch.get("reason", ""))[:300]
             res["variant"] = variant; self._flush(variant=variant)
             ins = factory(home, variant, run_cfg, self.log)
             if j["repair"] and getattr(ins, "meta", None): r = ins.repair()
             else: r = ins.install(force=j["repair"])
             res.update(ok=bool(r.get("ok")), smoke=r.get("smoke") or (r.get("verify") or {}), steps=r.get("steps", []))
+            if res["ok"] and variant == "cpu" and j["variant"] != "cpu" and (self.w.hw or {}).get("gpus"):      # repli CPU sur un PC avec GPU NVIDIA : pas un succes complet
+                g = self.w.hw["gpus"][0]
+                res["warning"] = (f"GPU {g.get('name', 'NVIDIA')} (pilote {g.get('driver', '?')}) present mais PyTorch installe en CPU : {res.get('reason') or 'raison inconnue'}")[:600]
+                self.log("ATTENTION : " + res["warning"])
             if r.get("repaired") is not None: self.log("etapes refaites : " + (", ".join(r["repaired"]) or "aucune (runtime sain)"))
             if not res["ok"]:
                 bad = [c for c in (res["smoke"] or {}).get("checks", []) if not c.get("ok")]

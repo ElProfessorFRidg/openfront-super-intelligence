@@ -168,7 +168,8 @@ def _already_installed(home):
             print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ
     else: _resume_gpu(home, cfg)                            # CPU pret mais GPU attendu et absent (fenetre fermee pendant l'etape 2) : reprise en arriere-plan
     s = sup.status(home)
-    if s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
+    if s["running"] and s.get("state") == "worker-absent": print(f"  Worker      : NE TOURNE PAS (superviseur actif, worker absent) - {s.get('reason', '')}")
+    elif s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
     else:
         r = sup.start_background(home)
         print("  Worker      : " + ("demarre a l'instant." if r.get("ok") else "NON demarre - " + str(r.get("error", "?"))))

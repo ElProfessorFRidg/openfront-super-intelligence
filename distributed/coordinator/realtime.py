@@ -100,6 +100,9 @@ class Conn:
 
 # ------------------------------------------------------------------ aide a la lecture des evenements
 EVENT_HELP = {
+    "runtime_install_degraded": ("Le moteur a été installé et testé, mais pas comme attendu (repli CPU malgré un GPU, worker non revenu après le redémarrage, autre runtime utilisé).",
+                                 "Ouvrez Machines → Moteur : la réserve indique la cause et quoi faire (ex. mettre à jour le pilote NVIDIA puis réinstaller en variante automatique)."),
+    "runtime_install_failed": ("L'installation ou la réparation du moteur a échoué sur la machine.", "Ouvrez Machines → Moteur pour l'erreur et le journal ; corrigez puis relancez « Réparer »."),
     "task_failed": ("La tâche a échoué sur la machine.", "Ouvrez la tâche puis ses journaux ; relancez (même configuration, nouvelle tentative) après correction."),
     "lease_expired": ("La machine n'a plus donné signe de vie pendant la tâche (coupure réseau, veille, arrêt).", "Vérifiez la machine ; la tâche repart d'un checkpoint sur un autre PC."),
     "worker_offline": ("Le coordinateur ne reçoit plus de battement de cœur de cette machine.", "Vérifiez réseau, veille et alimentation du PC ; OFSI-Connect permet de diagnostiquer."),
@@ -184,6 +187,12 @@ def alerts(app, now=None):
         if not w["online"] and w["last_seen"] and now - w["last_seen"] < 86400:
             add(f"worker_offline:{w['id']}", "warning" if now - w["last_seen"] < 3600 else "info", f"{w['name']} hors ligne", f"Dernier signe il y a {int((now - w['last_seen']) // 60)} min.", *EVENT_HELP["worker_offline"], since=w["last_seen"])
         lv = w.get("live") or {}
+        hw = w.get("hw") or {}; lim = w.get("limits") or {}
+        if w["online"] and hw.get("gpus") and hw.get("torch") and hw.get("cuda") is False and lim.get("use_gpu") is not False:     # GPU present mais calcul en CPU
+            g = hw["gpus"][0]
+            add(f"gpu_unused:{w['id']}", "warning", f"GPU inutilisé sur {w['name']}", f"{g.get('name', 'GPU NVIDIA')}" + (f" (pilote {g['driver']})" if g.get("driver") else "") + f" présent, mais PyTorch {hw.get('torch_version', '?')} tourne en CPU.",
+                "Runtime installé en variante CPU (pilote NVIDIA trop ancien pour les roues CUDA publiées, GPU éteint au démarrage, ou installation CPU forcée).",
+                "Mettez à jour le pilote NVIDIA puis Machines → Moteur → Installer (variante automatique). Le CUDA Toolkit seul ne suffit pas : seul le pilote compte.")
         if w["online"] and lv.get("disk_free_gb") is not None and lv["disk_free_gb"] < 5: add(f"disk:{w['id']}", "error" if lv["disk_free_gb"] < 2 else "warning", f"Disque presque plein sur {w['name']}", f"{lv['disk_free_gb']} Go libres.", *EVENT_HELP["disk_low"])
         if w["online"] and lv.get("ram_avail_gb") is not None and lv["ram_avail_gb"] < 1: add(f"ram:{w['id']}", "warning", f"Mémoire faible sur {w['name']}", f"{lv['ram_avail_gb']} Go disponibles.", "Trop de programmes ou de moteurs en parallèle.", "Fermez des applications ou réduisez les limites locales.")
     s = st["storage"]
@@ -196,7 +205,12 @@ def alerts(app, now=None):
     pub = st.get("publish", {})
     if pub.get("failed") or pub.get("error"): add("publish", "warning", "Publication GitHub en erreur", json.dumps(pub), *EVENT_HELP["publish_error"])
     att = app.store.q("SELECT type, COUNT(*) n, MIN(t) t0 FROM events WHERE attention=1 AND acked=0 AND type NOT IN ('task_failed') GROUP BY type")
-    for a in att: add(f"attention:{a['type']}", "warning", f"{a['n']} événement(s) à traiter : {a['type']}", "", *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
+    for a in att:
+        last = app.store.q("SELECT data FROM events WHERE attention=1 AND acked=0 AND type=? ORDER BY seq DESC LIMIT 1", (a["type"],))
+        try: d = json.loads(last[0]["data"]) if last and isinstance(last[0]["data"], str) else ((last[0]["data"] or {}) if last else {})
+        except (ValueError, TypeError, KeyError): d = {}
+        detail = str((d or {}).get("warning") or (d or {}).get("message") or (d or {}).get("error") or "")[:300] if isinstance(d, dict) else ""
+        add(f"attention:{a['type']}", "warning", f"{a['n']} événement(s) à traiter : {a['type']}", detail, *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
     rank = {"error": 0, "warning": 1, "info": 2}; out.sort(key=lambda a: (rank.get(a["severity"], 3), -(a["since"] or 0)))
     return {"t": now, "alerts": out, "counts": {k: sum(1 for a in out if a["severity"] == k) for k in ("error", "warning", "info")}}
 

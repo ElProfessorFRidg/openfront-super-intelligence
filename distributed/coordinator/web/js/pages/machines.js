@@ -32,7 +32,7 @@ export async function openMachine(id) {
   const hw_el = d.el.querySelector('[data-hwh]'); if (hw_el) hwPanel(hw_el, id, 24);
 }
 /* ---------- moteur (runtime) : statut reel rapporte par la machine, installation / reparation a distance, journal en direct ---------- */
-const RT_LABEL = { pending: ['En attente de la machine', 'warn'], sent: ['Transmise à la machine', 'warn'], running: ['Installation en cours', 'warn'], done: ['Terminée', 'ok'], failed: ['Échec', 'err'], refused: ['Refusée par la machine', 'err'], expired: ['Expirée (machine muette)', 'err'], cancelled: ['Annulée', ''] };
+const RT_LABEL = { pending: ['En attente de la machine', 'warn'], sent: ['Transmise à la machine', 'warn'], running: ['Installation en cours', 'warn'], done: ['Terminée', 'ok'], degraded: ['Terminée avec réserve', 'warn'], failed: ['Échec', 'err'], refused: ['Refusée par la machine', 'err'], expired: ['Expirée (machine muette)', 'err'], cancelled: ['Annulée', ''] };
 const RT_STEPS = [['venv', 'Python'], ['pip', 'PyTorch'], ['node', 'Node'], ['engine', 'Moteur'], ['npm', 'Dépendances']];
 export async function runtimeInstall(id, { variant = '', repair = false } = {}) {
   const w = state.status.workers.find(x => x.id === id); if (!w) return false;
@@ -40,7 +40,7 @@ export async function runtimeInstall(id, { variant = '', repair = false } = {}) 
   const text = (repair ? 'Le worker vérifie chaque étape du runtime et refait seulement celles qui sont défectueuses (sinon tout est réinstallé), puis lance un test réel.' : 'Le worker installe le runtime dans son dossier : Python isolé, PyTorch ' + (variant || 'adapté au pilote NVIDIA (automatique)') + ', Node et le moteur OpenFront (plusieurs Go possibles avec CUDA), puis lance un test réel.')
     + ' Refusé si une tâche tourne : mettez d’abord le PC en pause. Pendant l’installation le PC ne prend aucune tâche ; en cas de succès le worker redémarre pour utiliser le nouveau runtime.';
   if (!(await confirmDialog({ title: (repair ? 'Réparer le moteur · ' : 'Installer le moteur · ') + w.name, text, ok: repair ? 'Réparer' : 'Installer' }))) return false;
-  try { const r = await api('/api/v1/x/runtime/' + encodeURIComponent(id) + '/install', { variant, repair }); toast(r.message || 'Demande envoyée.', 'ok'); return true } catch (e) { toast(e.message, 'err'); return false }
+  try { const r = await api('/api/v1/x/runtime/' + encodeURIComponent(id) + '/install', { variant, repair }); toast(r.message || 'Demande envoyée. Le résultat réel (GPU utilisé ou non, retour du worker) s’affichera ici et dans les alertes.', 'ok'); return true } catch (e) { toast(e.message, 'err'); return false }
 }
 function rtSystem(s) {
   if (!s) return h`<p class="sub">Aucun statut système reçu de cette machine : agent antérieur à 1.8 (mettez à jour le worker).</p>`;
@@ -64,7 +64,8 @@ function rtJob(j) {
   if (!j) return h`<p class="sub">Aucune installation demandée depuis le tableau de bord.</p>`;
   const [lb, k] = RT_LABEL[j.status] || [j.status, ''], si = RT_STEPS.findIndex(x => x[0] === j.step), res = j.result || {};
   return h`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="badge ${k}" data-rt-status="${j.status}">${lb}</span><span class="sub">${j.repair ? 'réparation' : 'installation'} · ${j.variant || 'variante automatique'} · demandée ${ago(j.created)}${j.note ? ' · ' + j.note : ''}</span></div>
-    <div class="row" style="gap:4px;flex-wrap:wrap;margin:8px 0">${RT_STEPS.map(([s, l], i) => h`<span class="badge ${j.status === 'done' || i < si ? 'ok' : i === si ? (j.status === 'running' ? 'info' : 'err') : ''}">${l}</span>`)}</div>
+    <div class="row" style="gap:4px;flex-wrap:wrap;margin:8px 0">${RT_STEPS.map(([s, l], i) => h`<span class="badge ${j.status === 'done' || j.status === 'degraded' || i < si ? 'ok' : i === si ? (j.status === 'running' ? 'info' : 'err') : ''}">${l}</span>`)}</div>
+    ${j.warning ? h`<div class="card" style="border-color:var(--warn)" data-rt-warning><b class="warn">À traiter</b><p style="margin:4px 0 0;overflow-wrap:anywhere">${j.warning}</p></div>` : ''}
     ${j.error ? h`<div class="card" style="border-color:var(--err)"><b class="err">Erreur</b><pre class="json" style="white-space:pre-wrap">${j.error}</pre></div>` : ''}
     ${res.smoke ? h`<p class="sub">Test réel : ${res.smoke.ok ? 'OK' : 'en échec'} — ${(res.smoke.checks || []).map(c => c.name + (c.ok ? ' ✓' : ' ✗ ' + (c.detail || ''))).join(' · ')}</p>` : ''}
     <div class="sub">Journal (${j.lines_total || 0} lignes reçues, ${(j.log || []).length} affichées)</div><pre class="json" data-rtlog style="max-height:360px;white-space:pre-wrap">${(j.log || []).join('\n') || '—'}</pre>`;
@@ -80,7 +81,7 @@ export async function openRuntime(id) {
     if (!alive) return; const j = V.job, act = j && ['pending', 'sent', 'running'].includes(j.status), pre = d.body.querySelector('[data-rtlog]'), stick = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
     const had = d.el.contains(document.activeElement);
     d.body.innerHTML = String(h`<div class="card"><div class="card-h"><h3>Statut rapporté par la machine</h3></div>${rtSystem(V.system)}</div><div class="card"><div class="card-h"><h3>Installation / réparation</h3></div>${rtJob(j)}</div>
-      ${V.history.length ? h`<div class="card"><div class="card-h"><h3>Précédentes</h3></div>${V.history.map(x => h`<div class="sub">${ago(x.created)} · ${(RT_LABEL[x.status] || [x.status])[0]} · ${x.variant || 'auto'}${x.error ? ' · ' + x.error.slice(0, 120) : ''}</div>`)}</div>` : ''}`);
+      ${V.history.length ? h`<div class="card"><div class="card-h"><h3>Précédentes</h3></div>${V.history.map(x => h`<div class="sub">${ago(x.created)} · ${(RT_LABEL[x.status] || [x.status])[0]} · ${x.variant || 'auto'}${x.error ? ' · ' + x.error.slice(0, 120) : ''}${x.warning ? ' · ' + x.warning.slice(0, 120) : ''}</div>`)}</div>` : ''}`);
     const p2 = d.body.querySelector('[data-rtlog]'); if (p2 && stick) p2.scrollTop = p2.scrollHeight;
     const foot = String(h`<div class="row admin-only" style="gap:8px;flex-wrap:wrap;width:100%;align-items:center">${act ? (j.status !== 'running' ? h`<button class="btn" data-rtc>Annuler la demande</button>` : h`<span class="sub">Installation en cours sur la machine (actualisé toutes les ~2,5 s)</span>`) : h`<label class="sub">Variante <select data-rtv><option value="">automatique (pilote NVIDIA)</option>${V.variants.map(v => h`<option value="${v}">${v}</option>`)}</select></label><button class="btn" data-rti="1">Réparer</button><button class="btn pri" data-rti="0">Installer le moteur</button>`}</div>`);
     if (foot !== d.footer.dataset.html) { d.footer.innerHTML = foot; d.footer.dataset.html = foot }
