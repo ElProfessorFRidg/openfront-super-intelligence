@@ -138,6 +138,13 @@ def main():
                             pass
                     k = arms.index(cur) + 1
                     st["run"] = {"name": f"{exp} éval {a}", "done": vals(last, i), "total": total, "rate": max(rate, 0), "unit": "parties", "per": "/h"}
+                    if rate > 0:
+                        # expected end, at the current rate: this arm, then all arms (the verdict follows)
+                        t_last = datetime.strptime(last[0], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp()
+                        left_arm = total - vals(last, i)
+                        left_all = sum(max(total - vals(last, j), 0) for j, _ in arms)
+                        st["run"]["eta"] = int((t_last + left_arm / rate * 3600) * 1000)
+                        st["run"]["end"] = int((t_last + left_all / rate * 3600) * 1000)
                     st["step"] = cut(f"{exp} · éval {a} ({k}/{len(arms)})", 32)
 
     # journal
