@@ -36,14 +36,13 @@ def lock_for_variant(text, variant):
 def torch_index(variant): return f"https://download.pytorch.org/whl/{variant}"
 
 
-def nvidia_gpus():
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, **hidden_kwargs())
-    except (OSError, subprocess.SubprocessError): return []
+def nvidia_gpus(retries=2):
+    """GPU NVIDIA utilisables (nvidia-smi : PATH, System32, NVSMI, DriverStore ; nouvelles tentatives si le GPU est en veille / eteint / pilote en
+    chargement, voir worker/hw.smi_query)."""
+    from distributed.worker import hw as HW
+    rows, _st = HW.smi_query("name,driver_version,compute_cap", retries=retries)
     out = []
-    if r.returncode != 0: return out
-    for l in r.stdout.strip().splitlines():
-        p = [x.strip() for x in l.split(",")]
+    for p in rows:
         if len(p) >= 2:
             try: drv = float(p[1].split(".")[0] + "." + (p[1].split(".")[1] if "." in p[1] else "0"))
             except ValueError: continue
@@ -277,7 +276,8 @@ class Installer:
         if reuse: self.log(f"     PyTorch {reuse[1]} deja installe dans {reuse[0]} : reutilise (aucun telechargement de PyTorch)")
         py = self.base_python or bundled or (reuse[0] if reuse else None) or _pick_python(self.home, self.cfg) or self._standalone_python()
         if not py and core.IS_WINDOWS and not self.cfg.get("no_auto_python"): py = self._install_python_windows()      # aucun Python : installe automatiquement
-        if not py: raise RuntimeError("aucun Python >= 3.11 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
+        from distributed.exe import setupx as _sx
+        if not py: raise RuntimeError(f"aucun Python >= {_sx.MIN_PY[0]}.{_sx.MIN_PY[1]} 64 bits trouve : installer Python, fournir un bundle contenant python/<archive> (bundle-build --python-archive), ou python_url + python_sha256 dans worker.json")
         if self.p.venv.exists(): shutil.rmtree(self.p.venv)
         self.p.root.mkdir(parents=True, exist_ok=True)
         _run([py, "-m", "venv", *(["--system-site-packages"] if reuse else []), str(self.p.venv)], env=self._env(), log=self.log)
@@ -512,7 +512,7 @@ class Installer:
         return {"ok": res["ok"], "variant": self.variant, "root": str(self.p.root), "steps": done, "smoke": res}
 
     def _step_healthy(self, s):
-        return {"venv": self.p.py.exists(), "pip": self.p.py.exists(), "node": self.p.node_bin.exists() and bool(self.p.npm_cli()), "engine": (self.p.engine / "package.json").exists(), "npm": (self.p.engine / "node_modules").is_dir()}[s]
+        return {"venv": self.p.py.exists() and venv_python_ok(self.p.venv), "pip": self.p.py.exists() and venv_python_ok(self.p.venv), "node": self.p.node_bin.exists() and bool(self.p.npm_cli()), "engine": (self.p.engine / "package.json").exists(), "npm": (self.p.engine / "node_modules").is_dir()}[s]
 
     def smoke(self):
         """Tests REELS : Python/numpy/torch (calcul CPU, et GPU si variante CUDA), Node, tsx du moteur. Un echec GPU est signale (repli CPU conseille), jamais masque."""
@@ -615,6 +615,19 @@ def torch_dist_versions(python):
             for d in sp.glob("torch-*.dist-info"):
                 out.append(d.name[len("torch-"):-len(".dist-info")])
     return out if found_site else None
+
+
+def venv_python_ok(venv):
+    """Le venv a-t-il ete cree avec un Python assez recent pour le verrou ? (pyvenv.cfg, sans lancer Python). Un venv 3.11 d'une installation
+    precedente ratee est refait avec le bon Python au lieu d'echouer encore sur pip. Inconnu -> True."""
+    from distributed.exe import setupx
+    try:
+        for l in (pathlib.Path(venv) / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace").splitlines():
+            k, _, v = l.partition("=")
+            if k.strip().lower() in ("version", "version_info"):
+                return tuple(int(x) for x in v.strip().split(".")[:2]) >= setupx.MIN_PY
+    except (OSError, ValueError): pass
+    return True
 
 
 def _pick_python(home, cfg):

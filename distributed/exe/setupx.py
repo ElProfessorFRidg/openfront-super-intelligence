@@ -5,7 +5,7 @@ from distributed.common.protocol import hidden_kwargs
 from distributed.exe import core
 from distributed.worker import hw as HW
 
-MIN_PY = (3, 11)                       # torch 2.15 (verrou) n est publie qu a partir de Python 3.11 (verifie sur download.pytorch.org)
+MIN_PY = (3, 12)                       # verrou : networkx 3.7 exige Python >= 3.12 (torch 2.15 : >= 3.11) ; un Python 3.11 du PC faisait echouer pip (retour d'un vrai PC Windows) -> Python 3.13 installe automatiquement a la place
 MIN_DISK_GB = 5.0
 
 
@@ -163,7 +163,7 @@ def inventory(home, cfg=None, deep=False):
     inv = {"python": {"found": bool(good), "selected": good, "candidates": pys},
            "node": {"found": bool(node_v), "path": node, "version": node_v},
            "engine": {"found": eng_ok, "detail": eng_why},
-           "gpus": HW.gpus() if shutil.which("nvidia-smi") else [],
+           "gpus": HW.gpus(),
            "runtime_root": runtime}
     if good:
         t = HW.probe_python(good["path"], cwd=runtime or None) if deep else {}
@@ -181,13 +181,15 @@ def check(home, cfg=None, deep=False):
     def add(name, ok, level, detail, fix=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "fix": fix})
     add("config", bool(cfg.get("coordinator")), "error", "worker.json " + ("present" if home.config.exists() else "absent") + (f", coordinateur {core.redact_url(cfg['coordinator'])}" if cfg.get("coordinator") else ", coordinateur non renseigne"),
         "ofsi setup --url https://... --yes (le jeton est saisi localement)")
-    add("python", inv["python"]["found"], "error", (inv["python"]["selected"] or {}).get("version", "aucun Python >= 3.10 64 bits utilisable"), "Installer Python 3.10+ ou fournir un runtime (runtime_root)")
+    add("python", inv["python"]["found"], "error", (inv["python"]["selected"] or {}).get("version", "aucun Python >= %d.%d 64 bits utilisable" % MIN_PY), "Installer Python %d.%d+ ou" % MIN_PY + " fournir un runtime (runtime_root)")
     add("node", inv["node"]["found"], "warn", inv["node"]["version"] or "Node absent (requis pour le moteur OpenFront)", "Lancer le setup du runtime (--install-runtime) ou fournir OFSI_NODE")
     add("engine", inv["engine"]["found"], "warn", inv["engine"]["detail"] or "moteur OpenFront present", "Lancer le setup du runtime (--install-runtime)")
     add("disk", inv["system"]["disk_free_gb"] >= MIN_DISK_GB, "warn", f"{inv['system']['disk_free_gb']} Go libres", f"Liberer au moins {MIN_DISK_GB} Go")
     add("ram", inv["system"]["ram_gb"] >= 4, "warn", f"{inv['system']['ram_gb']} Go", "Au moins 4 Go recommandes")
     if inv["gpus"]: add("gpu", True, "info", ", ".join(g.get("name", "?") for g in inv["gpus"]))
-    else: add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU")
+    else:
+        gs = HW.gpu_state(retries=0) if deep else {"state": "absent"}
+        add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU" if gs.get("state") == "absent" else gs.get("message", "") + " (calcul CPU en attendant)")
     add("cpu_variant", True, "info", "CUDA" if (inv.get("torch") or {}).get("cuda") else "CPU")
     blocking = [i for i in items if not i["ok"] and i["level"] == "error"]
     degraded = [i for i in items if not i["ok"] and i["level"] == "warn"]
@@ -375,6 +377,13 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
         ch = runtime.choose_variant(log=say, proxy=proxy); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
+        if v == "cpu" and not ch["reason"].startswith("pilote"):
+            try:
+                gs = HW.gpu_state(retries=0)
+                if gs.get("state") not in ("absent", "ok"):
+                    say(f"     GPU : {gs['message']}")
+                    say("     Le worker reverifie le GPU toutes les 10 minutes : des qu'il repond, PyTorch GPU est installe en arriere-plan et le worker bascule tout seul.")
+            except Exception: pass
     else: v = variant
     def run_one(var, title):
         say(f"\n  === {title} : runtime {var} ===")
