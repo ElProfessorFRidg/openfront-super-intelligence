@@ -79,22 +79,42 @@ def main():
     st["run"] = None
     st["hist"] = []
 
-    # live telemetry
-    etats = [f for f in files if re.match(r"reports/[^/]+_telemetrie/ETAT\.md$", f)]
-    exp = None
-    if etats:
-        live = max(etats, key=lambda f: ctime(ref, f))
-        st["live"] = f"{branch}/{live}"
-        etat = show(ref, live) or ""
-        exp = (re.search(r"Télémétrie (E\d+)", etat) or [None, None])[1]
-        actif = "Pipeline actif : **oui**" in etat
-        fresh = datetime.now(timezone.utc).timestamp() - ctime(ref, live) < 3 * 3600
-        st["state"] = "run" if actif and fresh else "idle"
-        rows = re.findall(r"^\|\s*([\w-]+)\s*\|\s*(\d+)\s*/\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(oui|non)\s*\|", etat, re.M)
-        errs = sum(int(r[3]) for r in rows)
-    else:
-        st.pop("live", None)
-        rows, errs = [], 0
+    # live telemetry: the newest telemetry file of any experiment, whatever its format
+    # (reports/eX_telemetrie/ETAT.md for the E runs, reports/<exp>/telemetrie.md for D1 and later)
+    st.pop("live", None)  # the widget now reads everything from this file
+    teles = [f for f in files if re.match(r"reports/[^/]+(_telemetrie/ETAT|/telemetrie)\.md$", f)]
+    exp, errs, tele_now = None, 0, None
+    if teles:
+        live = max(teles, key=lambda f: ctime(ref, f))
+        txt = show(ref, live) or ""
+        t_live = ctime(ref, live)
+        st["at"] = datetime.fromtimestamp(t_live, timezone.utc).isoformat()
+        fresh = datetime.now(timezone.utc).timestamp() - t_live < 3 * 3600
+        folder = live.split("/")[1]
+        exp = (re.search(r"Télémétrie (\w+)", txt) or [None, None])[1] or folder.split("_")[0].upper()
+        if "Pipeline actif" in txt:
+            # E-run format: one row per arm with valid / planned games
+            actif = "Pipeline actif : **oui**" in txt
+            st["state"] = "run" if actif and fresh else "idle"
+            rows = re.findall(r"^\|\s*([\w-]+)\s*\|\s*(\d+)\s*/\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(oui|non)\s*\|", txt, re.M)
+            errs = sum(int(r[3]) for r in rows)
+            cur = next((r for r in rows if r[5] == "non"), rows[-1] if rows else None)
+            if cur:
+                rate = float((re.search(r"Débit[^:\n]*:\s*([\d.]+)", txt) or [0, 0])[1] or 0)
+                st["run"] = {"name": f"{exp} {cur[0]}"[:20], "done": int(cur[1]), "total": int(cur[2]), "rate": round(rate), "unit": "parties", "per": "/h"}
+                tele_now = f"{exp} : {sum(r[5] == 'oui' for r in rows)}/{len(rows)} bras finis"
+        else:
+            # generic format: a markdown table, one row per check, the newest last
+            lines = [l for l in txt.splitlines() if l.startswith("|") and not re.match(r"^\|\s*-", l)]
+            head = [c.strip() for c in lines[0].strip("|").split("|")] if lines else []
+            rows = [[c.strip() for c in l.strip("|").split("|")] for l in lines[1:] if re.match(r"^\|\s*\d{4}-", l)]
+            st["state"] = "run" if fresh else "idle"
+            if rows and head:
+                last = rows[-1]
+                stage = last[1] if len(last) > 1 else ""
+                nums = [f"{h} {v}" for h, v in zip(head[2:], last[2:]) if v.isdigit() and v != "0" and "erreur" not in h.lower()]
+                errs = sum(int(v) for h, v in zip(head, last) if "erreur" in h.lower() and v.isdigit())
+                tele_now = f"{exp} : {stage}" + (" · " + " · ".join(nums[:2]) if nums else "")
 
     # journal
     journal = show(ref, "docs/JOURNAL.md") or ""
@@ -107,7 +127,9 @@ def main():
             st["phase"] = cut(f"{exp} : {topic}", 48)
         else:
             st["phase"] = cut(heads[-1], 48)
-    nxt = re.findall(r"(?:Prochaine étape|Suite)[^:\n]*:\s*([^\n]+)", journal)
+    if tele_now:
+        st["now"] = cut(tele_now, 60)
+    nxt =re.findall(r"(?:Prochaine étape|Suite)[^:\n]*:\s*([^\n]+)", journal)
     if nxt:
         txt = re.sub(r"\([^)]*\)", "", nxt[-1])
         parts = re.split(r",?\s+puis\s+|\s*;\s*|\.\s+|\s+et\s+(?=lancer)", txt)

@@ -3,8 +3,14 @@ name: Widget status
 # Regenerates widget/status.json (read by the iPhone widget "OpenFront IA")
 # from the most active branch: journal, verdicts and live telemetry.
 on:
+  # every push to the pipeline's branch (it has an open pull request into main),
+  # so the widget follows each hourly telemetry commit within a minute or two
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  # backup, in case no pull request is open (GitHub may delay or skip these)
   schedule:
-    - cron: "47 * * * *"   # every hour, after the :35 telemetry check-in
+    - cron: "47 * * * *"
   workflow_dispatch:
 
 permissions:
