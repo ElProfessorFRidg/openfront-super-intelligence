@@ -6,5 +6,5 @@ Comparaison sur `end, win, survit, steps, tick, tuiles_finales, vivants_fin` de 
 
 | machine | worker | it4 | it3 | statut D1 | date (UTC) |
 |---|---|---|---|---|---|
-| cloud-principal (Linux, 4 cœurs, CPU) | w_b820a1a1 | identique | en cours | en attente (it3) | 2026-12-16 22:05 |
+| cloud-principal (Linux, 4 cœurs, CPU) | w_b820a1a1 | identique | identique | **autorisée** | 2026-12-16 22:15 |
 | MSI (Windows, 22 cœurs, éval en CPU) | w_40f01106 | identique | identique | **autorisée** | 2026-12-16 22:05 |
