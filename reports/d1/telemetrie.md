@@ -29,3 +29,4 @@
 | 2026-12-16 21:36 | éval it4 (locale) ; coordinateur : test d'équivalence en cours | 26 | 12 | 40 | 764 | 0 | 0 |
 | 2026-12-16 22:36 | éval it4 locale ; vérification MSI OK (25/25 identiques) ; témoin MSI 22 parallèles en cours | 26 | 12 | 40 | 803 | 0 | 0 |
 | 2026-12-16 23:00 | BASCULE coordinateur : 43 paquets (1 336 graines) ; machines cloud-principal, MSI ; paquets en cours 2 / en file 41 | 26 | 12 | 40 | 824 | 0 | 0 |
+| 2026-12-16 23:36 | coordinateur ; machines cloud-principal, MSI ; paquets faits 5 / en cours 2 / en file 36 | 26 | 12 | 40 | 830 | 38 | 0 |
