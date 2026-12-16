@@ -119,11 +119,16 @@ def main():
                 errs = sum(int(v) for h, v in zip(head, last) if "erreur" in h.lower() and v.isdigit())
                 tele_now = f"{exp} : {stage}" + (" · " + " · ".join(nums[:2]) if nums else "")
                 # evaluation arms: "lignes eval it4", "lignes eval it3"... counts only, never outcomes
-                arms = [(i, h.split()[-1]) for i, h in enumerate(head) if re.match(r"lignes eval ", h, re.I)]
+                # one arm per name; extra columns of the same arm (e.g. "lignes eval it4 PC" for another machine) are added up
+                cols = {}
+                for i, h in enumerate(head):
+                    m = re.match(r"lignes eval (\S+)", h, re.I)
+                    if m: cols.setdefault(m[1], []).append(i)
+                arms = [(tuple(ix), a) for a, ix in cols.items()]
                 prereg = show(ref, f"docs/PREREGISTRATION_{exp}.md") or ""
                 tot = re.search(r"([\d  ]+)\s*paires", prereg)
                 total = int(re.sub(r"\D", "", tot[1])) if tot and re.sub(r"\D", "", tot[1]) else 1080
-                vals = lambda r, i: int(r[i]) if i < len(r) and r[i].isdigit() else 0
+                vals = lambda r, ix: sum(int(r[i]) for i in ix if i < len(r) and r[i].isdigit())
                 cur = next(((i, a) for i, a in arms if vals(last, i) < total), None)
                 if cur and vals(last, cur[0]) > 0:
                     i, a = cur
