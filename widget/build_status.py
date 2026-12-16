@@ -8,6 +8,7 @@ It reads the most recently active branch (or WIDGET_BRANCH if set):
 - the newest reports/*/verdict.json        -> wins per cell, reference, maps, open issues
 Fields it cannot find are kept from the previous status.json.
 """
+import collections
 import json
 import os
 import re
@@ -24,9 +25,38 @@ def git(*args):
     return r.stdout if r.returncode == 0 else ""
 
 
+def arms_of(v):
+    """(tested arm, control arm, tested arm kept?, cell key of the tested arm, of the control) from a verdict.
+    The primary key names the arms (primaire_victoires_sans_rupture_vs_complet, primaire_victoires_it4_vs_it3).
+    E verdicts count wins as victoires_bras / victoires_temoin, D1 as victoires_it4 / victoires_it3.
+    The tested arm replaces the control only on success: SUCCES ... or <ARM>_MEILLEUR."""
+    key = next((k for k in v if k.startswith("primaire_victoires_") and "_vs_" in k), "")
+    a, _, b = key[len("primaire_victoires_"):].partition("_vs_")
+    name = lambda x: {"temoin": "témoin", "pression": "sam_pression"}.get(x, x).replace("_", " ")
+    txt = str(v.get("verdict", "")).upper()
+    won = txt.startswith("SUCC") or (bool(a) and txt.startswith(a.upper() + "_MEILLEUR"))
+    cells = cells_of(v)
+    one = next(iter(cells.values()), {})
+    ka, kb = (f"victoires_{a}", f"victoires_{b}") if f"victoires_{a}" in one else ("victoires_bras", "victoires_temoin")
+    return name(a) or "bras", name(b) or "témoin", won, ka, kb
+
+
+def cells_of(v):
+    """Per-cell counts of a verdict: descriptif.cellules (E verdicts) or descriptif itself (D1)."""
+    d = v.get("descriptif") or {}
+    d = d.get("cellules") if isinstance(d.get("cellules"), dict) else d
+    return {k: c for k, c in d.items() if isinstance(c, dict) and c.get("n") and any(x.startswith("victoires_") for x in c)}
+
+
 def show(ref, path):
     r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
+
+
+def seq(x):
+    """Order of the experiments: the E series (E1, E2, ... E6), then the D series (D1, ...) that came after it.
+    File dates cannot order them: several verdicts were re-written on the same day."""
+    return ({"E": 0, "D": 1}.get(x[:1].upper(), 2), int(re.sub(r"\D", "", x) or 0))
 
 
 def ctime(ref, path=None):
@@ -39,6 +69,10 @@ def cut(s, n):
     if len(s) <= n:
         return s
     s = s[: n + 1].rsplit(" ", 1)[0].rstrip(" ,;:(—-'")
+    # rather end at the last clause break than in the middle of the next clause
+    b = max(s.rfind(", "), s.rfind(" ; "), s.rfind(" : "))
+    if b >= n * 0.5:
+        s = s[:b].rstrip(" ,;:")
     while re.search(r"\s(dans|de|du|des|la|le|les|et|à|en|sur|avec|pour|d'|l')$", s):
         s = s.rsplit(" ", 1)[0].rstrip(" ,;:(—-'")
     return s
@@ -202,8 +236,7 @@ def main():
             v = json.loads(show(ref, vf) or "{}")
         except ValueError:
             continue
-        cells = (v.get("descriptif") or {}).get("cellules") or {}
-        cells = {k: c for k, c in cells.items() if isinstance(c, dict) and "victoires_bras" in c and c.get("n")}
+        cells = cells_of(v)
         if not cells:
             continue
         several = len({k.rsplit("-", 1)[0] for k in cells}) > 1
@@ -214,37 +247,48 @@ def main():
             m, b = k.rsplit("-", 1)
             return f"{abbr(m)} {b}" if several else f"{b} bots"
         st["src"] = vf.split("/")[1].split("_")[0].upper()[:4]
-        st["wins"] = [{"d": lab(k)[:10], "w": c["victoires_bras"], "n": c["n"]} for k, c in cells.items()][:4]
-        st["ref"] = [{"d": lab(k)[:10], "w": c.get("victoires_temoin", 0), "n": c["n"]} for k, c in cells.items()][:4]
+        # the ring shows the version KEPT after this verdict (the tested arm only if it won), the white mark the other one
+        bras, temoin, won, ka, kb = arms_of(v)
+        kk, ok_ = (ka, kb) if won else (kb, ka)
+        st["keep"], st["other"] = (bras, temoin) if won else (temoin, bras)
+        st["wins"] = [{"d": lab(k)[:10], "w": c.get(kk, 0), "n": c["n"]} for k, c in cells.items()][:4]
+        st["ref"] = [{"d": lab(k)[:10], "w": c.get(ok_, 0), "n": c["n"]} for k, c in cells.items()][:4]
         maps = {}
         for k, c in cells.items():
             m = maps.setdefault(k.rsplit("-", 1)[0], [0, 0])
-            m[0] += c["victoires_bras"]
+            m[0] += c.get(kk, 0)
             m[1] += c["n"]
         st["maps"] = [{"m": m[:18], "w": w, "n": n} for m, (w, n) in sorted(maps.items(), key=lambda x: -x[1][0] / x[1][1])][:3]
         for name, s in (v.get("secondaires") or {}).items():
-            if isinstance(s, dict) and s.get("rejet_holm") and (s.get("diff_pts") or 0) < 0:
+            # a drop matters only for the version that is kept: the tested arm on success (diff = tested - control)
+            if isinstance(s, dict) and s.get("rejet_holm") and won and (s.get("diff_pts") or 0) < 0:
                 errors.append({"t": cut(f"{name.split('_')[0].capitalize()} en baisse : {str(s['diff_pts']).replace('.', ',')} pt ({vf.split('/')[1].upper()})", 60), "open": True})
         break
-    # outcome split of the source experiment, read with a byte regex (no JSON decoding of the traces)
+    # outcome split of the source experiment, read with a byte regex (no JSON decoding of the traces).
+    # Raw files: reports/<x>/*.json (E) or benchmarks/<x>_*.json (D1); identity checks are left out.
+    # Every outcome is counted, so the boxes add up to n: won, another player won, dead, cut (horizon, timeout, max ticks), other.
     st["split"] = []
     if st.get("src"):
-        d = f"reports/{st['src'].lower()}/"
-        for f in sorted(x for x in files if x.startswith(d) and x.endswith(".json") and "verdict" not in x and "/" not in x[len(d):]):
+        x = st["src"].lower()
+        raws = [f for f in files if f.endswith(".json") and "verdict" not in f and "ident" not in f and "partial" not in f
+                and (re.match(rf"reports/{x}/[^/]+$", f) or re.match(rf"benchmarks/{x}_[^/]+$", f))]
+        for f in sorted(raws):
             raw = (show(ref, f) or "").encode()
-            ends = re.findall(rb'"end":\s*"(\w+)"[^{}]{0,400}?"win":\s*(?:true|false)', raw)
+            ends = [e.decode() for e in re.findall(rb'"end":\s*"(\w+)"[^{}]{0,400}?"win":\s*(?:true|false)', raw)]
             if len(ends) < 50:
                 continue
-            n = len(ends)
-            c = {k: sum(e == k.encode() for e in ends) for k in ("win", "loss_winner_other", "dead")}
-            st["split"].append({"a": cut(f.rsplit("/", 1)[1][:-5].replace("_", " "), 14), "n": n,
-                                "win": c["win"], "other": c["loss_winner_other"], "dead": c["dead"]})
+            c = {"win": 0, "other": 0, "dead": 0, "cut": 0, "else": 0}
+            for e in ends:
+                c[{"win": "win", "winner": "win", "loss_winner_other": "other", "dead": "dead",
+                   "horizon": "cut", "timeout": "cut", "max_ticks": "cut"}.get(e, "else")] += 1
+            lab = re.sub(rf"^{x}_|_n\d+$", "", f.rsplit("/", 1)[1][:-5]).replace("_", " ")
+            st["split"].append({"a": cut(lab, 14), "n": len(ends), **c})
         st["split"] = st["split"][:3]
 
     # every finished experiment: its verdict in a few words
     past = []
     for f in verdicts:
-        m = re.match(r"reports/(e\d+)/verdict\.json$", f)
+        m = re.match(r"reports/([a-z]\d+)/verdict\.json$", f)
         if not m:
             continue
         try:
@@ -253,14 +297,11 @@ def main():
             continue
         if not txt:
             continue
-        ok = txt.upper().startswith("SUCC")
-        detail = txt.split(":", 1)[1] if ok and ":" in txt else ""
-        detail = re.sub(r"\([^)]*\)", "", detail).replace("sur les victoires", "").strip()
-        if not detail:  # what the experiment tested, from its pre-registration entry in the journal
-            pre = re.findall(rf"^#{{2,3}} .*? — {m[1].upper()} pré-enregistré\s*:\s*([^(\n]+)", journal, re.M)
-            detail = pre[-1].strip().rstrip(".") if pre else ""
-        past.append({"x": m[1].upper(), "ok": ok, "t": cut(("succès" if ok else "non confirmé") + (", " + detail if detail else ""), 52)})
-    st["past"] = sorted(past, key=lambda p: -int(p["x"][1:]))[:5]
+        a, b, ok, _, _ = arms_of(json.loads(show(ref, f) or "{}"))
+        detail = f"{a} {'>' if ok else 'contre'} {b}"
+        verdict_word = "succès" if ok else ("en baisse" if "PIRE" in txt.upper() else "non confirmé")
+        past.append({"x": m[1].upper(), "ok": ok, "t": cut(verdict_word + (", " + detail if detail else ""), 52)})
+    st["past"] = sorted(past, key=lambda p: seq(p["x"]), reverse=True)[:5]
 
     # latest journal entries, with their UTC date
     st["log"] = []
@@ -273,7 +314,7 @@ def main():
         notes = show(nref, "docs/STRATEGY_NOTES.md") or ""
         if notes:
             break
-    st["notes"] = [{"id": i, "t": cut(re.sub(r"\([^)]*\)", "", t).strip().split(" : ")[0], 34)} for i, t in re.findall(r"^## [\d-]+ — (STR-\d+) — (.+)$", notes, re.M)[-3:][::-1]]
+    st["notes"] = [{"id": i, "t": cut((lambda x: x.split(" : ")[0] if len(x.split(" : ")[0]) >= 12 else x)(re.sub(r"\([^)]*\)", "", t).strip()), 34)} for i, t in re.findall(r"^## [\d-]+ — (STR-\d+) — (.+)$", notes, re.M)[-3:][::-1]]
 
     # answers to the strategy notes (docs/strategy_notes_state.json, kept by the dev session)
     try:
@@ -296,7 +337,7 @@ def main():
     for line in (sec[0] if sec else "").splitlines():
         m = re.match(r"\s*- \*\*([A-Z0-9_ ]{4,})\*\*\s*(.+)", line)
         if m:
-            rule.append(cut(re.sub(r"[*`]", "", f"{m[1]} {m[2]}"), 60))
+            rule.append(cut(re.sub(r"\s*\([^)]*\)?", "", re.sub(r"[*`]", "", f"{m[1]} {m[2]}")).rstrip(" ,;."), 60))
         elif re.match(r"\s*- Sinon \*\*", line):
             rule.append(cut(re.sub(r"[*`-]", "", line).strip(), 60))
     st["rule"] = rule[:3]
@@ -313,11 +354,25 @@ def main():
                     break
     st["proof"] = pc
 
-    # the wall: best measured win rate per difficulty (a file with 50 games or more), byte regex on the results
-    best = {}
+    # the wall: per difficulty, the LATEST file of 90 games or more, for the scripted teacher and for the neural student
+    # apart (never the best of hundreds of files: that would overrate the level). The agent comes from the file,
+    # the map is the one most played in it. An experiment with no verdict yet is never read (blind).
+    wall = {}
     try:
+        newest = {}
+        for line in git("log", "--format=%ct", "--name-only", ref, "--", "benchmarks", "reports").splitlines():
+            if line.isdigit():
+                t = int(line)
+            elif line and line not in newest:
+                newest[line] = t
+        done = {f.split("/")[1] for f in verdicts}
         ls = [l.split("\t") for l in git("ls-tree", "-r", ref, "--", "benchmarks", "reports").splitlines()]
-        blobs = [(a.split()[2], b) for a, b in ls if b.endswith(".json") and "partial" not in b]
+        def readable(pa):
+            if not pa.endswith(".json") or re.search(r"partial|ident|verdict", pa):
+                return False
+            m = re.match(r"reports/([^/]+)/", pa) or re.match(r"benchmarks/([a-z]\d+)_", pa)
+            return not m or m[1] in done  # an experiment without its verdict stays blind
+        blobs = [(a_.split()[2], b_) for a_, b_ in ls if readable(b_)]
         proc = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         import threading
         def feed():
@@ -326,35 +381,54 @@ def main():
         game = re.compile(rb'"difficulty": ?"(Easy|Medium|Hard|Impossible)"[^{]{0,300}?"win": ?(true|false)')
         for sha, path in blobs:
             size = int(proc.stdout.readline().split()[2]); data = proc.stdout.read(size); proc.stdout.read(1)
+            ag = re.search(rb'"agent": ?"([^"]{1,200})"', data)
+            ag = (ag[1].decode() if ag else "") or path.rsplit("/", 1)[1]
+            kind = ("élève" if re.search(r"\.pt\b|ckpt", ag) else
+                    "prof" if re.match(r"(teacher|e\d+:|sam|spawndec:.*teacher)", ag) or "teacher" in path else "")
+            if not kind:
+                continue  # outside agents (ext:, Conqueror...) or unknown ones
+            mp = collections.Counter(re.findall(rb'"map": ?"(\w+)"', data)).most_common(1)
+            mp = mp[0][0].decode() if mp else "?"
             c = {}
-            for m in game.finditer(data):
-                w = c.setdefault(m[1].decode(), [0, 0]); w[0] += m[2] == b"true"; w[1] += 1
+            diffs = set(re.findall(rb'"difficulty": ?"(Easy|Medium|Hard|Impossible)"', data))
+            if len(diffs) == 1:  # one difficulty in the file: every game row counts, whatever the key order
+                rows_ = re.findall(rb'"end":\s*"\w+"[^{}]{0,400}?"win":\s*(true|false)', data)
+                if rows_:
+                    c[diffs.pop().decode()] = [rows_.count(b"true"), len(rows_)]
+            else:
+                for m in game.finditer(data):
+                    w = c.setdefault(m[1].decode(), [0, 0]); w[0] += m[2] == b"true"; w[1] += 1
             for k, (w, n) in c.items():
-                # rank by the Wilson lower bound, so 6/6 on a tiny sample does not beat 50/96
-                lb = (w / n + 1.92 / n - 1.96 * ((w / n * (1 - w / n) + 0.96 / n) / n) ** 0.5) / (1 + 3.84 / n)
-                if n >= 20 and (k not in best or lb > best[k]["lb"]):
-                    best[k] = {"w": w, "n": n, "lb": lb}
+                key = (kind, k)
+                if n >= 90 and (key not in wall or newest.get(path, 0) > wall[key]["t"]):
+                    wall[key] = {"w": w, "n": n, "t": newest.get(path, 0), "m": mp}
         proc.wait()
     except Exception as e:
         print(f"wall: {e}", file=sys.stderr)
-    st["wall"] = [{"d": d, "w": best[d]["w"], "n": best[d]["n"]} if d in best else {"d": d, "w": 0, "n": 0} for d in ("Easy", "Medium", "Hard", "Impossible")]
+    st["wall"] = [{"k": kind, "d": d, "w": wall[(kind, d)]["w"], "n": wall[(kind, d)]["n"],
+                   "m": "NA" if wall[(kind, d)]["m"] == "NorthAmerica" else ("petites" if wall[(kind, d)]["m"] in ("Onion", "Pangaea", "Caucasus", "BosphorusStraits") else wall[(kind, d)]["m"][:8])}
+                  for kind in ("prof", "élève") for d in ("Easy", "Medium", "Hard", "Impossible") if (kind, d) in wall]
 
     # the curve: overall win rate of each experiment's arm and its control, oldest first
     curve = []
     for f in verdicts:
-        m = re.match(r"reports/(e\d+|d\d+)/verdict\.json$", f)
+        m = re.match(r"reports/([a-z]\d+)/verdict\.json$", f)
         if not m:
             continue
         try:
-            cells = (json.loads(show(ref, f) or "{}").get("descriptif") or {}).get("cellules") or {}
+            vv = json.loads(show(ref, f) or "{}")
         except ValueError:
             continue
-        cells = [c for c in cells.values() if isinstance(c, dict) and c.get("n") and "victoires_bras" in c]
+        cells = cells_of(vv)
+        _, _, won, ka, kb = arms_of(vv)
+        kk, ok_ = (ka, kb) if won else (kb, ka)
+        # NorthAmerica only: E4 also played Europe, an easier map, which would lift its point
+        cells = [c for k, c in cells.items() if k.startswith("NorthAmerica")]
         n = sum(c["n"] for c in cells)
         if n:
-            curve.append({"x": m[1].upper(), "a": round(100 * sum(c["victoires_bras"] for c in cells) / n, 1),
-                          "b": round(100 * sum(c.get("victoires_temoin", 0) for c in cells) / n, 1), "n": n})
-    st["curve"] = sorted(curve, key=lambda p: (p["x"][0] != "E", int(p["x"][1:])))[-6:]
+            curve.append({"x": m[1].upper(), "a": round(100 * sum(c.get(kk, 0) for c in cells) / n, 1),
+                          "b": round(100 * sum(c.get(ok_, 0) for c in cells) / n, 1), "n": n})
+    st["curve"] = sorted(curve, key=lambda p: seq(p["x"]))[-6:]
 
     # open pull requests (public API, token of the Action when there is one)
     st["prs"] = None

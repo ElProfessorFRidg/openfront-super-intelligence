@@ -18,24 +18,24 @@
   "wins": [
     {
       "d": "20 bots",
-      "w": 209,
-      "n": 540
-    },
-    {
-      "d": "100 bots",
-      "w": 196,
-      "n": 540
-    }
-  ],
-  "ref": [
-    {
-      "d": "20 bots",
       "w": 210,
       "n": 540
     },
     {
       "d": "100 bots",
       "w": 195,
+      "n": 540
+    }
+  ],
+  "ref": [
+    {
+      "d": "20 bots",
+      "w": 209,
+      "n": 540
+    },
+    {
+      "d": "100 bots",
+      "w": 196,
       "n": 540
     }
   ],
@@ -54,26 +54,30 @@
       "n": 1080,
       "win": 405,
       "other": 520,
-      "dead": 155
+      "dead": 155,
+      "cut": 0,
+      "else": 0
     },
     {
       "a": "sans rupture",
       "n": 1080,
       "win": 405,
       "other": 525,
-      "dead": 150
+      "dead": 150,
+      "cut": 0,
+      "else": 0
     }
   ],
   "past": [
     {
       "x": "E6",
       "ok": false,
-      "t": "non confirmé, ablation de la rupture d'alliance"
+      "t": "non confirmé, sans rupture contre complet"
     },
     {
       "x": "E5",
       "ok": true,
-      "t": "succès, sam_pression > sam"
+      "t": "succès, sam pression > sam"
     },
     {
       "x": "E4",
@@ -83,7 +87,7 @@
     {
       "x": "E2",
       "ok": false,
-      "t": "non confirmé"
+      "t": "non confirmé, hold contre témoin"
     }
   ],
   "log": [
@@ -101,18 +105,18 @@
     },
     {
       "d": "15/12 17:45",
-      "t": "E6 terminé : rupture d'alliance, NON"
+      "t": "E6 terminé : rupture d'alliance"
     }
   ],
   "notes": [
     {
       "id": "STR-103",
-      "t": "Widget",
+      "t": "Widget : le « mur par difficulté »",
       "s": "acceptee"
     },
     {
       "id": "STR-102",
-      "t": "Widget",
+      "t": "Widget : le verdict D1",
       "s": "acceptee"
     },
     {
@@ -130,7 +134,7 @@
   },
   "rule": [
     "IT4_MEILLEUR si p ≤ 0,05 et « it4 seul » > « it3 seul »",
-    "IT4_PIRE si p ≤ 0,05 dans l'autre sens (le résultat est",
+    "IT4_PIRE si p ≤ 0,05 dans l'autre sens",
     "Sinon NON CONFIRMÉ, qui n'est pas une égalité"
   ],
   "proof": {
@@ -140,32 +144,54 @@
   },
   "wall": [
     {
+      "k": "prof",
       "d": "Easy",
-      "w": 23,
-      "n": 24
+      "w": 90,
+      "n": 90,
+      "m": "World"
     },
     {
+      "k": "prof",
       "d": "Medium",
-      "w": 19,
-      "n": 30
+      "w": 405,
+      "n": 1080,
+      "m": "NA"
     },
     {
+      "k": "prof",
       "d": "Hard",
       "w": 5,
-      "n": 96
+      "n": 96,
+      "m": "petites"
     },
     {
-      "d": "Impossible",
-      "w": 0,
-      "n": 0
+      "k": "élève",
+      "d": "Easy",
+      "w": 90,
+      "n": 90,
+      "m": "World"
+    },
+    {
+      "k": "élève",
+      "d": "Medium",
+      "w": 36,
+      "n": 96,
+      "m": "petites"
+    },
+    {
+      "k": "élève",
+      "d": "Hard",
+      "w": 5,
+      "n": 96,
+      "m": "petites"
     }
   ],
   "curve": [
     {
       "x": "E4",
-      "a": 38.4,
-      "b": 31.8,
-      "n": 1080
+      "a": 26.5,
+      "b": 23.5,
+      "n": 540
     },
     {
       "x": "E5",
@@ -188,12 +214,12 @@
     },
     {
       "n": 5,
-      "t": "Workers Windows : moteur, mises à jour EXE",
+      "t": "Workers Windows : moteur",
       "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/5"
     },
     {
       "n": 2,
-      "t": "Calcul distribué : coordinateur VPS, workers",
+      "t": "Calcul distribué : coordinateur VPS",
       "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/2"
     },
     {
@@ -205,6 +231,8 @@
   "coord": {
     "up": true
   },
+  "keep": "complet",
+  "other": "sans rupture",
   "step": "D1 · éval it4 (1/2)",
   "health": {
     "rates": [
