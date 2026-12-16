@@ -20,7 +20,7 @@ from distributed.worker import gpu_watch as GW
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "3.1"                                  # 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "3.2"                                  # 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 120, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -166,8 +166,19 @@ class Worker:
             auth = isinstance(err, HTTPError) and err.code == 401
             if auth: delay = self.cfg["reauth_poll_s"]
             else: log(f"coordinateur injoignable ({type(err).__name__}: {str(err)[:120]}), nouvel essai dans {delay}s")
-            if self.stop_evt.wait(delay): raise Fatal("arret")
+            if self._wait_or_stop(delay): raise Fatal("arret")
             if not auth: delay = min(delay * 2, 60)
+
+    def _wait_or_stop(self, delay):
+        """Attente entre deux essais reseau, interrompue par le fichier STOP (verifie chaque seconde) : sans serveur joignable, un arret demande
+        n'attendait plus que le delai de grace du superviseur (180 s) puis un arret force."""
+        end = time.time() + delay
+        while True:
+            if (self.base / "STOP").exists() and not self.stop_evt.is_set():
+                self.stopped_on_request = True; log("fichier STOP : arret demande (coordinateur injoignable)"); self.stop_evt.set()
+            left = end - time.time()
+            if self.stop_evt.wait(max(0.0, min(1.0, left))): return True
+            if left <= 1.0: return False
 
     def enroll(self):
         if self.state.get("token"): return
@@ -881,7 +892,11 @@ def main():
     if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(RESTART_EXIT)
     if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
     try: w.run(once=a.once, max_tasks=a.max_tasks)
-    except Fatal as e: log(f"ARRET : {e}"); sys.exit(2)
+    except Fatal as e:
+        if str(e) == "arret" and (w.stopped_on_request or w.restarting):        # arret DEMANDE pendant une attente reseau : arret normal, pas une erreur fatale
+            if (w.base / "STOP").exists(): (w.base / "STOP").unlink(missing_ok=True)
+            w._stopped(); sys.exit(RESTART_EXIT if w.restarting else 0)
+        log(f"ARRET : {e}"); sys.exit(2)
     except Exception:                       # pythonw.exe n'a pas de stderr : l'erreur doit finir dans le journal
         log("ERREUR FATALE :\n" + traceback.format_exc()); sys.exit(1)
     except KeyboardInterrupt: (w.base / "STOPPED").touch(); log("interrompu (la tache en cours reprendra ailleurs depuis son dernier checkpoint)"); return
