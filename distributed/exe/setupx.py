@@ -190,7 +190,12 @@ def check(home, cfg=None, deep=False):
     else:
         gs = HW.gpu_state(retries=0) if deep else {"state": "absent"}
         add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU" if gs.get("state") == "absent" else gs.get("message", "") + " (calcul CPU en attendant)")
-    add("cpu_variant", True, "info", "CUDA" if (inv.get("torch") or {}).get("cuda") else "CPU")
+    cuda = bool((inv.get("torch") or {}).get("cuda"))
+    if inv["gpus"] and not cuda and cfg.get("use_gpu", (cfg.get("limits") or {}).get("use_gpu", True)) is not False:     # GPU present mais inutilise : jamais affiche comme « OK »
+        g = inv["gpus"][0]
+        add("cpu_variant", False, "notice", f"CPU alors qu'un GPU NVIDIA est present ({g.get('name', '?')}" + (f", pilote {g['driver']}" if g.get("driver") else "") + ") : le calcul N'UTILISE PAS le GPU",
+            "mettre a jour le pilote NVIDIA puis `OFSI-Setup runtime install` (variante automatique) ; le CUDA Toolkit n'est pas utilise")
+    else: add("cpu_variant", True, "info", "CUDA" if cuda else "CPU")
     blocking = [i for i in items if not i["ok"] and i["level"] == "error"]
     degraded = [i for i in items if not i["ok"] and i["level"] == "warn"]
     return {"tool": "OFSI-Setup", "version": core.EXE_VERSION, "time": core.now_iso(), "home": str(home.root), "ready": not blocking and not degraded,
@@ -436,7 +441,8 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
 def human(rep):
     L = [f"OFSI-Setup {rep['version']} - dossier {rep['home']}"]
     for i in rep["items"]: L.append(f"  [{ 'OK' if i['ok'] else i['level'].upper() :5}] {i['name']:12} {i['detail']}" + (f"  -> {i['fix']}" if not i["ok"] and i["fix"] else ""))
-    L.append("PRET pour le calcul reel." if rep["ready"] else "NON PRET : " + ", ".join(rep["blocking"] + rep["degraded"]))
+    notes = [i["name"] for i in rep["items"] if not i["ok"] and i["level"] == "notice"]
+    L.append(("PRET pour le calcul reel" + (f" (avec reserve : {', '.join(notes)})." if notes else ".")) if rep["ready"] else "NON PRET : " + ", ".join(rep["blocking"] + rep["degraded"]))
     if rep["legacy_v14"]["present"]: L.append(f"Installation 1.4 detectee (identite conservee, {rep['legacy_v14']['checkpoints']} checkpoint(s)).")
     return "\n".join(L)
 
