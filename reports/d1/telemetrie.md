@@ -8,3 +8,4 @@
 | 2026-12-16 00:40 | recyclage du conteneur ≈ 00:39 (BC interrompu après e00, aucun ECHEC/REFUS/ARRET) ; relance exacte, BC repart de zéro | 26 | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-16 01:20 | BC | 26 | 1 | 0 | 0 | 0 | 0 |
 | 2026-12-16 02:20 | BC | 26 | 3 | 0 | 0 | 0 | 0 |
+| 2026-12-16 03:20 | BC | 26 | 5 | 0 | 0 | 0 | 0 |
