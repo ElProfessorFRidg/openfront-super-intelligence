@@ -150,7 +150,11 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
     if watchdog:
         if manual_stop_path(home).exists(): return 0
         if read_state(home).get("state") == "fatal" and not status(home)["running"]: return 0
-    lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
+    lock = None
+    for _ in range(15):                                     # status() prend brievement ce verrou pour lire l'etat : un echec isole n'est PAS un autre superviseur
+        lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
+        if lock is not None: break
+        time.sleep(0.1)                                     # un vrai superviseur tient le verrou en continu : 1,5 s d'essais suffit a le distinguer
     if lock is None: print("un superviseur tourne deja pour ce dossier", flush=True); return 3
     (home.supervisor_dir / "supervisor.pid").write_text(str(os.getpid()))
     try:
