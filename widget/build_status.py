@@ -113,6 +113,7 @@ def main():
     st["run"] = None
     st["hist"] = []
     st.pop("health", None)
+    st["live"] = []
 
     # live telemetry: the newest telemetry file of any experiment, whatever its format
     # (reports/eX_telemetrie/ETAT.md for the E runs, reports/<exp>/telemetrie.md for D1 and later)
@@ -160,6 +161,19 @@ def main():
                     m = re.match(r"lignes eval (\S+)", h, re.I)
                     if m: cols.setdefault(m[1], []).append(i)
                 arms = [(tuple(ix), a) for a, ix in cols.items()]
+                # provisional wins, when the owner chose to publish them during the run ("victoires eval it4" columns):
+                # shown as such, never used as a verdict
+                wcols = {}
+                for i, h in enumerate(head):
+                    m = re.match(r"victoires eval (\S+)", h, re.I)
+                    if m:
+                        wcols.setdefault(m[1], []).append(i)
+                st["live"] = []
+                for a, ix in wcols.items():
+                    w = sum(int(last[i]) for i in ix if i < len(last) and last[i].isdigit())
+                    n = sum(int(last[i]) for i in cols.get(a, []) if i < len(last) and last[i].isdigit())
+                    if n:
+                        st["live"].append({"a": a, "w": w, "n": n})
                 prereg = show(ref, f"docs/PREREGISTRATION_{exp}.md") or ""
                 tot = re.search(r"([\d  ]+)\s*paires", prereg)
                 total = int(re.sub(r"\D", "", tot[1])) if tot and re.sub(r"\D", "", tot[1]) else 1080
