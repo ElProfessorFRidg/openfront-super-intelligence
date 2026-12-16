@@ -5,3 +5,4 @@
 | 2026-12-15 22:20 | collecte | 8 | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-15 23:20 | collecte | 19 | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-16 00:20 | BC | 26 | 0 | 0 | 0 | 0 | 0 |
+| 2026-12-16 00:40 | recyclage du conteneur ≈ 00:39 (BC interrompu après e00, aucun ECHEC/REFUS/ARRET) ; relance exacte, BC repart de zéro | 26 | 0 | 0 | 0 | 0 | 0 |
