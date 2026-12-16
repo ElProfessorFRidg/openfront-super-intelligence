@@ -204,6 +204,55 @@ def main():
             if isinstance(s, dict) and s.get("rejet_holm") and (s.get("diff_pts") or 0) < 0:
                 errors.append({"t": cut(f"{name.split('_')[0].capitalize()} en baisse : {str(s['diff_pts']).replace('.', ',')} pt ({vf.split('/')[1].upper()})", 60), "open": True})
         break
+    # outcome split of the source experiment, read with a byte regex (no JSON decoding of the traces)
+    st["split"] = []
+    if st.get("src"):
+        d = f"reports/{st['src'].lower()}/"
+        for f in sorted(x for x in files if x.startswith(d) and x.endswith(".json") and "verdict" not in x and "/" not in x[len(d):]):
+            raw = (show(ref, f) or "").encode()
+            ends = re.findall(rb'"end":\s*"(\w+)"[^{}]{0,400}?"win":\s*(?:true|false)', raw)
+            if len(ends) < 50:
+                continue
+            n = len(ends)
+            c = {k: sum(e == k.encode() for e in ends) for k in ("win", "loss_winner_other", "dead")}
+            st["split"].append({"a": cut(f.rsplit("/", 1)[1][:-5].replace("_", " "), 14), "n": n,
+                                "win": c["win"], "other": c["loss_winner_other"], "dead": c["dead"]})
+        st["split"] = st["split"][:3]
+
+    # every finished experiment: its verdict in a few words
+    past = []
+    for f in verdicts:
+        m = re.match(r"reports/(e\d+)/verdict\.json$", f)
+        if not m:
+            continue
+        try:
+            txt = str(json.loads(show(ref, f) or "{}").get("verdict") or "")
+        except ValueError:
+            continue
+        if not txt:
+            continue
+        ok = txt.upper().startswith("SUCC")
+        detail = txt.split(":", 1)[1] if ok and ":" in txt else ""
+        detail = re.sub(r"\([^)]*\)", "", detail).replace("sur les victoires", "").strip()
+        if not detail:  # what the experiment tested, from its pre-registration entry in the journal
+            pre = re.findall(rf"^#{{2,3}} .*? — {m[1].upper()} pré-enregistré\s*:\s*([^(\n]+)", journal, re.M)
+            detail = pre[-1].strip().rstrip(".") if pre else ""
+        past.append({"x": m[1].upper(), "ok": ok, "t": cut(("succès" if ok else "non confirmé") + (", " + detail if detail else ""), 52)})
+    st["past"] = sorted(past, key=lambda p: -int(p["x"][1:]))[:5]
+
+    # latest journal entries, with their UTC date
+    st["log"] = []
+    for h in re.findall(r"^#{2,3} (\d{4}-\d\d-\d\d)(?: (\d\d:\d\d) UTC)? — (.+)$", journal, re.M)[-4:][::-1]:
+        st["log"].append({"d": f"{h[0][8:10]}/{h[0][5:7]}" + (f" {h[1]}" if h[1] else ""), "t": cut(re.sub(r"\([^)]*\)", "", h[2]).strip(), 44)})
+
+    # newest strategy notes (review/strategy-notes branch)
+    notes = ""
+    for nref in ("origin/review/strategy-notes", "review/strategy-notes"):
+        notes = show(nref, "docs/STRATEGY_NOTES.md") or ""
+        if notes:
+            break
+    st["notes"] = [{"id": i, "t": cut(re.sub(r"\([^)]*\)", "", t).strip(), 44)} for i, t in re.findall(r"^## [\d-]+ — (STR-\d+) — (.+)$", notes, re.M)[-3:][::-1]]
+
     if errs:
         errors.insert(0, {"t": cut(f"{errs} erreurs isolées sur {exp or 'le run'}", 60), "open": True})
     st["errors"] = errors
