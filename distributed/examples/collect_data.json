@@ -1,0 +1,38 @@
+{
+ "_doc": "Collecte de donnees independante (script de la liste blanche distributed/allowed_scripts.json). Les fichiers produits sont envoyes au coordinateur comme `dataset` (SHA-256), reutilisables comme `inputs` d'autres taches. Adapter les arguments au script.",
+ "experiment": {
+  "id": "exp_collect_adapt",
+  "title": "Collecte d'evenements d'alliance",
+  "priority": 2
+ },
+ "tasks": [
+  {
+   "id": "collect_adapt_0",
+   "kind": "script",
+   "params": {
+    "script": "ofsi/rl2/adapt_collect.py",
+    "args": [
+     "--per",
+     "12",
+     "--seed0",
+     "13500000",
+     "--workers",
+     "4",
+     "--out",
+     "runs/dist_collect_adapt_0/events.jsonl"
+    ],
+    "outputs": [
+     "runs/dist_collect_adapt_0/*.jsonl"
+    ],
+    "output_kind": "dataset"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "est_cost": 3600,
+   "unit": "seconds",
+   "value": 0.5
+  }
+ ]
+}

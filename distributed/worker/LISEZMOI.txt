@@ -1,0 +1,25 @@
+WORKER OPENFRONT SI - INSTALLATION EN 3 ETAPES
+
+Windows :
+ 1. Extraire la distribution portable OpenFront SI (ZIP CPU ou CUDA) dans un dossier PRES DE LA RACINE (ex. C:\OFSI) : Windows limite les chemins a 260 caracteres.
+ 2. Extraire CE paquet (ofsi-worker.zip) dans le MEME dossier (a cote de python\, tools\, vendor\).
+ 3. Double-cliquer START_WORKER.bat. Au premier lancement : coller l'adresse du coordinateur (https://...) et le jeton d'enrolement (enr_...).
+Linux :
+ 1. git clone du projet puis ./ofsi.sh setup (moteur + Python).  2. Extraire ce paquet a la racine du checkout.  3. ./start_worker.sh
+
+Mise a jour d'un worker deja installe :
+ 1. Lancer STOP_WORKER.bat et attendre l'arret.
+ 2. Extraire le nouveau ZIP dans le dossier existant et accepter le remplacement des fichiers.
+ 3. Lancer START_WORKER.bat. Conserver worker.json et le dossier worker-data : le paquet ne les contient pas.
+ Le petit ZIP met a jour le worker et ses lanceurs. La distribution Windows (Python CPU ou CUDA et moteur) se met a jour via son ZIP separe.
+
+Controle :
+ PAUSE_WORKER.bat / RESUME_WORKER.bat : pause immediate (la tache sauvegarde son checkpoint et continue sur une autre machine).
+ STOP_WORKER.bat : arret propre (aussi pour le worker lance en arriere-plan ; propose un arret force si besoin).
+ STATUS_WORKER.bat : etat du worker + fin du journal.  LOGS_WORKER.bat : journal en direct du worker cache (fermer la fenetre ne l'arrete pas).
+ Lancement manuel = fenetre avec le journal. Demarrage avec Windows = aucune fenetre ; l'interface web a aussi un bouton "arreter" par machine.
+ INSTALL_AUTOSTART.bat : lancement automatique au DEMARRAGE de Windows pour TOUS les utilisateurs (droits administrateur ; sinon, pour votre compte seulement a l'ouverture de session).
+ Lance sans aucune fenetre (pythonw.exe), mais sous un nom honnete ("OpenFrontSI-Worker") visible dans le Planificateur de taches ou le dossier Demarrage.
+ UNINSTALL_AUTOSTART.bat : supprime le demarrage automatique. Journal (les deux modes) : worker-data\worker.log (mode de lancement, commandes lancees, progression, erreurs) ; worker-data\logs\ = une trace par tache ; service.log = erreurs brutes du lanceur. Un seul worker tourne par dossier.
+ worker-data\limits.json (facultatif) : {"max_cores": 4, "use_gpu": false, "active_hours": "22-8", "min_free_ram_gb": 3} - pris en compte sans redemarrer.
+Le worker n'execute QUE du code signe par la cle publique de worker.json. Il n'a aucun acces a GitHub. Supprimez le dossier pour tout desinstaller.
