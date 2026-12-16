@@ -429,6 +429,7 @@ class Installer:
             m = core.read_json(r / "install.json", None) or {}
             if m.get("node") == NODE_VERSION and m.get("engine") == ENGINE_COMMIT:
                 out.append({"nom": f"runtime {r.name}", "node": r / "node", "npm": r / "npm", "engine": r / "vendor" / "openfront-engine", "steps": {k for k, v in m.get("steps", {}).items() if v.get("ok")}})
+        out += system_nodes()
         hm = pathlib.Path.home(); cands = [pathlib.Path(x.strip()) for x in (os.environ.get("OFSI_REUSE_DIRS") or "").split(os.pathsep) if x.strip()]
         for base in (hm, hm / "Documents", hm / "Desktop", hm / "Downloads", hm / "source" / "repos", pathlib.Path("C:/") if core.IS_WINDOWS else hm / "src"):
             for name in ("openfront-super-intelligence", "OpenFront-SI", "ofsi"):
@@ -452,10 +453,19 @@ class Installer:
             try:
                 if step == "node":
                     nb = d["node"] / ("node.exe" if core.IS_WINDOWS else "bin/node") if d["node"] else None
-                    if not (nb and nb.exists() and d["npm"] and (d["npm"] / "bin" / "npm-cli.js").exists()): continue
-                    for a, b in ((d["node"], self.p.node), (d["npm"], self.p.npm_dir)):
-                        if b.exists(): shutil.rmtree(b)
-                        shutil.copytree(a, b, symlinks=True)
+                    if not (nb and nb.exists()): continue
+                    npm_ok = bool(d["npm"]) and (d["npm"] / "bin" / "npm-cli.js").exists() and npm_version(d["npm"]) == NPM_VERSION
+                    if self.p.node.exists(): shutil.rmtree(self.p.node)
+                    # a Node installed by its own installer: copy only the runtime, not the global packages next to it
+                    shutil.copytree(d["node"], self.p.node, symlinks=True, ignore=shutil.ignore_patterns("node_modules") if d.get("system") else None)
+                    if self.p.npm_dir.exists(): shutil.rmtree(self.p.npm_dir)
+                    if npm_ok:
+                        shutil.copytree(d["npm"], self.p.npm_dir, symlinks=True)
+                    else:
+                        # Node 24 ships npm 11, the engine wants npm 12: only the small npm package is downloaded
+                        tgz = self.bundle / "npm" / f"npm-{NPM_VERSION}.tgz" if self.bundle else None
+                        if not (tgz and tgz.is_file()): tgz = npm_tarball(self.p.root / "dl", self.proxy, self.cafile)
+                        safe_extract(tgz, self.p.npm_dir, strip=1)
                 elif step in ("engine", "npm"):
                     if not (d["engine"] / "package.json").exists() or (step == "npm" and not (d["engine"] / "node_modules").is_dir()): continue
                     if step == "engine" and self.p.engine.exists(): shutil.rmtree(self.p.engine)
@@ -479,6 +489,10 @@ class Installer:
             if c["source"] == "self" and core.FROZEN: continue
             try:
                 if os.path.realpath(pth).startswith(str(self.home.root.resolve())): continue
+                # cheap filter first: the installed torch version is in its dist-info folder name; importing torch
+                # in every conda/venv of the PC would take seconds each
+                seen = torch_dist_versions(pth)
+                if seen is not None and not any(v.partition("+")[0] == tv for v in seen): continue
                 if not setupx.probe_python(pth).get("ok"): continue
                 r = subprocess.run([pth, "-c", "import torch;print(torch.__version__)"], capture_output=True, text=True, timeout=90, **hidden_kwargs())
             except (OSError, subprocess.SubprocessError): continue
@@ -540,6 +554,67 @@ class Installer:
         if "venv" in todo: todo.add("pip")
         if "engine" in todo: todo.add("npm")
         steps = [s for s in STEPS if s in todo]; res = self.install(only=steps, force=True); res["repaired"] = steps; return res
+
+
+def npm_version(npm_dir):
+    """Version of an npm package folder (its package.json), or ''."""
+    try: return str(json.loads((pathlib.Path(npm_dir) / "package.json").read_text(encoding="utf-8")).get("version", ""))
+    except (OSError, ValueError): return ""
+
+
+def system_nodes(environ=None, home=None):
+    """Node installs of the PC itself at EXACTLY the pinned version (another version could change the engine's results):
+    the Node found on PATH (Windows installer folder), nvm / nvm-windows, fnm and Volta folders. Donors for the `node` step.
+    On Linux and macOS only self-contained folders (nvm, fnm, Volta) are used, never a shared prefix such as /usr."""
+    env = os.environ if environ is None else environ
+    hm = pathlib.Path(home) if home else pathlib.Path.home()
+    la, ad = env.get("LOCALAPPDATA", ""), env.get("APPDATA", "")
+    v = f"v{NODE_VERSION}"
+    dirs = []
+    if core.IS_WINDOWS:
+        on_path = shutil.which("node", path=env.get("PATH"))
+        if on_path:
+            dirs.append((pathlib.Path(on_path).resolve().parent, "Node du PC", True))
+        for root in ([pathlib.Path(env["NVM_HOME"])] if env.get("NVM_HOME") else []) + ([pathlib.Path(ad) / "nvm"] if ad else []):
+            dirs.append((root / v, "nvm", False))
+        if ad: dirs.append((pathlib.Path(ad) / "fnm" / "node-versions" / v / "installation", "fnm", False))
+        if la: dirs.append((pathlib.Path(la) / "Volta" / "tools" / "image" / "node" / NODE_VERSION, "Volta", False))
+    else:
+        nvm = pathlib.Path(env["NVM_DIR"]) if env.get("NVM_DIR") else hm / ".nvm"
+        dirs += [(nvm / "versions" / "node" / v, "nvm", False),
+                 (hm / ".local" / "share" / "fnm" / "node-versions" / v / "installation", "fnm", False),
+                 (hm / ".fnm" / "node-versions" / v / "installation", "fnm", False),
+                 (hm / ".volta" / "tools" / "image" / "node" / NODE_VERSION, "Volta", False)]
+    out, seen = [], set()
+    for d, name, system in dirs:
+        exe = d / ("node.exe" if core.IS_WINDOWS else "bin/node")
+        try:
+            key = str(d.resolve())
+            if key in seen or not exe.is_file(): continue
+            seen.add(key)
+            r = subprocess.run([str(exe), "-v"], capture_output=True, text=True, timeout=15, **hidden_kwargs())
+        except (OSError, subprocess.SubprocessError): continue
+        if (r.stdout or "").strip() != v: continue
+        npm = d / "node_modules" / "npm" if core.IS_WINDOWS else d / "lib" / "node_modules" / "npm"
+        out.append({"nom": f"{name} {d}", "node": d, "npm": npm if npm.is_dir() else None, "engine": None, "steps": {"node"}, "system": system})
+    return out
+
+
+def torch_dist_versions(python):
+    """Versions of torch installed for this interpreter, read from the torch-<version>.dist-info folder names of its
+    site-packages (no import). [] if it has a site-packages without torch, None if no site-packages was found
+    (then only importing torch can tell)."""
+    p = pathlib.Path(python)
+    found_site = False; out = []
+    for root in (p.parent, p.parent.parent):
+        sites = [root / "Lib" / "site-packages"] + sorted(root.glob("lib/python3*/site-packages"))
+        for sp in sites:
+            if not sp.is_dir():
+                continue
+            found_site = True
+            for d in sp.glob("torch-*.dist-info"):
+                out.append(d.name[len("torch-"):-len(".dist-info")])
+    return out if found_site else None
 
 
 def _pick_python(home, cfg):

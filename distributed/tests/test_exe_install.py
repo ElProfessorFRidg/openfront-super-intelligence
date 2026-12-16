@@ -1048,3 +1048,81 @@ class AutoPythonTests(unittest.TestCase):
                 self.assertIsNone(ins._install_python_windows())
             self.assertFalse(any(str(c[0]).endswith(".exe") and "python-3" in str(c[0]) for c in ran))   # installateur jamais lance
             self.assertFalse(exe.exists())
+
+
+class ReuseOtherEnvsTests(TmpHome):
+    """Python, PyTorch and Node that other tools already installed on the PC (conda, pyenv, uv, venv, nvm/fnm/Volta, the PC's own Node)."""
+
+    def _py(self, d, out="3.13.1 64 x86_64"):
+        b = d / ("Scripts" if os.name == "nt" else "bin"); b.mkdir(parents=True, exist_ok=True)
+        p = b / ("python.exe" if os.name == "nt" else "python3")
+        p.write_text(f"#!/bin/sh\necho '{out}'\n"); p.chmod(0o755); return p
+
+    def test_other_envs_finds_conda_pyenv_uv_and_project_venvs(self):
+        from distributed.exe import setupx
+        hm = self.tmp / "home"
+        conda_env = hm / "miniconda3" / "envs" / "ml"; self._py(conda_env)
+        pyenv = hm / ".pyenv" / "versions" / "3.13.1"; self._py(pyenv)
+        uv = hm / ".local" / "share" / "uv" / "python" / "cpython-3.13"; self._py(uv)
+        proj = hm / "projects" / "monprojet" / ".venv"; self._py(proj)
+        found = setupx.other_envs(home=hm, environ={})
+        srcs = {s for _, s in found}; paths = {str(p) for p, _ in found}
+        self.assertTrue({"conda", "pyenv", "uv", "venv"} <= srcs, srcs)
+        self.assertTrue(any(str(conda_env) in p for p in paths) and any(str(proj) in p for p in paths))
+        self.assertEqual(setupx.other_envs(home=self.tmp / "vide", environ={}), [])
+
+    def test_torch_dist_versions_reads_folder_names_without_import(self):
+        env = self.tmp / "env"; py = self._py(env)
+        self.assertIsNone(runtime.torch_dist_versions(py), "pas de site-packages : seul un import peut dire")
+        sp = env / ("Lib/site-packages" if os.name == "nt" else "lib/python3.13/site-packages"); sp.mkdir(parents=True)
+        self.assertEqual(runtime.torch_dist_versions(py), [])
+        (sp / "torch-2.15.0+cu132.dist-info").mkdir()
+        self.assertEqual(runtime.torch_dist_versions(py), ["2.15.0+cu132"])
+
+    def test_env_with_other_torch_is_skipped_without_running_it(self):
+        from distributed.exe import setupx
+        env = self.tmp / "conda_old"; py = self._py(env)
+        sp = env / ("Lib/site-packages" if os.name == "nt" else "lib/python3.13/site-packages"); sp.mkdir(parents=True)
+        (sp / "torch-2.11.0+cu128.dist-info").mkdir()
+        marker = self.tmp / "ran"
+        py.write_text(f"#!/bin/sh\ntouch {marker}\necho '3.13.1 64 x86_64'\n"); py.chmod(0o755)
+        real = setupx.python_candidates; setupx.python_candidates = lambda *a: [{"path": str(py), "source": "conda"}]
+        try:
+            ins = runtime.Installer(self.home, "cu132", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertIsNone(ins.python_with_torch())
+            self.assertFalse(marker.exists(), "un torch d'une autre version ne fait lancer aucun Python")
+        finally: setupx.python_candidates = real
+    if os.name == "nt": test_env_with_other_torch_is_skipped_without_running_it = unittest.skip("script shell factice")(test_env_with_other_torch_is_skipped_without_running_it)
+
+    def _node(self, d, version):
+        b = d / "bin"; b.mkdir(parents=True, exist_ok=True); n = b / "node"
+        n.write_text(f"#!/bin/sh\necho v{version}\n"); n.chmod(0o755); return n
+
+    def test_system_nodes_only_at_the_pinned_version(self):
+        hm = self.tmp / "home"
+        good = hm / ".nvm" / "versions" / "node" / f"v{runtime.NODE_VERSION}"; self._node(good, runtime.NODE_VERSION)
+        bad = hm / ".nvm" / "versions" / "node" / "v22.1.0"; self._node(bad, "22.1.0")
+        lying = hm / ".volta" / "tools" / "image" / "node" / runtime.NODE_VERSION; self._node(lying, "22.1.0")
+        found = runtime.system_nodes(environ={}, home=hm)
+        self.assertEqual([d["node"] for d in found], [good], "seule la version epinglee, verifiee par node -v")
+    if os.name == "nt": test_system_nodes_only_at_the_pinned_version = unittest.skip("script shell factice")(test_system_nodes_only_at_the_pinned_version)
+
+    def test_reused_node_gets_the_pinned_npm(self):
+        hm = self.tmp / "home"
+        nd = hm / ".nvm" / "versions" / "node" / f"v{runtime.NODE_VERSION}"; self._node(nd, runtime.NODE_VERSION)
+        old = nd / "lib" / "node_modules" / "npm"; (old / "bin").mkdir(parents=True); (old / "bin" / "npm-cli.js").write_text("")
+        (old / "package.json").write_text(json.dumps({"version": "11.0.0"}))
+        tgz = self.tmp / f"npm-{runtime.NPM_VERSION}.tgz"
+        with tarfile.open(tgz, "w:gz") as t:
+            for name, data in (("package/bin/npm-cli.js", b""), ("package/package.json", json.dumps({"version": runtime.NPM_VERSION}).encode())):
+                info = tarfile.TarInfo(name); info.size = len(data); t.addfile(info, io.BytesIO(data))
+        real_nodes, real_tgz = runtime.system_nodes, runtime.npm_tarball
+        runtime.system_nodes = lambda *a, **k: real_nodes(environ={}, home=hm)
+        runtime.npm_tarball = lambda *a, **k: tgz
+        try:
+            ins = runtime.Installer(self.home, "cpu", {}, None, log=lambda *a: None, lock="torch==2.15.0+cpu\n")
+            self.assertTrue(ins._reuse("node"))
+            self.assertTrue(ins.p.node_bin.exists())
+            self.assertEqual(runtime.npm_version(ins.p.npm_dir), runtime.NPM_VERSION, "npm 11 de ce Node remplace par le npm epingle")
+        finally: runtime.system_nodes, runtime.npm_tarball = real_nodes, real_tgz
+    if os.name == "nt": test_reused_node_gets_the_pinned_npm = unittest.skip("script shell factice")(test_reused_node_gets_the_pinned_npm)

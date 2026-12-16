@@ -17,7 +17,8 @@ def _run(cmd, timeout=20, cwd=None):
 
 
 def python_candidates(runtime_root="", configured=""):
-    """Inventaire borne (aucun scan de disque) : configure, runtime du projet, PATH, py launcher. Ecarte les alias du Microsoft Store."""
+    """Inventaire borne (aucun scan de disque) : configure, runtime du projet, PATH, py launcher, puis les environnements
+    d'autres outils (conda, pyenv, uv, venv : voir other_envs). Ecarte les alias du Microsoft Store."""
     out = []; seen = set()
     def add(path, src):
         if not path: return
@@ -44,6 +45,93 @@ def python_candidates(runtime_root="", configured=""):
         rc, o = _run(["py", "-3", "-c", "import sys;print(sys.executable)"], 15)
         if rc == 0 and o.strip(): add(o.strip().splitlines()[-1], "py-launcher")
     if not core.FROZEN: add(sys.executable, "self")
+    # Pythons tucked away in other tools' environments (conda, pyenv, uv, virtualenvwrapper, projects' .venv): listed AFTER the
+    # standard ones, so that they never become the base of a new venv by accident; they matter for reusing an identical PyTorch.
+    for path, src in other_envs():
+        add(path, src)
+    return out
+
+
+OTHER_ENV_SOURCES = ("conda", "pyenv", "uv", "venv")
+
+
+def _env_python(d):
+    """The interpreter of an environment folder (Windows or POSIX layout), or None."""
+    d = pathlib.Path(d)
+    for c in (("python.exe", "Scripts/python.exe") if core.IS_WINDOWS else ("bin/python3", "bin/python")):
+        if (d / c).is_file():
+            return d / c
+    return None
+
+
+def other_envs(home=None, environ=None, max_projects=60):
+    """Bounded inventory of the environments other tools keep, one folder level deep (no disk scan):
+    conda / mamba / miniforge (envs/* and the base), pyenv and pyenv-win versions, uv-managed Pythons,
+    virtualenvwrapper (~/.virtualenvs/*) and the .venv / venv of projects in the usual code folders.
+    Returns [(path, source)]."""
+    env = os.environ if environ is None else environ
+    hm = pathlib.Path(home) if home else pathlib.Path.home()
+    la, ad = env.get("LOCALAPPDATA", ""), env.get("APPDATA", "")
+    out = []
+
+    def envs_of(root, src):
+        root = pathlib.Path(root)
+        if not root.is_dir():
+            return
+        py = _env_python(root)
+        if py:
+            out.append((py, src))
+        sub = root / "envs"
+        if sub.is_dir():
+            for e in sorted(sub.iterdir())[:max_projects]:
+                py = _env_python(e)
+                if py:
+                    out.append((py, src))
+
+    # conda family: active env, CONDA_EXE's install, the usual install folders
+    if env.get("CONDA_PREFIX"):
+        envs_of(env["CONDA_PREFIX"], "conda")
+    if env.get("CONDA_EXE"):
+        envs_of(pathlib.Path(env["CONDA_EXE"]).resolve().parent.parent, "conda")
+    for name in ("miniconda3", "anaconda3", "miniforge3", "mambaforge", "micromamba", "Miniconda3", "Anaconda3"):
+        for base in (hm, pathlib.Path(la) if la else None, pathlib.Path("C:/ProgramData") if core.IS_WINDOWS else None):
+            if base:
+                envs_of(base / name, "conda")
+    # pyenv / pyenv-win
+    for vroot in (hm / ".pyenv" / "versions", hm / ".pyenv" / "pyenv-win" / "versions",
+                  pathlib.Path(env["PYENV_ROOT"]) / "versions" if env.get("PYENV_ROOT") else None):
+        if vroot and vroot.is_dir():
+            for v in sorted(vroot.iterdir())[:max_projects]:
+                py = _env_python(v)
+                if py:
+                    out.append((py, "pyenv"))
+    # uv-managed Pythons
+    for uroot in ((pathlib.Path(ad) / "uv" / "python") if ad else None, hm / ".local" / "share" / "uv" / "python",
+                  pathlib.Path(env["UV_PYTHON_INSTALL_DIR"]) if env.get("UV_PYTHON_INSTALL_DIR") else None):
+        if uroot and uroot.is_dir():
+            for v in sorted(uroot.iterdir())[:max_projects]:
+                py = _env_python(v)
+                if py:
+                    out.append((py, "uv"))
+    # virtualenvwrapper, and projects' own .venv / venv in the usual code folders
+    for vroot in (hm / ".virtualenvs", pathlib.Path(env["WORKON_HOME"]) if env.get("WORKON_HOME") else None):
+        if vroot and vroot.is_dir():
+            for v in sorted(vroot.iterdir())[:max_projects]:
+                py = _env_python(v)
+                if py:
+                    out.append((py, "venv"))
+    for code in (hm / "source" / "repos", hm / "Documents", hm / "Desktop", hm / "projects", hm / "Projects", hm / "dev", hm / "code"):
+        if not code.is_dir():
+            continue
+        try:
+            projects = sorted(p for p in code.iterdir() if p.is_dir())[:max_projects]
+        except OSError:
+            continue
+        for proj in projects:
+            for vn in (".venv", "venv", ".venv-gpu"):
+                py = _env_python(proj / vn)
+                if py:
+                    out.append((py, "venv"))
     return out
 
 
@@ -62,6 +150,8 @@ def inventory(home, cfg=None, deep=False):
     if runtime and not os.path.isabs(runtime): runtime = str(home.root / runtime)
     pys = []
     for c in python_candidates(runtime, cfg.get("python", "")):
+        if c["source"] in OTHER_ENV_SOURCES and not deep:
+            pys.append({**c, "ok": None}); continue          # listed, not launched: a PC can hold dozens of venvs (deep=True probes them)
         pr = probe_python(c["path"]); pys.append({**c, **pr})
         if pr["ok"] and len([p for p in pys if p["ok"]]) >= 1 and not deep: break
     good = next((p for p in pys if p["ok"]), None)
