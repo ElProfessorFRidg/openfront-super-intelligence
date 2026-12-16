@@ -82,6 +82,7 @@ def main():
     # live telemetry: the newest telemetry file of any experiment, whatever its format
     # (reports/eX_telemetrie/ETAT.md for the E runs, reports/<exp>/telemetrie.md for D1 and later)
     st.pop("live", None)  # the widget now reads everything from this file
+    st.pop("step", None)
     teles = [f for f in files if re.match(r"reports/[^/]+(_telemetrie/ETAT|/telemetrie)\.md$", f)]
     exp, errs, tele_now = None, 0, None
     if teles:
@@ -103,6 +104,7 @@ def main():
                 rate = float((re.search(r"Débit[^:\n]*:\s*([\d.]+)", txt) or [0, 0])[1] or 0)
                 st["run"] = {"name": f"{exp} {cur[0]}"[:20], "done": int(cur[1]), "total": int(cur[2]), "rate": round(rate), "unit": "parties", "per": "/h"}
                 tele_now = f"{exp} : {sum(r[5] == 'oui' for r in rows)}/{len(rows)} bras finis"
+                st["step"] = cut(f"{exp} · {cur[0]}", 32)
         else:
             # generic format: a markdown table, one row per check, the newest last
             lines = [l for l in txt.splitlines() if l.startswith("|") and not re.match(r"^\|\s*-", l)]
@@ -111,7 +113,8 @@ def main():
             st["state"] = "run" if fresh else "idle"
             if rows and head:
                 last = rows[-1]
-                stage = last[1] if len(last) > 1 else ""
+                stage = re.split(r"\s*[(;]", last[1])[0].strip() if len(last) > 1 else ""
+                st["step"] = cut(f"{exp} · {stage}", 32)
                 nums = [f"{h} {v}" for h, v in zip(head[2:], last[2:]) if v.isdigit() and v != "0" and "erreur" not in h.lower()]
                 errs = sum(int(v) for h, v in zip(head, last) if "erreur" in h.lower() and v.isdigit())
                 tele_now = f"{exp} : {stage}" + (" · " + " · ".join(nums[:2]) if nums else "")
