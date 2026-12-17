@@ -2079,3 +2079,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   3. agent du cloud ;
   4. agent de MSI quand il n'a aucune tâche, suivi d'une éval CPU courte de contrôle ;
   5. réactivation de la mise à jour automatique.
+
+### 17/12 16:08 — Débit de MSI mesuré (reports/perf/msi_bench.md)
+- 100 bots, graines techniques : 4 en parallèle ≈ 50 parties/h, 8 ≈ 55, **12 ≈ 92** (meilleur niveau).
+- À 16, la RAM libre est tombée à 0 Go pendant tout l'essai, la charge CPU s'est effondrée (swap probable) et il y a eu un plantage. Essai arrêté.
+- Cause : un contexte CUDA par processus Python, alors que les évaluations devraient tourner sur CPU. La version 3.3 corrige ce point ; il faudra refaire la mesure en mode cpu.
