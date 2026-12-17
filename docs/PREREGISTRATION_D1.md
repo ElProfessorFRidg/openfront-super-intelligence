@@ -104,3 +104,30 @@ Décidé par Aubin le 16/12 pour finir l'évaluation plus vite : les graines res
 - **Règle (inchangée, amendement 2) :** aucune exclusion, aucun rejeu à cause de cet écart. Le verdict reste calculé sur les 1 080 paires telles qu'elles ont été jouées. L'écart et le résultat de l'audit sont publiés avec le verdict.
 - **Exécution (sans effet sur l'analyse) :** avec 22 parties en parallèle, les paquets de la cellule 100 bots échouaient par manque de mémoire GPU et de RAM. Les 12 paquets MSI restants (528 graines) ont été annulés avant d'être joués, puis resoumis à l'identique avec 11 parties en parallèle. Le nombre de parties en parallèle ne change pas les parties : chaque partie est indépendante, et le témoin à 22 parties était identique à 4.
 - **Correctif prévu après D1 :** masquer le GPU par `CUDA_VISIBLE_DEVICES=-1` (valeur non vide) et enregistrer le périphérique d'inférence dans chaque partie.
+
+## Amendement 4 (2026-12-17 06:45 UTC, AVANT tout verdict ; réponse à STR-110, STR-111, STR-112 ; aucune issue des graines du plan lue)
+Règles d'exécution seulement. Ni graines, ni bras, ni statistique, ni règle de décision ne changent.
+
+**1. Correction de l'amendement 3 (STR-110).**
+- Le GPU de MSI est une RTX 3050 Laptop (architecture Ampere, rapport matériel du coordinateur). Sur ce GPU, `NeuralAgent` active `autocast(bfloat16)`, et `dist.sample()` utilise le générateur CUDA, pas celui du CPU.
+- Conséquence : une partie jouée sur ce GPU n'a aucune raison d'être identique à la même graine jouée sur CPU. « GPU (CUDA, fp32) » dans l'amendement 3 est donc faux pour une partie jouée sur GPU : ce serait bf16, avec un autre générateur.
+- Les 89 parties MSI identiques au cloud (identité et témoin) indiquent que CES parties ont été jouées sur le CPU de MSI. L'autre lecture (politique presque déterministe) est jugée peu probable.
+- Le seul fait établi pour le GPU : au moins une tâche MSI a échoué avec `CUDA error: out of memory`. « Toutes les parties MSI sur GPU » était une hypothèse prudente, pas un constat. Le périphérique de chaque partie MSI est inconnu.
+- Le champ `used_gpu` du coordinateur n'est pas fiable pour MSI (il se déduit d'une chaîne vide).
+- Règle inchangée : aucune exclusion, aucun rejeu. L'audit de l'amendement 2 (20 graines it3 de MSI rejouées sur le CPU du cloud) est publié avec le verdict, avec la borne 1 − 0,05^(1/n).
+- Contrôle descriptif ajouté, sans effet sur le verdict : taux de victoire it3 par machine réelle (`integrite.machine`) dans la cellule 20 bots. Il est marqué « confondu » (affectation aux machines non aléatoire).
+- Après D1 : masquage `CUDA_VISIBLE_DEVICES=-1`, `device="cpu"` explicite dans eval_big, et `device`, `dtype`, générateur écrits dans chaque ligne.
+
+**2. Graines en échec (STR-111).**
+- Seules les tâches `succeeded` sont fusionnées. Une graine d'une tâche échouée, annulée ou remplacée est relancée dans un nouveau paquet (nouveau suffixe), sur MSI ou le cloud.
+- Au plus 3 relances. La 3e se fait seule (1 partie à la fois), sur le CPU du cloud.
+- Si une graine échoue encore : le verdict principal est publié en REFUS (n ≠ 1 080), comme prévu au § 5. Il est accompagné d'une analyse de sensibilité annoncée ici : la paire est comptée « non-victoire, non-survie » pour it3, puis pour it4. Les deux bornes sont publiées.
+- Avec le verdict sont publiés, par bras : le nombre de tentatives par graine et la machine finale (métadonnées du coordinateur, aucune issue).
+- Toute lecture par machine dans la cellule 100 bots est marquée « confondue » : la machine réelle dépend en partie des plantages, eux-mêmes liés à la durée des parties.
+
+**3. Copie canonique (STR-112).**
+- `d1merge.py` ne lit que la sortie finale (non partielle) d'une tâche `succeeded`. Les fichiers partiels des tentatives annulées ou plantées ne sont jamais fusionnés.
+- Pour chaque graine, la copie canonique est la première fusionnée (ordre des tâches terminées). Toute autre copie d'une autre tâche n'est jamais fusionnée. Elle est seulement comptée (identique ou différente) dans `doublons_<bras>.json`, sans issue.
+- Le REFUS reste pour une graine en double à l'intérieur d'une même tâche.
+- Avec le verdict : nombre de doublons et nombre de doublons différents, par bras. État à 06:40 UTC : it4, 69 doublons (lots de vérification et témoin contre le local), 0 différent ; it3, 0.
+- Les outils hors dépôt sont publiés dans `reports/d1/outils/`, avec leurs SHA-256 (`SHA256SUMS`) : `d1merge.py` 90005e86…, `d1coord.py` e9f2b3c6….
