@@ -1,6 +1,6 @@
 """Detection materielle (bibliotheque standard, Linux et Windows) : CPU, coeurs, RAM, disque, GPU NVIDIA (nvidia-smi), PyTorch/CUDA, moteur OpenFront.
 Aucune donnee personnelle (pas de nom d'utilisateur, pas d'adresse) : seulement des caracteristiques materielles."""
-import glob, json, os, platform, shutil, subprocess, sys, ctypes, pathlib, time
+import glob, json, os, platform, shutil, struct, subprocess, sys, ctypes, pathlib, time
 from distributed.common.protocol import hidden_kwargs
 
 
@@ -29,9 +29,44 @@ def cpu_model():
                 if l.startswith("model name"): return l.split(":", 1)[1].strip()
         if sys.platform.startswith("win"):
             import winreg
-            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"); return winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"); name = winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+            if name: return name
     except Exception: pass
-    return platform.processor() or platform.machine()
+    if sys.platform.startswith("win"):                                       # registre illisible : WMI (sans fenetre), puis la variable du systeme
+        name = _ps_first("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name")
+        if name: return name
+        if os.environ.get("PROCESSOR_IDENTIFIER"): return os.environ["PROCESSOR_IDENTIFIER"].strip()
+    return platform.processor() or platform.machine() or None
+
+
+def _ps_first(cmd, run=None):
+    """Premiere ligne non vide d'une commande PowerShell (Windows), '' sinon. Lancee sans fenetre, 30 s au plus."""
+    run = run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=30, errors="replace", **hidden_kwargs()))
+    try:
+        r = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd])
+        return next((l.strip() for l in (r.stdout or "").splitlines() if l.strip()), "") if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError): return ""
+
+
+def count_cores_ex(buf, size):
+    """Coeurs PHYSIQUES dans le tampon de GetLogicalProcessorInformationEx(RelationProcessorCore) : suite d'enregistrements
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX {DWORD Relationship ; DWORD Size ; ...} ; un enregistrement Relationship=0 par coeur physique."""
+    n = off = 0
+    while off + 8 <= size:
+        rel, sz = struct.unpack_from("<II", buf, off)
+        if sz < 8: break                                                     # tampon incoherent : on s'arrete plutot que de boucler
+        if rel == 0: n += 1
+        off += sz
+    return n or None
+
+
+def _win_physical_cores():
+    k32 = ctypes.windll.kernel32; n = ctypes.c_ulong(0)
+    k32.GetLogicalProcessorInformationEx(0, None, ctypes.byref(n))          # 1er appel : taille du tampon (ERROR_INSUFFICIENT_BUFFER attendu)
+    if not n.value: return None
+    buf = ctypes.create_string_buffer(n.value)
+    if not k32.GetLogicalProcessorInformationEx(0, buf, ctypes.byref(n)): return None
+    return count_cores_ex(buf.raw, n.value)
 
 
 def physical_cores():
@@ -41,7 +76,19 @@ def physical_cores():
             for l in open("/proc/cpuinfo"):
                 if l.startswith("physical id"): phys = l.split(":")[1].strip()
                 elif l.startswith("core id"): core = l.split(":")[1].strip(); pairs.add((phys, core))
-            return len(pairs) or None
+            if pairs and None not in {p for p, _ in pairs}: return len(pairs)
+            topo = set()                                                     # /proc/cpuinfo sans « physical id » (ARM, certaines VM) : topologie sysfs
+            for d in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/topology"):
+                try: topo.add((open(os.path.join(d, "physical_package_id")).read().strip(), open(os.path.join(d, "core_id")).read().strip()))
+                except OSError: continue
+            return len(topo) or len(pairs) or None
+        if sys.platform.startswith("win"):
+            n = _win_physical_cores()
+            if n: return n
+            v = _ps_first("(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum")
+            return int(v) if v.isdigit() and int(v) > 0 else None
+        if sys.platform == "darwin":
+            return int(subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True, timeout=10, **hidden_kwargs()).stdout.strip()) or None
     except Exception: pass
     return None
 
@@ -207,8 +254,9 @@ def find_python(runtime_root, configured=""):
 
 def detect(work_dir, runtime_root="", python="", probe=True):
     tot, avail = ram_gb(); du = shutil.disk_usage(work_dir); ok, why = engine_ok(runtime_root)
-    hw = {"os": f"{platform.system()} {platform.release()}", "arch": platform.machine(), "cpu_model": cpu_model(), "cores": os.cpu_count() or 1,
-          "physical_cores": physical_cores(), "ram_gb": tot, "ram_avail_gb": avail, "disk_free_gb": round(du.free / 2**30, 1), "gpus": _gpus(retries=2),
+    model = cpu_model()
+    hw = {"os": f"{platform.system()} {platform.release()}", "arch": platform.machine(), "cpu_model": model, "cpu": model, "cores": os.cpu_count() or 1,
+          "logical_cores": os.cpu_count() or 1, "physical_cores": physical_cores(), "ram_gb": tot, "ram_avail_gb": avail, "disk_free_gb": round(du.free / 2**30, 1), "gpus": _gpus(retries=2),
           "engine": ok, "engine_error": why, "node": bool(find_node(runtime_root)) if ok else False}
     if probe:
         py = find_python(runtime_root, python); hw.update(probe_python(py)); hw["python_exe"] = os.path.basename(py)

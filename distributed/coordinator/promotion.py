@@ -41,6 +41,10 @@ def evaluate_promotion(app, experiment, compare_key, alpha=0.05):
     if agg.get("p_mcnemar_exact", 1.0) >= alpha: reasons.append(f"McNemar exact p = {agg.get('p_mcnemar_exact', 1.0):.4g} >= alpha {alpha}")
     if len(agg.get("versions", [])) != 1: reasons.append(f"versions de code multiples ou inconnues : {agg.get('versions')}")
     if any((r["params"].get("device") or "cpu") != "cpu" for r in rows): reasons.append("fragment(s) hors CPU fp32 : appariement non reproductible")
+    # device_mode explicite : seul `cpu` garantit le fp32 ; et le peripherique REELLEMENT vu (rapporte par le worker) doit etre le CPU.
+    # (taches historiques sans device_mode : regle inchangee ci-dessus)
+    if any(r.get("device_mode") and (r["device_mode"] != "cpu" or str(r.get("device_used") or "cpu").startswith("cuda")) for r in rows):
+        reasons.append("fragment(s) a device_mode autre que cpu, ou executes sur GPU : appariement fp32 non garanti")
     cand = {_sha(r["params"].get("agent_b") if not (isinstance(r["params"].get("agent_b"), dict) and r["params"]["agent_b"].get("from_task")) else
                  {"sha": s.q1("SELECT checkpoint_sha FROM tasks WHERE id=?", (r["params"]["agent_b"]["from_task"],))["checkpoint_sha"]}) for r in rows}
     ref = {_sha(r["params"].get("agent_a")) for r in rows}

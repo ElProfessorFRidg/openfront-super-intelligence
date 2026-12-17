@@ -3,7 +3,7 @@
 import { api, session, state } from './api.js';
 import { h, raw, esc, toast, icon, $ } from './util.js';
 import { dialog, confirmDialog } from './ui.js';
-import { DEVICES, PC_STATES, ACTIVE, TERMINAL, STATUS, pcState } from './labels.js';
+import { DEVICES, DEVICE_MODES, PC_STATES, ACTIVE, TERMINAL, STATUS, pcState } from './labels.js';
 import { dur } from './util.js';
 
 const opt = (pairs, cur) => pairs.map(([k, l]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -119,7 +119,7 @@ export async function createTask(workerId = '', opts = {}) {
     <div class="ff"><label class="f">Nom de la tâche<input name="taskname" maxlength="120" required></label><label class="f">Expérience<select name="experiment"><option value="">Créer une expérience</option>${opt(data.experiments.filter(x => x.status === 'active').map(x => [x.id, x.title || x.id]))}</select></label></div>
     <label class="f">Objectif ou hypothèse<textarea name="goal" maxlength="2000" placeholder="Ex. Comparer le checkpoint A au professeur sur les cartes de validation"></textarea></label>
     <fieldset style="border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:12px;margin:0"><legend class="mut" style="padding:0 6px">Paramètres du scénario</legend><div id="pf" class="ff"></div><p id="ps" class="mut" hidden></p>
-      <div class="ff"><label class="f">Calcul<select name="device"></select></label><label class="f" id="ol">Profil d’observation<select name="obs"><option value="v2">v2</option><option value="v3">v3</option></select></label><label class="f">Priorité<input type="number" name="priority" min="-20" max="50" value="0" required></label></div>
+      <div class="ff"><label class="f">Calcul<select name="device"></select></label><label class="f">Mode de calcul<select name="device_mode"><option value="">Par défaut (selon « Calcul »)</option>${Object.entries(DEVICE_MODES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><label class="f" id="ol">Profil d’observation<select name="obs"><option value="v2">v2</option><option value="v3">v3</option></select></label><label class="f">Priorité<input type="number" name="priority" min="-20" max="50" value="0" required></label></div>
       <details><summary class="mut" style="cursor:pointer">Exigences matérielles</summary><div class="ff" style="margin-top:10px">${data.requirements.map(f => field(f, data)).join('')}</div></details></fieldset>
     ${placementBlock()}<label><input type="checkbox" name="held"> Créer en pause pour relire avant l’envoi</label><p id="fs" role="status"></p>
     <footer style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="chk">Vérifier les PC</button><button class="btn pri" type="submit">Mettre en file</button></footer></form>` });
@@ -134,7 +134,7 @@ export async function createTask(workerId = '', opts = {}) {
   function body() {
     const preset = f.elements.preset.value, fd = new FormData(f);
     const val = x => { const v = String(fd.get(x.key) ?? f.elements[x.key]?.value ?? ''); if (x.type === 'model' && v.startsWith('task:')) return { from_task: v.slice(5) }; return x.type || x.options ? v : Number(v) };
-    return { preset, name: fd.get('taskname'), goal: fd.get('goal'), experiment: fd.get('experiment'), device: fd.get('device'), obs: fd.get('obs'), priority: Number(fd.get('priority')), held: fd.has('held'), placement: readPlacement(f),
+    return { preset, name: fd.get('taskname'), goal: fd.get('goal'), experiment: fd.get('experiment'), device: fd.get('device'), ...(fd.get('device_mode') ? { device_mode: fd.get('device_mode') } : {}), obs: fd.get('obs'), priority: Number(fd.get('priority')), held: fd.has('held'), placement: readPlacement(f),
       params: Object.fromEntries(data.presets[preset].fields.map(x => [x.key, val(x)])), req: Object.fromEntries(data.requirements.map(x => [x.key, val(x)])) };
   }
   function initial() { pcOptions(cand, (state.status?.workers || []).map(w => ({ id: w.id, name: w.name, eligible: false, state: pcState(w), reason: 'compatibilité à vérifier', cuda: w.hw?.cuda, cores: w.hw?.cores ?? '—', ram_gb: w.hw?.ram_gb ?? '—', vram_gb: w.hw?.gpus?.[0]?.vram_gb ?? '—' })), workerId ? [workerId] : []) }
