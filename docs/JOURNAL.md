@@ -2021,3 +2021,16 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - **Même famille de machines** (amendement 2) : 602 paires cloud/cloud, +10,13 pts, p = 8,6e-6. Même ordre de grandeur que le résultat principal. Par machine réelle (amendement 4, confondu) : l'écart it4 − it3 va dans le même sens sur MSI et sur le cloud, dans les deux cellules.
 - **Règle de décision § 5, fixée d'avance** : it4 devient le **meilleur élève mesuré**. La matrice de preuves passe « progression neuronale » à « démontrée en NorthAmerica (contre it3) ». Aucune réserve de survie, car elle n'est pas dégradée de façon significative. Cela n'établit rien contre le professeur ni sur les autres cartes.
 - **Bruts committés** (f086684). Audit (16 tâches reprises) et contradicteur neuf en cours.
+
+### 17/12 14:35 — Audit D1 publié ; contradicteur ; mode de calcul par tâche prêt
+- **Audit** (40/40 tâches) : 15 identiques et 5 différentes dans chaque sens, entre MSI et le cloud. La divergence entre machines est confirmée, sans doute à cause du GPU bf16 sur MSI. Verdict inchangé (règle d'avance) ; le contradicteur a mesuré une interaction de −0,09 pt et un écart cloud/cloud de +10,13 pts.
+- **Contradicteur neuf** : la conclusion tient. Réserves inscrites dans CHALLENGES ; deux incohérences de documentation corrigées.
+- **Mode de calcul par tâche** : commit 32f5d53 sur `feat/instant-control`. Modes cpu / gpu / gpu_puis_cpu / les_deux, et `cpu_puis_gpu` traité comme cpu (choix justifié : le CPU n'est jamais indisponible et le bf16 n'est pas reproductible). Masquage `CUDA_VISIBLE_DEVICES=-1`, arrêt avec le code 13 si un GPU reste visible en mode cpu, champ `calcul` par partie, agent 3.3.
+  - Parties CPU identiques avant et après sur 2 graines techniques (rapporté par le sous-agent).
+  - Tests : 51/51 relancés par moi (`test_device_mode`, `test_instant_control`, `test_agent_update`) ; les autres fichiers sont au vert selon le sous-agent, et les échecs restants préexistaient.
+- **Sûreté de la mise à jour, lue dans le code** :
+  - retour arrière automatique seulement si le nouvel agent plante avant le premier contact (3 démarrages) ;
+  - aucune tâche en cours n'est interrompue ;
+  - pas de canari propre à l'agent : il faut désactiver la mise à jour automatique, approuver la version, forcer sur MSI, vérifier, puis réactiver.
+  - Piège : le nouveau coordinateur refuse les tâches CPU aux agents Windows < 3.3. Il faut donc déployer la version 3.3 en même temps.
+- **Mesure de débit MSI** : w04 fini, w08 en cours.

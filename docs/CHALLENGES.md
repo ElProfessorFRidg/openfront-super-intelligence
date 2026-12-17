@@ -81,3 +81,4 @@ proposé (classé) :
 3) **STR-099 (tableau apparié des fins par bras)**, puis une ablation spawn contre jeu : séparer l'effet du choix d'apparition de celui du jeu après l'apparition, comme dans E3.
 
 lancé : rien de nouveau. Les ressources servent d'abord à l'audit d'équivalence (en cours) puis à la mesure de débit de MSI (graines techniques hors plan). La proposition 1 demande un pré-enregistrement et un bloc de graines neuf, à écrire ensuite.
+- **Mise à jour 14:35 de la réserve 2 (audit)** : publié. 15 identiques et 5 différentes dans chaque sens (`reports/d1/machines.md`). La divergence entre machines est **confirmée**. Elle ne change pas la conclusion, puisque l'écart est le même sur cloud/cloud seul. La réserve « it3 en partie sur un autre matériel » reste donc obligatoire, et devient un fait mesuré.
