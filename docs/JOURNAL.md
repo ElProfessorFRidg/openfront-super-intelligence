@@ -2061,3 +2061,21 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
     - garder l'appariement et publier le phi en descriptif ;
     - viser des états de jeu, pas des graines, pour le diagnostic des défaites et le curriculum.
   - Limite reconnue : une seule expérience, et le phi entre deux tirages d'une même politique n'est pas mesuré.
+
+### 17/12 15:45 — Mise à jour du worker : intégration relue et testée, version prête, déploiement à 16:05
+- **Intégration** `integ/device-instant` (0999ff8), base ea67dc9 = branche déployée :
+  - contenu : PR #9 fusionnée et corrigée (le masquage `-1` s'applique aussi aux tâches historiques, `MIN_AGENT` passe à 3.3, `used_gpu` est juste), puis portage du mode de calcul dans eval_big et league (`OFSI_DEVICE`, arrêt avec le code 13, champ `calcul`), du canal instantané et d'EcoQoS ; agent 3.3 ;
+  - suite complète : 557 réussis, et les 3 échecs restants sont identiques à ceux de la base ea67dc9 (disque, test EXE, ordre) ;
+  - compatibilité testée avec du vrai code ancien : agent 3.1 contre le nouveau coordinateur (mise à jour 3.1 → 3.3 comprise), agent 3.3 contre l'ancien coordinateur (404, puis repli sur le heartbeat) ;
+  - 112 tests clés relancés par moi : tous réussis.
+- **Version à signer** `release/v33-device` (d4865a2) : le code D1 éprouvé a663e91, plus le `distributed/` de l'intégration, plus devsel, eval_big et league. Ce n'est pas l'`ofsi/` de la branche plan, nettement plus ancien.
+  - 79 tests clés réussis ;
+  - **identité des parties** sur 2 graines techniques (99970001-02) : identiques avant et après, et `calcul` vaut cpu/fp32 en mode worker (vérifié par moi).
+- **Mise à jour automatique des agents coupée** à 15:42 : aucune machine ne bouge sans action explicite.
+- **Mesure de débit MSI** : l'essai à 16 en parallèle ne démarrait pas, parce que je demandais 32 Go de RAM alors que MSI n'en a que 31,7 (mon erreur). Il a été relancé avec 24 Go à 15:35. Les déploiements attendent sa fin.
+- **Procédure à suivre**, chaque étape vérifiée avec un retour arrière possible :
+  1. coordinateur (avance rapide de `plan/worker-manager-v2`, Coolify) ;
+  2. version signée en canari, puis approuvée ;
+  3. agent du cloud ;
+  4. agent de MSI quand il n'a aucune tâche, suivi d'une éval CPU courte de contrôle ;
+  5. réactivation de la mise à jour automatique.
