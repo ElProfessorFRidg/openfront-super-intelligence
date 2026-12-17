@@ -51,3 +51,33 @@ proposé :
 2) Généralisation pré-enregistrée de `sam_pression` complet sur Europe, Asia, World (Holm par carte) — ≈ 2 à 3 jours ; succès = pas de dégradation significative hors NorthAmerica.
 3) Si la survie redevient prioritaire : test de non-infériorité dimensionné pour 1 pt (≈ 3 000+ paires) ou rupture conditionnée (seulement avec bateau disponible) — différé, coût élevé pour un gain attendu faible.
 lancé : rien de neuf dans cette entrée ; n° 1 à pré-enregistrer maintenant que le CPU est libre (la variante du professeur est fixée : complet).
+
+## 2026-12-17 — reports/d1/verdict.json
+verdict : **IT4_MEILLEUR**. Victoires 24,35 % contre 14,26 %, +10,09 pts, IC95 Newcombe [6,76 ; 13,40], McNemar exact p = 4,6e-9 (227/118 discordantes, 1 080 paires). Survie +1,57 pt, IC [−2,37 ; 5,51], p = 0,46, non confirmé. Recalcul indépendant par un contradicteur neuf : identique.
+
+objections testées, avec la mesure (contradicteur neuf, scripts dans le scratchpad an*.py) :
+- **Machine × bras (it3 en partie sur MSI, GPU bf16 probable) : NE TIENT PAS.** Cloud/cloud 602 paires +10,13 pts, p = 8,6e-6 ; paires MSI 478 +10,04 pts, p = 1,8e-4 ; interaction −0,09 pt, IC [−6,8 ; +6,6]. Il faudrait retourner 69 parties MSI d'it3 pour perdre la significativité, ce qui est invraisemblable. Avec un effet nul supposé sur toutes les paires MSI : encore +5,65 pts, p = 0,0024.
+- **Affectation non aléatoire : NE TIENT PAS pour le primaire.** Toutes les graines sont dans le verdict. Cellules homogènes : 20 bots +10,93, 100 bots +9,26, z = 0,49.
+- **Relances, doublons, copie canonique : NE TIENT PAS (borné).** Aucun `_dup`, aucun doublon différent. Pire cas sur les 44 graines relancées comptées : p ≤ 0,0011.
+- **Plantages et lenteur MSI (données manquantes) : NE TIENT PAS.** Aucune graine ne manque. En 100 bots sur le cloud seul : +10,51 pts, p = 3,4e-4.
+- **Horizon, multiplicité, indépendance : NE TIENT PAS.** 0 partie ne finit à l'horizon ; un seul primaire ; secondaire corrigé par Holm.
+
+objections retenues (réserves obligatoires) :
+1. it3 a été en partie joué sur un autre matériel, probablement GPU bf16 : ce n'est pas strictement la même politique. Les données ne montrent aucun effet sur l'écart.
+2. L'audit d'équivalence promis « avec le verdict » n'était pas encore publié au moment du verdict. Les 16 tâches reprises à 13:47 sont en cours ; il sera publié en compteurs.
+3. Le nombre de graines relancées (44) est **sous-estimé** : les paquets plantés la nuit ont été annulés à la resoumission. Correction écrite dans `reports/d1/publications_amendement4.json`.
+4. La provenance par partie est incomplète : `engine_commit` est nul dans les parties du coordinateur, et l'empreinte de l'adaptateur diffère entre les parties et `checkpoints_sha256.txt`. L'équivalence repose sur les tests d'identité (89 parties).
+5. Incohérence documentaire : 69 doublons it4 dans le journal contre 0 dans la publication. Le compteur n'existe que depuis 06:45 ; corrigé dans la publication.
+
+ce que le résultat NE dit PAS : que les étiquettes `sam_pression` causent le gain (la recette entière diffère : données, distribution NorthAmerica, nombre de pas) ; quoi que ce soit sur d'autres cartes ou difficultés, contre le professeur, v5, des humains ou des modèles publics ; qu'it4 survit mieux ; une égalité de survie. Le niveau absolu reste bas : 24 % de victoires.
+
+mécanisme (exploratoire) : it4 convertit davantage. Fins « un autre joueur gagne » : 440 contre 532 ; morts : 377 contre 394. L'apparition diffère entre les bras dans 713 paires sur 1 080, donc l'effet inclut le choix du spawn.
+
+symptômes : plafond du professeur (non mesuré : it4 n'est pas comparé à `sam_pression`) ; niveau absolu bas ; la conversion en victoire progresse, la survie pas significativement.
+
+proposé (classé) :
+1) **it4 contre le professeur `sam_pression` et contre v5**, appariés, bloc neuf pré-enregistré : savoir si l'élève atteint ou dépasse son professeur. C'est le critère MISSION « battre les références ».
+2) **Diagnostic hors ligne de saturation du réseau (G2, STR-089)** : capacité, perte de distillation par type d'action, sur les données de distillation. Ce n'est pas du calcul en jeu.
+3) **STR-099 (tableau apparié des fins par bras)**, puis une ablation spawn contre jeu : séparer l'effet du choix d'apparition de celui du jeu après l'apparition, comme dans E3.
+
+lancé : rien de nouveau. Les ressources servent d'abord à l'audit d'équivalence (en cours) puis à la mesure de débit de MSI (graines techniques hors plan). La proposition 1 demande un pré-enregistrement et un bloc de graines neuf, à écrire ensuite.

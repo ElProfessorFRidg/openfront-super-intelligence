@@ -39,5 +39,9 @@
   "taches_dup": 0,
   "copies_origine_ecartees": 0
  },
- "note": "Métadonnées du coordinateur (taches succeeded/failed couvrant chaque graine ; les tâches annulées ne sont pas des tentatives). Parties it4 k=1-824 jouées par le pipeline local du cloud (hors coordinateur). Aucune issue."
+ "note": "Métadonnées du coordinateur (taches succeeded/failed couvrant chaque graine ; les tâches annulées ne sont pas des tentatives). Parties it4 k=1-824 jouées par le pipeline local du cloud (hors coordinateur). Aucune issue.",
+ "corrections_contradicteur_2026-12-17": {
+  "tentatives": "SOUS-ESTIMÉ : seules 2 tâches it3 restent au statut failed au coordinateur ; les paquets plantés la nuit (7 entre 23:40 et 03:20, 4 entre 03:41 et 04:34, d'après le journal) ont été annulés lors de leur resoumission et ne sont pas comptés ici. Le nombre réel de graines it3 ayant subi au moins un échec est donc > 44 (non reconstituable exactement depuis le coordinateur). Aucune graine manquante au final ; pire cas des 44 comptées : p <= 0,0011 (contradicteur).",
+  "doublons_it4": "Le compteur doublons_<bras>.json n'existe que depuis l'amendement 4 (06:45) ; les 69 doublons it4 (lots de vérification et témoin contre le pipeline local), tous identiques, ont été constatés par les essais à blanc de d1merge.py et sont documentés dans l'amendement 4 § 3 et le journal, pas dans ce fichier."
+ }
 }
