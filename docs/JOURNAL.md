@@ -2152,3 +2152,17 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - Liste graine → machine publiée sans issue (`reports/d1/machine_par_graine.json` : 602 cloud, 478 MSI ; les 602 paires cloud/cloud sont maintenant vérifiables par un tiers).
   - Demandé dans le chantier en cours : agent, session, PID, empreinte d'installation et `calcul` dans chaque claim et résultat, plus le refus d'une deuxième session vivante.
   - Verdict D1 inchangé, pour une raison déjà publiée (cloud/cloud seul et interaction nulle).
+
+### 17/12 19:30 — Version 3.4 prête (débit en direct, garde de mise à jour, sessions tracées) ; déploiement en attente du feu vert de l'outil
+- Sous-agent : branche locale `feat/live-gph`, commit dfb8d6f sur 0999ff8.
+  - **Garde de mise à jour indépendante du nouvel agent** : `update_guard.py` en bibliothèque standard, plus un gardien détaché ; retour arrière après 5 min sans confirmation ou 3 lancements. Le superviseur intègre un chien de garde et un `stop` forcé ; un code 2 pendant une mise à jour donne un retour arrière, plus un `fatal`. Incident `agent_update_stuck` côté coordinateur.
+  - **Débit en direct** : comptage `[k/N]` sans lecture d'issue, compteurs par minute gardés 25 h, `gph`, `gph15`, `last_h`, `today` (Paris), `running`, `/api/v1/status`, console web. `/api/v1/public/live` : 404 sans `OFSI_PUBLIC_LIVE`, cache 10 s, 429, liste blanche stricte.
+  - **Sessions** : verrou d'instance, refus d'une deuxième session vivante, table `lease_meta` (agent, session, PID, empreinte, calcul).
+  - **Défauts** : `device_mode=cpu` pour les scripts d'évaluation ; STR-120 avec `max_steps` à 6000 et timeouts comptés à part.
+  - Suite complète : 602 réussis, 3 échecs identiques à la base 0999ff8. Délai du débit mesuré en local : 1,0 s (une seule mesure).
+- **Vérifié par moi** :
+  - 128 tests clés réussis (1 ignoré, Windows seulement) ;
+  - branche de version `release/v34-live` (564e0a2) = code de jeu v3.3 + `distributed/` de dfb8d6f + horizon par défaut d'`eval_big` à 6000 (STR-119) ;
+  - identité des 2 graines techniques avant/après, `calcul` = cpu/fp32.
+- **Déploiement** : la poussée vers `plan/worker-manager-v2` (avance rapide 0999ff8 → dfb8d6f) est bloquée par la protection automatique, malgré l'autorisation écrite d'Aubin. Elle attend la validation de l'outil. Rien n'a changé en production.
+- Non testé : vrai Windows pour la garde (msvcrt, taskkill, PyInstaller) ; Traefik pour le 429 ; cause exacte du blocage du superviseur MSI. Les correctifs du superviseur ne s'appliqueront sur le PC qu'avec un nouvel EXE ; le gardien détaché, lui, fonctionne avec l'EXE actuel.
