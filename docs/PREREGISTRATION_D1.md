@@ -90,3 +90,17 @@ Décidé par Aubin le 16/12 pour finir l'évaluation plus vite : les graines res
   - Ces parties d'audit ne sont **jamais** fusionnées dans le verdict. Seul le nombre de graines identiques sur `end, win, survit, steps, tick, tuiles_finales, vivants_fin` est publié, avec la borne correspondante (IC95 unilatéral 1 − 0,05^(1/n)).
 - **Analyse secondaire descriptive (ne change pas le verdict) :** McNemar exact sur les seules paires dont les deux bras ont été joués sur une même famille de machines (les 250 paires du cloud), en plus de l'analyse principale à 1 080 paires, qui reste le verdict.
 - **Aveugle et messages d'erreur (STR-106) :** le message d'erreur d'une tâche en échec peut contenir des lignes de partie d'eval_big (`[k/N] … end … rang … part`). La session ne lit jamais un `error` brut d'une tâche du plan. Elle ne lit que le statut, le code de sortie et des lignes filtrées qui excluent `^\[\d+/\d+\]` et les mots d'issue. Une option `redact_tail` côté worker est prévue pour la version suivante, après D1.
+
+## Amendement 3 (2026-12-17 03:55 UTC, AVANT tout verdict ; écart d'exécution découvert ; aucune issue des graines du plan lue)
+- **Écart constaté :** sur MSI (Windows, runtime PyTorch CUDA), l'inférence du réseau a tourné sur le **GPU (CUDA, fp32)** et non sur le CPU, contrairement à l'amendement 1 (« éval en CPU fp32 »).
+  - Preuve : des tâches MSI en échec contiennent `CUDA error: out of memory` dans `model.encode` et `Categorical`. Les lignes ont été lues filtrées, sans lignes de partie.
+  - Cause : `league.make_agent` choisit `cuda` s'il est disponible. Le worker masque le GPU par `CUDA_VISIBLE_DEVICES=""`, mais sous Windows une variable d'environnement vide équivaut à une variable absente, donc le GPU reste visible. Sur le cloud (Linux, sans GPU), l'inférence est restée sur le CPU.
+- **Parties concernées :** toutes les parties jouées par MSI.
+  - Tests d'identité bg99900001–10 (it4, it3).
+  - Vérification it4 k = 1 à 25 et témoin it4 k = 26 à 69 (non fusionnés : déjà joués en local).
+  - it3 k = 251 à 1 080 (fusionnées pour le verdict), et l'audit.
+  - Le champ de provenance par partie n'enregistre pas le périphérique. Je considère donc toutes les parties MSI comme jouées sur GPU.
+- **Preuve d'équivalence existante (GPU MSI contre CPU cloud) :** 20 parties d'identité (it4 et it3) et 69 parties it4 du plan, toutes identiques sur `end, win, survit, steps, tick, tuiles_finales, vivants_fin`. L'audit de l'amendement 2 (20 graines it3 de MSI rejouées sur le CPU du cloud) mesurera directement it3.
+- **Règle (inchangée, amendement 2) :** aucune exclusion, aucun rejeu à cause de cet écart. Le verdict reste calculé sur les 1 080 paires telles qu'elles ont été jouées. L'écart et le résultat de l'audit sont publiés avec le verdict.
+- **Exécution (sans effet sur l'analyse) :** avec 22 parties en parallèle, les paquets de la cellule 100 bots échouaient par manque de mémoire GPU et de RAM. Les 12 paquets MSI restants (528 graines) ont été annulés avant d'être joués, puis resoumis à l'identique avec 11 parties en parallèle. Le nombre de parties en parallèle ne change pas les parties : chaque partie est indépendante, et le témoin à 22 parties était identique à 4.
+- **Correctif prévu après D1 :** masquer le GPU par `CUDA_VISIBLE_DEVICES=-1` (valeur non vide) et enregistrer le périphérique d'inférence dans chaque partie.

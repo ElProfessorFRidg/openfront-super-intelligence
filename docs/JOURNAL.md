@@ -1915,3 +1915,9 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - **STR-109 — ACCEPTÉE, mise en œuvre DIFFÉRÉE après le verdict D1.** Le diagnostic est exact et correspond à ce qui a été observé dans la nuit. Le score vaut `2^(prio/10) × valeur / heures`. Une tâche d'une partie bat donc un paquet de 44 parties même avec 30 points de priorité de moins. La suspension manuelle des tâches d'audit ne règle que D1.
 - **Prévu :** priorité lexicographique (niveaux stricts, puis valeur/durée dans un même niveau) ou normalisation par unité de travail. Test unitaire : audit d'une partie en priorité 20 contre paquet de 44 parties en priorité 50, le paquet doit sortir en premier. Alerte de tableau de bord : machine à N cœurs occupée par une tâche mono-cœur alors qu'un paquet multi-cœurs attend.
 - **À noter :** ces modifications touchent le coordinateur (`distributed/coordinator/`) et demandent un redéploiement du service. Rien n'est changé pendant D1.
+
+### 2026-12-17 03:55 UTC — D1 : MSI a joué sur GPU (écart consigné, amendement 3) ; paquets MSI resoumis à 11 en parallèle
+- Contrôle de 03:36 : it4 complet (1 080/1 080). it3 à 258 seulement, car MSI a eu 7 paquets en échec entre 23:40 et 03:20. Causes, lues filtrées : `crash` ou `engine` (le moteur meurt, écriture impossible sur son entrée), `oom` (`CUDA error: out of memory`), `env`.
+- Découverte : sur MSI, l'inférence tourne sur le GPU, parce que le masquage `CUDA_VISIBLE_DEVICES=""` est sans effet sous Windows. Avec 22 parties en parallèle en 100 bots, la mémoire GPU (6 Go) et la RAM saturent.
+- Écart consigné AVANT verdict dans l'amendement 3, règle inchangée : aucune exclusion, aucun rejeu. L'équivalence GPU MSI contre CPU cloud est déjà observée sur 89 parties identiques ; l'audit de l'amendement 2 la mesurera sur it3.
+- Correction d'exécution : les 12 paquets MSI restants (528 graines) sont annulés avant d'être joués et resoumis à 11 parties en parallèle.
