@@ -2213,3 +2213,11 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - plafond de 300 000 décisions ; arrêt par `STOP_KEEPBUSY` ; journal `keepbusy.log`.
   - Premier passage : « file ok (ready 5, en cours 1) ».
 - Prochaine étape scientifique : le pré-enregistrement de la proposition 1 (it4 contre `sam_pression` et v5). Les évaluations passeront alors en priorité devant la collecte.
+
+### 17/12 20:50 — Pré-enregistrement D2 (it4 contre v5) : BROUILLON
+- `docs/PREREGISTRATION_D2.md` : it4 contre `teacher5` (v5), NorthAmerica Medium 20 et 100 bots, **bloc neuf 83 M** (réservé dans `ofsi/rl2/reserved.py`), 1 080 paires.
+  - Taille calculée sans gain d'appariement (STR-118) : environ 856 paires pour 24 % contre 30 %.
+  - Horizon 2500 explicite, `device_mode=cpu` au niveau de la tâche, les deux bras d'une graine sur la même machine.
+  - `end` en 4 modalités et découpage même case (STR-117), phi en descriptif.
+- Comparaison à `sam_pression` repoussée à D3 : elle passe par `e2_eval` et la surcouche du moteur, que le coordinateur ne sait pas encore exécuter.
+- **Non gelé.** Restent à faire : `d2_verdict.py` avec selftest, test d'identité technique sur chaque machine, générateur de paquets appariés contrôlé par `_safe`, puis gel (empreinte) et soumission en priorité devant la collecte.
