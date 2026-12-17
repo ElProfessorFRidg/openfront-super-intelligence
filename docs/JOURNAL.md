@@ -2203,3 +2203,13 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - Tâches annulées.
   - Correctif : `collect_v2 --teacher-preset sam_pression_complet`, avec exactement les réglages d'it4. Identité de la collecte avec la version JSON en cours de vérification, avant signature.
 - À venir : une boucle automatique sans IA qui garde la file non vide. Elle ajoute les collectes utiles quand une machine est libre, et chaque tâche passe par le filtre du worker avant d'être envoyée.
+
+### 17/12 20:15 — File jamais vide (consigne d'Aubin) : collecte DAgger it5 relancée + boucle automatique
+- Version **0fabd38ff740** = v3.4 + `collect_v2 --teacher-preset sam_pression_complet` : auto-test réussi, approuvée. Collecte identique à la version JSON vérifiée en local (graine 999, 150 décisions).
+- 6 collectes `dagger_it5_s716..721_r2` soumises sur MSI et le cloud (10 000 décisions chacune, `device_mode=cpu`). **Tous les arguments passés au filtre du worker avant envoi : 0 refus.** Le cloud a démarré tout de suite ; MSI sort de quarantaine.
+- **Boucle « file jamais vide »**, sans IA (`ops/keepbusy/`, lancée depuis `/home/user/ofsi-worker/keepbusy/`) :
+  - toutes les 10 min, s'il reste moins de 2 tâches en attente, elle soumet les collectes suivantes (graines 722 et au-delà) ;
+  - contrôle `_safe` avant chaque envoi : en cas de refus, rien n'est soumis ;
+  - plafond de 300 000 décisions ; arrêt par `STOP_KEEPBUSY` ; journal `keepbusy.log`.
+  - Premier passage : « file ok (ready 5, en cours 1) ».
+- Prochaine étape scientifique : le pré-enregistrement de la proposition 1 (it4 contre `sam_pression` et v5). Les évaluations passeront alors en priorité devant la collecte.
