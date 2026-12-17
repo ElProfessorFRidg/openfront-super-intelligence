@@ -259,7 +259,17 @@ Format : `examples/*.json`. Les champs clés d'une tâche sont :
 | `les_deux` | GPU **et** ses cœurs (tâche hybride), CPU seul si aucun GPU n'est libre | CPU | PPO sur la carte dont la simulation occupe des cœurs, pendant que les cœurs restants font des évaluations CPU |
 
 - **Placement** : une machine n'est éligible que si son matériel permet le mode (`gpu` exige un GPU CUDA utilisable : détecté, `use_gpu` actif, PyTorch CUDA)
-  et un agent worker ≥ 3.2 (un agent plus ancien ignorerait le masquage : il ne reçoit jamais de tâche à `device_mode`).
+  et un agent worker ≥ 3.3 (un agent plus ancien ignorerait le masquage : il ne reçoit jamais de tâche à `device_mode` ; l'agent 3.2 de
+  `plan/worker-manager-v2` ne connaît pas `device_mode`).
+- **Tâches sans `device_mode`** (toutes les évaluations existantes) : le worker ≥ 3.3 masque lui aussi le GPU par `CUDA_VISIBLE_DEVICES=-1`
+  (l'ancienne valeur vide était sans effet sous Windows : des évaluations « CPU » tournaient en bf16 sur la carte). Un agent < 3.3 sur un PC
+  **Windows à CUDA** ne reçoit plus d'`eval`/`paired_eval` (ni de tâche dont le GPU serait masqué) **tant qu'une mise à jour vers 3.3 lui est
+  proposée** (version approuvée contenant l'agent 3.3, mise à jour automatique active, essais non épuisés) : la mise à jour lui arrive dès qu'il
+  est sans tâche. Sinon, comportement historique (jamais de machine bloquée sans tâche ni mise à jour).
+- **Variable `OFSI_DEVICE`** (seul nom, `common/device_mode.py: ENV`) : posée par le worker pour le processus de la tâche, `cpu` quand le GPU est
+  masqué, `gpu` en mode `gpu`, absente sinon. Lue par `ofsi/rl2/devsel.py` : `league.NeuralAgent` la suit (hors worker : inchangé, CUDA si
+  disponible) ; `eval_big.py` s'arrête avec le code 13, avant toute partie et sans créer de contexte CUDA, si un GPU reste visible en `cpu`
+  (ou absent en `gpu`), et écrit pour chaque partie un champ additif `calcul` = {device, dtype fp32|bf16, générateur}.
 - **Admission multi-emplacements** (`slots` > 1), pools séparés : pool GPU = une tâche par GPU (ou partage si toutes déclarent `vram_gb`) ; pool CPU = cœurs + RAM.
   Une tâche placée sur le GPU consomme le GPU et sa RAM, pas de cœurs, sauf `les_deux`, qui consomme aussi ses cœurs. Exemple testé : 8 cœurs, 1 GPU,
   `les_deux` (2 cœurs, sur le GPU) + deux évaluations CPU (3 cœurs chacune) tournent ensemble ; une tâche `gpu` de plus attend la fin de la première.

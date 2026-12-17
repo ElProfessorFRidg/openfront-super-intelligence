@@ -303,11 +303,36 @@ class Planner:
         if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
         if mode and have < DM.MIN_AGENT:                                          # un agent plus ancien ignorerait device_mode (GPU non masque, pas de verification)
             return False, f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour device_mode (cette machine : {w['agent'] or '1.0'})"
+        if not mode and have < DM.MIN_AGENT and self._old_windows_gpu_leak(t, w):
+            return False, (f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour un calcul CPU sur ce PC Windows a GPU (cette machine : {w['agent'] or '1.0'}, "
+                           "masquage du GPU sans effet) : mise a jour de l'agent proposee automatiquement")
         if req.get("min_agent"):                                                     # ex. auto-test canari : jamais sur un agent qui fausserait le verdict
             want = tuple(int(x) if x.isdigit() else 0 for x in (str(req["min_agent"]).split(".") + ["0", "0"])[:2])
             if have < want: return False, f"agent {req['min_agent']} requis (cette machine : {w['agent'] or '1.0'}) : relancer OFSI-Setup sur le PC"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
         return True, ""
+
+    LEAK_KINDS = ("eval", "paired_eval", "ppo_train")       # taches dont le processus charge un reseau PyTorch (NeuralAgent prend CUDA s'il le voit)
+
+    def _old_windows_gpu_leak(self, t, w):
+        """Tache historique (sans device_mode) que le worker devrait executer GPU MASQUE (evaluation, ou params.device=cpu, ou GPU coupe par les
+        limites), sur un PC Windows a CUDA dont l'agent (< 3.3) masque par une valeur VIDE, sans effet sous Windows : le calcul « CPU » y tournerait
+        en bf16 sur le GPU. On ne retient la tache QUE si une mise a jour vers un agent >= 3.3 est effectivement proposee a cette machine
+        (ext_agent.update_pending) : sans version approuvee contenant cet agent, ou essais epuises, le comportement historique est conserve
+        (jamais de machine bloquee sans tache ni mise a jour)."""
+        if t["kind"] not in self.LEAK_KINDS: return False
+        hw, lim, p = L(w["hw"], {}), L(w["limits"], {}), L(t["params"], {})
+        if not hw.get("cuda") or not str(hw.get("os", "")).lower().startswith("windows"): return False
+        dev = p.get("device", "cpu" if t["kind"] in ("eval", "paired_eval") else "auto")
+        if dev != "cpu" and lim.get("use_gpu", True) is not False: return False
+        cache = self.__dict__.setdefault("_upd_cache", {}); now = time.time(); c = cache.get(w["id"])
+        if c is None or now - c[0] > 10 or c[2] != w["agent"]:
+            from . import ext_agent
+            import types
+            try: pending = ext_agent.update_pending(types.SimpleNamespace(store=self.s), w, DM.MIN_AGENT)
+            except Exception: pending = False                                    # doute : comportement historique (jamais de blocage)
+            c = cache[w["id"]] = (now, pending, w["agent"])
+        return c[1]
 
     # ---------------------------------------------------------------------  multi-slots (opt-in, categorie 04)
     def _slots(self, w, cap):

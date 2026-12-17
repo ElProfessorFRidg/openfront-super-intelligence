@@ -16,7 +16,10 @@ Pour `eval` et `paired_eval`, le mode recommande est `cpu` (appariement en fp32 
 
 MODES = ("cpu", "gpu", "cpu_puis_gpu", "gpu_puis_cpu", "les_deux")
 RECOMMENDED = {"eval": "cpu", "paired_eval": "cpu"}
-MIN_AGENT = (3, 2)         # worker qui applique device_mode (masquage non vide + verification au demarrage) ; plus ancien = jamais attribue
+MIN_AGENT = (3, 3)         # worker qui applique device_mode (masquage non vide + verification au demarrage) ; plus ancien = jamais attribue.
+                           # 3.3 et non 3.2 : l'agent 3.2 de plan/worker-manager-v2 (ea67dc9, arret pendant les attentes reseau) ne connait PAS device_mode
+ENV = "OFSI_DEVICE"        # variable posee par le worker pour le processus de la tache : "cpu" (GPU masque) | "gpu" (device_mode=gpu) | absente (historique,
+                           # le script garde son defaut). Lue par ofsi/rl2/devsel.py (eval_big, league.NeuralAgent). SEUL nom utilise.
 CPU_MASK = "-1"            # valeur NON VIDE : sous Windows une variable vide equivaut a une variable absente (le GPU restait visible)
 LABELS = {"cpu": "CPU uniquement", "gpu": "GPU uniquement", "cpu_puis_gpu": "CPU, puis GPU si aucun CPU libre",
           "gpu_puis_cpu": "GPU, puis CPU si aucun GPU libre", "les_deux": "GPU + cœurs en même temps (hybride), CPU seul si aucun GPU libre"}

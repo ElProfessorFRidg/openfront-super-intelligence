@@ -20,7 +20,7 @@ CPU_HW = {"cores": 8, "ram_gb": 32, "os": "linux", "engine": True, "torch": True
 MULTI = {"slots": 4, "profile": "extreme", "extreme_optin": True}
 
 
-def setw(app, wid, hw, limits=None, agent="3.2"):
+def setw(app, wid, hw, limits=None, agent="3.3"):
     with app.store.tx() as db:
         db.execute("UPDATE workers SET hw=?, limits=?, agent=?, online=1, last_seen=? WHERE id=?", (J(hw), J(limits or {}), agent, time.time(), wid))
 
@@ -98,8 +98,10 @@ class Placement(unittest.TestCase):
         r = self._place("gpu", self.g); self.assertIsNone(r["task"]); self.assertIn("GPU CUDA utilisable requis", r["reason"])
 
     def test_old_agent_never_gets_a_device_mode_task(self):
-        setw(self.app, self.g, GPU_HW, agent="3.1")
-        r = self._place("cpu", self.g); self.assertIsNone(r["task"]); self.assertIn("3.2 requis pour device_mode", r["reason"])
+        for old in ("3.1", "3.2"):                                           # 3.2 = agent de plan/worker-manager-v2 (ea67dc9), sans device_mode
+            setw(self.app, self.g, GPU_HW, agent=old)
+            r = self.pl.claim(self.g) if self.app.store.q1("SELECT 1 FROM tasks WHERE id='t_cpu'") else self._place("cpu", self.g)
+            self.assertIsNone(r["task"], old); self.assertIn("3.3 requis pour device_mode", r["reason"])
 
     def test_unknown_mode_is_rejected_and_nothing_created(self):
         with self.assertRaises(ValueError): self.pl.submit({"experiment": {"id": "e"}, "tasks": [syn("bad", device_mode="turbo")]})
@@ -395,6 +397,190 @@ class DeviceModeInfra(unittest.TestCase):
         self.assertEqual(meta.get("device"), "cpu", meta)                                                           # metadonnees du checkpoint
         wlog = (c.workers["N"]["dir"] / "worker.log").read_text(errors="replace")
         self.assertIn("peripherique vu par la tache = cpu (device_mode=cpu)", wlog)
+
+
+# ===================================================================================================  portage de 32f5d53 (adapte a l'API de la PR #9)
+FAKE_TORCH = "class _C:\n    @staticmethod\n    def is_available(): return True\n    @staticmethod\n    def is_initialized(): return False\ncuda = _C()\n__version__ = 'faux+cuda'\n"
+WIN_GPU = {"cores": 16, "ram_gb": 32, "os": "Windows 11", "cuda": True, "torch": True, "engine": True, "gpus": [{"name": "RTX 3060 Laptop", "vram_gb": 6}]}
+
+
+def fake_torch_dir():
+    import tempfile
+    d = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_faketorch_")); (d / "torch").mkdir(); (d / "torch" / "__init__.py").write_text(FAKE_TORCH); return d
+
+
+def ev(tid, **kw):
+    return {"id": tid, "name": tid, "kind": "eval", "params": {"agent": "teacher", "per": 1, **kw.pop("params", {})}, "est_cost": 10, "unit": "games", **kw}
+
+
+class OfsiDeviceVariable(unittest.TestCase):
+    """Une seule variable (OFSI_DEVICE) entre le worker et les scripts : posee d'apres le placement, jamais heritee de la machine."""
+    def _env(self, task, platform="win32", hw=GPU_HW, use_gpu=True, inherited=None):
+        with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, inherited or {}):
+            return worker_stub(hw, use_gpu).task_env(task)
+
+    def test_same_name_on_both_sides(self):
+        from ofsi.rl2 import devsel
+        self.assertEqual(DM.ENV, devsel.ENV)
+
+    def test_set_from_placement_never_inherited(self):
+        bad = {"OFSI_DEVICE": "gpu", "CUDA_VISIBLE_DEVICES": ""}
+        env, used = self._env({"id": "t", "kind": "eval", "params": {}}, inherited=bad)                       # historique : evaluation = CPU
+        self.assertEqual((env["CUDA_VISIBLE_DEVICES"], env["OFSI_DEVICE"], used), ("-1", "cpu", False))
+        env, used = self._env({"id": "t", "kind": "ppo_train", "params": {}}, inherited=bad)                  # historique auto : le script choisit
+        self.assertNotIn("OFSI_DEVICE", env); self.assertTrue(used)
+        env, _ = self._env({"id": "t", "kind": "ppo_train", "params": {}}, use_gpu=False, inherited=bad)      # GPU coupe par les limites
+        self.assertEqual((env["CUDA_VISIBLE_DEVICES"], env["OFSI_DEVICE"]), ("-1", "cpu"))
+        env, _ = self._env({"id": "t", "kind": "eval", "params": {}, "device_mode": "gpu", "device": "gpu"}, inherited=bad)
+        self.assertEqual(env["OFSI_DEVICE"], "gpu")
+        env, _ = self._env({"id": "t", "kind": "eval", "params": {}, "device_mode": "gpu_puis_cpu", "device": "gpu"}, inherited=bad)
+        self.assertNotIn("OFSI_DEVICE", env)                                     # repli permis : pas d'exigence stricte pour le script
+        for mode in DM.MODES:
+            if mode == "gpu": continue
+            env, _ = self._env({"id": "t", "kind": "eval", "params": {}, "device_mode": mode, "device": "cpu"}, inherited=bad)
+            self.assertEqual((env["CUDA_VISIBLE_DEVICES"], env["OFSI_DEVICE"]), ("-1", "cpu"), mode)
+
+
+class LegacyProbe(unittest.TestCase):
+    """Sonde du worker pour une tache HISTORIQUE : bloquante seulement si le worker y a masque le GPU (OFSI_DEVICE=cpu) et qu'il reste visible."""
+    def run_check(self, task, env, seen):
+        from distributed.worker import device_check as DC
+        w = worker_stub(GPU_HW); w.python = "py"
+        with mock.patch.object(DC, "probe", return_value=seen): return w.check_device(task, env, ROOT, "t")
+
+    def test_masked_but_visible_is_config_error(self):
+        from distributed.worker import device_check as DC
+        with self.assertRaises(DC.DeviceMismatch):
+            self.run_check({"id": "t", "kind": "eval", "params": {}}, {"OFSI_DEVICE": "cpu", "CUDA_VISIBLE_DEVICES": "-1"}, {"torch": True, "cuda": True, "name": "RTX"})
+        self.assertEqual(self.run_check({"id": "t", "kind": "eval", "params": {}}, {"OFSI_DEVICE": "cpu"}, {"torch": True, "cuda": False}), "cpu")
+        self.assertEqual(self.run_check({"id": "t", "kind": "eval", "params": {}}, {"OFSI_DEVICE": "cpu"}, None), "cpu (non verifie)")     # sonde muette : jamais bloquant
+
+    def test_unmasked_legacy_is_information_only(self):
+        self.assertEqual(self.run_check({"id": "t", "kind": "ppo_train", "params": {}}, {}, {"torch": True, "cuda": True, "name": "RTX"}), "cuda:RTX")
+        self.assertIsNone(self.run_check({"id": "t", "kind": "synthetic", "params": {}}, {"OFSI_DEVICE": "cpu"}, {"cuda": True}))        # non sondee
+
+
+class StopIfGpuVisible(unittest.TestCase):
+    """Arret clair (code 13) si un GPU reste visible en mode cpu (faux torch « CUDA disponible ») ; avec le vrai masquage, le controle passe sans
+    creer de contexte CUDA."""
+    def test_devsel_check_and_enforce(self):
+        from ofsi.rl2 import devsel
+        class T:
+            class cuda:
+                @staticmethod
+                def is_available(): return True
+        with mock.patch.dict(os.environ, {"OFSI_DEVICE": "cpu"}):
+            with self.assertRaises(devsel.DeviceMismatch): devsel.check(T)
+            with self.assertRaises(SystemExit) as e: devsel.enforce(T)
+            self.assertEqual(e.exception.code, devsel.EXIT_CODE)
+        class N:
+            class cuda:
+                @staticmethod
+                def is_available(): return False
+        with mock.patch.dict(os.environ, {"OFSI_DEVICE": "gpu"}):
+            with self.assertRaises(devsel.DeviceMismatch): devsel.check(N)                # jamais de repli CPU silencieux en mode gpu
+        with mock.patch.dict(os.environ, {"OFSI_DEVICE": ""}): self.assertIsNone(devsel.check(T)); self.assertIsNone(devsel.agent_device())
+        with mock.patch.dict(os.environ, {"OFSI_DEVICE": "turbo"}):
+            with self.assertRaises(devsel.DeviceMismatch): devsel.requested()
+
+    def test_real_torch_no_cuda_context(self):
+        try: import torch
+        except ImportError: self.skipTest("PyTorch absent")
+        from ofsi.rl2 import devsel
+        with mock.patch.dict(os.environ, {"OFSI_DEVICE": "cpu"}):
+            self.assertEqual(devsel.check(torch), "cpu"); self.assertFalse(torch.cuda.is_initialized()); self.assertEqual(devsel.default_device(torch), "cpu")
+
+    def test_eval_big_refuses_before_playing(self):
+        """eval_big : controle dans un processus court AVANT toute partie (faux torch CUDA + OFSI_DEVICE=cpu -> code 13, aucun fichier de sortie)."""
+        import subprocess
+        d = fake_torch_dir(); out = d / "out.json"
+        try:
+            env = {**os.environ, "OFSI_DEVICE": "cpu", "PYTHONPATH": str(d)}
+            r = subprocess.run([sys.executable, "ofsi/rl2/eval_big.py", "--agent", "teacher", "--maps", "NorthAmerica", "--bots", "1", "--games", "1", "--out", str(out)],
+                               cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 13, r.stdout[-1500:] + r.stderr[-1500:]); self.assertIn("GPU CUDA reste visible", r.stderr)
+            self.assertNotIn("a jouer", r.stdout); self.assertFalse(out.exists()); self.assertFalse(pathlib.Path(str(out) + ".partial.jsonl").exists())
+            env.pop("OFSI_DEVICE")                                               # hors worker : aucun controle (comportement historique)
+            r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from ofsi.rl2 import devsel; print(devsel.enforce_subprocess())", str(ROOT)],
+                               env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "None"), r.stderr)
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+
+class Traceability(unittest.TestCase):
+    def test_describe(self):
+        from ofsi.rl2 import devsel
+        from ofsi.rl2.league import RandomAgent, IsolatedRNG
+        self.assertEqual(devsel.describe(RandomAgent(0)), {"device": "cpu", "dtype": None, "generateur": "agent:RandomAgent" if False else "python:random"})
+        class Nn:                                                          # interface de NeuralAgent : dev, bf16, isolate
+            def __init__(self, dev, bf16, iso=None): self.dev, self.bf16, self.isolate = dev, bf16, iso
+            def act(self, *a): return []
+        self.assertEqual(devsel.describe(Nn("cpu", False)), {"device": "cpu", "dtype": "fp32", "generateur": "torch:cpu:global"})
+        self.assertEqual(devsel.describe(Nn("cuda", True)), {"device": "cuda", "dtype": "bf16", "generateur": "torch:cuda:global"})
+        class Sw:
+            def __init__(self, a, b): self.a, self.b = a, b
+            def act(self, *a): return []
+        mix = devsel.describe(Sw(Nn("cpu", False), Nn("cuda", True, IsolatedRNG(1))))
+        self.assertEqual(mix["dtype"], "fp32,bf16"); self.assertEqual(mix["generateur"], "torch:cpu:global,torch:cuda:prive")
+
+    def test_neural_agent_follows_ofsi_device(self):
+        import subprocess
+        ck = ROOT / "runs/_snap/spawn_it4_last.pt"
+        if not ck.exists() or not pathlib.Path(str(ck) + ".sha256").exists(): self.skipTest("checkpoint de test absent")
+        code = ("import sys, os; sys.path.insert(0, sys.argv[1]); from ofsi.rl2.league import make_agent; from ofsi.rl2 import devsel; import torch, json; "
+                "a = make_agent('spawngreedy:' + sys.argv[2], seed=3, device=devsel.agent_device()); print(json.dumps(devsel.describe(a)), torch.cuda.is_initialized())")
+        env = {**os.environ, "OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share", "OFSI_DEVICE": "cpu", "CUDA_VISIBLE_DEVICES": "-1"}
+        r = subprocess.run([sys.executable, "-c", code, str(ROOT), str(ck)], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertEqual(r.stdout.strip(), '{"device": "cpu", "dtype": "fp32", "generateur": "torch:cpu:global"} False')
+
+
+class OldWindowsAgent(unittest.TestCase):
+    """Agent < 3.3 sur un PC Windows a CUDA : son masquage (valeur vide) est sans effet. On ne lui retient une tache « CPU » que si la mise a jour
+    vers 3.3 lui est REELLEMENT proposee ; sinon comportement historique (jamais de machine sans tache ni mise a jour)."""
+    def setUp(self):
+        self.app, self.tmp = mk(); self.pl = self.app.planner; self.w = enroll(self.app, "MSI", cores=16)
+        self.vid = self.app.store.q1("SELECT id FROM versions WHERE status='approved'")["id"]
+
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def offer(self, agent="3.3"): self.app.store.kv_set(f"agent.of.{self.vid}", agent); self.pl.__dict__.pop("_upd_cache", None)
+
+    def claim(self):
+        from distributed.coordinator import extensions as EXT
+        self.pl.__dict__.pop("_upd_cache", None); r = self.pl.claim(self.w); EXT.worker_response(self.app, self.w, r); return r
+
+    def test_no_update_available_keeps_historical_behavior(self):
+        setw(self.app, self.w, WIN_GPU, agent="3.1"); self.offer("3.2")                     # 3.2 (ea67dc9) ne masque pas mieux : rien a proposer
+        self.pl.submit({"experiment": {"id": "e"}, "tasks": [ev("e1")]})
+        r = self.claim(); self.assertEqual(r["task"]["id"], "e1"); self.assertNotIn("agent_update", r)
+
+    def test_update_offered_eval_held_back(self):
+        setw(self.app, self.w, WIN_GPU, agent="3.1"); self.offer("3.3")
+        self.pl.submit({"experiment": {"id": "e"}, "tasks": [ev("e1", priority=9), syn("s1"), {**syn("p1"), "kind": "ppo_train", "params": {"envs": 2}}]})
+        got = []
+        for _ in range(3):
+            r = self.claim()
+            if not r["task"]: break
+            got.append(r["task"]["id"]); finish(self.app, self.w, r["task"])
+        self.assertEqual(sorted(got), ["p1", "s1"])                                          # le reste passe (synthetique, PPO GPU visible voulu)
+        self.assertIsNone(r["task"]); self.assertIn("3.3 requis pour un calcul CPU", r["reason"])
+        self.assertEqual(r["agent_update"]["agent"], "3.3")                                  # la mise a jour arrive dans la MEME reponse (machine sans tache)
+        setw(self.app, self.w, WIN_GPU, agent="3.3"); self.assertEqual(self.claim()["task"]["id"], "e1")
+
+    def test_ppo_cpu_and_gpu_disabled_also_held(self):
+        setw(self.app, self.w, WIN_GPU, limits={"use_gpu": False}, agent="3.1"); self.offer("3.3")
+        self.pl.submit({"experiment": {"id": "e"}, "tasks": [{**syn("p1"), "kind": "ppo_train", "params": {"envs": 2}}]})
+        self.assertIsNone(self.claim()["task"])
+
+    def test_linux_or_auto_off_or_exhausted_still_served(self):
+        self.offer("3.3"); self.pl.submit({"experiment": {"id": "e"}, "tasks": [ev(f"e{i}", params={"per": i + 1}) for i in range(3)]})
+        setw(self.app, self.w, {**WIN_GPU, "os": "Linux 6.1"}, agent="3.1")                # Linux : la valeur vide masque bien le GPU
+        r = self.claim(); self.assertEqual(r["task"]["id"][:1], "e"); finish(self.app, self.w, r["task"])
+        setw(self.app, self.w, WIN_GPU, agent="3.1"); self.app.store.kv_set("agent.settings", {"auto": False})
+        r = self.claim(); self.assertTrue(r["task"]); self.assertNotIn("agent_update", r); finish(self.app, self.w, r["task"])
+        self.app.store.kv_set("agent.settings", {"auto": True}); self.app.store.kv_set(f"agent.try.{self.w}", {"target": "3.3", "n": 3, "t": time.time()})
+        r = self.claim(); self.assertTrue(r["task"], r.get("reason"))                       # essais epuises : la machine continue a calculer
 
 
 if __name__ == "__main__":

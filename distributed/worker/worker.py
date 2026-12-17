@@ -41,7 +41,7 @@ def used_gpu_of(device, env, cuda):
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "3.2"                                  # 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "3.3"                                  # 3.3 : mode de calcul par tache (device_mode, PR #9) ; GPU masque par CUDA_VISIBLE_DEVICES=-1 (valeur NON vide : la valeur vide etait sans effet sous Windows) pour TOUTES les taches CPU, historiques comprises, + OFSI_DEVICE lu par les scripts ; sonde du peripherique au demarrage (classe config si un GPU reste visible en CPU) ; used_gpu juste ; materiel : modele exact du processeur, coeurs physiques sous Windows ; 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 120, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -464,6 +464,7 @@ class Worker:
         if self.node: env["OFSI_NODE"] = self.node
         for k in PROFILE_KEYS: env.pop(k, None)     # jamais herite de la machine (OFSI_FRACS/OFSI_SPAWNFEAT compris) : seul le profil de la tache compte
         env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
+        env.pop(DM.ENV, None)                             # OFSI_DEVICE : jamais herite de la machine ; pose ci-dessous d'apres le placement de la tache
         if task.get("device_mode"): return self._mode_env(task, env, eff, multi)
         use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
@@ -471,6 +472,7 @@ class Worker:
             if not use_gpu or gidx is None: use_gpu = False; env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK
             else: env["CUDA_VISIBLE_DEVICES"] = str(int(gidx))
         elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK          # NON vide : sous Windows "" vaut variable absente (GPU visible, calcul « CPU » fait en bf16 sur la carte)
+        if env.get("CUDA_VISIBLE_DEVICES") == DM.CPU_MASK and not use_gpu: env[DM.ENV] = "cpu"      # lu par les scripts (ofsi/rl2/devsel.py) : CPU impose
         return env, use_gpu and bool(self.hw.get("cuda"))
 
     def _mode_env(self, task, env, eff, multi):
@@ -486,10 +488,23 @@ class Worker:
             dev = "cpu"
         if dev == "gpu":
             if multi: env["CUDA_VISIBLE_DEVICES"] = str(int(task["gpu_index"]))
-        else: dev = "cpu"; env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK
+            if mode == "gpu": env[DM.ENV] = "gpu"                     # GPU exige : le script refuse de tourner sans CUDA (jamais de repli CPU silencieux)
+        else: dev = "cpu"; env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK; env[DM.ENV] = "cpu"
         task["_placed"] = dev
         if task["kind"] == "ppo_train": task["params"] = {**task["params"], "device": "cuda" if dev == "gpu" else "cpu"}   # ppo2 --device coherent avec le placement
         return env, dev == "gpu" and bool(self.hw.get("cuda"))
+
+    def check_device(self, task, env, vdir, label):
+        """Sonde AVANT le script, avec l'environnement EXACT de la tache : peripherique reellement visible (rapporte au coordinateur), None si la tache
+        n'est pas sondee. device_mode explicite : incoherence -> DeviceMismatch (echec `config` sans jouer). Tache historique : information seulement,
+        SAUF si le worker y a masque le GPU (OFSI_DEVICE=cpu) et qu'il reste visible : jamais de calcul « CPU » execute en silence sur la carte."""
+        if not (task.get("device_mode") or task["kind"] in ("ppo_train", "eval", "paired_eval")): return None
+        placed = task.get("_placed") or ("cpu" if env.get(DM.ENV) == "cpu" else None)
+        pr = DC.probe(self.python, env, cwd=vdir); device = task["_seen"] = DC.label(pr, placed) or None     # _seen : rapporte meme si la verification echoue
+        log(f"{label} : peripherique vu par la tache = {device or 'inconnu'}" + (f" (device_mode={task['device_mode']})" if task.get("device_mode") else ""))
+        if task.get("device_mode"): DC.verify(task["device_mode"], placed, pr)
+        elif placed == "cpu": DC.verify("cpu", "cpu", pr)
+        return device
 
     def execute(self, task, man, slot=None):
         """Execute UNE tentative. `slot` None = mode historique mono-slot ; sinon numero d'emplacement (multi-slots) : etat, journal, dossier de run et
@@ -509,12 +524,7 @@ class Worker:
             logf = pathlib.Path(tempfile.gettempdir()) / f"ofsi-{os.getpid()}-{uuid.uuid4().hex[:8]}.log"
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
-            if task.get("device_mode") or task["kind"] in ("ppo_train", "eval", "paired_eval"):
-                # sonde AVANT le script, avec l'environnement EXACT de la tache : peripherique reellement visible (rapporte au coordinateur) ;
-                # device_mode explicite : incoherence -> echec `config` sans jouer. Tache historique : information seulement, jamais bloquante.
-                pr = DC.probe(self.python, env, cwd=vdir); device = DC.label(pr, task.get("_placed")) or None
-                log(f"{tag}{tid} : peripherique vu par la tache = {device or 'inconnu'}" + (f" (device_mode={task['device_mode']})" if task.get("device_mode") else ""))
-                if task.get("device_mode"): DC.verify(task["device_mode"], task.get("_placed"), pr)
+            device = self.check_device(task, env, vdir, f"{tag}{tid}")
             run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
             self._note_rd(task, slot, run.rd)
             init_path = None; agent_paths = {}
@@ -595,7 +605,7 @@ class Worker:
             else: outcome = "failed"; error = "\n".join(run.tail(80))
         except Fatal: raise
         except (CKP.ProfileMismatch, DC.DeviceMismatch) as e:            # erreur de configuration : classe « config », pas de reprise a l'identique
-            outcome = "failed"; error = f"{type(e).__name__}: {e}"; rc = -1; env_err = "config"; log(f"{tag}{tid} refusee avant lancement : {e}")
+            device = device or task.get("_seen"); outcome = "failed"; error = f"{type(e).__name__}: {e}"; rc = -1; env_err = "config"; log(f"{tag}{tid} refusee avant lancement : {e}")
         except Exception as e:
             outcome = "failed"; error = f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}"; rc = rc if rc is not None else -1
             if run and run.proc: run.kill()
