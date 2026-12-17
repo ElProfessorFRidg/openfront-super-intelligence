@@ -239,13 +239,42 @@ Format : `examples/*.json`. Les champs clés d'une tâche sont :
 | `deps` | dépendances dures (une dépendance en échec **bloque** la tâche et demande une intervention) |
 | `init_from` | `{"task": B}` : **attend** le checkpoint final de B ; `{"sha": ...}` : checkpoint donné ; `fallback` + `max_wait_s` : repli explicite seulement |
 | `params.agent*` | `"teacher"`, `"random"`, `{"sha": ...}` ou `{"from_task": B}` (dépendance ajoutée automatiquement) |
-| `req` | `cores`, `ram_gb`, `gpu` (`true` = requis, `"prefer"` = ×3 sur GPU), `vram_gb`, `disk_gb`, `os` |
+| `req` | `cores`, `ram_gb`, `gpu` (`true` = requis, `"prefer"` = ×3 sur GPU ; remplacé par `device_mode` s'il est donné, contradiction = refus 400), `vram_gb`, `disk_gb`, `os` |
 | `priority`, `value`, `est_cost` + `unit` | score d'attribution = 2^(priorité/10) × valeur / durée estimée **sur cette machine** (débit mesuré par machine) |
 | `watch` | `{"metric", "patience", "min_delta", "on_stagnation": attention / suspend / cancel, "regression_drop"}` |
 | `obsolete_if` | tâches dont l'exécution rend celle-ci probablement obsolète (pénalité ×0,2 tant qu'elles tournent) |
 | `held` | créée en attente ; activée par une règle (`enable`) ou par Claude |
 | `env` | profils du projet **en liste blanche** : `OFSI_OBS` (v2/v3), `OFSI_REWARD` (linear/log), `OFSI_N_PLAYERS`, `OFSI_AGG`, `OFSI_FRACS` (v1/fine), `OFSI_SPAWNFEAT` (legacy/share). Jamais hérités de la machine. Hérités du modèle source (`init_from` par tâche) ; un profil différent de celui du checkpoint **bloque** la tâche. Avant de lancer un `ppo_train` depuis un checkpoint, le worker compare le profil à l'`arch` du checkpoint et refuse en classe `config` (sans nouvel essai). Une tâche partant d'it2b ou d'it3 doit porter `"env": {"OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share"}`. Font partie de l'empreinte de la tâche. |
 | `replica` | répétition volontaire d'une tâche identique (sinon elle est **dédupliquée** : calcul redondant évité) |
+| `device_mode` | mode de calcul : `cpu`, `gpu`, `cpu_puis_gpu`, `gpu_puis_cpu`, `les_deux` (voir ci-dessous). Absent = comportement historique (`req.gpu`, `params.device`) |
+
+### Mode de calcul par tâche (`device_mode`)
+
+| mode | machine avec GPU CUDA | machine sans GPU | quand l'utiliser |
+|---|---|---|---|
+| `cpu` | CPU, GPU **invisible** pour la tâche (`CUDA_VISIBLE_DEVICES=-1`, vérifié au démarrage) | CPU | **`eval` et `paired_eval` (recommandé)** : appariement en fp32, reproductible d'une machine à l'autre |
+| `gpu` | GPU ; attend qu'un GPU se libère | **jamais placée** | entraînement qui n'a de sens que sur carte |
+| `cpu_puis_gpu` | CPU ; GPU seulement si aucun CPU n'est libre (cœurs ou RAM) | CPU | évaluations simples où le débit compte plus que le fp32 |
+| `gpu_puis_cpu` | GPU s'il est libre, sinon CPU | CPU | PPO qui profite de la carte mais peut tourner sans |
+| `les_deux` | GPU **et** ses cœurs (tâche hybride), CPU seul si aucun GPU n'est libre | CPU | PPO sur la carte dont la simulation occupe des cœurs, pendant que les cœurs restants font des évaluations CPU |
+
+- **Placement** : une machine n'est éligible que si son matériel permet le mode (`gpu` exige un GPU CUDA utilisable : détecté, `use_gpu` actif, PyTorch CUDA)
+  et un agent worker ≥ 3.2 (un agent plus ancien ignorerait le masquage : il ne reçoit jamais de tâche à `device_mode`).
+- **Admission multi-emplacements** (`slots` > 1), pools séparés : pool GPU = une tâche par GPU (ou partage si toutes déclarent `vram_gb`) ; pool CPU = cœurs + RAM.
+  Une tâche placée sur le GPU consomme le GPU et sa RAM, pas de cœurs, sauf `les_deux`, qui consomme aussi ses cœurs. Exemple testé : 8 cœurs, 1 GPU,
+  `les_deux` (2 cœurs, sur le GPU) + deux évaluations CPU (3 cœurs chacune) tournent ensemble ; une tâche `gpu` de plus attend la fin de la première.
+  En mono-emplacement (défaut de la flotte), la machine est libre au moment de l'attribution : `cpu_puis_gpu` y tourne donc sur CPU.
+- **Vérification au démarrage** : avant le script, le worker lance une sonde avec l'environnement exact de la tâche (`torch.cuda.is_available()`).
+  En mode `cpu`, un GPU encore visible fait échouer la tâche en classe `config` (sans nouvel essai, sans jouer) ; en mode `gpu`, un GPU invisible aussi.
+- **Périphérique effectif** (`cpu` ou `cuda:<nom du GPU>`) : remonté dans chaque heartbeat, dans le résultat (`result.device`), dans les métadonnées
+  des checkpoints, et affiché dans l'interface (liste et fiche des tâches) et dans `ofsi_dist.py tasks` (`mode@périphérique`, `*` = mode dérivé historique).
+- **Promotion** : un fragment apparié avec `device_mode` autre que `cpu`, ou exécuté sur GPU, est refusé.
+- **Bug Windows corrigé** : le masquage historique était `CUDA_VISIBLE_DEVICES=""` ; sous Windows une variable vide vaut une variable absente, et des
+  évaluations « CPU » ont tourné sur le GPU d'un PC Windows. Avec `device_mode`, la valeur est **non vide** (`-1`), en mono comme en multi-emplacements.
+  **Les tâches sans `device_mode` gardent volontairement l'ancien environnement** (compatibilité exigée pendant l'évaluation D1, vérifiée par
+  `tests/test_device_mode.py::LegacyCompat`) : pour une évaluation CPU fiable sous Windows, soumettre avec `"device_mode": "cpu"`.
+- Exemples : `examples/device_modes.json` (un par mode), `ofsi_dist.py device-modes`, `ofsi_dist.py submit spec.json --device-mode cpu`
+  (appliqué aux tâches qui n'en ont pas). Valeur inconnue ou contradictoire (ex. `cpu` avec `params.device=cuda`) : refus HTTP 400.
 
 Les règles d'expérience (`rules`) se déclenchent sur `task_succeeded` ou `task_failed`, avec des conditions sur le résultat
 (`{"path": "result.p", "op": "<", "value": 0.05}`). Actions possibles : `set_priority`, `set_value`, `enable`, `cancel`, `suspend`, `attention`.

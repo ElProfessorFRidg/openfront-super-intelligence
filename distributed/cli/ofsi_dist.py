@@ -4,7 +4,8 @@ comme « network secret » : mettre alors OFSI_COORD_TOKEN=injected). Facultatif
 
   brief                         -> l'essentiel pour decider : interventions requises, machines inactives et pourquoi, blocages, derniers resultats
   status | workers | tasks [--status s] [--experiment e] | task <id> | metrics <id> | events [--attention] [--after N] [--type T]
-  submit <spec.json>            -> soumettre une experience (taches + dependances + regles)
+  submit <spec.json> [--device-mode M]  -> soumettre une experience (taches + dependances + regles) ; --device-mode : mode des taches qui n'en ont pas
+  device-modes                  -> les 5 modes de calcul (cpu, gpu, cpu_puis_gpu, gpu_puis_cpu, les_deux) avec un exemple de tache pour chacun
   task-ctl <id> <cancel|suspend|requeue|resume|priority|value|init_from|unexclude> [valeur]
   worker-ctl <id> <pause|resume|revoke|limits|canary|stop> [valeur-json]     experiment-ctl <id> <pause|resume|priority|cancel> [valeur]
   enroll-token [--label L] [--uses N] [--ttl-h H] [--canary]   (defaut : n'expire jamais, enrolements illimites ; se revoque)
@@ -16,7 +17,22 @@ comme « network secret » : mettre alors OFSI_COORD_TOKEN=injected). Facultatif
 import argparse, json, os, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client, HTTPError, sha256_file
-from distributed.common import bundle as B, ed25519
+from distributed.common import bundle as B, ed25519, device_mode as DM
+
+DEVICE_MODE_EXAMPLES = {      # une tache d'exemple par mode (voir aussi examples/device_modes.json)
+    "cpu": {"kind": "paired_eval", "device_mode": "cpu", "params": {"agent_a": {"sha": "<SHA_A>"}, "agent_b": {"sha": "<SHA_B>"}, "per": 2, "envs": 4, "sample": True}, "req": {"cores": 4, "ram_gb": 3}},
+    "gpu": {"kind": "ppo_train", "device_mode": "gpu", "params": {"envs": 8, "max_decisions": 60000}, "req": {"cores": 4, "ram_gb": 6, "vram_gb": 4}},
+    "cpu_puis_gpu": {"kind": "eval", "device_mode": "cpu_puis_gpu", "params": {"agent": {"sha": "<SHA>"}, "per": 2, "envs": 4, "sample": True}, "req": {"cores": 4, "ram_gb": 3}},
+    "gpu_puis_cpu": {"kind": "ppo_train", "device_mode": "gpu_puis_cpu", "params": {"envs": 6, "max_decisions": 40000}, "req": {"cores": 6, "ram_gb": 5}},
+    "les_deux": {"kind": "ppo_train", "device_mode": "les_deux", "params": {"envs": 4, "max_decisions": 40000}, "req": {"cores": 4, "ram_gb": 5}},
+}
+
+
+def device_modes():
+    print("Modes de calcul par tache (champ device_mode ; absent = comportement historique derive de req.gpu / params.device)")
+    for m in DM.MODES:
+        print(f"\n  {m:13s} {DM.LABELS[m]}" + ("   <- recommande pour eval / paired_eval (fp32)" if m == "cpu" else ""))
+        print("    " + json.dumps(DEVICE_MODE_EXAMPLES[m], ensure_ascii=False))
 
 
 def client():
@@ -55,11 +71,12 @@ def main():
     ap.add_argument("--label", default=""); ap.add_argument("--uses", type=int, default=0); ap.add_argument("--ttl-h", type=float, default=0); ap.add_argument("--machines", action="store_true"); ap.add_argument("--canary", action="store_true")
     ap.add_argument("--commit", default="HEAD"); ap.add_argument("--key"); ap.add_argument("--approve", action="store_true"); ap.add_argument("--no-auto-approve", action="store_true")
     ap.add_argument("--repo", default="."); ap.add_argument("--kind", default="file"); ap.add_argument("--pin", action="store_true"); ap.add_argument("--all", action="store_true")
-    ap.add_argument("--notes", default=""); ap.add_argument("--n", default="400")
+    ap.add_argument("--notes", default=""); ap.add_argument("--n", default="400"); ap.add_argument("--device-mode", default=None, choices=DM.MODES)
     a = ap.parse_args(); cmd, args = a.cmd, a.args
     if cmd == "keygen":
         sk, pk = ed25519.generate(); p = pathlib.Path(args[0]); p.write_text(sk); os.chmod(p, 0o600)
         print(f"cle privee ecrite dans {p} (A GARDER SECRETE, hors du depot)\ncle publique (a mettre dans worker.json -> public_key et OFSI_SIGNING_PUBKEY) :\n{pk}"); return
+    if cmd == "device-modes": device_modes(); return
     c = client()
     try:
         if cmd == "brief": brief(c)
@@ -67,13 +84,20 @@ def main():
         elif cmd == "workers": out(c.get("/api/v1/workers"))
         elif cmd == "tasks":
             q = "&".join(f"{k}={v}" for k, v in (("status", a.status), ("experiment", a.experiment)) if v)
-            for t in c.get("/api/v1/tasks?" + q): print(f"{t['status']:10s} {t['id']:28s} {t['kind']:11s} prio {t['priority']:5g} {t['name'][:40]:40s} {t['reason'][:80] or (t['result'] or {}).get('summary', '')[:80]}")
+            for t in c.get("/api/v1/tasks?" + q):
+                mode = (t.get("device_mode") or ((t.get("device_mode_effective") or "?") + "*")) + (f"@{t['device_used']}" if t.get("device_used") else "")
+                print(f"{t['status']:10s} {t['id']:28s} {t['kind']:11s} prio {t['priority']:5g} {mode[:34]:34s} {t['name'][:40]:40s} {t['reason'][:80] or (t['result'] or {}).get('summary', '')[:80]}")
         elif cmd == "task": out(c.get(f"/api/v1/tasks/{args[0]}"))
         elif cmd == "metrics": out(c.get(f"/api/v1/tasks/{args[0]}/metrics?n={a.n}"))
         elif cmd == "events":
             q = f"after={a.after}" + ("&attention=1" if a.attention else "") + (f"&type={a.type}" if a.type else "")
             for e in c.get("/api/v1/events?" + q): print(f"#{e['seq']} {time.strftime('%m-%d %H:%M:%S', time.localtime(e['t']))} {e['severity']:7s} {e['type']:24s} t={e['task_id'] or '-'} w={e['worker_id'] or '-'} {json.dumps(e['data'], ensure_ascii=False)[:300]}")
-        elif cmd == "submit": out(c.post("/api/v1/experiments", json.loads(pathlib.Path(args[0]).read_text(encoding="utf-8"))))
+        elif cmd == "submit":
+            spec = json.loads(pathlib.Path(args[0]).read_text(encoding="utf-8"))
+            for t in spec.get("tasks", []):
+                if a.device_mode and not t.get("device_mode"): t["device_mode"] = a.device_mode
+                DM.check(t.get("device_mode"))                       # refus local immediat (le coordinateur revalide : 400)
+            out(c.post("/api/v1/experiments", spec))
         elif cmd == "task-ctl":
             v = args[2] if len(args) > 2 else None
             if v and args[1] == "init_from": v = json.loads(v)

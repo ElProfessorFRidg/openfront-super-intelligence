@@ -48,7 +48,9 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
               ("publish", "verdict", "TEXT NOT NULL DEFAULT ''"),
               ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL"),
-              ("results", "digest", "TEXT NOT NULL DEFAULT ''")]          # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
+              ("results", "digest", "TEXT NOT NULL DEFAULT ''"),
+              ("tasks", "device_mode", "TEXT NOT NULL DEFAULT ''"),          # mode de calcul par tache ('' = historique, derive de req.gpu / params.device)
+              ("tasks", "device_used", "TEXT NOT NULL DEFAULT ''")]          # peripherique REELLEMENT vu par le processus de la tache (heartbeat / resultat)          # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
 J = json.dumps
 def L(s, default=None):
     if s is None: return default

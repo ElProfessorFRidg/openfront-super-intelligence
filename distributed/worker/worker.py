@@ -17,10 +17,12 @@ from distributed.worker import hw as HW, autostart as AS, profiles as PR, diagno
 from distributed.worker.runners import KINDS
 from distributed.worker import ckpt_profile as CKP
 from distributed.worker import gpu_watch as GW
+from distributed.worker import device_check as DC
+from distributed.common import device_mode as DM
 
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "3.1"                                  # 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "3.2"                                  # 3.2 : mode de calcul par tache (device_mode) : GPU masque par CUDA_VISIBLE_DEVICES=-1 (valeur non vide, Windows), verification au demarrage (classe config), peripherique reel rapporte ; materiel : modele exact du processeur, coeurs physiques/logiques sous Windows ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "ckpt_upload_every_s": 120, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -345,11 +347,13 @@ class Worker:
         if sha256_file(tmp) != sha: tmp.unlink(missing_ok=True); raise RuntimeError(f"artefact {sha[:12]} corrompu au telechargement")
         os.replace(tmp, p); return p
 
-    def upload(self, path, kind, task_id, name=None):
+    def upload(self, path, kind, task_id, name=None, device=None):
         sha = sha256_file(path)
+        from urllib.parse import quote
+        extra = f"&device={quote(device, safe='')}" if device else ""      # checkpoint : peripherique reellement utilise (metadonnees de l'artefact)
         for i in range(6):
             try:
-                self.call(self.client.put_file, f"/api/v1/artifacts/{sha}?kind={kind}&task={task_id}&name={name or pathlib.Path(path).name}", str(path), retries=8)
+                self.call(self.client.put_file, f"/api/v1/artifacts/{sha}?kind={kind}&task={task_id}&name={name or pathlib.Path(path).name}{extra}", str(path), retries=8)
                 return sha
             except HTTPError as e:
                 if e.code == 507 and i < 5: log("coordinateur plein, nouvel essai d'envoi dans 60 s"); self.stop_evt.wait(60); continue
@@ -430,6 +434,7 @@ class Worker:
         if self.node: env["OFSI_NODE"] = self.node
         for k in PROFILE_KEYS: env.pop(k, None)     # jamais herite de la machine (OFSI_FRACS/OFSI_SPAWNFEAT compris) : seul le profil de la tache compte
         env.update(check_task_env(task.get("env")))                                                # revalide cote worker (VPS non fiable)
+        if task.get("device_mode"): return self._mode_env(task, env, eff, multi)
         use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
             gidx = task.get("gpu_index")
@@ -437,6 +442,24 @@ class Worker:
             else: env["CUDA_VISIBLE_DEVICES"] = str(int(gidx))
         elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
         return env, use_gpu and bool(self.hw.get("cuda"))
+
+    def _mode_env(self, task, env, eff, multi):
+        """Tache a device_mode explicite : le peripherique decide par le coordinateur (task['device']) est applique ici. CPU = GPU MASQUE par une valeur
+        NON VIDE (CUDA_VISIBLE_DEVICES=-1 : sous Windows une valeur vide vaut variable absente et laissait le GPU visible), en mono comme en
+        multi-emplacements. GPU = indice attribue par l'admission (multi-emplacements) ; en mono-emplacement, l'environnement de la machine est garde."""
+        mode = DM.check(task["device_mode"]); dev = task.get("device") or DM.choose(mode, self.hw.get("cuda"), True, True)
+        if dev == "gpu" and not eff["use_gpu"]:                      # GPU coupe localement (limits.json / garde-fou du profil) depuis l'attribution
+            if mode == "gpu": raise DC.DeviceMismatch("device_mode=gpu mais le GPU est desactive sur ce PC (use_gpu=false ou garde-fou du profil)")
+            dev = "cpu"
+        if dev == "gpu" and multi and task.get("gpu_index") is None:
+            if mode == "gpu": raise DC.DeviceMismatch("device_mode=gpu sans indice de GPU attribue (multi-emplacements)")
+            dev = "cpu"
+        if dev == "gpu":
+            if multi: env["CUDA_VISIBLE_DEVICES"] = str(int(task["gpu_index"]))
+        else: dev = "cpu"; env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK
+        task["_placed"] = dev
+        if task["kind"] == "ppo_train": task["params"] = {**task["params"], "device": "cuda" if dev == "gpu" else "cpu"}   # ppo2 --device coherent avec le placement
+        return env, dev == "gpu" and bool(self.hw.get("cuda"))
 
     def execute(self, task, man, slot=None):
         """Execute UNE tentative. `slot` None = mode historique mono-slot ; sinon numero d'emplacement (multi-slots) : etat, journal, dossier de run et
@@ -448,7 +471,7 @@ class Worker:
         finally: self.active.pop(task["lease_id"], None)
 
     def _execute(self, task, man, slot, tid, tag):
-        t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False
+        t0 = time.time(); run = None; uploaded_ck = task.get("resume_sha") or ""; outcome = None; error = ""; rc = None; requeue = False; device = None
         keep_logs = self._lp.enabled({**self.cfg, **self.limits()})
         if keep_logs: logf = self.base / "logs" / (f"{tid}.log" if slot is None else f"{tid}_{str(task['lease_id'])[-8:]}.log")
         else:                                                              # journaux desactives : sortie de la tache dans un fichier TEMPORAIRE, supprime apres l'envoi
@@ -456,6 +479,12 @@ class Worker:
             logf = pathlib.Path(tempfile.gettempdir()) / f"ofsi-{os.getpid()}-{uuid.uuid4().hex[:8]}.log"
         try:
             vdir = self.prepare_version(man); env, used_gpu = self.task_env(task)
+            if task.get("device_mode") or task["kind"] in ("ppo_train", "eval", "paired_eval"):
+                # sonde AVANT le script, avec l'environnement EXACT de la tache : peripherique reellement visible (rapporte au coordinateur) ;
+                # device_mode explicite : incoherence -> echec `config` sans jouer. Tache historique : information seulement, jamais bloquante.
+                pr = DC.probe(self.python, env, cwd=vdir); device = DC.label(pr, task.get("_placed")) or None
+                log(f"{tag}{tid} : peripherique vu par la tache = {device or 'inconnu'}" + (f" (device_mode={task['device_mode']})" if task.get("device_mode") else ""))
+                if task.get("device_mode"): DC.verify(task["device_mode"], task.get("_placed"), pr)
             run = KINDS[task["kind"]](task, vdir, self.python, env, logf)
             self._note_rd(task, slot, run.rd)
             init_path = None; agent_paths = {}
@@ -490,7 +519,7 @@ class Worker:
                         # checkpoint FINAL : quelques essais avant de conclure (sinon la tache serait acceptee avec un checkpoint perime)
                         for k in range(4 if done else 1):
                             try:
-                                ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt") or ""
+                                ck_sha = self.upload(ck[0], "checkpoint", tid, "ckpt_latest.pt", device=device) or ""
                                 if ck_sha: uploaded_ck = ck_sha; run.last_ck = ck[1]
                                 last_ck_up = time.time(); break
                             except Exception as e:
@@ -502,7 +531,7 @@ class Worker:
                     if prog and time.time() - last_plog > 30:
                         last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
                     body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
-                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}
+                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta(), **({"device": device} if device else {})}
                     try:
                         r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
                         cmd = r.get("task_command") or ""
@@ -535,8 +564,8 @@ class Worker:
             elif rc == 0: outcome = "succeeded"
             else: outcome = "failed"; error = "\n".join(run.tail(80))
         except Fatal: raise
-        except CKP.ProfileMismatch as e:                                  # erreur de configuration : classe « config », pas de reprise a l'identique
-            outcome = "failed"; error = f"ProfileMismatch: {e}"; rc = -1; env_err = "config"; log(f"{tag}{tid} refusee avant lancement : {e}")
+        except (CKP.ProfileMismatch, DC.DeviceMismatch) as e:            # erreur de configuration : classe « config », pas de reprise a l'identique
+            outcome = "failed"; error = f"{type(e).__name__}: {e}"; rc = -1; env_err = "config"; log(f"{tag}{tid} refusee avant lancement : {e}")
         except Exception as e:
             outcome = "failed"; error = f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}"; rc = rc if rc is not None else -1
             if run and run.proc: run.kill()
@@ -546,6 +575,7 @@ class Worker:
         if outcome == "succeeded":
             try:
                 result = run.result()
+                if device and isinstance(result, dict): result["device"] = device
                 for p, kind in run.artifacts(): arts.append({"sha": self.upload(p, kind, tid, p.name), "kind": kind, "name": p.name, "size": p.stat().st_size})
             except Exception as e: outcome, error = "failed", f"collecte du resultat impossible : {e}\n" + "\n".join(run.tail(40))
         if not keep_logs:
@@ -553,10 +583,11 @@ class Worker:
             except OSError: pass
         body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
                 "exit_code": rc, "error_class": env_err if isinstance(env_err, str) else ("env" if env_err else ""), "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
-                "used_gpu": bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
+                "used_gpu": (device or "").startswith("cuda") if task.get("device_mode") else bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
                 "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
         final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
         if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
+        if device: body["device"] = device
         (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
         self._unmark(task, slot); self.send_outbox()
         if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur

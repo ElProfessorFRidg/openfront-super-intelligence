@@ -8,7 +8,7 @@ import random, re
 CLASSES = ("config", "oom", "gpu", "disk", "network", "env", "engine", "version", "timeout", "data", "diverge", "crash")
 # (classe, motif, perimetre) : le premier qui correspond gagne ; l'ordre va du plus specifique au plus general
 RULES = [
-    ("config", re.compile(r"ProfileMismatch|profil de la tache incompatible|grille de fractions du checkpoint|checkpoint entraine avec OFSI_SPAWNFEAT|profil d'observation du checkpoint .* != profil du processus|checkpoint au profil d'observation v4"), "commun"),
+    ("config", re.compile(r"DeviceMismatch|ProfileMismatch|profil de la tache incompatible|grille de fractions du checkpoint|checkpoint entraine avec OFSI_SPAWNFEAT|profil d'observation du checkpoint .* != profil du processus|checkpoint au profil d'observation v4"), "commun"),
     ("oom", re.compile(r"(?i)MemoryError|out of memory|cannot allocate memory|std::bad_alloc|JavaScript heap out of memory|ENOMEM"), "machine"),
     ("gpu", re.compile(r"(?i)CUDA error|CUDA out of memory|cudnn|no kernel image|NVIDIA|device-side assert|CUBLAS"), "machine"),
     ("disk", re.compile(r"(?i)No space left|ENOSPC|disk full|espace disque|\[Errno 28\]|WinError 112|PermissionError.*(data|runs)"), "machine"),
@@ -21,7 +21,7 @@ RULES = [
     ("timeout", re.compile(r"(?i)deadline|lease|bail|watchdog|hung|no progress"), "machine"),
 ]
 POLICY = {   # retry, base backoff (s), exclure la machine, action humaine necessaire apres epuisement
-    "config": dict(retry=False, backoff=0, exclude=False, human=True, note="profil de la tache (env OFSI_OBS/OFSI_FRACS/OFSI_SPAWNFEAT) incompatible avec le checkpoint : corriger env puis relancer une copie"),
+    "config": dict(retry=False, backoff=0, exclude=False, human=True, note="profil de la tache (env OFSI_OBS/OFSI_FRACS/OFSI_SPAWNFEAT) incompatible avec le checkpoint, ou peripherique vu par la tache contraire a son device_mode (GPU visible en mode cpu, GPU absent en mode gpu) : corriger puis relancer une copie"),
     "oom": dict(retry=True, backoff=30, exclude=True, human=False, note="augmenter la RAM demandee (x1,5) et eviter cette machine"),
     "gpu": dict(retry=True, backoff=60, exclude=True, human=False, note="eviter cette machine ; repli CPU seulement si la tache l'autorise"),
     "disk": dict(retry=True, backoff=300, exclude=True, human=True, note="libere de l'espace sur la machine (action locale)"),
