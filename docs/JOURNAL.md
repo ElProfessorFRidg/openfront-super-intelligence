@@ -1968,3 +1968,7 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - Cloud à 4 en parallèle, 100 bots : 22 parties en 0,35 à 0,37 h, soit environ 60 parties par heure.
 - Décision : les 13 paquets `_w8` encore en file (k563–584, k629–892) sont annulés et resoumis en `_m4` : mêmes graines, 4 en parallèle, placement MSI et cloud, le premier libre les prend. Contrôle et pré-vol OK. Le paquet MSI en cours (k541–562 `_w8`) continue.
 - Cause de la lenteur à 8 non diagnostiquée : console à distance désactivée sur MSI, et usage du PC par Aubin pendant la mesure. À mesurer proprement après D1 (6, 8, 12 et 16 en parallèle, en CPU imposé).
+
+### 17/12 09:36 — D1 check-in
+- Le paquet MSI à 8 en parallèle en 100 bots (k541–562 `_w8`) a fini en 2,00 h, soit environ 11 parties par heure. Le cloud à 4 en parallèle fait le même type de paquet en 0,33 à 0,38 h. La décision de 08:40 (retour à 4) est confirmée. MSI joue un paquet `_m4` depuis 09:13.
+- it3 à 750/1080. Aucun échec nouveau, aucun REFUS, aucun doublon, rien à rejouer. Fin estimée vers 13:00–14:00 UTC.
