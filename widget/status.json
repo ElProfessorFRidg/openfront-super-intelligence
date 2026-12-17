@@ -18,24 +18,24 @@
   "wins": [
     {
       "d": "20 bots",
-      "w": 210,
+      "w": 148,
       "n": 540
     },
     {
       "d": "100 bots",
-      "w": 195,
+      "w": 115,
       "n": 540
     }
   ],
   "ref": [
     {
       "d": "20 bots",
-      "w": 209,
+      "w": 89,
       "n": 540
     },
     {
       "d": "100 bots",
-      "w": 196,
+      "w": 65,
       "n": 540
     }
   ],
@@ -43,32 +43,37 @@
   "maps": [
     {
       "m": "NorthAmerica",
-      "w": 405,
+      "w": 263,
       "n": 1080
     }
   ],
-  "src": "E6",
+  "src": "D1",
   "split": [
     {
-      "a": "complet",
+      "a": "it3",
       "n": 1080,
-      "win": 405,
-      "other": 520,
-      "dead": 155,
+      "win": 154,
+      "other": 532,
+      "dead": 394,
       "cut": 0,
       "else": 0
     },
     {
-      "a": "sans rupture",
+      "a": "it4",
       "n": 1080,
-      "win": 405,
-      "other": 525,
-      "dead": 150,
+      "win": 263,
+      "other": 440,
+      "dead": 377,
       "cut": 0,
       "else": 0
     }
   ],
   "past": [
+    {
+      "x": "D1",
+      "ok": true,
+      "t": "succès, it4 > it3"
+    },
     {
       "x": "E6",
       "ok": false,
@@ -174,9 +179,9 @@
     {
       "k": "élève",
       "d": "Medium",
-      "w": 75,
-      "n": 180,
-      "m": "Europe"
+      "w": 154,
+      "n": 1080,
+      "m": "NA"
     },
     {
       "k": "élève",
@@ -203,6 +208,12 @@
       "x": "E6",
       "a": 37.5,
       "b": 37.5,
+      "n": 1080
+    },
+    {
+      "x": "D1",
+      "a": 24.4,
+      "b": 14.3,
       "n": 1080
     }
   ],
@@ -232,14 +243,14 @@
     "up": true,
     "workers": [
       {
-        "m": "MSI",
-        "on": true,
-        "t": ""
-      },
-      {
         "m": "cloud-principal",
         "on": true,
-        "t": ""
+        "t": "d1audit_it3_k0510_cloud"
+      },
+      {
+        "m": "MSI",
+        "on": true,
+        "t": "d1audit_it3_k0053_msi"
       },
       {
         "m": "sti2d-port23",
@@ -260,12 +271,13 @@
     "tasks": {
       "cancelled": 110,
       "failed": 27,
-      "succeeded": 118,
-      "suspended": 16
+      "ready": 14,
+      "running": 2,
+      "succeeded": 118
     }
   },
-  "keep": "complet",
-  "other": "sans rupture",
+  "keep": "it4",
+  "other": "it3",
   "step": "D1 · éval it3 (2/2)",
   "live": [],
   "health": {
