@@ -1972,3 +1972,9 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 ### 17/12 09:36 — D1 check-in
 - Le paquet MSI à 8 en parallèle en 100 bots (k541–562 `_w8`) a fini en 2,00 h, soit environ 11 parties par heure. Le cloud à 4 en parallèle fait le même type de paquet en 0,33 à 0,38 h. La décision de 08:40 (retour à 4) est confirmée. MSI joue un paquet `_m4` depuis 09:13.
 - it3 à 750/1080. Aucun échec nouveau, aucun REFUS, aucun doublon, rien à rejouer. Fin estimée vers 13:00–14:00 UTC.
+
+### 17/12 10:36 — D1 check-in
+- it3 à 816/1080. Aucun échec nouveau, aucun REFUS, aucun doublon, rien à rejouer.
+- Le cloud enchaîne les paquets de 100 bots en 0,34–0,35 h. MSI est lent même à 4 en parallèle : son paquet k563–584 `_m4` tourne depuis 09:13 sans être fini (1 h 23). Le worker reste vivant. Cause inconnue (usage du PC, thermique ou mémoire), non mesurable sans console à distance.
+- Règle pour la fin, fondée seulement sur les métadonnées et l'heure (aucune issue) : si le dernier paquet en file est vide et qu'un paquet MSI tourne encore depuis plus de 45 min, ses graines sont aussi soumises au cloud (`_dup`). La copie canonique reste la première terminée (amendement 4 bis). L'autre copie est seulement comptée.
+- Fin estimée vers 13:30–14:30 UTC.
