@@ -32,3 +32,4 @@
 | 2026-12-16 23:36 | coordinateur ; machines cloud-principal, MSI ; paquets faits 5 / en cours 2 / en file 36 | 26 | 12 | 40 | 830 | 38 | 0 |
 | 2026-12-17 00:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 8 / en file 35 ; audit faits 6 / en cours 2 / en file 32 (priorité abaissée) | 26 | 12 | 40 | 880 | 38 | 0 |
 | 2026-12-17 01:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 11 / en cours 2 / en file 30 ; audit 24 faits, 16 suspendus | 26 | 12 | 40 | 930 | 126 | 0 |
+| 2026-12-17 02:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 16 / en cours 2 / en file 25 ; audit 24 faits, 16 suspendus | 26 | 12 | 40 | 1005 | 214 | 0 |
