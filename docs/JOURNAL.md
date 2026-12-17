@@ -1999,3 +1999,16 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 ### 17/12 12:25 — Note ChatGPT STR-115 : ACCEPTÉE et implémentée (amendement 4 ter)
 - Le constat est exact : la règle `_dup` de 10:36 choisissait la copie canonique par une course, donc selon la durée des parties, liée à leur issue, et sur un seul bras. Corrigé avant tout `_dup` : la copie `_dup` est canonique pour les graines doublées, la copie d'origine n'est que comptée.
 - Essai à blanc : it3 926 → 948 (le paquet MSI k739–760 vient de finir), 0 doublon, 0 à rejouer, 0 écartée ; it4 inchangé (69 doublons identiques).
+
+### 17/12 13:05 — Canal de commande instantané et retrait EcoQoS : développés et testés en local, NON déployés
+- Demande d'Aubin : des commandes à distance quasi instantanées et une version signée. Un sous-agent a développé la branche locale `feat/instant-control` (commit 5877189, au-dessus de a663e91, worktree `/home/user/ofsi-worker/instant`). Rien n'est poussé, signé ni déployé.
+- **Long-polling** `POST /api/v1/worker/wait` : une « sonnette » par PC côté coordinateur, réveillée par les commandes de console, l'activation, la pause, l'annulation, l'arrêt, etc. Repli automatique sur le heartbeat si le coordinateur est ancien (404). Interrupteur serveur `OFSI_INSTANT_CONTROL=0`. Sortie partielle des commandes longues. Agent 3.2.
+- **EcoQoS** : le worker retire lui-même le bridage d'énergie Windows de son arbre de tâches (`distributed/worker/power.py`), sans droits administrateur. Il remplacera la boucle PowerShell installée à 11:52.
+- **Tests :**
+  - latence mesurée en local : 5 à 64 ms, contre 15 à 45 s aujourd'hui ;
+  - `test_instant_control.py` : 21/21, relancé par moi (71 s) ;
+  - suite ciblée rcmd, console, runtime, multislot et realtime : 72 passés, chiffre rapporté par le sous-agent ;
+  - suite complète : 433 passés, 7 échecs et 3 erreurs de collecte. Le sous-agent les a tous reproduits à l'identique sur a663e91 : disque presque plein, modules absents de cette branche, ordre d'exécution.
+- **Non testé** : vrai Windows (gain EcoQoS réel, console PowerShell en continu), vrai proxy ou Traefik, charge de 200 attentes.
+- Déploiement après le verdict D1 : relecture du diff, image du coordinateur (délai Traefik ≥ 30 s), bundle signé, canari sur MSI.
+- Disque : il ne restait que 2,0 Go libres. J'ai supprimé d'anciennes copies de travail du scratchpad (2–3 décembre, liées par liens physiques, aucune utilisée), il reste 3,8 Go. Vérifié : le Node du dépôt fonctionne et le worker cloud tourne.
