@@ -2195,3 +2195,11 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   Les deux machines sont visibles avec `task=eval_big` et `exp=live_check`.
 - **Mise à jour automatique des agents réactivée** (`auto: true`), comme Aubin l'a autorisé : les deux machines sont en 3.4 avec le gardien de mise à jour.
 - Reste à vérifier : le critère ±10 % sur 1 h (total compté contre lignes produites), à la fin des deux tâches `live_check`.
+
+### 17/12 20:07 — Débit en direct : contrôle ±10 % RÉUSSI sur les deux machines ; quarantaine due à mes tâches de collecte
+- `live_check_cloud` et `live_check_msi` sont finies (24 parties chacune, graines techniques). Compteur du coordinateur : **24 et 24, pour 24 et 24 parties produites, écart 0 %** (critère ±10 %). Réponse réelle de `/api/v1/public/live` à 20:07, machines hors ligne retirées :
+  `{"t": 1797538009, "total": {"gph": 48.0, "gph15": 17.3, "last_h": 48, "today": 48, "online": 2, "busy": 0}, "machines": [{"name": "MSI", "online": true, "busy": false, "gph": 24.0, "gph15": 17.3, "last_h": 24, "today": 24, "running": 0, "task": null, "exp": null, "last_game": 1797537304, "last_seen": 1797537991}, {"name": "cloud-principal", "online": true, "busy": false, "gph": 24.0, "gph15": 0.0, "last_h": 24, "today": 24, "running": 0, "task": null, "exp": null, "last_game": 1797536928, "last_seen": 1797538007}]}`
+- **Erreur de ma part** : 6 tâches de collecte DAgger it5 (`dagger_it5_s716-721`) passaient les réglages du professeur en JSON (`--teacher-params '{…}'`). Le filtre d'arguments du worker (`runners._safe`) refuse le JSON : chaque tâche échouait en 1 s (classe `env`). Après plusieurs échecs, le coordinateur a mis le cloud (10 min) et MSI (20 min) en **quarantaine temporaire**. J'avais oublié le contrôle d'arguments que `d1coord` faisait pour D1.
+  - Tâches annulées.
+  - Correctif : `collect_v2 --teacher-preset sam_pression_complet`, avec exactement les réglages d'it4. Identité de la collecte avec la version JSON en cours de vérification, avant signature.
+- À venir : une boucle automatique sans IA qui garde la file non vide. Elle ajoute les collectes utiles quand une machine est libre, et chaque tâche passe par le filtre du worker avant d'être envoyée.
