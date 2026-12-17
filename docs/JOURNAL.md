@@ -2269,3 +2269,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - descriptif complet ;
   - identité : OK, refus, refus cuda.
 - Le plan **n'est pas gelé**. L'empreinte actuelle du `PLAN` (dbc7fe0f…) changera si le test d'identité impose un ajustement. Prochaine étape : (b), le test d'identité technique sur 2 graines, chaque bras sur chaque machine.
+- **23:58 — D2 (b) soumis** : expérience `d2_ident`, 4 tâches `d2_ident_{A,B}_{cloud,msi}`.
+  - Paramètres : `eval_big`, NorthAmerica 20 bots, graines techniques bg99990001-02, horizon 2500, `device_mode=cpu` au niveau de la tâche, version 0fabd38ff740, priorité 70 (au-dessus de la collecte, à 30).
+  - Les arguments ont passé `_safe` avant la soumission. Spec : `/home/user/ofsi-worker/d2/spec_ident.json`.
+  - Ces graines tombent dans la plage du bloc 99 M, mais hors des graines jouées par D1. Ce sont des graines techniques, comme 9996-9998xxxx.
+  - Seule l'égalité entre machines sera lue.
