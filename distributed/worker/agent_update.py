@@ -110,7 +110,8 @@ def apply(stage_dir, root, base, old, new, source_version):
             if cur.read_bytes() == f.read_bytes(): continue
             (bk / rel).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(cur, bk / rel); changed.append(rel.as_posix())
         else: added.append(rel.as_posix())
-    state = {"from": old, "to": new, "source_version": source_version, "backup": str(bk), "changed": changed, "added": added, "attempts": 0, "t": time.time()}
+    state = {"from": old, "to": new, "source_version": source_version, "backup": str(bk), "changed": changed, "added": added, "attempts": 0, "t": time.time(),
+             "root": str(root)}                                           # lu par la garde (superviseur, gardien) : retour arriere sans code du nouvel agent
     (base / PENDING).write_text(json.dumps(state, indent=1))          # AVANT le remplacement : un arret brutal pendant la copie se rattrape au demarrage
     for rel in changed + added: _replace(stage_dir / rel, root / rel)
     shutil.rmtree(stage_dir, ignore_errors=True)
@@ -125,17 +126,9 @@ def _prune(base, keep=3):
 
 
 def rollback(root, base, why=""):
-    root, base = pathlib.Path(root), pathlib.Path(base); p = base / PENDING
-    try: st = json.loads(p.read_text())
-    except (OSError, ValueError): return False
-    bk = pathlib.Path(st.get("backup", ""))
-    for rel in st.get("changed", []):
-        if (bk / rel).is_file(): _replace(bk / rel, root / rel)
-    for rel in st.get("added", []):
-        try: (root / rel).unlink()
-        except OSError: pass
-    st["rolled_back"] = time.time(); st["why"] = why; (base / "agent_update_last.json").write_text(json.dumps(st, indent=1)); p.unlink(missing_ok=True)
-    return True
+    """Meme retour arriere que la garde du superviseur et le gardien (update_guard.rollback : un seul acteur gagne, reprenable)."""
+    from distributed.worker import update_guard as UG
+    return UG.rollback(base, root, why, by="agent") is not None
 
 
 def on_start(root, base):
@@ -153,11 +146,13 @@ def on_start(root, base):
 
 def commit(base):
     """Le nouvel agent a joint le coordinateur : la mise a jour est definitive (la sauvegarde reste disponible)."""
-    p = pathlib.Path(base) / PENDING
-    if not p.exists(): return None
-    try: st = json.loads(p.read_text())
+    base = pathlib.Path(base); p = base / PENDING; c = base / "agent_update.commit.json"
+    try: os.replace(p, c)                                                 # renommage atomique : jamais en meme temps qu'un retour arriere de la garde
+    except OSError: return None                                           # rien en attente, ou retour arriere deja engage
+    try: st = json.loads(c.read_text())
     except (OSError, ValueError): st = {}
-    st["committed"] = time.time(); (pathlib.Path(base) / "agent_update_last.json").write_text(json.dumps(st, indent=1)); p.unlink(missing_ok=True)
+    st["committed"] = time.time(); (base / "agent_update_last.json").write_text(json.dumps(st, indent=1)); c.unlink(missing_ok=True)
+    for f in ("agent_update_guard.json", "agent_update_probe.json"): (base / f).unlink(missing_ok=True)
     return st
 
 

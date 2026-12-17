@@ -21,7 +21,7 @@ EVAL = [
     {"key": "bots", "label": "Nombre de bots par partie (liste séparée par des virgules)", "type": "bots", "default": "12"},
     {"key": "envs", "label": "Moteurs en parallèle", "min": 1, "max": 64, "default": 4},
     {"key": "seed0", "label": "Graine de départ du lot", "min": 0, "max": 99990000, "default": 2000000},
-    {"key": "max_steps", "label": "Limite de décisions par partie", "min": 50, "max": 10000, "default": 1500},
+    {"key": "max_steps", "label": "Limite de décisions par partie", "min": 50, "max": 10000, "default": 6000},
     {"key": "trace", "label": "Parties dont les décisions sont enregistrées (0 = aucune)", "min": 0, "max": 20, "default": 0},
 ]
 PRESETS = {

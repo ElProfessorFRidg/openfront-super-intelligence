@@ -37,7 +37,14 @@ CREATE INDEX IF NOT EXISTS decisions_t ON decisions(t);
 CREATE TABLE IF NOT EXISTS private_refs(sha TEXT NOT NULL, backend TEXT NOT NULL, locator TEXT, state TEXT NOT NULL DEFAULT 'local', size INTEGER, t REAL, verified_t REAL,
   manifest TEXT DEFAULT '{}', error TEXT, PRIMARY KEY(sha, backend));
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS games_min(worker_id TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(worker_id, minute));
+CREATE TABLE IF NOT EXISTS games_lease(lease_id TEXT PRIMARY KEY, worker_id TEXT NOT NULL, task_id TEXT, done INTEGER NOT NULL DEFAULT 0, total INTEGER,
+  running INTEGER NOT NULL DEFAULT 0, t REAL NOT NULL, t_game REAL);
+CREATE TABLE IF NOT EXISTS lease_meta(lease_id TEXT PRIMARY KEY, task_id TEXT, worker_id TEXT, t_claim REAL, claim TEXT, t_result REAL, result TEXT);
+CREATE INDEX IF NOT EXISTS lease_meta_task ON lease_meta(task_id);
 """
+# lease_meta : tracabilite des baux (instances.py, STR-121). games_min / games_lease : comptes de parties terminees par minute et par bail (ext_gph.py, debit en direct) ; tables NOUVELLES, ignorees par un
+# coordinateur plus ancien (retour arriere sans migration inverse).
 MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("tasks", "placement", "TEXT NOT NULL DEFAULT '{}'"),
               ("tasks", "description", "TEXT NOT NULL DEFAULT ''"),

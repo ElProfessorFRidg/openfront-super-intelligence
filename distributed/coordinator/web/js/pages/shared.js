@@ -44,6 +44,13 @@ function runtimeLines(w) {
     ${st.detail ? h`<div class="sub mono" style="overflow-wrap:anywhere">${st.detail.slice(0, 160)}</div>` : ''}
     <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div>${perfLine(w)}</div>`;
 }
+/* debit de parties (ext_gph) : parties terminees sur 60 min (gph), sur 15 min x 4, depuis minuit (Paris), en parallele maintenant */
+const fr1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('fr-FR');
+export function gamesLine(w) {
+  if (w.gph == null) return '';
+  if (!w.gph && !w.today && !w.running) return h`<div class="sub" data-gph="${w.id}">Parties : aucune terminée aujourd’hui</div>`;
+  return h`<div class="sub" data-gph="${w.id}" title="Parties terminées : 60 dernières minutes ; 15 dernières minutes × 4 ; depuis minuit (heure de Paris) ; jouées en parallèle maintenant">Parties : <b>${fr1(w.gph)}/h</b> · 15 min : ${fr1(w.gph15)}/h · aujourd’hui ${w.today}${w.running ? ' · ' + w.running + ' en parallèle' : ''}${w.last_game ? ' · dernière ' + ago(w.last_game) : ''}</div>`;
+}
 const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
 export function machineCard(w, { full = false, write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
@@ -64,6 +71,7 @@ export function machineCard(w, { full = false, write = false } = {}) {
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
     ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : h`<div class="sub">${online ? (w.paused ? 'En pause — ne prend pas de nouvelle tâche.' : (w.idle_reason || 'Disponible : aucune tâche attribuée.')) : 'Hors ligne depuis ' + ago(w.last_seen).replace('il y a ', '') + '.'}</div>`}
+    ${gamesLine(w)}
     ${full ? runtimeLines(w) : ''}
     ${full ? h`<div class="sub">Vu ${ago(w.last_seen)}${w.enroll_label ? ' · jeton « ' + w.enroll_label + ' »' : ''} · <span class="mono">${w.id}</span></div>` : ''}
   </article>`;

@@ -107,13 +107,15 @@ async function drawAgent(el) {
   const cb = el.querySelector('#auauto'); if (cb) cb.onchange = async () => { try { await api('/api/v1/x/agent/settings', { auto: cb.checked }); toast('Mise à jour automatique ' + (cb.checked ? 'activée' : 'désactivée') + '.', 'ok') } catch (e) { toast(e.message, 'err'); cb.checked = !cb.checked } };
   el.onclick = e => { const b = e.target.closest('[data-au]'); if (b) agentUpdate(b.dataset.au).then(() => drawAgent(el)) };
 }
+const fr = x => (Math.round((x || 0) * 10) / 10).toLocaleString('fr-FR');
 export function mount(root) {
-  root.innerHTML = `<div class="bar-tools"><div class="seg" id="mf" role="group" aria-label="Filtre">${[['all', 'Toutes'], ['fav', 'Favoris'], ['on', 'En ligne'], ['busy', 'Occupées'], ['off', 'Hors ligne']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === ui.f}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn pri admin-only" id="am">${icon('plus').s}Ajouter un ordinateur</button></div><section id="ov" class="card" hidden aria-label="Vue d’ensemble des machines"></section><div id="au" class="card" hidden></div><div id="tr" class="card" hidden></div><div class="fleet" id="fl"></div>`;
+  root.innerHTML = `<div class="bar-tools"><div class="seg" id="mf" role="group" aria-label="Filtre">${[['all', 'Toutes'], ['fav', 'Favoris'], ['on', 'En ligne'], ['busy', 'Occupées'], ['off', 'Hors ligne']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === ui.f}">${l}</button>`).join('')}</div><span class="sp"></span><span class="sub" id="gt" aria-live="polite"></span><button class="btn pri admin-only" id="am">${icon('plus').s}Ajouter un ordinateur</button></div><section id="ov" class="card" hidden aria-label="Vue d’ensemble des machines"></section><div id="au" class="card" hidden></div><div id="tr" class="card" hidden></div><div class="fleet" id="fl"></div>`;
   const q = s => root.querySelector(s); if (!session.write) q('#am').hidden = true;
   function draw() {
     const S = state.status; if (!S) { q('#fl').innerHTML = '<div class="card sk" style="height:220px"></div>'.repeat(3); return }
     const fv = favs('machines'), W = S.workers.filter(w => ui.f === 'all' || (ui.f === 'fav' && fv.has(w.id)) || (ui.f === 'on' && w.online) || (ui.f === 'busy' && w.task) || (ui.f === 'off' && !w.online));
     W.sort((a, b) => fv.has(b.id) - fv.has(a.id));
+    const G = S.games; const gt = q('#gt'); if (gt) gt.textContent = G ? `Parties : ${fr(G.gph)}/h (15 min : ${fr(G.gph15)}/h) · aujourd’hui ${G.today} · ${G.running || 0} en parallèle` : '';
     paint(q('#fl'), W.length ? W.map(w => machineCard(w, { full: true })).join('') : empty(S.workers.length ? 'Aucune machine pour ce filtre.' : 'Aucune machine enrôlée pour le moment.', 'server', session.write ? '<button class="btn pri" data-act="add">Ajouter un ordinateur</button>' : ''));
     const tr = q('#tr'), series = state.history.map(x => x.load); tr.hidden = series.length < 3;
     if (!tr.hidden) paint(tr, `<div class="card-h"><h3>Charge moyenne du parc</h3><span class="sub">depuis l’ouverture de cette page (${state.history.length} mesures)</span></div><div style="height:50px">${spark(series, { w: 600, h: 50 })}</div>`);

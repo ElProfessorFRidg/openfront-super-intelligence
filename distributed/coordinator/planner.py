@@ -75,7 +75,7 @@ class Planner:
             for t in spec.get("tasks", []):
                 if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
                 t = {**t, "env": check_task_env(t.get("env"))}
-                mode = DM.check_task(t)                                    # device_mode : valeur inconnue ou contradictoire -> ValueError (HTTP 400)
+                mode = DM.check_task(t) or DM.default_for(t)               # device_mode : valeur inconnue ou contradictoire -> ValueError (HTTP 400) ; eval script -> cpu
                 policy = self._placement(db, t.get("placement"))
                 pw = sorted(str(x) for x in ((t.get("placement") or {}).get("workers") or [])) if isinstance(t.get("placement"), dict) else []
                 fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""}
