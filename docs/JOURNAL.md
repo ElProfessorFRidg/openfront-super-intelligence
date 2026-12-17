@@ -2034,3 +2034,15 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - pas de canari propre à l'agent : il faut désactiver la mise à jour automatique, approuver la version, forcer sur MSI, vérifier, puis réactiver.
   - Piège : le nouveau coordinateur refuse les tâches CPU aux agents Windows < 3.3. Il faut donc déployer la version 3.3 en même temps.
 - **Mesure de débit MSI** : w04 fini, w08 en cours.
+
+### 17/12 14:50 — Mise à jour du worker : intégration sur la branche déployée
+- Constat : le coordinateur de production est construit par Coolify depuis `plan/worker-manager-v2` (ea67dc9, agent 3.2, surveillance GPU, PR #8). La branche `feat/instant-control` partait de `release/d1-coord`, une lignée plus ancienne : la déployer telle quelle aurait fait régresser le coordinateur d'environ 670 lignes.
+- La PR #9 (`feat/device-mode`, ouverte, écrite par une autre IA sur le prompt donné par Aubin) implémente déjà le mode de calcul côté coordinateur et worker, mais pas dans `eval_big` ni `league`.
+- Décision : une branche d'intégration `integ/device-instant` sur `plan/worker-manager-v2`, qui reçoit :
+  - la fusion de la PR #9, relue ;
+  - le portage du choix de périphérique dans `eval_big` et `league`, avec traçabilité ;
+  - le canal instantané et le retrait EcoQoS ;
+  - l'agent 3.3.
+  - Elle doit passer les tests de compatibilité ancien/nouvel agent, la comparaison avec la base, et l'identité des parties CPU.
+- Délégué à un sous-agent. Aucun déploiement avant relecture et tests.
+- En parallèle, la mesure de débit MSI continue (w04 fini, w08 en cours).
