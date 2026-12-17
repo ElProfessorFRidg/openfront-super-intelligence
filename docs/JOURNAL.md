@@ -1934,3 +1934,10 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - Chaque tâche déclarera un mode : `cpu` (CPU uniquement, réellement imposé ; défaut des évals appariées), `gpu` (GPU uniquement), `cpu_puis_gpu`, `gpu_puis_cpu`, `les_deux` (une tâche GPU et des tâches CPU en même temps sur la même machine, par ex. un entraînement sur la RTX de MSI et des évals sur ses cœurs).
 - Le worker l'impose avec un masquage non vide, valable sous Windows, et vérifie le mode au démarrage : une éval `cpu` qui voit un GPU s'arrête. Le périphérique réel est enregistré par partie et par checkpoint. Le coordinateur place selon le mode et les ressources libres (cœurs, RAM, VRAM), avec la priorité stricte (STR-109).
 - Livré dans la version suivante, après le verdict D1. Tests avant adoption : un test par mode, et graines témoins identiques pour les évals.
+
+### 17/12 06:10 — D1 : MSI passe à 8 parties en parallèle (demande d'Aubin)
+- « monte MSI à 8 pour finir D1 » : les 23 paquets it3 « _w4b » encore en file (k295-316, k541-584, k629-1068) sont annulés et resoumis en « _w8 » (mêmes graines, 22 par paquet, `--workers 8`, MSI seul, noms de sortie uniques), via d1coord.py (contrôle statique + pré-vol OK).
+- Le cloud garde ses paquets k176-250 (4 en parallèle).
+- `d1_it3_k0295_0316_w4b` avait été pris par MSI juste avant l'annulation : doublon possible avec `_w8` ; la fusion n'accepte un doublon que si l'issue est identique.
+- Risque connu : plantages moteur à 11 et 22 en parallèle en 100 bots. Repli prévu : resoumission en 4 parallèles (suffixe `_w4c`) si un paquet `_w8` échoue.
+- Aucun changement du plan, des graines, du code ni de l'analyse (le nombre de parties simultanées n'entre pas dans l'issue, vérifié par les lots témoins identiques à 4 et 22).
