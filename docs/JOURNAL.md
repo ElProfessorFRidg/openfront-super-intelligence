@@ -1906,3 +1906,7 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 
 ### 2026-12-17 00:40 UTC — D1 : correction de priorité de l'audit
 - Constat au contrôle de 00:36 : les 40 tâches d'audit (priorité 55) passaient avant les paquets du verdict (50). Elles sont jouées une partie à la fois, ce qui gaspille les 22 cœurs de MSI ; it3 est resté à 38 graines depuis 23:29. Les tâches d'audit restantes passent en priorité 20 : elles seront jouées à la fin, ce qui ne change ni les graines ni l'analyse. 6 tâches d'audit déjà faites, 2 en cours.
+
+### 2026-12-17 01:05 UTC — Recyclage du conteneur (≈ 00:58) et audit suspendu
+- Le conteneur a été recyclé vers 00:58 UTC. Le worker cloud et la boucle de fusion `d1auto.sh` ont été relancés ; la fusion reprend sans perte (it4 905, it3 38 graines uniques). Le paquet du cloud qui était en cours repart en file grâce au bail.
+- Les tâches d'audit restaient choisies avant les paquets du verdict même en priorité 20. Le score de l'ordonnanceur vaut 2^(priorité/10) × valeur / durée estimée, et une tâche d'une seule partie paraît très courte. Les 16 tâches d'audit restantes sont **suspendues** (22 faites, 2 en cours). Elles seront reprises quand tous les paquets d1_eval seront terminés. Les graines et l'analyse ne changent pas (amendement 2).
