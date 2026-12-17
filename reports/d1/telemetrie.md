@@ -34,3 +34,4 @@
 | 2026-12-17 01:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 11 / en cours 2 / en file 30 ; audit 24 faits, 16 suspendus | 26 | 12 | 40 | 930 | 126 | 0 |
 | 2026-12-17 02:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 16 / en cours 2 / en file 25 ; audit 24 faits, 16 suspendus | 26 | 12 | 40 | 1005 | 214 | 0 |
 | 2026-12-17 03:36 | coordinateur ; cloud-principal, MSI ; d1_eval faits 20 / en cours 2 / en file 21 ; it4 COMPLET ; audit 24 faits, 16 suspendus | 26 | 12 | 40 | 1080 | 258 | 0 |
+| 2026-12-17 04:36 | coordinateur ; cloud-principal, MSI ; paquets MSI 100 bots resoumis à 4 en parallèle (24 paquets, deux machines) | 26 | 12 | 40 | 1080 | 333 | 0 |

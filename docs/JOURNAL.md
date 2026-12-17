@@ -1921,3 +1921,7 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - Découverte : sur MSI, l'inférence tourne sur le GPU, parce que le masquage `CUDA_VISIBLE_DEVICES=""` est sans effet sous Windows. Avec 22 parties en parallèle en 100 bots, la mémoire GPU (6 Go) et la RAM saturent.
 - Écart consigné AVANT verdict dans l'amendement 3, règle inchangée : aucune exclusion, aucun rejeu. L'équivalence GPU MSI contre CPU cloud est déjà observée sur 89 parties identiques ; l'audit de l'amendement 2 la mesurera sur it3.
 - Correction d'exécution : les 12 paquets MSI restants (528 graines) sont annulés avant d'être joués et resoumis à 11 parties en parallèle.
+
+### 2026-12-17 04:45 UTC — D1 : paquets MSI de la cellule 100 bots resoumis à 4 en parallèle, sur les deux machines
+- Même avec 11 parties en parallèle, 4 paquets MSI ont échoué entre 03:41 et 04:34 (`crash`). Le moteur meurt après une dizaine de minutes, sans message dans la sortie filtrée ; un paquet de 100 bots à 22 en parallèle avait pourtant réussi plus tôt. Cause probable : la mémoire (GPU ou RAM). Non prouvée.
+- Correction : les 12 paquets restants non commencés (528 graines) sont annulés et resoumis en 24 paquets de 22 graines. Réglage : 4 parties en parallèle (celui de tous les tests identiques), placement sur MSI **et** cloud-principal, pour que l'une reprenne si l'autre échoue. Le paquet en cours sur MSI (k849–892) continue. Pas de changement de graines ni d'analyse.
