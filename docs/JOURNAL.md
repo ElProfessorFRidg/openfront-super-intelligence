@@ -2089,3 +2089,20 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - L'essai à 16 en parallèle a été arrêté proprement sur MSI : 52 processus de l'essai seulement, RAM libre revenue à 24,5 Go, tâche `cancelled`.
 - Étape 1 (avance rapide de `plan/worker-manager-v2`, la branche que Coolify construit, vers `integ/device-instant`, puis envoi de `release/v33-device`) : poussée bloquée par la protection automatique, parce que c'est une branche de production hors `main-vl3jm6`. Elle attend l'accord explicite d'Aubin. Rien n'est déployé, et la production tourne sur ea67dc9 sans changement.
 - Mise à jour automatique des agents toujours coupée (aucune machine ne bouge).
+
+### 17/12 17:45 — Déploiement 3.3 : coordinateur et cloud OK, MSI HORS LIGNE après sa mise à jour (incident)
+- Accord d'Aubin pour pousser la branche de production : `plan/worker-manager-v2` passe en avance rapide de ea67dc9 à 0999ff8, et `release/v33-device` est publiée. Le déploiement Coolify a été autorisé et lancé à 17:15, terminé à 17:19.
+  - `/healthz` ok, les deux workers reconnectés.
+  - Image précédente pour un retour arrière : f572ee1 (la production n'était pas sur ea67dc9).
+- Version `d4865a223161` signée (clé Coolify, fichier 0600, détruite), publiée en canari, auto-test réussi, puis approuvée.
+- **Cloud** : agent 3.1 → 3.3 confirmé à 17:21 ; journal « canal de contrôle instantané actif ». Éval de contrôle `device_mode=cpu` sur les graines 99970001-02 : **parties identiques à la référence locale**, `calcul` = cpu/fp32.
+- **MSI** : mise à jour envoyée à 17:23:29, rapportée `applied` à 17:23:46, puis **plus aucune connexion** (hors ligne depuis 17:25). 16 minutes plus tard, pas de retour arrière visible : ni agent 3.1 revenu, ni événement `rolled_back`.
+  - Hypothèse principale, non vérifiable à distance : le nouvel agent échoue sous Windows avant son compteur de démarrages (le sous-agent avait signalé que ce cas n'est pas couvert par le retour arrière automatique), ou bien le superviseur est en pause après des plantages répétés.
+  - Le code EcoQoS (`power.py`) est protégé (rien sans erreur). La cause exacte reste inconnue.
+  - Aucun accès possible : la console à distance passe par le worker, et aucun dossier Remote Control n'est partagé.
+- **Mise à jour automatique des agents : laissée COUPÉE.**
+- À faire par Aubin sur le PC, dans un terminal :
+  1. `OFSI-Setup status` et `OFSI-Setup diagnose`, pour voir l'erreur ;
+  2. si l'agent ne démarre pas : `OFSI-Setup rollback` puis `OFSI-Setup start`.
+  - Je n'ai pas vérifié si `rollback` couvre aussi la mise à jour d'agent ; sinon, il faut relancer OFSI-Setup (installation ou réparation).
+- Leçon : il manque un retour arrière de l'agent indépendant du démarrage Python (par le superviseur) et un essai réel sur Windows avant toute mise à jour. C'est à corriger avant la prochaine version.
