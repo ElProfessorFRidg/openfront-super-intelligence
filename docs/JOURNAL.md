@@ -1960,3 +1960,11 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - une partie en erreur est mise de côté dans `a_rejouer_<bras>.json` pour être relancée (§ 2), au lieu de provoquer un REFUS global.
   - Essai à blanc : it3 596 lignes, 0 doublon, 0 à rejouer ; it4 1080 lignes, 69 doublons identiques. Vérifié : `d1_it3_k0295_0316_w4b` a fini `cancelled`.
 - **STR-114 (serveur d'inférence GPU partagé avec micro-lots) : DIFFÉRÉE après D1.** C'est une proposition : rien n'est exécuté ni mesuré. Elle complète le mode de calcul par tâche prévu dans la prochaine version signée. Elle sera pré-enregistrée avec son protocole (CPU seul contre GPU par processus contre serveur partagé, 3 répétitions, débit, latence, pic RAM/VRAM) avant toute mesure. Le constat de départ reste à vérifier : nombre de copies du modèle et de contextes CUDA par processus.
+
+### 17/12 08:40 — D1 : 8 en parallèle trop lent sur MSI, retour à 4 sur les deux machines
+- Mesures du coordinateur (durées des paquets seulement, aucune issue lue) :
+  - MSI à 8 en parallèle, 20 bots : 22 parties en 0,75 h ;
+  - MSI à 8 en parallèle, 100 bots (k541–562) : pas fini après 1 h 23. Le worker reste vivant (signal il y a 9 s, bail renouvelé).
+  - Cloud à 4 en parallèle, 100 bots : 22 parties en 0,35 à 0,37 h, soit environ 60 parties par heure.
+- Décision : les 13 paquets `_w8` encore en file (k563–584, k629–892) sont annulés et resoumis en `_m4` : mêmes graines, 4 en parallèle, placement MSI et cloud, le premier libre les prend. Contrôle et pré-vol OK. Le paquet MSI en cours (k541–562 `_w8`) continue.
+- Cause de la lenteur à 8 non diagnostiquée : console à distance désactivée sur MSI, et usage du PC par Aubin pendant la mesure. À mesurer proprement après D1 (6, 8, 12 et 16 en parallèle, en CPU imposé).

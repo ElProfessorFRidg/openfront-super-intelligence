@@ -38,3 +38,4 @@
 | 2026-12-17 05:36 | coordinateur ; cloud-principal, MSI ; 24 paquets _w4b resoumis (noms uniques) | 26 | 12 | 40 | 1080 | 430 | 0 |
 | 2026-12-17 06:36 | coordinateur ; cloud-principal (k201-250), MSI (23 paquets _w8, 8 en parallèle) ; d1_eval faits 33 / en cours 2 / en file 23 ; it4 COMPLET ; audit 24 faits, 16 suspendus ; doublons différents 0 | 26 | 12 | 40 | 1080 | 524 | 0 |
 | 2026-12-17 07:36 | coordinateur ; cloud-principal (8 paquets _c4), MSI (12 paquets _w8, 8 en parallèle) ; d1_eval faits 36 / en cours 2 / en file 20 ; it4 COMPLET ; audit 24 faits, 16 suspendus ; doublons différents 0, à rejouer 0 | 26 | 12 | 40 | 1080 | 596 | 0 |
+| 2026-12-17 08:36 | coordinateur ; cloud (_c4) + MSI (k541-562 _w8 lent) ; 13 paquets resoumis en _m4 (4 en parallèle, deux machines) ; d1_eval faits 39 / en cours 2 / en file 17 ; audit 24 faits, 16 suspendus ; doublons 0, à rejouer 0 | 26 | 12 | 40 | 1080 | 662 | 0 |
