@@ -37,7 +37,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--maps", default="Onion"); ap.add_argument("--difficulties", default="Easy"); ap.add_argument("--bots", default="8"); ap.add_argument("--envs", type=int, default=12)
     ap.add_argument("--decisions", type=int, default=20000); ap.add_argument("--out", default="data/demos_v2"); ap.add_argument("--max-steps", type=int, default=1500)
-    ap.add_argument("--overtime", action="store_true", help="overtime officiel des FFA publics (le seuil de victoire baisse apres 30 min)"); ap.add_argument("--shard", type=int, default=2000); ap.add_argument("--teacher-params", default="{}"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--eps", type=float, default=0.0, help="bruit d'exploration (action aleatoire legale) ; etiquette = professeur")
+    ap.add_argument("--overtime", action="store_true", help="overtime officiel des FFA publics (le seuil de victoire baisse apres 30 min)"); ap.add_argument("--shard", type=int, default=2000); ap.add_argument("--teacher-params", default="{}"); ap.add_argument("--teacher-preset", default="", choices=["", "sam_pression_complet"], help="reglages nommes du professeur (passent le filtre d'arguments du worker, qui refuse le JSON) : sam_pression_complet = recette d'it4 (D1)"); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--eps", type=float, default=0.0, help="bruit d'exploration (action aleatoire legale) ; etiquette = professeur")
     ap.add_argument("--teacher", default="v2", choices=["v2", "v5", "e2"], help="v5 = troupes dynamiques (les fractions CONTINUES sont enregistrees dans `frac` ; `params` = indice de FRACS le plus proche) ; e2 = TeacherV5E2 (v5 + regles E4/E5 : --teacher-params '{\"e2_mode\": \"sam_pression\", ...}')")
     ap.add_argument("--student", default="", help="DAgger : checkpoint de l'ELEVE qui joue (l'etiquette reste celle du professeur sur les etats visites par l'eleve)"); ap.add_argument("--beta", type=float, default=0.5, help="DAgger : probabilite par decision d'executer l'action du PROFESSEUR (1 = pur professeur)")
     a = ap.parse_args(); out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def main():
         lock[0] += 1; c = {"map": rng.choice(maps), "bots": rng.choice(bots), "difficulty": rng.choice(diffs)}
         if a.overtime: c["overtime"] = True
         return c
-    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps, seed_ns=(f"c{a.seed}-" if os.environ.get("OFSI_COLLECT_SEED_NS", "1") == "1" else "w")); tp = json.loads(a.teacher_params); TCls = TeacherV2
+    env = VecEnv2(a.envs, cfg, max_steps=a.max_steps, seed_ns=(f"c{a.seed}-" if os.environ.get("OFSI_COLLECT_SEED_NS", "1") == "1" else "w")); tp = json.loads(a.teacher_params); tp = {**({"e2_mode": "sam_pression", "trig_share": 0.25, "pression_seuil": 0.6, "pression_bateau": True, "pression_rupture": True} if a.teacher_preset == "sam_pression_complet" else {}), **tp}; TCls = TeacherV2
     if a.teacher == "v5":
         from ofsi.rl2.teacher_v5 import TeacherV5 as TCls
     elif a.teacher == "e2":                                    # professeur adopte apres E4/E5 (sam, sam_pression) ; json vide = v5 exact (teste dans test_teacher_e2.py)
