@@ -233,3 +233,15 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | Décision (§ 3, fixée d'avance) | professeur NorthAmerica = `sam_pression` **complet** (rupture conservée) | `docs/PREREGISTRATION_E6.md` § 3 | — |
 | Intégrité du run | PASS (contradicteur neuf, recalcul indépendant identique ; divergence entre bras si et seulement si rupture : 680/680 divergent, 400/400 sans rupture identiques ; identité 2×2 déterministe ; reprises après 2 recyclages sans doublon) | `docs/CHALLENGES.md` 2026-12-15, `reports/e6/contradicteur/` | `pipeline.log` incomplet autour des recyclages (tampon), unicité établie sur les données ; effet moteur de la rupture vérifié par le registre de l'agent seulement |
 | Progression neuronale / références publiques | **non concernées par E6** | — | règle scriptée du professeur |
+
+## Mise à jour 2026-12-17 (14:00 UTC) — D1 distillation it4 vs it3 (bloc 99 M, plan d4f48028, amendements 1 à 4 ter)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| Victoires it4 vs it3 (primaire, McNemar exact bilatéral) | **IT4_MEILLEUR** : 24,35 % contre 14,26 %, +10,09 pts, IC95 Newcombe [+6,76 ; +13,40], p = 4,6e-9 ; discordantes 227/118 ; 1 080 paires | `reports/d1/verdict.json`, bruts `benchmarks/d1_{it4,it3}_n1080.json` | une seule carte (NorthAmerica), horizon 2 500, contre les bots du jeu ; rien contre le professeur ni sur d'autres cartes |
+| Survie it4 vs it3 (secondaire, Holm) | **NON CONFIRMÉ** : +1,57 pt, IC95 [−2,37 ; +5,51], p = p_holm = 0,46 | idem | pas une égalité ; la survie n'est pas dégradée de façon significative, donc pas de réserve au sens du § 5 |
+| Même famille de machines (amendement 2, descriptif) | 602 paires cloud/cloud : +10,13 pts victoires, discordantes 123/62, p = 8,6e-6 ; survie +1,83 pt, p = 0,54 | recalcul depuis les bruts (`integrite.machine`) | descriptif ; affectation aux machines non aléatoire |
+| Par machine réelle d'it3 (amendement 4, descriptif, CONFONDU) | 20 bots : it3 sur MSI 17,6 % (it4 mêmes graines 29,7 %), sur cloud 15,2 % (24,8 %) ; 100 bots : MSI 11,2 % (18,1 %), cloud 12,5 % (23,0 %) | idem | affectation non aléatoire, et dépend des plantages en 100 bots |
+| Exécution (amendement 4) | it3 : 44 graines avec un échec avant succès (2 tâches `data`), machine finale MSI 478 / cloud 602 ; it4 : 0 échec, cloud 1 080 ; doublons fusionnés différents : 0 ; `_dup` : 0 | `reports/d1/publications_amendement4.json` | périphérique exact (CPU ou GPU) des parties MSI inconnu ; contexte CUDA observé sur les parties de 11:52 |
+| Audit (amendement 2 : 20 graines it3 de MSI rejouées sur le CPU du cloud) | EN COURS (16 tâches reprises à 13:47) | `reports/d1/machines.md` (à compléter) | publié en compteurs seulement |
+| Contradicteur neuf | EN COURS | `docs/CHALLENGES.md` (à compléter) | — |
+| **Progression neuronale (règle § 5)** | **DÉMONTRÉE en NorthAmerica contre it3** : it4 devient le meilleur élève mesuré | ce tableau | ne dit rien contre le professeur `sam_pression` ni contre v5, ni sur d'autres cartes ; le critère MISSION « battre les références » reste NON ATTEINT |

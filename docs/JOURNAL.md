@@ -2012,3 +2012,12 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - **Non testé** : vrai Windows (gain EcoQoS réel, console PowerShell en continu), vrai proxy ou Traefik, charge de 200 attentes.
 - Déploiement après le verdict D1 : relecture du diff, image du coordinateur (délai Traefik ≥ 30 s), bundle signé, canari sur MSI.
 - Disque : il ne restait que 2,0 Go libres. J'ai supprimé d'anciennes copies de travail du scratchpad (2–3 décembre, liées par liens physiques, aucune utilisée), il reste 3,8 Go. Vérifié : le Node du dépôt fonctionne et le worker cloud tourne.
+
+### 17/12 14:00 — D1 : VERDICT IT4_MEILLEUR (distillation sam_pression → it4)
+- it3 complet à 13:26 (dernier paquet MSI k871–892 en 0,38 h). `d1auto.sh` a relancé le pipeline local, qui a calculé `reports/d1/verdict.json` (plan d4f48028, moteur db8bf7c4), puis la boucle s'est arrêtée seule.
+- **Primaire, victoires** : it4 24,35 % contre it3 14,26 %, **+10,09 pts**, IC95 [+6,76 ; +13,40], McNemar exact p = 4,6e-9 (it4 seul 227, it3 seul 118, sur 1 080 paires). → **IT4_MEILLEUR**.
+- **Secondaire, survie** : +1,57 pt, IC95 [−2,37 ; +5,51], p = 0,46. Non confirmé, ce qui n'est pas une égalité.
+- **Descriptif par cellule** : 20 bots 148 contre 89 victoires ; 100 bots 115 contre 65. Survie 374/359 et 329/327.
+- **Même famille de machines** (amendement 2) : 602 paires cloud/cloud, +10,13 pts, p = 8,6e-6. Même ordre de grandeur que le résultat principal. Par machine réelle (amendement 4, confondu) : l'écart it4 − it3 va dans le même sens sur MSI et sur le cloud, dans les deux cellules.
+- **Règle de décision § 5, fixée d'avance** : it4 devient le **meilleur élève mesuré**. La matrice de preuves passe « progression neuronale » à « démontrée en NorthAmerica (contre it3) ». Aucune réserve de survie, car elle n'est pas dégradée de façon significative. Cela n'établit rien contre le professeur ni sur les autres cartes.
+- **Bruts committés** (f086684). Audit (16 tâches reprises) et contradicteur neuf en cours.
