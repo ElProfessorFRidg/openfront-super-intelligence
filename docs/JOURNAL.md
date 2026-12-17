@@ -2251,3 +2251,21 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - `docs/NEGATIVE_RESULTS_REGISTRY.md` est créé, avec la feuille de route en 5 objectifs et 8 entrées tirées de la matrice de preuves : PPO d3/d3b, H5, E1, E2, E6, professeurs v4, World complet, survie D1.
   - Chaque entrée porte sa cause, ses prérequis manquants, un déclencheur mesurable et un critère d'arrêt.
   - H5 est marqué **dépassé** par D1. Le registre sera mis à jour à chaque verdict.
+
+## 17/12 23:55 UTC — D2, étape (a) : script de verdict
+- **Santé à 23:40** : worker cloud et boucle `keepbusy` vivants. Les deux machines collectent DAgger it5 (cloud s731, MSI s730) et 3 tâches sont prêtes. 190 000 décisions sont soumises sur 300 000. Disque : 6,4 Go libres. Aucune tâche en échec depuis la correction `_r2`.
+- **`ofsi/rl2/d2_verdict.py`** est écrit, adapté de `d1_verdict.py`. Bras A = it4, bras B = `teacher5`, bloc 83 000 001 – 83 001 080, horizon 2500.
+  - Primaire : McNemar exact bilatéral, avec IC de Newcombe.
+  - Secondaire : survie, avec correction de Holm.
+  - Descriptifs : `end` en 4 modalités (+ « autre ») par bras et tableau apparié ; même case d'apparition / case différente / inconnue (`integrite.spawn_acceptee`) ; phi des victoires ; cellules 20/100 bots ; machine par graine.
+  - REFUS ajoutés par rapport à D1 :
+    - `calcul` absent ou non cpu (fp32 pour A, `dtype` nul pour B, qui joue à règles) ;
+    - graine sans machine ;
+    - paire jouée sur deux machines différentes.
+  - `--ident` porte sur les graines techniques bg99990001-02 (cpu exigé).
+- **Selftest synthétique : 22/22 OK.** Cas couverts :
+  - verdicts : succès, pire, nul non-succès ;
+  - refus : paire manquante, doublon, `git_dirty`, agent, adaptateur, drapeau, erreur, horizon, cuda, bf16, calcul absent, hors plan, deux machines, machine absente ;
+  - descriptif complet ;
+  - identité : OK, refus, refus cuda.
+- Le plan **n'est pas gelé**. L'empreinte actuelle du `PLAN` (dbc7fe0f…) changera si le test d'identité impose un ajustement. Prochaine étape : (b), le test d'identité technique sur 2 graines, chaque bras sur chaque machine.
