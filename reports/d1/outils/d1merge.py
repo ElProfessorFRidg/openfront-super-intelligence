@@ -77,6 +77,17 @@ def batch_tasks(arm):
     return [tid for _, tid in sorted(out)]               # STR-113 : ordre = heure de fin au coordinateur, puis identifiant
 
 
+def dup_seeds(arm):
+    """STR-115 : graines couvertes par une tâche `_dup` soumise (quel que soit son statut, sauf annulée). Pour ces graines, SEULE la copie `_dup`
+    est canonique ; la copie d'origine n'est jamais fusionnée (mise de côté pour comptage), même si elle finit avant."""
+    ks = set()
+    for t in api("/api/v1/tasks?experiment=d1_eval"):
+        tid = str(t["id"] if isinstance(t, dict) else t)
+        if not tid.startswith(f"d1_{arm}_k") or "_dup" not in tid or (isinstance(t, dict) and t.get("status") == "cancelled"): continue
+        a, b = int(tid.split("_k")[1][:4]), int(tid.split("_k")[1][5:9]); ks |= set(range(a, b + 1))
+    return ks
+
+
 def fetch_output(tid):
     t = api(f"/api/v1/tasks/{tid}")
     if t.get("status") != "succeeded": return None, t.get("status"), None
@@ -94,6 +105,7 @@ def merge(arm, target, dry=False):
     from ofsi.rl2.d1_verdict import IDENT_KEYS
     rows = load_rows(target); before = len(rows); new = {}; machines = {}
     stf = pathlib.Path(f"/home/user/ofsi-worker/d1/merged_{arm}.json"); done_t = set(json.loads(stf.read_text())) if stf.exists() and not dry else set(); used = []; dups = []; rejouer = []
+    dupk = dup_seeds(arm); ecartees = []
     for tid in batch_tasks(arm):
         if tid in done_t: continue
         d, st, worker = fetch_output(tid)
@@ -105,6 +117,8 @@ def merge(arm, target, dry=False):
             if "error" in p:                                  # STR-113 / amendement 4 § 2 : partie en erreur = graine en échec (relance), les autres sont fusionnées
                 rejouer.append({"seed": sd, "tache": tid}); continue
             if want != sd or p["spec"]["bots"] != bots or p["spec"]["map"] != PLAN["map"] or p["spec"]["difficulty"] != PLAN["difficulty"]: raise SystemExit(f"REFUS : {tid} graine {sd} incohérente avec le plan")
+            if k in dupk and "_dup" not in tid:              # STR-115 : copie d'origine d'une graine doublée -> jamais canonique, gardée à part pour comptage
+                ecartees.append({"k": k, "tache": tid, "partie": p}); continue
             p["spec"]["_id"] = k; p.setdefault("integrite", {})["spec_id"] = k
             p["integrite"]["machine"] = NAMES.get(worker, worker or "?"); p["integrite"]["version_coord"] = VERSION; p["integrite"]["tache_coord"] = tid
             old = rows.get(k) or new.get(k)
@@ -121,6 +135,10 @@ def merge(arm, target, dry=False):
         tmp = pathlib.Path(str(target) + ".merge.tmp")
         tmp.write_text("".join(json.dumps(r) + "\n" for r in list(rows.values()) + list(new.values())))
         os.replace(tmp, target)
+    if not dry and ecartees:
+        ep = pathlib.Path(f"/home/user/ofsi-worker/d1/copies_origine_dup_{arm}.jsonl")
+        with ep.open("a") as f:
+            for e in ecartees: f.write(json.dumps(e) + "\n")
     if not dry and rejouer:
         rp = pathlib.Path(f"/home/user/ofsi-worker/d1/a_rejouer_{arm}.json"); prev = json.loads(rp.read_text()) if rp.exists() else []
         rp.write_text(json.dumps(prev + rejouer, indent=0))
@@ -129,7 +147,7 @@ def merge(arm, target, dry=False):
         dp.write_text(json.dumps(prev + dups, indent=0))
     if not dry and used: stf.write_text(json.dumps(sorted(done_t | set(used))))
     after = len(load_rows(target)) if not dry else before + len(new)
-    print(json.dumps({"bras": arm, "avant": before, "ajoutees": len(new), "apres": after, "par_machine": machines, "doublons": len(dups), "doublons_differents": sum(not d["identique"] for d in dups), "a_rejouer": len(rejouer), "dry_run": dry}))
+    print(json.dumps({"bras": arm, "avant": before, "ajoutees": len(new), "apres": after, "par_machine": machines, "doublons": len(dups), "doublons_differents": sum(not d["identique"] for d in dups), "a_rejouer": len(rejouer), "ecartees_dup": len(ecartees), "dry_run": dry}))
     return after
 
 

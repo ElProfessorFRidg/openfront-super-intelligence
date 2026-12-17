@@ -1995,3 +1995,7 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - `powercfg /powerthrottling disable` a échoué : il faut les droits administrateur.
 - Fait pour l'amendement 4 § 1 (sans issue) : les 4 processus Python des parties en cours apparaissent dans `nvidia-smi` comme applications de calcul CUDA. Les parties MSI en cours ont donc un contexte CUDA. Règle D1 inchangée.
 - Aucun changement de graines, de code ni d'analyse D1. Seule la vitesse de MSI change. Correctif durable à mettre dans la prochaine version du worker : désactiver le bridage pour les tâches, et l'option CPU imposé.
+
+### 17/12 12:25 — Note ChatGPT STR-115 : ACCEPTÉE et implémentée (amendement 4 ter)
+- Le constat est exact : la règle `_dup` de 10:36 choisissait la copie canonique par une course, donc selon la durée des parties, liée à leur issue, et sur un seul bras. Corrigé avant tout `_dup` : la copie `_dup` est canonique pour les graines doublées, la copie d'origine n'est que comptée.
+- Essai à blanc : it3 926 → 948 (le paquet MSI k739–760 vient de finir), 0 doublon, 0 à rejouer, 0 écartée ; it4 inchangé (69 doublons identiques).

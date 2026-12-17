@@ -138,3 +138,11 @@ Règles d'exécution seulement. Ni graines, ni bras, ni statistique, ni règle d
 - **Partie en erreur dans une tâche `succeeded`.** Elle compte comme une graine en échec (§ 2 : relance dans un nouveau paquet, au plus 3). Elle n'est jamais fusionnée et est notée dans `a_rejouer_<bras>.json`. Les autres parties de la tâche sont fusionnées. Une seule partie en erreur ne bloque donc plus tout le bras.
 - **Publié avec le verdict :** `merged_<bras>.json` et, pour chaque graine, la tâche canonique (`integrite.tache_coord`, déjà dans chaque ligne). Aucune issue.
 - Nouvel outil : `reports/d1/outils/d1merge.py`, SHA-256 fbdabb36…
+
+## Amendement 4 ter (2026-12-17 12:25 UTC, AVANT tout verdict et AVANT tout `_dup` ; réponse à STR-115 ; aucune issue lue)
+- La règle `_dup` du journal (10:36) gardait comme canonique la copie qui finissait la première. Or la durée d'une partie dépend de son issue : c'était une sélection liée à l'issue, sur un seul bras. Elle est remplacée par la règle suivante.
+- **Dès qu'une graine est couverte par une tâche `_dup` soumise et non annulée, seule la copie `_dup` est canonique**, que la copie d'origine finisse avant ou après. La copie d'origine n'est jamais fusionnée. Elle est mise de côté (`copies_origine_dup_<bras>.jsonl`) pour un comptage identique / différent, publié avec le verdict, sans issue.
+  - Si le `_dup` échoue, il est relancé (§ 2). On ne revient jamais à la copie d'origine.
+- Un `_dup` n'est soumis que pour des graines pas encore fusionnées (vérifié avec `d1merge.py --dry-run` avant la soumission).
+- Outil : `reports/d1/outils/d1merge.py` (fonction `dup_seeds`), SHA-256 ea1bf111…
+- État à 12:25 : aucun `_dup` soumis.
