@@ -72,8 +72,9 @@ def batch_tasks(arm):
     for t in api("/api/v1/tasks?experiment=d1_eval"):
         tid = t["id"] if isinstance(t, dict) else t
         if not str(tid).startswith(f"d1_{arm}_k"): continue
-        out.append(tid)
-    return sorted(out)
+        fin = t.get("finished") if isinstance(t, dict) else None
+        out.append((fin if fin is not None else float("inf"), tid))
+    return [tid for _, tid in sorted(out)]               # STR-113 : ordre = heure de fin au coordinateur, puis identifiant
 
 
 def fetch_output(tid):
@@ -92,7 +93,7 @@ def fetch_output(tid):
 def merge(arm, target, dry=False):
     from ofsi.rl2.d1_verdict import IDENT_KEYS
     rows = load_rows(target); before = len(rows); new = {}; machines = {}
-    stf = pathlib.Path(f"/home/user/ofsi-worker/d1/merged_{arm}.json"); done_t = set(json.loads(stf.read_text())) if stf.exists() and not dry else set(); used = []; dups = []
+    stf = pathlib.Path(f"/home/user/ofsi-worker/d1/merged_{arm}.json"); done_t = set(json.loads(stf.read_text())) if stf.exists() and not dry else set(); used = []; dups = []; rejouer = []
     for tid in batch_tasks(arm):
         if tid in done_t: continue
         d, st, worker = fetch_output(tid)
@@ -100,8 +101,9 @@ def merge(arm, target, dry=False):
         used.append(tid)
         if d.get("agent") != f"spawngreedy:runs/_snap/spawn_{arm}_last.pt" or d.get("horizon") != 2500: raise SystemExit(f"REFUS : {tid} agent/horizon hors plan")
         for p in d.get("parties", []):
-            if "error" in p: raise SystemExit(f"REFUS : {tid} contient une partie en erreur (paquet à rejouer)")
             sd = p["spec"]["_seed"]; k = int(sd[2:]) - PLAN["seed0"]; bots, want = plan_seed(k)
+            if "error" in p:                                  # STR-113 / amendement 4 § 2 : partie en erreur = graine en échec (relance), les autres sont fusionnées
+                rejouer.append({"seed": sd, "tache": tid}); continue
             if want != sd or p["spec"]["bots"] != bots or p["spec"]["map"] != PLAN["map"] or p["spec"]["difficulty"] != PLAN["difficulty"]: raise SystemExit(f"REFUS : {tid} graine {sd} incohérente avec le plan")
             p["spec"]["_id"] = k; p.setdefault("integrite", {})["spec_id"] = k
             p["integrite"]["machine"] = NAMES.get(worker, worker or "?"); p["integrite"]["version_coord"] = VERSION; p["integrite"]["tache_coord"] = tid
@@ -119,12 +121,15 @@ def merge(arm, target, dry=False):
         tmp = pathlib.Path(str(target) + ".merge.tmp")
         tmp.write_text("".join(json.dumps(r) + "\n" for r in list(rows.values()) + list(new.values())))
         os.replace(tmp, target)
+    if not dry and rejouer:
+        rp = pathlib.Path(f"/home/user/ofsi-worker/d1/a_rejouer_{arm}.json"); prev = json.loads(rp.read_text()) if rp.exists() else []
+        rp.write_text(json.dumps(prev + rejouer, indent=0))
     if not dry and dups:
         dp = pathlib.Path(f"/home/user/ofsi-worker/d1/doublons_{arm}.json"); prev = json.loads(dp.read_text()) if dp.exists() else []
         dp.write_text(json.dumps(prev + dups, indent=0))
     if not dry and used: stf.write_text(json.dumps(sorted(done_t | set(used))))
     after = len(load_rows(target)) if not dry else before + len(new)
-    print(json.dumps({"bras": arm, "avant": before, "ajoutees": len(new), "apres": after, "par_machine": machines, "doublons": len(dups), "doublons_differents": sum(not d["identique"] for d in dups), "dry_run": dry}))
+    print(json.dumps({"bras": arm, "avant": before, "ajoutees": len(new), "apres": after, "par_machine": machines, "doublons": len(dups), "doublons_differents": sum(not d["identique"] for d in dups), "a_rejouer": len(rejouer), "dry_run": dry}))
     return after
 
 

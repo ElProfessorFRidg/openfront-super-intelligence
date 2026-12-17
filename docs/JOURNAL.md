@@ -1953,3 +1953,10 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - 4 en parallèle : 45 à 49 parties par heure ;
   - 1er paquet à 8 en parallèle (k295–316) : 22 parties en 0,75 h, soit **29 par heure**, plus lent qu'à 4. Aubin fermait des programmes pendant ce paquet et le PC a gelé : mesure unique, perturbée. À revérifier sur le paquet suivant.
 - RAM d'une partie mesurée sur le cloud (Linux, 20 bots, 2 min après le début) : environ 500 Mo pour le moteur Node et 210 Mo pour le processus Python, soit environ 0,7 Go. Le pic de fin de partie et la cellule 100 bots ne sont pas mesurés.
+
+### 17/12 07:35 — Notes ChatGPT STR-113 et STR-114
+- **STR-113 : ACCEPTÉE et implémentée (amendement 4 bis).** Le constat est exact : le texte de l'amendement 4 parlait d'ordre de fin, mais `batch_tasks()` triait par identifiant. En plus, une seule partie en erreur bloquait la fusion d'un bras à chaque passage. Ce que j'ai changé :
+  - `d1merge.py` trie maintenant par heure de fin au coordinateur, puis par identifiant ;
+  - une partie en erreur est mise de côté dans `a_rejouer_<bras>.json` pour être relancée (§ 2), au lieu de provoquer un REFUS global.
+  - Essai à blanc : it3 596 lignes, 0 doublon, 0 à rejouer ; it4 1080 lignes, 69 doublons identiques. Vérifié : `d1_it3_k0295_0316_w4b` a fini `cancelled`.
+- **STR-114 (serveur d'inférence GPU partagé avec micro-lots) : DIFFÉRÉE après D1.** C'est une proposition : rien n'est exécuté ni mesuré. Elle complète le mode de calcul par tâche prévu dans la prochaine version signée. Elle sera pré-enregistrée avec son protocole (CPU seul contre GPU par processus contre serveur partagé, 3 répétitions, débit, latence, pic RAM/VRAM) avant toute mesure. Le constat de départ reste à vérifier : nombre de copies du modèle et de contextes CUDA par processus.

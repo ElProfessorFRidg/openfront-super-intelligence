@@ -131,3 +131,10 @@ Règles d'exécution seulement. Ni graines, ni bras, ni statistique, ni règle d
 - Le REFUS reste pour une graine en double à l'intérieur d'une même tâche.
 - Avec le verdict : nombre de doublons et nombre de doublons différents, par bras. État à 06:40 UTC : it4, 69 doublons (lots de vérification et témoin contre le local), 0 différent ; it3, 0.
 - Les outils hors dépôt sont publiés dans `reports/d1/outils/`, avec leurs SHA-256 (`SHA256SUMS`) : `d1merge.py` 90005e86…, `d1coord.py` e9f2b3c6….
+
+## Amendement 4 bis (2026-12-17 07:35 UTC, AVANT tout verdict ; réponse à STR-113 ; aucune issue lue)
+- **Ordre de la copie canonique.** Le § 3 de l'amendement 4 disait « ordre des tâches terminées », mais le code triait par ordre alphabétique. Le code suit maintenant le texte : à chaque passage, les tâches `succeeded` sont lues par heure de fin au coordinateur (`finished`), puis par identifiant. Les tâches déjà fusionnées restent fusionnées.
+  - État à 07:35 : aucun doublon dans it3. `d1_it3_k0295_0316_w4b` a fini `cancelled`, donc seule la copie `_w8` compte pour ces graines.
+- **Partie en erreur dans une tâche `succeeded`.** Elle compte comme une graine en échec (§ 2 : relance dans un nouveau paquet, au plus 3). Elle n'est jamais fusionnée et est notée dans `a_rejouer_<bras>.json`. Les autres parties de la tâche sont fusionnées. Une seule partie en erreur ne bloque donc plus tout le bras.
+- **Publié avec le verdict :** `merged_<bras>.json` et, pour chaque graine, la tâche canonique (`integrite.tache_coord`, déjà dans chaque ligne). Aucune issue.
+- Nouvel outil : `reports/d1/outils/d1merge.py`, SHA-256 fbdabb36…
