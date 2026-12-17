@@ -2166,3 +2166,20 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - identité des 2 graines techniques avant/après, `calcul` = cpu/fp32.
 - **Déploiement** : la poussée vers `plan/worker-manager-v2` (avance rapide 0999ff8 → dfb8d6f) est bloquée par la protection automatique, malgré l'autorisation écrite d'Aubin. Elle attend la validation de l'outil. Rien n'a changé en production.
 - Non testé : vrai Windows pour la garde (msvcrt, taskkill, PyInstaller) ; Traefik pour le 429 ; cause exacte du blocage du superviseur MSI. Les correctifs du superviseur ne s'appliqueront sur le PC qu'avec un nouvel EXE ; le gardien détaché, lui, fonctionne avec l'EXE actuel.
+
+### 17/12 19:35 — Version 3.4 DÉPLOYÉE : débit en direct en production (cloud), MSI bloqué à la mise à jour (2e fois)
+- Avec l'accord explicite d'Aubin pour la poussée : `plan/worker-manager-v2` avance de 0999ff8 à **dfb8d6f** (avance rapide), et `release/v34-live` (564e0a2) est publiée.
+- Coolify : `OFSI_PUBLIC_LIVE=1` ajouté aux variables du coordinateur, déploiement de 19:15 à 19:19. `/healthz` ok, les deux workers reconnectés.
+- Version **564e0a2d75b3** signée (clé Coolify, fichier 0600 détruit), en canari, auto-test réussi sur le cloud, puis approuvée.
+- **Cloud** : agent 3.3 → **3.4** confirmé à 19:21:12, canal instantané actif.
+- **Adresse publique** `GET https://ofsi.57.128.183.60.sslip.io/api/v1/public/live` : répond sans jeton, au format exact. Pendant une vraie évaluation sur le cloud (`live_check`, 24 parties, graines techniques 9998xxxx, `device_mode=cpu`, issues ignorées), 3 appels à 1 min d'écart :
+  - 19:32:32 : gph 3, gph15 12, running 4, task `eval_big`, exp `live_check` ;
+  - 19:33:33 : gph 4, gph15 16 ;
+  - 19:34:33 : gph 5, gph15 20.
+
+  Le contrôle ±10 % (total compté contre parties produites) sera fait à la fin de la tâche.
+- **MSI** : mise à jour 3.3 → 3.4 envoyée à 19:21:38, rapportée `applied` à 19:21:49, puis **plus aucune connexion**. C'est le même scénario qu'à 17:23.
+  - Le code du superviseur de l'EXE relance pourtant après un code 75. Hypothèse principale : l'ancien worker (3.3) ne se termine pas à la sortie, et le superviseur attend indéfiniment.
+  - La mise à jour était appliquée par l'agent 3.3, qui n'a pas encore le gardien de la 3.4 : elle n'était donc pas protégée.
+  - Remise en route demandée à Aubin : `taskkill /F /IM OFSI-Setup.exe` puis `OFSI-Setup.exe start` ; diagnostic des processus demandé avant.
+- Mise à jour automatique des agents : laissée **coupée** tant que la mise à jour de MSI n'est pas réglée.
