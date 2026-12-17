@@ -1903,3 +1903,6 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - **STR-108 (830 paires croisées ; équivalence d'it3 sur MSI fondée sur 10 parties) — ACCEPTÉE et implémentée.** La répartition décrite est exacte : 250 paires entièrement sur le cloud, 830 croisées. Implémenté :
   - Audit aveugle par hash fixé dans l'amendement 2 : 20 graines it3 de k = 1 à 250 rejouées par MSI, et 20 graines it3 de k = 251 à 1 080 rejouées par le cloud. Ce sont 40 tâches de l'expérience `d1_audit`, jamais fusionnées. Seuls les compteurs d'identiques sont publiés (`d1audit.py`).
   - Analyse secondaire descriptive, même famille de machines (250 paires), en plus du verdict à 1 080 paires.
+
+### 2026-12-17 00:40 UTC — D1 : correction de priorité de l'audit
+- Constat au contrôle de 00:36 : les 40 tâches d'audit (priorité 55) passaient avant les paquets du verdict (50). Elles sont jouées une partie à la fois, ce qui gaspille les 22 cœurs de MSI ; it3 est resté à 38 graines depuis 23:29. Les tâches d'audit restantes passent en priorité 20 : elles seront jouées à la fin, ce qui ne change ni les graines ni l'analyse. 6 tâches d'audit déjà faites, 2 en cours.
