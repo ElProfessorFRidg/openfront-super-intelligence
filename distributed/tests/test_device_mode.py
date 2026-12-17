@@ -271,8 +271,22 @@ class WorkerMasking(unittest.TestCase):
     def test_legacy_bug_documented(self):
         """Ce que la correction evite : l'ancien masquage (valeur vide) laisse le GPU visible sous Windows. Les taches SANS device_mode gardent cet
         environnement a l'identique (compatibilite exigee pendant l'evaluation D1) : test de non-regression ci-dessous."""
-        env, _ = self._env({"id": "t", "kind": "eval", "params": {}}, "win32", GPU_HW)
-        self.assertEqual(env["CUDA_VISIBLE_DEVICES"], ""); self.assertTrue(gpu_visible(env, "win32")); self.assertFalse(gpu_visible(env, "linux"))
+        # Correction (integration) : le defaut reel touchait surtout les taches SANS device_mode (toutes les evaluations existantes). Elles sont
+        # desormais masquees par "-1" elles aussi ; sous Linux "" et "-1" sont equivalents (aucun changement), sous Windows le GPU devient invisible.
+        for multi in (False, True):
+            task = {"id": "t", "kind": "eval", "params": {}, **({"slots": 4, "gpu_index": None} if multi else {})}
+            env, used = self._env(task, "win32", GPU_HW)
+            self.assertEqual(env["CUDA_VISIBLE_DEVICES"], "-1", multi); self.assertFalse(used)
+            self.assertFalse(gpu_visible(env, "win32")); self.assertFalse(gpu_visible(env, "linux"))
+        self.assertTrue(gpu_visible({"CUDA_VISIBLE_DEVICES": ""}, "win32"))          # l'ancien masquage : sans effet sous Windows
+
+    def test_used_gpu_is_computed_from_what_the_task_saw(self):
+        from distributed.worker import worker as W
+        self.assertFalse(W.used_gpu_of(None, {"CUDA_VISIBLE_DEVICES": "-1"}, True))      # ancien calcul : True (« -1 » != "")
+        self.assertTrue(W.gpu_visible({"CUDA_VISIBLE_DEVICES": ""}, True, windows=True)); self.assertFalse(W.gpu_visible({"CUDA_VISIBLE_DEVICES": ""}, True, windows=False))
+        self.assertTrue(W.used_gpu_of(None, {}, True)); self.assertFalse(W.used_gpu_of(None, {}, False)); self.assertTrue(W.used_gpu_of(None, {"CUDA_VISIBLE_DEVICES": "0"}, True))
+        self.assertTrue(W.used_gpu_of("cuda:RTX", {"CUDA_VISIBLE_DEVICES": "-1"}, True))   # la sonde prime : ce que la tache a reellement vu
+        self.assertFalse(W.used_gpu_of("cpu", {}, True)); self.assertTrue(W.used_gpu_of("cuda (non verifie)", {"CUDA_VISIBLE_DEVICES": "0"}, True))
 
 
 class DeviceCheck(unittest.TestCase):

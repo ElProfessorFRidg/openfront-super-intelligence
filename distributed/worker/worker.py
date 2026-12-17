@@ -20,6 +20,25 @@ from distributed.worker import gpu_watch as GW
 from distributed.worker import device_check as DC
 from distributed.common import device_mode as DM
 
+def gpu_visible(env, cuda, windows=None):
+    """Un GPU CUDA est-il visible pour un processus lance avec `env` ? Variable absente = tout visible ; "-1" (ou une liste sans indice) = rien ;
+    valeur VIDE = rien sous Linux mais TOUT sous Windows (une variable vide y equivaut a une variable absente)."""
+    if not cuda or env is None: return False
+    windows = sys.platform.startswith("win") if windows is None else windows
+    v = env.get("CUDA_VISIBLE_DEVICES")
+    if v is None: return True
+    v = v.strip()
+    if v == "": return windows
+    return v.split(",")[0].strip().isdigit()
+
+
+def used_gpu_of(device, env, cuda):
+    """used_gpu du resultat : peripherique REELLEMENT vu par la tache (sonde) s'il est connu, sinon deduit de son environnement. L'ancien calcul
+    (`CUDA_VISIBLE_DEVICES != ""`) comptait en GPU une tache masquee par "-1" et en CPU une tache dont le GPU restait visible sous Windows."""
+    if device and "non verifie" not in device: return device.startswith("cuda")
+    return gpu_visible(env, cuda)
+
+
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
 AGENT_VERSION = "3.2"                                  # 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
@@ -449,9 +468,9 @@ class Worker:
         use_gpu = eff["use_gpu"] and task["params"].get("device", "cpu" if task["kind"] in ("eval", "paired_eval") else "auto") != "cpu"
         if multi:                                         # une seule tache GPU par GPU : indice attribue par l'admission du coordinateur, sinon GPU masque
             gidx = task.get("gpu_index")
-            if not use_gpu or gidx is None: use_gpu = False; env["CUDA_VISIBLE_DEVICES"] = ""
+            if not use_gpu or gidx is None: use_gpu = False; env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK
             else: env["CUDA_VISIBLE_DEVICES"] = str(int(gidx))
-        elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = ""
+        elif not use_gpu: env["CUDA_VISIBLE_DEVICES"] = DM.CPU_MASK          # NON vide : sous Windows "" vaut variable absente (GPU visible, calcul « CPU » fait en bf16 sur la carte)
         return env, use_gpu and bool(self.hw.get("cuda"))
 
     def _mode_env(self, task, env, eff, multi):
@@ -594,7 +613,7 @@ class Worker:
             except OSError: pass
         body = {"task_id": tid, "lease_id": task["lease_id"], "result_id": "r_" + uuid.uuid4().hex[:16], "outcome": outcome, "result": result, "error": error[-6000:],
                 "exit_code": rc, "error_class": env_err if isinstance(env_err, str) else ("env" if env_err else ""), "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
-                "used_gpu": (device or "").startswith("cuda") if task.get("device_mode") else bool(run and run.env.get("CUDA_VISIBLE_DEVICES") != "" and self.hw.get("cuda")), "requeue": requeue,
+                "used_gpu": used_gpu_of(device, run.env if run else None, self.hw.get("cuda")), "requeue": requeue,
                 "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
         final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
         if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
