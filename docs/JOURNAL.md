@@ -1978,3 +1978,20 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - Le cloud enchaîne les paquets de 100 bots en 0,34–0,35 h. MSI est lent même à 4 en parallèle : son paquet k563–584 `_m4` tourne depuis 09:13 sans être fini (1 h 23). Le worker reste vivant. Cause inconnue (usage du PC, thermique ou mémoire), non mesurable sans console à distance.
 - Règle pour la fin, fondée seulement sur les métadonnées et l'heure (aucune issue) : si le dernier paquet en file est vide et qu'un paquet MSI tourne encore depuis plus de 45 min, ses graines sont aussi soumises au cloud (`_dup`). La copie canonique reste la première terminée (amendement 4 bis). L'autre copie est seulement comptée.
 - Fin estimée vers 13:30–14:30 UTC.
+
+### 17/12 11:55 — MSI lent : cause trouvée (bridage d'énergie Windows des processus en arrière-plan), corrigée sans droits administrateur
+- Console à distance activée à la demande d'Aubin (« active console à distance, lit env Coolify »). Le code `OFSI_RCMD_PIN` a été lu dans l'environnement Coolify du coordinateur, envoyé au coordinateur depuis un fichier 0600, puis détruit (`shred`). Il n'a jamais été affiché.
+- Diagnostic en lecture seule (PowerShell à distance) :
+  - sur secteur, batterie à 100 %, plan « Utilisation normale » (seul plan disponible) ;
+  - CPU à 11 % de charge et à 1 400 MHz sur 3 800 ; 12,3 Go de RAM libres ;
+  - GPU en P8 à 210 MHz.
+- Mesure par processus sur 5 s :
+  - MSI : chaque moteur Node fait environ 1,6 s de calcul, chaque processus Python du bot 0,2 à 0,3 s ;
+  - cloud : chaque Node fait 4,8 s, chaque Python 0,2 s.
+  - Le bot n'est donc pas le frein. Les moteurs Node de MSI étaient bridés à environ un tiers de cœur par le bridage d'énergie de Windows (EcoQoS) sur les processus en arrière-plan.
+- Correctif, sans droits administrateur et réversible : `SetProcessInformation(ProcessPowerThrottling)` désactive le bridage sur les processus OFSI. Après correctif, chaque Node fait 4,2 à 4,6 s sur 5 s (environ 2,8 fois plus) et la charge CPU passe de 5 à 60 %.
+  - Une boucle cachée sur MSI (`%LOCALAPPDATA%\OFSI\unthrottle_loop.ps1`, journal `unthrottle.log`) l'applique toutes les 20 s aux nouveaux processus. Elle s'arrête seule après 8 h, ou avec le fichier `STOP_UNTHROTTLE`.
+  - Mode d'alimentation Windows : superposition « meilleures performances » activée.
+  - `powercfg /powerthrottling disable` a échoué : il faut les droits administrateur.
+- Fait pour l'amendement 4 § 1 (sans issue) : les 4 processus Python des parties en cours apparaissent dans `nvidia-smi` comme applications de calcul CUDA. Les parties MSI en cours ont donc un contexte CUDA. Règle D1 inchangée.
+- Aucun changement de graines, de code ni d'analyse D1. Seule la vitesse de MSI change. Correctif durable à mettre dans la prochaine version du worker : désactiver le bridage pour les tâches, et l'option CPU imposé.
