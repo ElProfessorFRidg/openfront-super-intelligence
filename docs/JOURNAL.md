@@ -2084,3 +2084,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - 100 bots, graines techniques : 4 en parallèle ≈ 50 parties/h, 8 ≈ 55, **12 ≈ 92** (meilleur niveau).
 - À 16, la RAM libre est tombée à 0 Go pendant tout l'essai, la charge CPU s'est effondrée (swap probable) et il y a eu un plantage. Essai arrêté.
 - Cause : un contexte CUDA par processus Python, alors que les évaluations devraient tourner sur CPU. La version 3.3 corrige ce point ; il faudra refaire la mesure en mode cpu.
+
+### 17/12 16:15 — Déploiement 3.3 : en attente de l'accord d'Aubin pour pousser la branche de production
+- L'essai à 16 en parallèle a été arrêté proprement sur MSI : 52 processus de l'essai seulement, RAM libre revenue à 24,5 Go, tâche `cancelled`.
+- Étape 1 (avance rapide de `plan/worker-manager-v2`, la branche que Coolify construit, vers `integ/device-instant`, puis envoi de `release/v33-device`) : poussée bloquée par la protection automatique, parce que c'est une branche de production hors `main-vl3jm6`. Elle attend l'accord explicite d'Aubin. Rien n'est déployé, et la production tourne sur ea67dc9 sans changement.
+- Mise à jour automatique des agents toujours coupée (aucune machine ne bouge).
