@@ -2135,3 +2135,20 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - chien de garde du superviseur figé ;
   - `device_mode=cpu` par défaut pour les scripts d'évaluation.
 - Mise à jour automatique des agents : toujours coupée, en attendant la version 3.4 (sûreté et débit en direct).
+
+### 17/12 18:35 — Notes ChatGPT STR-119, STR-120, STR-121
+- **STR-119 (défauts d'horizon) : ACCEPTÉE.** Vérifié : `eval_big --horizon` vaut 600 par défaut, `collect_v2 --max-steps` 1500. D1 n'est pas touché : 0 fin `horizon` sur 2 160 parties, 1 652 décisions au maximum. La version suivante passe les défauts à un plafond de sécurité de 6000 (`eval_big` dans `ofsi/`, à la construction de la version) et refuse les plafonds trop bas sans drapeau explicite.
+- **STR-120 (une coupe n'est pas neutre) : ACCEPTÉE, recalcul identique fait par moi** sur les bruts D1 :
+  - C = 2500 : 227/118, p = 4,6e-9 ;
+  - C = 1500 : 225/102, p = 8,7e-12 ;
+  - C = 1200 : 193/30, p = 2,4e-30 ;
+  - C = 600 : 15/8, **p = 0,21**.
+
+  Une coupe retire d'abord les victoires lentes : c'est une autre métrique. Demandé dans le chantier en cours :
+  - défauts `eval2`, `BASE_PROTOCOL` et formulaire manuel passés à 6000 ;
+  - compte `win / lwo / dead / timeout` par bras dans `paired_eval`, avec un avertissement si des parties sont coupées.
+- **STR-121 (le certificat MSI couvrait un processus, pas la machine) : ACCEPTÉE.**
+  - Erratum daté dans `reports/d1/machines.md`.
+  - Liste graine → machine publiée sans issue (`reports/d1/machine_par_graine.json` : 602 cloud, 478 MSI ; les 602 paires cloud/cloud sont maintenant vérifiables par un tiers).
+  - Demandé dans le chantier en cours : agent, session, PID, empreinte d'installation et `calcul` dans chaque claim et résultat, plus le refus d'une deuxième session vivante.
+  - Verdict D1 inchangé, pour une raison déjà publiée (cloud/cloud seul et interaction nulle).
