@@ -26,8 +26,9 @@ def vkey(v):
 def settings(s): return {"auto": True, **(s.kv_get("agent.settings", {}) or {})}
 
 
-def agent_of_version(app, vid):
-    """AGENT_VERSION contenu dans le bundle signe d'une version (lu une fois, mis en cache). '' si absent ou illisible."""
+def agent_of_version(app, vid, write_cache=True):
+    """AGENT_VERSION contenu dans le bundle signe d'une version (lu une fois, mis en cache). '' si absent ou illisible.
+    write_cache=False : lecture seule (appelable dans une transaction ouverte, ex. depuis le planificateur)."""
     s = app.store; k = f"agent.of.{vid}"; c = s.kv_get(k)
     if c is not None: return c
     p = s.dir / "bundles" / f"{vid}.tar.gz"; out = ""
@@ -38,15 +39,15 @@ def agent_of_version(app, vid):
                     if m.isfile() and m.name.rstrip("/").endswith("distributed/worker/worker.py"):
                         mm = _VER.search(tf.extractfile(m).read(400_000)); out = mm.group(1).decode() if mm else ""; break
         except (OSError, tarfile.TarError): out = ""
-        s.kv_set(k, out)
+        if write_cache: s.kv_set(k, out)
     return out
 
 
-def best(app):
+def best(app, write_cache=True):
     """(version, agent) : version APPROUVEE qui contient l'agent le plus recent (a agent egal : la plus recente)."""
     top = None
     for v in app.store.q("SELECT id, created FROM versions WHERE status='approved' ORDER BY created DESC"):
-        a = agent_of_version(app, v["id"])
+        a = agent_of_version(app, v["id"], write_cache)
         if a and (top is None or vkey(a) > vkey(top[1])): top = (v["id"], a)
     return top or (None, "")
 
@@ -72,6 +73,21 @@ def _wanted(app, w, target_agent):
     if not target_agent or vkey(w["agent"]) >= vkey(target_agent): return False, False
     forced = bool(s.kv_get(f"agent.force.{w['id']}"))
     return (settings(s)["auto"] or forced), forced
+
+
+def update_pending(app, w, min_agent):
+    """Une mise a jour vers un agent >= `min_agent` sera-t-elle PROPOSEE a cette machine (agent >= 1.7, des qu'elle est sans tache) ? Vrai seulement si
+    une version APPROUVEE contient un tel agent, si la mise a jour est automatique (ou forcee pour cette machine) et si les essais vers cette cible ne
+    sont pas epuises. Sert au planificateur : on ne retient une tache a une machine trop ancienne QUE si la mise a jour lui arrive (jamais bloquee
+    sans tache ni mise a jour)."""
+    if vkey(w["agent"]) < UPDATE_CMD_MIN: return False
+    vid, target = best(app, write_cache=False)                       # lecture seule : le planificateur appelle ceci dans sa transaction
+    if not vid or vkey(target)[:len(min_agent)] < tuple(min_agent): return False
+    want, forced = _wanted(app, w, target)
+    if not want: return False
+    t = _tries(app.store, w["id"])
+    if t.get("target") == target and t.get("n", 0) >= MAX_TRIES and not (forced and t.get("forced_at", 0) > t.get("t", 0)): return False
+    return True
 
 
 def _busy(s, wid):

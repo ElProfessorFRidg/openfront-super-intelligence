@@ -41,7 +41,7 @@ def build_parser():
     p.add_argument("--check", action="store_true", help="verifier seulement : une mise a jour est-elle disponible/autorisee ?")
     P("rollback", help="revenir a la version precedente saine")
     p = P("install", help="installer les EXE (A/B) dans le dossier d'installation"); p.add_argument("--source"); p.add_argument("--dry-run", action="store_true")
-    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build", "upgrade"])
+    p = P("runtime", help="runtime d'entrainement : install|verify|repair|variant|bundle-build"); p.add_argument("action", choices=["install", "verify", "repair", "variant", "bundle-build", "upgrade", "upgrade-bg"])
     p.add_argument("--variant", help="cpu | cu128 | cu126 | cu121 (defaut : choix automatique selon GPU/pilote)"); p.add_argument("--bundle", help="dossier de bundle hors ligne (Full Setup)"); p.add_argument("--out", help="bundle-build : dossier de sortie")
     p.add_argument("--secret-key-file", help="bundle-build : cle privee Ed25519 (hex) pour signer"); p.add_argument("--python-archive", help="bundle-build : archive Python autonome a inclure (machines sans Python)"); p.add_argument("--allow-unsigned", action="store_true"); p.add_argument("--yes", action="store_true"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--public-key")
     p = P("service", help="service Windows SCM : install|uninstall|start|stop|status|refresh|run"); p.add_argument("action", choices=["install", "uninstall", "start", "stop", "status", "run", "refresh"])
@@ -168,7 +168,8 @@ def _already_installed(home):
             print(f"  Runtime     : ECHEC - {e}\n  Relancez OFSI-Setup pour reprendre ; si l'erreur persiste, envoyez ce message."); return core.EXIT_PREREQ
     else: _resume_gpu(home, cfg)                            # CPU pret mais GPU attendu et absent (fenetre fermee pendant l'etape 2) : reprise en arriere-plan
     s = sup.status(home)
-    if s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
+    if s["running"] and s.get("state") == "worker-absent": print(f"  Worker      : NE TOURNE PAS (superviseur actif, worker absent) - {s.get('reason', '')}")
+    elif s["running"]: print(f"  Worker      : en marche ({'en pause' if s['paused'] else s['state']})")
     else:
         r = sup.start_background(home)
         print("  Worker      : " + ("demarre a l'instant." if r.get("ok") else "NON demarre - " + str(r.get("error", "?"))))
@@ -352,6 +353,10 @@ def _runtime_cmd(a, home, as_json):
     if a.action == "upgrade":                                   # processus DETACHE lance par l'installation : runtime GPU puis bascule du worker
         if not a.variant: core.emit({"ok": False, "error": "--variant requis"}, as_json, "--variant requis"); return core.EXIT_USAGE
         r = _mod("setupx").gpu_upgrade(home, a.variant); return core.EXIT_OK if r.get("ok") else core.EXIT_PREREQ
+    if a.action == "upgrade-bg":                                # lance par la surveillance GPU du worker : installation GPU detachee, puis retour immediat
+        if not a.variant: core.emit({"ok": False, "error": "--variant requis"}, as_json, "--variant requis"); return core.EXIT_USAGE
+        r = _mod("setupx").start_gpu_upgrade(home, a.variant); core.emit(r, as_json, f"Installation GPU {a.variant} : " + ("lancee en arriere-plan" if r.get("ok") else str(r.get("error"))))
+        return core.EXIT_OK if r.get("ok") else core.EXIT_PREREQ
     if a.action == "variant":
         v = runtime.choose_variant(None, a.variant); core.emit(v, as_json, f"Variante : {v['variant']} ({v['reason']})"); return core.EXIT_OK
     if a.action == "bundle-build":

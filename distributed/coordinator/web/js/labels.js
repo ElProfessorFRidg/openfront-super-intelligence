@@ -6,6 +6,9 @@ export const STATUS = {
 };
 export const KINDS = { ppo_train: 'Entraînement PPO', eval: 'Évaluation', paired_eval: 'Comparaison appariée', selftest: 'Auto-test moteur', synthetic: 'Diagnostic worker', script: 'Script du projet' };
 export const PC_STATES = { free: 'Libre', busy: 'Occupé', partial: 'Partiellement libre', paused: 'En pause', offline: 'Hors ligne', stopping: 'Arrêt demandé' };
+export const DEVICE_MODES = { cpu: 'CPU uniquement', gpu: 'GPU uniquement', cpu_puis_gpu: 'CPU, puis GPU si aucun CPU libre', gpu_puis_cpu: 'GPU, puis CPU si aucun GPU libre', les_deux: 'GPU + cœurs (hybride), CPU si GPU occupé' };
+/* Mode de calcul d'une tache : declare (device_mode) ou, pour une tache historique, equivalent derive de req.gpu / params.device (« par défaut »). */
+export function deviceModeText(t) { const m = t.device_mode || t.device_mode_effective; if (!m) return '—'; return (DEVICE_MODES[m] || m) + (t.device_mode ? '' : ' (par défaut)') }
 export const DEVICES = { cpu: 'CPU uniquement', prefer: 'GPU préféré, CPU possible', cuda: 'GPU CUDA obligatoire' };
 export const ACTIVE = new Set(['leased', 'running', 'suspending']);
 export const TERMINAL = new Set(['failed', 'succeeded', 'cancelled']);
@@ -22,6 +25,7 @@ export const EVENTS = {
   lease_expired: ['Bail expiré', 'warn', 'warn'], disk_low: ['Disque presque plein', 'warn', 'warn'], storage_full: ['Stockage plein', 'warn', 'err'], publish_error: ['Erreur de publication', 'warn', 'warn'], publish_conflict: ['Conflit de publication', 'warn', 'warn'],
   new_checkpoint: ['Nouveau checkpoint', 'box', 'info'], new_best_metric: ['Nouveau meilleur score', 'bolt', 'ok'], new_champion: ['Nouveau champion', 'bolt', 'ok'], regression: ['Régression détectée', 'warn', 'err'], stagnation: ['Stagnation', 'pulse', 'warn'],
   version_uploaded: ['Version déposée', 'box', ''], version_approved: ['Version approuvée', 'check', 'ok'], version_revoked: ['Version révoquée', 'x', 'warn'], decision: ['Décision d’attribution', 'tasks', ''], experiment_created: ['Expérience créée', 'flask', ''],
+  runtime_install_requested: ['Installation du moteur demandée', 'refresh', 'info'], runtime_install_ok: ['Moteur installé', 'check', 'ok'], runtime_install_degraded: ['Moteur installé avec réserve', 'warn', 'warn'], runtime_install_failed: ['Installation du moteur en échec', 'warn', 'err'],
   enroll_token_created: ['Jeton d’enrôlement créé', 'user', ''], artifact_gc: ['Nettoyage du stockage', 'trash', ''], promotion_refused: ['Promotion refusée', 'warn', 'warn'],
 };
 export const eventInfo = e => EVENTS[e.type] || [e.type.replaceAll('_', ' '), 'info', e.severity === 'error' ? 'err' : e.severity === 'warning' ? 'warn' : e.severity === 'success' ? 'ok' : ''];

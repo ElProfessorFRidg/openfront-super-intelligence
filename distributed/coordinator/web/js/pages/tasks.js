@@ -1,7 +1,7 @@
 /* Taches : file filtrable + tiroir de detail (resume, metriques interactives, journal de la tache en direct, configuration) + actions. */
 import { api, state, session } from '../api.js';
 import { h, raw, esc, icon, ago, dur, copy, toast, paint, $, star, favs } from '../util.js';
-import { STATUS, GROUPS, KINDS, ACTIVE, TERMINAL, eventInfo, sevFamily } from '../labels.js';
+import { STATUS, GROUPS, KINDS, ACTIVE, TERMINAL, eventInfo, sevFamily, deviceModeText } from '../labels.js';
 import { drawer } from '../ui.js';
 import { lineChart } from '../charts.js';
 import { badge, progressBar, progressOf, empty, kindLabel, explainCard, explainTask, METRIC_FR, trendText, fmtMetric } from './shared.js';
@@ -17,7 +17,7 @@ function progressText(t) {
 const ui = { group: 'follow', q: '', exp: '' };
 function rowHtml(t, names) {
   const w = t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : '';
-  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="row" style="flex-wrap:nowrap;gap:2px">${star("tasks", t.id)}<div><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'}${t.progress?.recent200_winrate != null ? ' · victoires ' + Math.round(t.progress.recent200_winrate * 100) + ' %' : ''}</div></div></div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
+  return h`<tr class="rw" data-act="task" data-id="${t.id}" tabindex="0" data-k="r-${t.id}"><td><div class="row" style="flex-wrap:nowrap;gap:2px">${star("tasks", t.id)}<div><div class="nm">${t.name || t.id}</div><div class="sub">${kindLabel(t.kind)} · ${t.experiment_id || '—'} · <span title="Mode de calcul">${deviceModeText(t)}</span>${t.device_used ? ' · sur ' + t.device_used : ''}${t.progress?.recent200_winrate != null ? ' · victoires ' + Math.round(t.progress.recent200_winrate * 100) + ' %' : ''}</div></div></div></td><td>${badge(t.status)}${t.reason ? h`<div class="sub" style="max-width:260px;overflow-wrap:anywhere">${t.reason.slice(0, 110)}</div>` : ''}</td><td>${w || raw('<span class="dim">—</span>')}</td><td>${progressBar(t)}${t.result?.summary ? h`<div class="sub">${String(t.result.summary).slice(0, 80)}</div>` : ''}</td><td class="sub" style="white-space:nowrap">${ago(t.updated || t.created)}</td></tr>`;
 }
 export function mount(root, params) {
   if (params.get('g') && GROUPS[params.get('g')]) ui.group = params.get('g');
@@ -51,7 +51,7 @@ export async function openTask(id) {
   const facts = t => {
     const names = new Map((state.status?.workers || []).map(w => [w.id, w.name])), p = progressOf(t), pol = t.placement;
     const target = !pol?.workers?.length ? (pol?.best ? 'Meilleur PC libre' : 'Attribution automatique') : pol.workers.map(x => names.get(x) || x).join(' ou ');
-    return h`<dl class="facts"><dt>Expérience</dt><dd>${t.experiment_id || '—'}</dd><dt>Type</dt><dd>${kindLabel(t.kind)}</dd><dt>Priorité</dt><dd>${t.priority}</dd><dt>PC actuel</dt><dd>${t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : 'Aucun'}</dd><dt>Attribution</dt><dd>${target}</dd><dt>Version du code</dt><dd class="mono">${t.resolved?.version || t.version || '—'}</dd>
+    return h`<dl class="facts"><dt>Expérience</dt><dd>${t.experiment_id || '—'}</dd><dt>Type</dt><dd>${kindLabel(t.kind)}</dd><dt>Priorité</dt><dd>${t.priority}</dd><dt>PC actuel</dt><dd>${t.lease_worker ? names.get(t.lease_worker) || t.lease_worker : 'Aucun'}</dd><dt>Attribution</dt><dd>${target}</dd><dt>Mode de calcul</dt><dd>${deviceModeText(t)}</dd><dt>Périphérique effectif</dt><dd class="mono">${t.device_used || (ACTIVE.has(t.status) ? 'en attente du premier battement' : '—')}${t.resolved?.device ? ' · placé sur ' + t.resolved.device.toUpperCase() + (t.resolved.gpu_index != null ? ' ' + t.resolved.gpu_index : '') : ''}</dd><dt>Version du code</dt><dd class="mono">${t.resolved?.version || t.version || '—'}</dd>
       <dt>Checkpoint remonté</dt><dd class="mono">${t.checkpoint_sha || 'Aucun'}</dd><dt>Progression</dt><dd>${progressText(t)}</dd><dt>Créée</dt><dd>${ago(t.created)}</dd></dl>`;
   };
   const actions = t => {
@@ -82,7 +82,7 @@ export async function openTask(id) {
         const el = d.body.querySelector('[data-explain]'); if (el) el.innerHTML = String(explainCard(task, tr));
       }).catch(() => { });
     } else if (tab === 'config') {
-      const cfg = JSON.stringify({ paramètres: task.params, profil: task.env, matériel: task.req, dépendances: task.deps, initialisation: task.init_from, placement: task.placement }, null, 2);
+      const cfg = JSON.stringify({ mode_de_calcul: task.device_mode || null, paramètres: task.params, profil: task.env, matériel: task.req, dépendances: task.deps, initialisation: task.init_from, placement: task.placement }, null, 2);
       d.body.innerHTML = String(h`<div class="row" style="justify-content:space-between"><span class="mut">Configuration d’origine (lecture seule)</span><button class="btn sm" data-do="copycfg">${icon('copy')}Copier</button></div><pre class="json">${cfg}</pre>`); d.body.dataset.cfg = cfg;
     } else if (tab === 'logs') {
       const ev = (state.events.filter(e => e.task_id === id)).slice(-80); let all = task.events || [];

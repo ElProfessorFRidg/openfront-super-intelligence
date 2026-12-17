@@ -1,0 +1,130 @@
+{
+ "_doc": "Un exemple par mode de calcul (device_mode). cpu : evaluations appariees (fp32, RECOMMANDE pour eval et paired_eval) ; gpu : entrainement qui n'a de sens que sur une carte CUDA (jamais place sur un PC sans GPU, attend que le GPU se libere ; ne consomme pas de coeurs a l'admission) ; cpu_puis_gpu : evaluation simple qui prend le GPU seulement si aucun coeur n'est libre ; gpu_puis_cpu : PPO qui prefere la carte mais accepte le CPU ; les_deux : PPO hybride (reseau sur la carte + simulation sur ses 4 coeurs) ; les coeurs restants d'une machine multi-emplacements acceptent en meme temps des evaluations CPU (pools separes GPU / coeurs+RAM) ; sans GPU libre, il tourne sur CPU. Sans device_mode : comportement historique (req.gpu / params.device). Remplacer <SHA_CHAMPION> avant soumission : ofsi_dist.py submit examples/device_modes.json",
+ "experiment": {
+  "id": "exp_device_modes",
+  "title": "Exemples de modes de calcul",
+  "priority": 1
+ },
+ "tasks": [
+  {
+   "id": "dm_cpu_paired",
+   "kind": "paired_eval",
+   "device_mode": "cpu",
+   "params": {
+    "agent_a": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "agent_b": "teacher",
+    "maps": "train",
+    "per": 2,
+    "difficulties": "Easy,Medium",
+    "seed0": 9100000,
+    "envs": 4,
+    "sample": true,
+    "compare_key": "champion_vs_teacher_dm"
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 64,
+   "unit": "games",
+   "priority": 5
+  },
+  {
+   "id": "dm_gpu_ppo",
+   "kind": "ppo_train",
+   "device_mode": "gpu",
+   "params": {
+    "envs": 8,
+    "max_decisions": 60000,
+    "seed": 11,
+    "lr": "3e-5",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 4,
+    "ram_gb": 6,
+    "vram_gb": 4
+   },
+   "est_cost": 60000,
+   "unit": "decisions",
+   "priority": 5
+  },
+  {
+   "id": "dm_cpu_puis_gpu_eval",
+   "kind": "eval",
+   "device_mode": "cpu_puis_gpu",
+   "params": {
+    "agent": {
+     "sha": "<SHA_CHAMPION>"
+    },
+    "maps": "heldout",
+    "per": 2,
+    "difficulties": "Medium",
+    "seed0": 9200000,
+    "envs": 4,
+    "sample": true
+   },
+   "req": {
+    "cores": 4,
+    "ram_gb": 3
+   },
+   "compat_need": "checkpoint",
+   "est_cost": 8,
+   "unit": "games",
+   "priority": 3
+  },
+  {
+   "id": "dm_gpu_puis_cpu_ppo",
+   "kind": "ppo_train",
+   "device_mode": "gpu_puis_cpu",
+   "params": {
+    "envs": 6,
+    "max_decisions": 40000,
+    "seed": 12,
+    "lr": "1e-5",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 6,
+    "ram_gb": 5
+   },
+   "est_cost": 40000,
+   "unit": "decisions",
+   "priority": 4
+  },
+  {
+   "id": "dm_les_deux_ppo",
+   "kind": "ppo_train",
+   "device_mode": "les_deux",
+   "params": {
+    "envs": 4,
+    "max_decisions": 40000,
+    "seed": 13,
+    "lr": "1e-5",
+    "kl_ref": 1.0
+   },
+   "init_from": {
+    "sha": "<SHA_CHAMPION>"
+   },
+   "compat_need": "checkpoint",
+   "req": {
+    "cores": 4,
+    "ram_gb": 5
+   },
+   "est_cost": 40000,
+   "unit": "decisions",
+   "priority": 4
+  }
+ ]
+}

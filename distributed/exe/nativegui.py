@@ -4,7 +4,7 @@ import sys
 from distributed.exe import core, manager, supervisor
 
 REFRESH_MS = 3000
-LABELS = {"stopped": "Arrete", "ready": "En marche", "paused": "En pause", "draining": "Arret en cours", "crashed": "Redemarrage", "fatal": "Erreur fatale", "crashloop": "Boucle de crash", "starting": "Demarrage", "running-unsupervised": "En marche (sans superviseur)"}
+LABELS = {"stopped": "Arrete", "ready": "En marche", "paused": "En pause", "draining": "Arret en cours", "crashed": "Redemarrage", "fatal": "Erreur fatale", "crashloop": "Boucle de crash", "starting": "Demarrage", "running-unsupervised": "En marche (sans superviseur)", "worker-absent": "Worker absent (bloque ou plante)"}
 
 
 def view_model(home):

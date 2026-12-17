@@ -51,7 +51,8 @@ class NeuralAgent:
         self.isolate = IsolatedRNG(seed) if isolate_rng else None      # defaut False : comportement historique (RNG global) conserve pour reproduire les benchmarks/traces existants
         if not isolate_rng: torch.manual_seed(seed)
         self.sample = sample          # ECHANTILLONNE par defaut : le decodage glouton fausse les politiques PPO (cf. journal 2026-11-26)
-        device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        from ofsi.rl2 import devsel
+        device = device or devsel.default_device(torch)          # worker distribue : OFSI_DEVICE (cpu | gpu) ; hors worker (variable absente) : inchange, CUDA si disponible
         from ofsi.rl2.model import PolicyV2, collate, infer_ctx
         from ofsi.rl2 import ckpt as C
         self.torch, self.collate, self.dev, self.infer_ctx = torch, collate, device, infer_ctx

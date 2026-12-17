@@ -28,6 +28,8 @@ export function runtimeState(w) {
   const j = w.runtime_job, s = w.system, r = s?.runtime;
   if (j && RT_ACTIVE.includes(j.status)) return { k: 'warn', label: j.status === 'running' ? `installation en cours${j.step ? ' (étape ' + j.step + ')' : ''}` : 'installation demandée (en attente de la machine)', detail: j.last || '', active: true };
   if (j && ['failed', 'expired', 'refused'].includes(j.status) && (!s || j.updated >= (s.t || 0) - 5)) return { k: 'err', label: j.status === 'refused' ? 'installation refusée' : j.status === 'expired' ? 'installation expirée' : 'échec de l’installation', detail: j.error || '' };
+  if (j && j.status === 'degraded' && j.warning) return { k: 'warn', label: 'installé avec réserve' + (r?.variant ? ' (' + r.variant + (r.torch ? ', torch ' + r.torch : '') + ')' : ''), detail: j.warning };
+  if (r && r.present && !r.cuda && (s.gpus || []).length && w.limits?.use_gpu !== false) return { k: 'warn', label: `installé en CPU (${[r.variant || 'cpu', r.torch ? 'torch ' + r.torch : ''].filter(Boolean).join(', ')}) · GPU NVIDIA inutilisé`, detail: (s.gpus[0].name || 'GPU') + (s.gpus[0].driver ? ' · pilote ' + s.gpus[0].driver : '') + ' : mettez à jour le pilote NVIDIA puis « Installer le moteur » (variante automatique).' };
   if (!r) return { k: '', label: w.hw?.torch_version ? 'PyTorch ' + w.hw.torch_version + (w.hw.engine ? ' · moteur détecté' : ' · moteur absent') + ' (statut détaillé inconnu : agent ancien)' : 'inconnu (agent trop ancien : mettez à jour le worker)', detail: '' };
   if (!r.present) return { k: 'err', label: 'absent', detail: s.engine?.error || '' };
   const test = r.smoke_ok === true ? 'test OK' : r.smoke_ok === false ? 'test en échec' : 'non testé';

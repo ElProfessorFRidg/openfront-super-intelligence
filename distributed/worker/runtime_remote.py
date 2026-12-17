@@ -50,6 +50,7 @@ def system_report(w):
         except Exception: exe = ""
     return {"runtime": rt, "engine": {"ok": bool(hw.get("engine")), "error": redact(hw.get("engine_error", ""), w.pkg)},
             "gpus": [{"name": g.get("name", ""), "driver": g.get("driver", ""), "vram_gb": g.get("vram_gb")} for g in hw.get("gpus", [])[:4]],
+            "gpu_watch": dict(getattr(getattr(w, "gw", None), "status", None) or {}),
             "autostart": w.check_autostart(), "launch": dep.get("mode", "inconnu"), "agent": getattr(w, "AGENT", ""), "exe": exe,
             "os": f"{platform.system()} {platform.release()}", "python": hw.get("python", ""), "launch_info": _launch_info(w), "profile": _profile(w),
             "remote_commands": (getattr(w, "cfg", {}) or {}).get("allow_remote_commands") is True,
@@ -152,11 +153,16 @@ class RemoteInstall:
                 try: ch = chooser(run_cfg.get("proxy", "") if run_cfg.get("proxy") != "none" else "")
                 except TypeError: ch = chooser()                         # selecteur de test sans argument
                 variant = ch["variant"]; self.log(f"variante choisie : {variant} ({ch.get('reason', '')})")
+                res["reason"] = str(ch.get("reason", ""))[:300]
             res["variant"] = variant; self._flush(variant=variant)
             ins = factory(home, variant, run_cfg, self.log)
             if j["repair"] and getattr(ins, "meta", None): r = ins.repair()
             else: r = ins.install(force=j["repair"])
             res.update(ok=bool(r.get("ok")), smoke=r.get("smoke") or (r.get("verify") or {}), steps=r.get("steps", []))
+            if res["ok"] and variant == "cpu" and j["variant"] != "cpu" and (self.w.hw or {}).get("gpus"):      # repli CPU sur un PC avec GPU NVIDIA : pas un succes complet
+                g = self.w.hw["gpus"][0]
+                res["warning"] = (f"GPU {g.get('name', 'NVIDIA')} (pilote {g.get('driver', '?')}) present mais PyTorch installe en CPU : {res.get('reason') or 'raison inconnue'}")[:600]
+                self.log("ATTENTION : " + res["warning"])
             if r.get("repaired") is not None: self.log("etapes refaites : " + (", ".join(r["repaired"]) or "aucune (runtime sain)"))
             if not res["ok"]:
                 bad = [c for c in (res["smoke"] or {}).get("checks", []) if not c.get("ok")]

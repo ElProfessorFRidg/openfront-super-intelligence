@@ -7,7 +7,10 @@
 - Journal borne (LOG_MAX lignes de LINE_MAX caracteres), expurge deux fois (worker puis coordinateur : chemins personnels, secrets, adresses privees).
 - Statut systeme (`system`) : envoye dans le hello et toutes les ~5 min (route /api/v1/worker/runtime/system) ; champs en liste blanche. Ancien worker : rien, l'interface
   affiche « inconnu ».
-- Fin : evenement `runtime_install_ok` (info) ou `runtime_install_failed` (attention). Machine muette : demande expiree (non livree) ou echec « machine muette »."""
+- Fin : evenement `runtime_install_ok` (info) ou `runtime_install_failed` (attention). Machine muette : demande expiree (non livree) ou echec « machine muette ».
+- PAS DE FAUX SUCCES : une installation dont le test reel passe mais qui ne donne pas ce qui etait attendu finit `degraded` (« Terminee avec reserve »,
+  evenement `runtime_install_degraded` a traiter dans Interventions) : repli CPU alors qu'un GPU NVIDIA est present (raison du choix + conseil), worker
+  qui ne se reconnecte pas RETURN_S apres le redemarrage qui suit l'installation, ou worker revenu sur un autre runtime que celui installe."""
 import json, re, secrets, threading, time
 
 from . import privacy
@@ -19,6 +22,8 @@ STEPS = ("venv", "pip", "node", "engine", "npm")
 LOG_MAX = 400; LINE_MAX = 300; BATCH_MAX = 200; BODY_MAX = 64000; JOBS_KEEP = 10
 REDELIVER_S = 90; MAX_SENDS = 3; EXPIRE_S = 900; STALE_S = 20 * 60
 ACTIVE = ("pending", "sent", "running")
+OK_STATES = ("done", "degraded")                  # runtime installe et teste (degraded : avec une reserve a traiter)
+RETURN_S = 600                                        # delai pour que le worker se reconnecte apres le redemarrage qui suit l'installation
 AS_MODES = ("task", "user", "none", "error", "unsupported")
 LAUNCH = ("service", "tache", "console", "inconnu")              # = worker/deploy.MODES (mode de lancement reel, jamais devine)
 _STEP_RX = re.compile(r"^\s*\[(venv|pip|node|engine|npm)\]")
@@ -41,7 +46,7 @@ def _compact(j):
     r = j.get("result") or {}
     return {"job": j["jid"], "status": j["status"], "variant": j.get("variant") or r.get("variant") or "", "repair": j.get("repair", False), "step": j.get("step", ""),
             "last": (j.get("log") or [""])[-1] if j.get("log") else "", "error": j.get("error", "") or r.get("error", ""), "created": j["created"], "updated": j.get("updated", j["created"]),
-            "smoke_ok": (r.get("smoke") or {}).get("ok") if r else None}
+            "smoke_ok": (r.get("smoke") or {}).get("ok") if r else None, "warning": j.get("warning", "")}
 
 
 def _save(s, j):
@@ -59,15 +64,50 @@ def _save(s, j):
 
 def _finish(s, j, status, error="", attention=None):
     j["status"] = status; j["error"] = _red(error, 1500) if error else j.get("error", ""); j["finished"] = time.time(); _save(s, j)
-    ok = status == "done"; att = (not ok and status != "cancelled") if attention is None else attention
+    ok = status in OK_STATES; att = (status != "done" and status != "cancelled") if attention is None else attention
     with s.tx() as db:
         if ok:
             try:
                 import distributed.coordinator.planner as _P
                 _P.clear_exclusions_db(db, j["worker"], "runtime installe/repare depuis le tableau de bord")
             except Exception: pass
-        s.event(db, "runtime_install_ok" if ok else "runtime_install_failed", "info" if ok else "warning", worker=j["worker"], attention=att, correlation_id=j["jid"],
-                status=status, variant=j.get("variant") or (j.get("result") or {}).get("variant", ""), error=(j.get("error") or "")[:300])
+        s.event(db, {"done": "runtime_install_ok", "degraded": "runtime_install_degraded"}.get(status, "runtime_install_failed"), "info" if status == "done" else "warning",
+                worker=j["worker"], attention=att, correlation_id=j["jid"], status=status, variant=j.get("variant") or (j.get("result") or {}).get("variant", ""),
+                error=(j.get("error") or "")[:300], warning=(j.get("warning") or "")[:400])
+
+
+def _degrade(s, j, warning, event=True):
+    """Ajoute une reserve a une installation deja finie (retour du worker manque ou runtime non applique) : statut `degraded` + evenement d'attention."""
+    w = _red(warning, 600); prev = j.get("warning") or ""
+    j["warning"] = (prev + " | " + w)[:1200] if prev and w not in prev else (prev or w)
+    if j["status"] == "degraded" or not event: _save(s, j); return
+    if j["status"] == "done": _finish(s, j, "degraded", attention=True)
+
+
+_CHOICE_RX = re.compile(r"variante choisie : (\w+) \((.*)\)\s*$")
+
+
+def _driver_advice(reason, gpus):
+    r = (reason or "").lower()
+    if "pilote" in r and ("ancien" in r or "exige" in r): return "mettez a jour le pilote NVIDIA (version recente) puis relancez « Installer le moteur » en variante automatique"
+    if "publiee" in r or "publiees" in r: return "aucune roue PyTorch CUDA pour ce Python/ce pilote : mettez a jour le pilote NVIDIA, sinon signalez-le (verrou torch a revoir)"
+    if "hors ligne" in r or "proxy" in r: return "la disponibilite des roues CUDA n'a pas pu etre verifiee (reseau/proxy) : relancez l'installation une fois le reseau OK"
+    return "mettez a jour le pilote NVIDIA puis relancez « Installer le moteur » en variante automatique"
+
+
+def _cpu_fallback_warning(j, res, sysb, log):
+    """Test reel OK en CPU alors qu'un GPU NVIDIA est present et que le CPU n'a pas ete demande explicitement : c'est un repli, pas un succes complet."""
+    if res.get("variant") != "cpu" or j.get("requested") == "cpu": return ""
+    gpus = [g for g in ((sysb or {}).get("gpus") or []) if isinstance(g, dict) and g.get("name")]
+    if not gpus: return ""
+    reason = res.get("reason") or ""
+    if not reason:
+        for l in reversed(log or []):
+            m = _CHOICE_RX.search(l)
+            if m and m.group(1) == "cpu": reason = m.group(2); break
+    g = gpus[0]
+    return (f"GPU {g['name']}" + (f" (pilote {g['driver']})" if g.get("driver") else "") + " present mais PyTorch installe en CPU"
+            + (f" : {reason}" if reason else "") + f". Le PC calcule SANS GPU -> {_driver_advice(reason, gpus)}.")
 
 
 def active_job(s, wid):
@@ -84,7 +124,7 @@ def request(app, wid, variant=None, repair=False, actor="admin"):
     if variant in ("auto",): variant = None
     if variant is not None and variant not in VARIANTS: raise ValueError("variante inconnue : " + ", ".join(VARIANTS) + " (ou vide = choix automatique selon le pilote NVIDIA)")
     if active_job(s, wid): raise ValueError("une installation est deja en cours ou en attente pour cette machine")
-    j = {"jid": "rt_" + secrets.token_hex(6), "worker": wid, "variant": variant, "repair": bool(repair), "status": "pending", "created": time.time(), "sent_t": 0, "sends": 0,
+    j = {"jid": "rt_" + secrets.token_hex(6), "worker": wid, "variant": variant, "requested": variant or "auto", "repair": bool(repair), "status": "pending", "created": time.time(), "sent_t": 0, "sends": 0,
          "actor": actor, "step": "", "log": [], "lines_total": 0, "result": None, "error": "",
          "note": "" if w["online"] else "machine hors ligne : la demande attend son retour (expire apres 15 min)"}
     _save(s, j)
@@ -159,6 +199,26 @@ def worker_hello(app, worker_id, body):
     j = active_job(s, worker_id)
     if j and j["status"] == "running" and time.time() - j.get("updated", 0) > 5:      # le worker a redemarre sans transmettre de resultat : installation interrompue
         _finish(s, j, "failed", "le worker a redemarre pendant l'installation (arret, plantage ou coupure) : relancer « Réparer »")
+    _check_return(s, worker_id, body.get("system") if isinstance(body.get("system"), dict) else None)
+
+
+def _check_return(s, wid, sysb, now=None):
+    """Retour du worker apres le redemarrage qui suit une installation reussie : on verifie qu'il tourne VRAIMENT sur le runtime installe."""
+    now = now or time.time(); aw = s.kv_get("rt.await", {}) or {}; sysb = _clean_system(sysb) if sysb else None
+    for jid in [k for k, w in aw.items() if w == wid]:
+        with LOCK:
+            j = _job(s, jid); aw = s.kv_get("rt.await", {}) or {}; aw.pop(jid, None); s.kv_set("rt.await", aw)
+            if not j or j["status"] not in OK_STATES: continue
+            late = j.get("return_lost"); j["returned"] = now
+            rt = ((sysb or {}).get("runtime") or {}) if sysb else {}
+            want = (j.get("result") or {}).get("variant") or j.get("variant") or ""
+            got = str(rt.get("variant") or "")
+            if late: j["note"] = f"worker revenu {int((now - j.get('finished', now)) // 60)} min apres le redemarrage"
+            if sysb and want and got and got != want:
+                _degrade(s, j, f"apres redemarrage le worker utilise le runtime « {got} » et non « {want} » installe (worker.json non relu ? runtime_root modifie a la main ?) : relancer « Réparer »")
+            elif sysb and want and want != "cpu" and rt.get("cuda") is False:
+                _degrade(s, j, f"runtime {want} installe mais PyTorch ne voit pas le GPU apres le redemarrage (GPU desactive, en veille ou mode graphique integre ?)")
+            else: _save(s, j)
 
 
 def r_progress(app, req):
@@ -193,10 +253,17 @@ def r_result(app, req):
                "steps": [{"step": x.get("step"), "seconds": float(x.get("seconds") or 0)} for x in (b.get("steps") or [])[:5] if isinstance(x, dict) and x.get("step") in STEPS],
                "smoke": {"ok": bool(sm.get("ok")), "checks": [{"name": _red(c.get("name", ""), 30), "ok": bool(c.get("ok")), "detail": _red(c.get("detail", ""), 200)}
                                                               for c in (sm.get("checks") or [])[:8] if isinstance(c, dict)]} if sm else None,
-               "error": _red(b.get("error") or "", 1500), "tail": [_red(l) for l in (b.get("tail") or [])[-40:] if isinstance(l, str)], "restart": bool(b.get("restart"))}
+               "error": _red(b.get("error") or "", 1500), "tail": [_red(l) for l in (b.get("tail") or [])[-40:] if isinstance(l, str)], "restart": bool(b.get("restart")),
+               "warning": _red(b.get("warning") or "", 600)}
         j["result"] = res
         if res["variant"]: j["variant"] = res["variant"]
-        if res["ok"]: _finish(s, j, "done")
+        sysb = _clean_system(b.get("system")) if isinstance(b.get("system"), dict) else None
+        if sysb is None: sysb = _wdoc(s, j["worker"]).get("system")
+        warn = res["warning"] or (_cpu_fallback_warning(j, res, sysb, (j.get("log") or []) + res["tail"]) if res["ok"] else "")
+        if res["ok"] and res["restart"]:                     # le worker va redemarrer : son retour (hello) est attendu et verifie (_check_return / tick)
+            aw = s.kv_get("rt.await", {}) or {}; aw[j["jid"]] = j["worker"]; s.kv_set("rt.await", aw)
+        if res["ok"] and warn: j["warning"] = warn; _finish(s, j, "degraded")
+        elif res["ok"]: _finish(s, j, "done")
         else: _finish(s, j, "failed", res["error"] or "echec du test reel (voir le detail)")
     if isinstance(b.get("system"), dict): _store_system(s, req["worker"], b["system"])
     return 200, {"ok": True}
@@ -216,7 +283,8 @@ def view(app, wid, lines=200):
     cur = jobs[0] if jobs else None; n = max(1, min(int(lines or 200), LOG_MAX))
     job = None
     if cur:
-        job = {k: cur.get(k) for k in ("jid", "status", "variant", "repair", "step", "created", "updated", "finished", "sends", "note", "error", "result", "lines_total", "actor")}
+        job = {k: cur.get(k) for k in ("jid", "status", "variant", "requested", "repair", "step", "created", "updated", "finished", "sends", "note", "error", "warning", "result",
+                                       "lines_total", "actor", "returned")}
         job["log"] = (cur.get("log") or [])[-n:]
     return {"worker": wid, "name": w["name"], "online": bool(w["online"]), "system": d.get("system"), "job": job, "history": [_compact(x) for x in jobs[1:6]],
             "variants": list(VARIANTS), "rules": {"log_max": LOG_MAX, "expire_s": EXPIRE_S, "stale_s": STALE_S}}
@@ -255,3 +323,12 @@ def tick(app):
                 op = s.kv_get("rt.open", {}) or {}; op.pop(jid, None); s.kv_set("rt.open", op); continue
             if j["status"] in ("pending", "sent") and now - j["created"] > EXPIRE_S: _finish(s, j, "expired", "aucune reponse de la machine dans le delai (hors ligne ?) : intervention distante impossible")
             elif j["status"] == "running" and now - j.get("updated", j["created"]) > STALE_S: _finish(s, j, "failed", f"machine muette depuis {STALE_S // 60} min pendant l'installation")
+    for jid, wid in list((s.kv_get("rt.await", {}) or {}).items()):         # installation reussie puis redemarrage : le worker doit revenir
+        with LOCK:
+            j = _job(s, jid)
+            if not j or j["status"] not in OK_STATES or j.get("returned"):
+                aw = s.kv_get("rt.await", {}) or {}; aw.pop(jid, None); s.kv_set("rt.await", aw); continue
+            if j.get("return_lost") or now - j.get("finished", now) < RETURN_S: continue
+            j["return_lost"] = now
+            _degrade(s, j, f"le worker ne s'est pas reconnecte {RETURN_S // 60} min apres le redemarrage qui suit l'installation : sur le PC, `OFSI-Setup status` "
+                           "(« worker PID None » = worker bloque ou plante) puis `OFSI-Setup stop --force` et `OFSI-Setup start` ; journaux : `OFSI-Setup journaux on`")

@@ -27,6 +27,14 @@ def _lock_probe(path):
     finally: f.close()
 
 
+WORKER_START_S = 90                                       # le worker prend son verrou en quelques secondes apres son lancement
+
+
+def _age_s(iso):
+    try: return time.time() - time.mktime(time.strptime(str(iso)[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError, OverflowError): return None
+
+
 def read_state(home): return core.read_json(home.supervisor_dir / STATE, {}) or {}
 
 
@@ -41,10 +49,16 @@ def status(home):
     pid = (home.supervisor_dir / "supervisor.pid").read_text().strip() if (home.supervisor_dir / "supervisor.pid").exists() else ""
     wpid = (home.data / "worker.pid").read_text().strip() if (home.data / "worker.pid").exists() else ""
     state = st.get("state", "stopped") if sup else ("running-unsupervised" if wrk else "stopped")
+    reason = st.get("reason", "")
+    if sup and state == "ready" and not wrk:              # « ready » ecrit au lancement du worker : sans son verrou, il n'est PAS pret (jamais de faux « en marche »)
+        age = _age_s(st.get("updated"))
+        if age is not None and age < WORKER_START_S: state = "starting"
+        else: state = "worker-absent"; reason = ("le superviseur tourne mais le worker ne tient pas son verrou (demarrage bloque ou plante) : "
+                                                 "`OFSI-Setup journaux on`, `OFSI-Setup stop --force` puis `OFSI-Setup start --foreground` et `OFSI-Setup logs`")
     if sup and (home.data / "PAUSE").exists(): state = "paused"
     return {"running": sup or wrk, "supervised": sup, "worker_running": wrk, "state": state, "supervisor_pid": int(pid) if pid.isdigit() and sup else None,
             "worker_pid": int(wpid) if wpid.isdigit() and wrk else None, "paused": (home.data / "PAUSE").exists(), "restarts": st.get("restarts", 0),
-            "last_exit": st.get("last_exit"), "reason": st.get("reason", ""), "since": st.get("since"), "home": str(home.root), "version": core.EXE_VERSION}
+            "last_exit": st.get("last_exit"), "reason": reason, "worker_ok": bool(wrk), "since": st.get("since"), "home": str(home.root), "version": core.EXE_VERSION}
 
 
 def worker_command(home):
@@ -150,7 +164,11 @@ def run_supervisor(home, grace=GRACE_S, cmd=None, sleep=time.sleep, max_runs=Non
     if watchdog:
         if manual_stop_path(home).exists(): return 0
         if read_state(home).get("state") == "fatal" and not status(home)["running"]: return 0
-    lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
+    lock = None
+    for _ in range(15):                                     # status() prend brievement ce verrou pour lire l'etat : un echec isole n'est PAS un autre superviseur
+        lock = acquire_lock(home.supervisor_dir / "supervisor.lock")
+        if lock is not None: break
+        time.sleep(0.1)                                     # un vrai superviseur tient le verrou en continu : 1,5 s d'essais suffit a le distinguer
     if lock is None: print("un superviseur tourne deja pour ce dossier", flush=True); return 3
     (home.supervisor_dir / "supervisor.pid").write_text(str(os.getpid()))
     try:

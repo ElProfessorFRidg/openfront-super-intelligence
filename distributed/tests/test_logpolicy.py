@@ -42,3 +42,18 @@ class LogPolicy(unittest.TestCase):
 
 
 if __name__ == "__main__": unittest.main()
+
+
+class StopDuringNetworkWait(unittest.TestCase):
+    """Coordinateur injoignable : un fichier STOP arrete le worker en ~1 s (il attendait le delai de grace du superviseur, 180 s, puis arret force)."""
+    def test_stop_file_interrupts_retry_wait(self):
+        import time
+        from distributed.worker import worker as WK
+        d = pathlib.Path(tempfile.mkdtemp())
+        try:
+            w = WK.Worker({"coordinator": "http://127.0.0.1:9", "work_dir": str(d / "wd"), "proxy": "none", "runtime_root": "", "name": "PC", "_dir": str(d)})
+            (w.base / "STOP").touch(); t0 = time.time()
+            self.assertTrue(w._wait_or_stop(30)); self.assertLess(time.time() - t0, 3); self.assertTrue(w.stopped_on_request)
+            w2 = WK.Worker({"coordinator": "http://127.0.0.1:9", "work_dir": str(d / "wd2"), "proxy": "none", "runtime_root": "", "name": "PC", "_dir": str(d)})
+            t0 = time.time(); self.assertFalse(w2._wait_or_stop(1.5)); self.assertGreaterEqual(time.time() - t0, 1.4)       # sans STOP : attente complete
+        finally: shutil.rmtree(d, ignore_errors=True)

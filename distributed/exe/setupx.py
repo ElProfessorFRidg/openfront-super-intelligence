@@ -5,7 +5,7 @@ from distributed.common.protocol import hidden_kwargs
 from distributed.exe import core
 from distributed.worker import hw as HW
 
-MIN_PY = (3, 11)                       # torch 2.15 (verrou) n est publie qu a partir de Python 3.11 (verifie sur download.pytorch.org)
+MIN_PY = (3, 12)                       # verrou : networkx 3.7 exige Python >= 3.12 (torch 2.15 : >= 3.11) ; un Python 3.11 du PC faisait echouer pip (retour d'un vrai PC Windows) -> Python 3.13 installe automatiquement a la place
 MIN_DISK_GB = 5.0
 
 
@@ -163,7 +163,7 @@ def inventory(home, cfg=None, deep=False):
     inv = {"python": {"found": bool(good), "selected": good, "candidates": pys},
            "node": {"found": bool(node_v), "path": node, "version": node_v},
            "engine": {"found": eng_ok, "detail": eng_why},
-           "gpus": HW.gpus() if shutil.which("nvidia-smi") else [],
+           "gpus": HW.gpus(),
            "runtime_root": runtime}
     if good:
         t = HW.probe_python(good["path"], cwd=runtime or None) if deep else {}
@@ -181,14 +181,21 @@ def check(home, cfg=None, deep=False):
     def add(name, ok, level, detail, fix=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "fix": fix})
     add("config", bool(cfg.get("coordinator")), "error", "worker.json " + ("present" if home.config.exists() else "absent") + (f", coordinateur {core.redact_url(cfg['coordinator'])}" if cfg.get("coordinator") else ", coordinateur non renseigne"),
         "ofsi setup --url https://... --yes (le jeton est saisi localement)")
-    add("python", inv["python"]["found"], "error", (inv["python"]["selected"] or {}).get("version", "aucun Python >= 3.10 64 bits utilisable"), "Installer Python 3.10+ ou fournir un runtime (runtime_root)")
+    add("python", inv["python"]["found"], "error", (inv["python"]["selected"] or {}).get("version", "aucun Python >= %d.%d 64 bits utilisable" % MIN_PY), "Installer Python %d.%d+ ou" % MIN_PY + " fournir un runtime (runtime_root)")
     add("node", inv["node"]["found"], "warn", inv["node"]["version"] or "Node absent (requis pour le moteur OpenFront)", "Lancer le setup du runtime (--install-runtime) ou fournir OFSI_NODE")
     add("engine", inv["engine"]["found"], "warn", inv["engine"]["detail"] or "moteur OpenFront present", "Lancer le setup du runtime (--install-runtime)")
     add("disk", inv["system"]["disk_free_gb"] >= MIN_DISK_GB, "warn", f"{inv['system']['disk_free_gb']} Go libres", f"Liberer au moins {MIN_DISK_GB} Go")
     add("ram", inv["system"]["ram_gb"] >= 4, "warn", f"{inv['system']['ram_gb']} Go", "Au moins 4 Go recommandes")
     if inv["gpus"]: add("gpu", True, "info", ", ".join(g.get("name", "?") for g in inv["gpus"]))
-    else: add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU")
-    add("cpu_variant", True, "info", "CUDA" if (inv.get("torch") or {}).get("cuda") else "CPU")
+    else:
+        gs = HW.gpu_state(retries=0) if deep else {"state": "absent"}
+        add("gpu", True, "info", "aucun GPU NVIDIA detecte : calcul CPU" if gs.get("state") == "absent" else gs.get("message", "") + " (calcul CPU en attendant)")
+    cuda = bool((inv.get("torch") or {}).get("cuda"))
+    if inv["gpus"] and not cuda and cfg.get("use_gpu", (cfg.get("limits") or {}).get("use_gpu", True)) is not False:     # GPU present mais inutilise : jamais affiche comme « OK »
+        g = inv["gpus"][0]
+        add("cpu_variant", False, "notice", f"CPU alors qu'un GPU NVIDIA est present ({g.get('name', '?')}" + (f", pilote {g['driver']}" if g.get("driver") else "") + ") : le calcul N'UTILISE PAS le GPU",
+            "mettre a jour le pilote NVIDIA puis `OFSI-Setup runtime install` (variante automatique) ; le CUDA Toolkit n'est pas utilise")
+    else: add("cpu_variant", True, "info", "CUDA" if cuda else "CPU")
     blocking = [i for i in items if not i["ok"] and i["level"] == "error"]
     degraded = [i for i in items if not i["ok"] and i["level"] == "warn"]
     return {"tool": "OFSI-Setup", "version": core.EXE_VERSION, "time": core.now_iso(), "home": str(home.root), "ready": not blocking and not degraded,
@@ -375,6 +382,13 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
     if not variant:
         say("     Detection du GPU NVIDIA et verification des versions de PyTorch publiees (quelques secondes)...")
         ch = runtime.choose_variant(log=say, proxy=proxy); v = ch["variant"]; say(f"     Variante cible : {v} ({ch['reason']})")
+        if v == "cpu" and not ch["reason"].startswith("pilote"):
+            try:
+                gs = HW.gpu_state(retries=0)
+                if gs.get("state") not in ("absent", "ok"):
+                    say(f"     GPU : {gs['message']}")
+                    say("     Le worker reverifie le GPU toutes les 10 minutes : des qu'il repond, PyTorch GPU est installe en arriere-plan et le worker bascule tout seul.")
+            except Exception: pass
     else: v = variant
     def run_one(var, title):
         say(f"\n  === {title} : runtime {var} ===")
@@ -427,7 +441,8 @@ def install_runtime(home, runtime_root=None, dry_run=False, variant=None, bundle
 def human(rep):
     L = [f"OFSI-Setup {rep['version']} - dossier {rep['home']}"]
     for i in rep["items"]: L.append(f"  [{ 'OK' if i['ok'] else i['level'].upper() :5}] {i['name']:12} {i['detail']}" + (f"  -> {i['fix']}" if not i["ok"] and i["fix"] else ""))
-    L.append("PRET pour le calcul reel." if rep["ready"] else "NON PRET : " + ", ".join(rep["blocking"] + rep["degraded"]))
+    notes = [i["name"] for i in rep["items"] if not i["ok"] and i["level"] == "notice"]
+    L.append(("PRET pour le calcul reel" + (f" (avec reserve : {', '.join(notes)})." if notes else ".")) if rep["ready"] else "NON PRET : " + ", ".join(rep["blocking"] + rep["degraded"]))
     if rep["legacy_v14"]["present"]: L.append(f"Installation 1.4 detectee (identite conservee, {rep['legacy_v14']['checkpoints']} checkpoint(s)).")
     return "\n".join(L)
 

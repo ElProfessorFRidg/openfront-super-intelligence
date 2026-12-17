@@ -17,6 +17,7 @@ from .manual import placement
 ENGINE_FREE_SCRIPTS = {"distributed/worker/self_update.py"}
 from . import incidents, privacy
 from ..common import slots as SL
+from ..common import device_mode as DM
 
 LEASE_S = 120            # duree d'un bail ; prolongee a chaque heartbeat (toutes les ~15 s)
 OFFLINE_S = 90           # sans nouvelles depuis 90 s -> machine hors ligne
@@ -26,6 +27,17 @@ WATCH_DEFAULT = {"patience": 30, "min_delta": 0.01, "mode": "max", "on_stagnatio
 
 AFFINITY_S = 600            # apres une coupure (machine redemarree / bail expire), la tache reste reservee 10 min a sa machine : reprise sur place au retour
 FREE_RESTARTS = 3           # redemarrages de machine non comptes comme tentatives (coupure de courant, veille) avant de compter
+
+
+def _mode(t):
+    """device_mode d'une ligne de tache (ou d'un brouillon) ; None = historique."""
+    try: return (t["device_mode"] if not isinstance(t, dict) else t.get("device_mode")) or None
+    except (KeyError, IndexError): return None
+
+
+def _device_str(v):
+    """Peripherique rapporte par le worker (non fiable) : chaine courte et imprimable seulement."""
+    return "".join(c for c in str(v)[:80] if c.isprintable())
 
 
 def _aff_key(task_id): return f"affinity.{task_id}"
@@ -63,10 +75,11 @@ class Planner:
             for t in spec.get("tasks", []):
                 if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
                 t = {**t, "env": check_task_env(t.get("env"))}
+                mode = DM.check_task(t)                                    # device_mode : valeur inconnue ou contradictoire -> ValueError (HTTP 400)
                 policy = self._placement(db, t.get("placement"))
                 pw = sorted(str(x) for x in ((t.get("placement") or {}).get("workers") or [])) if isinstance(t.get("placement"), dict) else []
                 fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""}
-                                 | ({"workers": pw} if pw else {}))          # meme tache pour deux PC differents : deux taches (plus de fusion)
+                                 | ({"workers": pw} if pw else {}) | ({"device_mode": mode} if mode else {}))      # meme tache pour deux PC differents : deux taches ; sans device_mode : empreinte historique
                 dup = db.execute("SELECT id FROM tasks WHERE (fingerprint=? AND status NOT IN ('failed','cancelled')) OR id=?", (fp, t.get("id") or "")).fetchone()   # renvoyer une tache echouee la relance
                 if dup: out["duplicates"].append(dup["id"]); continue
                 tid = t.get("id") or ("t_" + secrets.token_hex(5)); deps = list(t.get("deps", []))
@@ -86,7 +99,7 @@ class Planner:
                             float(t.get("priority", 0)), float(t.get("value", 1)), float(t.get("est_cost", 60)), t.get("unit", "seconds"), J(t.get("deps", [])),
                             J(t.get("init_from")), J(t.get("inputs", [])), J(t.get("watch")), J(t.get("obsolete_if", [])), "held" if t.get("held") else "waiting",
                             int(t.get("max_attempts", 3)), fp, time.time(), time.time(), time.time(), J(t["env"])))
-                db.execute("UPDATE tasks SET placement=?, description=? WHERE id=?", (J(policy), t.get("description") or "", tid))
+                db.execute("UPDATE tasks SET placement=?, description=?, device_mode=? WHERE id=?", (J(policy), t.get("description") or "", mode or "", tid))
                 self.s.event(db, "task_created", task=tid, experiment=eid, kind=t["kind"], name=t.get("name", tid), held=bool(t.get("held")))
                 out["created"].append(tid)
             self._refresh(db)
@@ -274,7 +287,12 @@ class Planner:
         if req.get("cores", 1) > cap["cores"]: return False, f"{req.get('cores')} coeurs requis > {cap['cores']}"
         if req.get("ram_gb", 0) > cap["ram"]: return False, f"{req.get('ram_gb')} Go RAM requis > {cap['ram']}"
         if req.get("disk_gb", 0) > cap["disk"]: return False, f"{req.get('disk_gb')} Go disque requis"
-        needs_cuda = req.get("gpu") is True or (t["kind"] == "ppo_train" and L(t["params"], {}).get("device") == "cuda")
+        mode = _mode(t)
+        if mode:                                                                     # device_mode explicite : eligibilite selon le materiel (req.gpu ignore)
+            ok, why = DM.eligible(mode, cap["cuda"])
+            if not ok: return False, why
+            needs_cuda = mode == "gpu"
+        else: needs_cuda = req.get("gpu") is True or (t["kind"] == "ppo_train" and L(t["params"], {}).get("device") == "cuda")
         if needs_cuda and not cap["cuda"]: return False, "PyTorch CUDA requis"
         if req.get("vram_gb", 0) > cap["vram"] and needs_cuda: return False, f"{req['vram_gb']} Go VRAM requis"
         engine_free = t["kind"] == "script" and L(t["params"], {}).get("script") in ENGINE_FREE_SCRIPTS      # maintenance (mise a jour de l'agent) : sans moteur
@@ -283,11 +301,38 @@ class Planner:
         need = (1, 4) if "agent_params" in L(t["params"], {}) else (1, 0)          # agent 1.4 : parametres JSON (agent_params), moteur en chemin court
         have = tuple(int(x) if x.isdigit() else 0 for x in ((w["agent"] or "1.0").split(".") + ["0", "0"])[:2])
         if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
+        if mode and have < DM.MIN_AGENT:                                          # un agent plus ancien ignorerait device_mode (GPU non masque, pas de verification)
+            return False, f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour device_mode (cette machine : {w['agent'] or '1.0'})"
+        if not mode and have < DM.MIN_AGENT and self._old_windows_gpu_leak(t, w):
+            return False, (f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour un calcul CPU sur ce PC Windows a GPU (cette machine : {w['agent'] or '1.0'}, "
+                           "masquage du GPU sans effet) : mise a jour de l'agent proposee automatiquement")
         if req.get("min_agent"):                                                     # ex. auto-test canari : jamais sur un agent qui fausserait le verdict
             want = tuple(int(x) if x.isdigit() else 0 for x in (str(req["min_agent"]).split(".") + ["0", "0"])[:2])
             if have < want: return False, f"agent {req['min_agent']} requis (cette machine : {w['agent'] or '1.0'}) : relancer OFSI-Setup sur le PC"
         if req.get("os") and not cap["os"].lower().startswith(req["os"].lower()): return False, f"OS {req['os']} requis"
         return True, ""
+
+    LEAK_KINDS = ("eval", "paired_eval", "ppo_train")       # taches dont le processus charge un reseau PyTorch (NeuralAgent prend CUDA s'il le voit)
+
+    def _old_windows_gpu_leak(self, t, w):
+        """Tache historique (sans device_mode) que le worker devrait executer GPU MASQUE (evaluation, ou params.device=cpu, ou GPU coupe par les
+        limites), sur un PC Windows a CUDA dont l'agent (< 3.3) masque par une valeur VIDE, sans effet sous Windows : le calcul « CPU » y tournerait
+        en bf16 sur le GPU. On ne retient la tache QUE si une mise a jour vers un agent >= 3.3 est effectivement proposee a cette machine
+        (ext_agent.update_pending) : sans version approuvee contenant cet agent, ou essais epuises, le comportement historique est conserve
+        (jamais de machine bloquee sans tache ni mise a jour)."""
+        if t["kind"] not in self.LEAK_KINDS: return False
+        hw, lim, p = L(w["hw"], {}), L(w["limits"], {}), L(t["params"], {})
+        if not hw.get("cuda") or not str(hw.get("os", "")).lower().startswith("windows"): return False
+        dev = p.get("device", "cpu" if t["kind"] in ("eval", "paired_eval") else "auto")
+        if dev != "cpu" and lim.get("use_gpu", True) is not False: return False
+        cache = self.__dict__.setdefault("_upd_cache", {}); now = time.time(); c = cache.get(w["id"])
+        if c is None or now - c[0] > 10 or c[2] != w["agent"]:
+            from . import ext_agent
+            import types
+            try: pending = ext_agent.update_pending(types.SimpleNamespace(store=self.s), w, DM.MIN_AGENT)
+            except Exception: pending = False                                    # doute : comportement historique (jamais de blocage)
+            c = cache[w["id"]] = (now, pending, w["agent"])
+        return c[1]
 
     # ---------------------------------------------------------------------  multi-slots (opt-in, categorie 04)
     def _slots(self, w, cap):
@@ -329,6 +374,45 @@ class Planner:
         if need == "required": return False, why, None
         return True, "", None                                                    # GPU seulement prefere : execution sur CPU (CUDA masque cote worker)
 
+    def _admit_mode(self, t, cap, active):
+        """Admission d'une tache a device_mode explicite (multi-emplacements). Deux pools :
+        - CPU : coeurs + RAM demandes. Comptent : les taches historiques (toutes, comme `_admit`), les taches placees sur CPU, et les taches `les_deux`
+          placees sur GPU (hybrides : carte + coeurs) ; une tache placee sur GPU dans un autre mode ne consomme pas de coeurs ;
+        - GPU : une tache par GPU (ou partage si TOUTES declarent vram_gb, meme regle que `_admit`), RAM comptee aussi (memoire physique partagee).
+        Retourne (ok, raison, indice_gpu|None, 'cpu'|'gpu'|None)."""
+        mode = _mode(t); req = L(t["req"], {})
+        def counts_cores(a):
+            m = _mode(a)
+            if not m: return True
+            r = L(a["resolved"], {})
+            return r.get("device") != "gpu" or DM.gpu_counts_cores(m)
+        cores_used = sum(float(L(a["req"], {}).get("cores", 1) or 1) for a in active if counts_cores(a))
+        ram_used = sum(float(L(a["req"], {}).get("ram_gb", 0) or 0) for a in active)
+        need_c, need_r = float(req.get("cores", 1) or 1), float(req.get("ram_gb", 0) or 0)
+        ram_ok = ram_used + need_r <= cap["ram"]; why_ram = f"admission : {ram_used + need_r:g} Go de RAM demandes au total > {cap['ram']} autorises"
+        cores_ok = cores_used + need_c <= cap["cores"]; why_cores = f"admission : {cores_used + need_c:g} coeurs demandes au total > {cap['cores']} autorises"
+        cpu_free = ram_ok and cores_ok
+        gidx, why_gpu = None, "admission : aucun GPU CUDA utilisable sur cette machine"
+        if cap["cuda"] and ram_ok and (cores_ok or not DM.gpu_counts_cores(mode)):
+            vram = float(req.get("vram_gb", 0) or 0); vrams = cap.get("vrams") or [0] * max(1, cap.get("n_gpus", 1))
+            why_gpu = "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)"
+            for i in range(max(1, cap.get("n_gpus", 1))):
+                occ = [a for a in active if L(a["resolved"], {}).get("gpu_index") == i]
+                cap_i = vrams[i] if i < len(vrams) else 0
+                if not occ:
+                    if vram and vram > cap_i: why_gpu = f"admission : {vram:g} Go de VRAM demandes > {cap_i:g} Go du GPU {i}"; continue
+                    gidx = i; break
+                used = sum(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ)
+                if vram and all(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ):
+                    if used + vram <= cap_i: gidx = i; break
+                    why_gpu = f"admission : VRAM demandee {used + vram:g} Go au total > {cap_i:g} Go du GPU {i}"
+        elif cap["cuda"]: why_gpu = why_ram if not ram_ok else why_cores
+        dev = DM.choose(mode, cap["cuda"], gidx is not None, cpu_free)
+        if dev == "gpu": return True, "", gidx, "gpu"
+        if dev == "cpu": return True, "", None, "cpu"
+        why_cpu = why_ram if not ram_ok else why_cores
+        return False, f"device_mode={mode} : " + (why_gpu if mode == "gpu" else why_cpu if mode == "cpu" else f"{why_cpu} ; {why_gpu}"), None, None
+
     def _rate(self, w, t, cap):
         perf = L(w["perf"], {}).get(f"{t['kind']}:{t['unit']}")
         if perf: return perf, "mesure"
@@ -344,8 +428,13 @@ class Planner:
         if cap["max_h"] and hours > cap["max_h"]: return None, f"duree estimee {hours:.1f} h > limite {cap['max_h']} h"
         prio = exp_prio + t["priority"]; s = (2 ** (prio / 10)) * t["value"] / hours; why = [f"prio {prio:g}", f"valeur {t['value']:g}", f"~{hours:.2f} h ({src})"]
         req = L(t["req"], {})
-        if req.get("gpu") == "prefer" and cap["cuda"]: s *= 3; why.append("GPU utile x3")
-        if not req.get("gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
+        mode = _mode(t)
+        if mode:                                                                     # device_mode explicite : preference GPU / CPU selon le mode
+            if mode in ("gpu_puis_cpu", "les_deux") and cap["cuda"]: s *= 3; why.append(f"GPU utile ({mode}) x3")
+            if mode in ("cpu", "cpu_puis_gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
+        else:
+            if req.get("gpu") == "prefer" and cap["cuda"]: s *= 3; why.append("GPU utile x3")
+            if not req.get("gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
         obs = [o for o in L(t["obsolete_if"], []) if o in running_ids]
         if obs: s *= 0.2; why.append(f"risque d'obsolescence ({','.join(obs)} en cours) x0,2")
         if t["attempts"]: s *= 0.7 ** t["attempts"]; why.append(f"{t['attempts']} echec(s) x0,7^n")
@@ -387,7 +476,7 @@ class Planner:
                 why = f"quarantaine temporaire ({int(w['quarantine_until'] - time.time())} s) apres echecs repetes"
                 db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (why, worker_id)); return {"task": None, "reason": why}
             cap = self._capacity(w); slots = self._slots(w, cap)
-            mine = db.execute("SELECT id,req,params,kind,resolved FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall()
+            mine = db.execute("SELECT id,req,params,kind,resolved,device_mode FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall()
             if mine and slots <= 1: return {"task": None, "reason": f"tache {mine[0]['id']} deja en cours sur cette machine"}
             if len(mine) >= slots: return {"task": None, "reason": f"{len(mine)}/{slots} emplacements occupes sur cette machine"}
             self._refresh(db)
@@ -399,7 +488,7 @@ class Planner:
             for r in active: busy_workers[r["lease_worker"]] = busy_workers.get(r["lease_worker"], 0) + 1
             competitors = None
             now = time.time()
-            gpu_backlog = any(L(t["req"], {}).get("gpu") is True for t in ready)
+            gpu_backlog = any(L(t["req"], {}).get("gpu") is True or t.get("device_mode") == "gpu" for t in ready)
             scored, rejected = [], {}
             for t in ready:
                 if _reserved_for_other(db, t["id"], worker_id, now): rejected.setdefault("reservee a sa machine d'origine (reprise apres coupure)", []).append(t["id"]); continue
@@ -408,9 +497,11 @@ class Planner:
                 s, vid, swhy = self._candidate(db, t, w, cap, priority, gpu_backlog, running_ids, now)
                 if s is None: rejected.setdefault(swhy, []).append(t["id"]); continue
                 if slots > 1:
-                    ok, awhy, gidx = self._admit(t, cap, mine)
+                    if _mode(t): ok, awhy, gidx, t["_device"] = self._admit_mode(t, cap, mine)
+                    else: ok, awhy, gidx = self._admit(t, cap, mine)
                     if not ok: rejected.setdefault(awhy, []).append(t["id"]); continue
                     t["_gpu_index"] = gidx
+                elif _mode(t): t["_device"] = DM.choose(_mode(t), cap["cuda"], True, True)     # mono-emplacement : machine libre, CPU et GPU disponibles
                 if L(t["placement"], {}).get("best"):
                     if competitors is None:
                         competitors = [(other, self._capacity(other)) for other in db.execute(
@@ -434,6 +525,8 @@ class Planner:
             scored.sort(key=lambda x: -x[0]); s, t, vid, why = scored[0]
             lease = "l_" + secrets.token_hex(8); resolved = L(t["resolved"], {}); resolved["version"] = vid; resolved.pop("gpu_index", None)
             if slots > 1: resolved["gpu_index"] = t.get("_gpu_index")
+            resolved.pop("device", None)
+            if _mode(t): resolved["device"] = t.get("_device")                  # 'cpu' | 'gpu' : decide ICI, applique par le worker (masquage / indice GPU)
             db.execute("UPDATE tasks SET status='leased', lease_id=?, lease_worker=?, lease_expires=?, resolved=?, updated=?, control='' WHERE id=?",
                        (lease, worker_id, time.time() + LEASE_S, J(resolved), time.time(), t["id"]))
             db.execute("UPDATE workers SET idle_reason='' WHERE id=?", (worker_id,))
@@ -450,6 +543,7 @@ class Planner:
             task.update(env={**L(t["env"], {}), **resolved.get("env", {})}, params=params, req=L(t["req"], {}), inputs=L(t["inputs"], []), init_sha=resolved.get("init_sha", ""), resume_sha=t["checkpoint_sha"],
                         watch=L(t["watch"]), lease_id=lease, lease_s=LEASE_S, attempt=t["attempts"] + 1)
             if slots > 1: task.update(slots=slots, gpu_index=resolved["gpu_index"])     # absent en mono-slot : reponse identique a l'historique
+            if _mode(t): task.update(device_mode=_mode(t), device=resolved["device"])     # absents sans device_mode : reponse identique a l'historique
             return {"task": task, "version": L(v["manifest"]), "decision": why}
 
     # =====================================================================  suivi d'execution
@@ -481,6 +575,7 @@ class Planner:
                 db.execute("UPDATE tasks SET status='running', started=COALESCE(started, ?) WHERE id=?", (time.time(), tid))
                 self.s.event(db, "task_started", task=tid, worker=worker_id, experiment=t["experiment_id"], version=L(t["resolved"], {}).get("version"), attempt=t["attempts"] + 1)
             prog = body.get("progress") or {}
+            if body.get("device"): db.execute("UPDATE tasks SET device_used=? WHERE id=?", (_device_str(body["device"]), tid))
             if body.get("checkpoint_sha"):
                 if self.s.artifact_confirmed(body["checkpoint_sha"]): db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (body["checkpoint_sha"], tid))
                 else: self.s.event(db, "checkpoint_unconfirmed", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], sha=str(body["checkpoint_sha"])[:64],
@@ -555,6 +650,7 @@ class Planner:
             if t is None: raise ValueError("tache inconnue")
             if outcome not in ("succeeded", "failed", "suspended", "cancelled"): raise ValueError(f"issue inconnue : {outcome!r}")
             body = self._validate_result(db, t, worker_id, body)
+            if ok and body.get("device"): db.execute("UPDATE tasks SET device_used=? WHERE id=?", (_device_str(body["device"]), tid))
             blockers = self._success_blockers(t, body) if outcome == "succeeded" else []
             if not ok:
                 if t["status"] in TERMINAL or t["fenced"] or outcome != "succeeded":
@@ -804,6 +900,7 @@ class Planner:
         for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "env"):
             copy[k] = L(t[k])
         copy.update(name=t["name"] + " · relance", placement=placement(value), replica=secrets.token_hex(8))
+        if t["device_mode"]: copy["device_mode"] = t["device_mode"]
         return self.submit({"experiment": {"id": t["experiment_id"]}, "tasks": [copy]}, check_placement=True)
 
     # =====================================================================  balayage periodique (baux expires, machines hors ligne)

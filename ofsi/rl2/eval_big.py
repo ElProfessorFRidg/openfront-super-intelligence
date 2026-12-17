@@ -92,6 +92,7 @@ def play(job):
     from ofsi.rl2.obs_v4 import naval_summary as _naval_summary
     from ofsi.rl2.league import make_agent
     from ofsi.rl2 import space as S
+    from ofsi.rl2 import devsel
     spec, agent, horizon = job[:3]; opts = job[3] if len(job) > 3 else {}; n_trace = int(opts.get("trace_decisions") or 0); dtrace = []      # 4e element optionnel (additif) : {"trace_decisions": N}
     t0 = time.time(); sess = Session(20, horizon + 50)
     _nat = None
@@ -128,7 +129,7 @@ def play(job):
                 ag = TeacherAgent(TeacherV2, spec["_id"])
             elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
             elif agent == "random": ag = make_agent("random", seed=spec["_id"])
-            else: ag = make_agent(agent, seed=decode_seed(spec))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
+            else: ag = make_agent(agent, seed=decode_seed(spec), device=devsel.agent_device())      # device : OFSI_DEVICE pose par le worker (None hors worker = defaut historique) ; graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
         if agent.startswith("switch:"):                              # STR-039/041 : echange d'agent a etat egal : "switch:<K>:<agentA>|<agentB>" = A jusqu'a la decision K (compteur d'appels), puis B ; memes graines, meme debut de partie
             _k, _ab = agent[7:].split(":", 1); _a, _b = _ab.split("|", 1)
@@ -178,6 +179,7 @@ def play(job):
         for p in pl: types[p["type"]] = types.get(p["type"], 0) + 1
         return {"spec": spec, "spawn": spawn_info, "end": end, "win": win, "steps": steps, "tick": res["tick"], "joueurs_depart": (start_pop or {}).get("total"), "types_depart": (start_pop or {}).get("types"), "joueurs_vivants_fin": len(pl), "types": types, "vivants_fin": sum(p["alive"] for p in pl), "tuiles_finales": mine["tiles"] if mine else 0,
                 "part_territoire": (mine["tiles"] / tot_tiles) if mine else 0.0, "rang": rank, "tuiles_max_observees": max(tiles_hist + [mine["tiles"] if mine else 0]), "survit": bool(mine and mine["alive"]), "tuiles_hist": tiles_hist, "tuiles_hist_pas": 25, "ledger": ledger.summary(), "planner": ({"cost": planner.cost, "plans": planner.n_plans, "switches": planner.n_switch, "chosen": planner.chosen, "levels": getattr(planner, "levels", None), "fallback": getattr(planner, "n_fallback", 0), "snap_invalid": planner.n_snap_invalid} if planner is not None else None), "proposees": dict(getattr(getattr(ag, "t", None), "proposed", {}) or {}), "selectionnees_v4": dict(getattr(getattr(ag, "t", None), "selected", {}) or {}), "ecartees": dict(getattr(getattr(ag, "t", None), "dropped", {}) or {}), "fin_trace": (list(trace) if end == "dead" else None), "types_emis": dict(getattr(getattr(ag, "t", None), "used", {}) or {}), "invalid_exec": sess.invalid_exec, "mask_viol_param": getattr(sess, "mask_viol_param", 0), **({"native": _nat} if _nat is not None else {}), "exec_n": sess.exec_n, "secondes": round(time.time() - t0, 1), "obs_profile": S.OBS_PROFILE,
+                "calcul": devsel.describe(ag),      # ADDITIF : peripherique, dtype (fp32 | bf16) et generateur effectivement utilises par l'agent de CETTE partie
                 "integrite": integrity_block(spec, agent, horizon, cfg, sess, spawn_tile_chosen, spawn_tile_accepted, spawn_tile_exposed, end, res["tick"], steps), **({"_trace_decisions": dtrace} if n_trace else {}),
                 **({"naval_transports": _naval_summary(sess.naval_log)} if _E2.NAVAL_TRACK else {}),
                 **({"agent_diag": json.loads(json.dumps(ag.diag))} if isinstance(getattr(ag, "diag", None), dict) else {})}      # ADDITIF (agent_diag : compteurs des references publiques ofsi/ext, ex. actions nulles ; absent pour les autres agents) ; ADDITIF : suivi des transports (OFSI_NAVAL_TRACK=1 ; ofsi/rl2/obs_v4.py naval_summary)
@@ -228,6 +230,7 @@ if __name__ == "__main__":
     ap.add_argument("--trace-decisions", type=int, default=0, help="STR-002/051 : journaliser les N premieres decisions de chaque partie dans <out>.decisions.jsonl (types decodes, cibles, fractions, masques, execute/invalide) ; 0 = desactive (defaut) ; sans effet sur les resultats ni sur les generateurs aleatoires")
     ap.add_argument("--final-confirmation", action="store_true", help="autorise les cartes/graines de CONFIRMATION FINALE (ofsi/rl2/reserved.py) ; a n'utiliser que pour la confirmation decidee et pre-enregistree"); a = ap.parse_args()
     S_ = specs(a.maps.split(","), [int(x) for x in a.bots.split(",")], a.difficulties.split(","), a.games, a.seed0, nations=(a.nations if a.nations in ("default", "disabled") else int(a.nations)))
+    from ofsi.rl2 import devsel as _devsel; _devsel.enforce_subprocess()      # worker (OFSI_DEVICE) : GPU visible en mode cpu (ou absent en mode gpu) -> arret immediat, code 13, aucune partie jouee ; hors worker : rien
     from ofsi.rl2.reserved import check_eval as _reserve_check; _reserve_check(a.maps.split(","), a.seed0, len(S_), allow_final=a.final_confirmation)      # cartes/graines de confirmation finale refusees (code 10) sauf --final-confirmation
     part = pathlib.Path(a.out + ".partial.jsonl"); from ofsi.rl2.eval_resume import load_partial, make_manifest; R = load_partial(part, a.out + ".partial.meta.json", make_manifest(a, S_), adopt=a.adopt_unmanifested_partial)
     done = {r["spec"]["_id"] for r in R if "spec" in r}; todo = [s for s in S_ if s["_id"] not in done]; print(f"deja {len(done)} ; a jouer {len(todo)}", flush=True); t0 = time.time()
