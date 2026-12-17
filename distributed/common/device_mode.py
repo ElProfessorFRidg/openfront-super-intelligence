@@ -33,6 +33,21 @@ def check(mode):
     return mode
 
 
+EVAL_SCRIPTS = frozenset({"ofsi/rl2/eval_big.py", "ofsi/rl2/eval_planner.py", "ofsi/rl2/compare_eval.py", "ofsi/rl2/duel.py",
+                          "ofsi/rl2/league.py", "ofsi/rl2/val_common.py"})
+
+
+def default_for(t):
+    """device_mode PAR DEFAUT a la soumission (comme 32f5d53) : `cpu` pour une tache `script` qui lance un script d'EVALUATION (EVAL_SCRIPTS) sans
+    device_mode, sans params.device (ou params.device=cpu) et sans demande de GPU (req.gpu / req.vram_gb) ; sinon None (placement historique inchange).
+    Sans cela, une eval script restait en « auto » : sur le GPU (bf16) sous Windows. Echappatoire : params.device="auto" garde l'ancien comportement."""
+    if t.get("device_mode") or t.get("kind") != "script": return None
+    p, req = t.get("params") or {}, t.get("req") or {}
+    if not isinstance(p, dict) or p.get("script") not in EVAL_SCRIPTS or p.get("device") not in (None, "", "cpu"): return None
+    if req.get("gpu") or float(req.get("vram_gb", 0) or 0) > 0: return None
+    return "cpu"
+
+
 def check_task(t):
     """Validation a la soumission : valeur connue ET coherente avec `req.gpu` / `params.device` (une contradiction est refusee, jamais resolue en silence)."""
     mode = check(t.get("device_mode"))

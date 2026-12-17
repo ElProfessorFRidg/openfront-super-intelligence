@@ -132,7 +132,32 @@ def route_report(app, req):
                 status=st, agent_from=str(b.get("from", ""))[:12], agent_to=str(b.get("to", ""))[:12],
                 message=f"{w['name'] if w else wid} : mise a jour de l'agent {st}" + (f" ({msg})" if msg else ""))
     if st == "committed": s.kv_set(f"agent.force.{wid}", None)
+    if st == "applied": s.kv_set(f"agent.pending.{wid}", {"t": time.time(), "from": str(b.get("from", ""))[:12], "to": str(b.get("to", ""))[:12]})
+    elif st in ("committed", "rolled_back", "failed"): s.kv_set(f"agent.pending.{wid}", None)
     return 200, {"ok": True}
+
+
+STUCK_S = 10 * 60
+
+
+def check_stuck(app, now=None):
+    """`applied` sans `committed` et machine muette depuis plus de 10 min : incident visible (une fois par mise a jour). Constat du 2026-12-17 : PC
+    passe en 3.3 a 17:23:46, plus jamais reconnecte, rien de signale. Revenue avec le nouvel agent (sans rapport) ou l'ancien : attente levee."""
+    s = app.store; now = time.time() if now is None else now; out = []
+    for r in s.q("SELECT k, v FROM kv WHERE k LIKE 'agent.pending.%'"):
+        p = L(r["v"], None); wid = r["k"][len("agent.pending."):]
+        if not isinstance(p, dict): continue
+        w = s.q1("SELECT name, agent, online, last_seen, revoked FROM workers WHERE id=?", (wid,))
+        if not w or w["revoked"]: s.kv_set(r["k"], None); continue
+        if p.get("to") and vkey(w["agent"]) >= vkey(p["to"]) and (w["last_seen"] or 0) > p["t"] + 5: s.kv_set(r["k"], None); continue   # revenue a jour
+        silent = now - max(float(p.get("t") or 0), float(w["last_seen"] or 0))
+        if silent > STUCK_S and not p.get("alerted"):
+            with s.tx() as db:
+                s.event(db, "agent_update_stuck", "error", worker=wid, attention=True, agent_from=p.get("from"), agent_to=p.get("to"), silent_min=int(silent // 60),
+                        message=f"{w['name']} : mise a jour de l'agent {p.get('from')} -> {p.get('to')} appliquee, puis plus aucune nouvelle depuis {int(silent // 60)} min "
+                                "(jamais confirmee). Verifier le PC : OFSI-Setup status, worker-data/agent_update.json ; le gardien restaure l'ancien agent apres 5 min (agent >= 3.4)")
+            s.kv_set(r["k"], {**p, "alerted": now}); out.append(wid)
+    return out
 
 
 # ------------------------------------------------------------------ agents anciens : tache script
@@ -162,6 +187,8 @@ def create_update_task(app, w, vid, target, why):
 def tick(app):
     if time.time() - _last_tick[0] < TICK_S: return
     _last_tick[0] = time.time(); s = app.store
+    try: check_stuck(app)
+    except Exception: pass
     vid, target = best(app)
     if not vid: return
     for w in s.q("SELECT id, name, agent, online, revoked, last_seen FROM workers WHERE revoked=0 AND online=1"):

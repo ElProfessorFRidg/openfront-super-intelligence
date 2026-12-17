@@ -13,7 +13,7 @@ from .store import Store, J, L, hash_token
 from .planner import Planner, _device_str as _dev
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B, slots as SL, device_mode as DM
-from . import realtime as RT, pilot, extensions as EXT, doorbell as DB
+from . import realtime as RT, pilot, extensions as EXT, doorbell as DB, ext_gph as GPH, instances as INST
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
@@ -97,6 +97,7 @@ class App:
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
         self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.throttle = Throttle(int(os.environ.get('OFSI_AUTH_FAIL_LIMIT', '10')), 60.0); self.stop = threading.Event(); self.broker = RT.Broker(self)
         self.bell = DB.Doorbell(); DB.install_triggers(self.store, self.bell)        # canal de controle instantane (POST /api/v1/worker/wait)
+        self.public_live = GPH.PublicLive(); self.instances = INST.Sessions()      # debit public (cache + limites) ; sessions simultanees d'une meme identite
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -119,6 +120,8 @@ class App:
                 try: pilot.tick(self)
                 except Exception: traceback.print_exc()
                 EXT.tick(self)
+                try: INST.tick(self)
+                except Exception: traceback.print_exc()
                 if self.private: 
                     try: self.private.sync()
                     except Exception: traceback.print_exc()
@@ -156,6 +159,7 @@ class App:
                  "SUM(t.cpu_seconds) cpu_s, SUM(t.gpu_seconds) gpu_s FROM experiments e LEFT JOIN tasks t ON t.experiment_id=e.id GROUP BY e.id ORDER BY e.created DESC")
         pub = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM publish GROUP BY status")}
         return {"t": time.time(), "workers": ws, "revoked_workers": revoked, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
+                "games": {**GPH.total(self), "online": sum(1 for w in ws if w["online"]), "busy": sum(1 for w in ws if w["task"])},
                 "experiments": exps, "storage": {"used_bytes": s.used_bytes(), "quota_bytes": s.quota},
                 "versions": q("SELECT id,commit_sha,status,created,notes FROM versions ORDER BY created DESC LIMIT 20"), "publish": pub,
                 "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "champion": (q("SELECT sha,experiment,compare_key,t FROM champions ORDER BY id DESC LIMIT 1") or [None])[0], "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
@@ -255,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Service-Worker-Allowed", "/"); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return self.wfile.write(b)
             if p == "/api/v1/stream" and method == "GET": return self._stream()
             ck = client_key(self)
+            if p == "/api/v1/public/live" and method == "GET": return self._public_live(ck)
             if p == "/api/v1/enroll" and method == "POST":
                 wait = app.throttle.blocked("enroll:" + ck)
                 if wait: self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d essais"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
@@ -334,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         if p == "/api/v1/worker/wait" and method == "POST": return self._wait(w)
         if p == "/api/v1/worker/hello" and method == "POST":
-            b = self._json()
+            b = self._json(); INST.seen(app, w["id"], b)
             with app.store.tx() as db:
                 if (b.get("agent") or "")[:40] != (w["agent"] or ""):         # nouvel agent : les echecs passes sur cette machine ne disent plus rien
                     app.planner.clear_exclusions(db, w["id"], f"agent {w['agent'] or '?'} -> {(b.get('agent') or '?')[:12]}")
@@ -351,23 +356,44 @@ class Handler(BaseHTTPRequestHandler):
             b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
             if isinstance(b.get("limits"), dict):                      # limites locales modifiees sans redemarrage (ex. `slots`) : appliquees avant l'attribution
                 with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            dup = INST.seen(app, w["id"], b, claim=True)
+            if dup: return self._send(200, {"task": None, "reason": dup, "duplicate_session": True})      # deuxieme session vivante de cette identite (STR-121)
             r = app.planner.claim(w["id"], b.get("live"))
+            INST.record_claim(app, w["id"], b, r)                          # bail <- agent, session (ou « session inconnue »), PID, installation
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
             b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
             if isinstance(b.get("limits"), dict):                      # mode modifie pendant une tache (tableau de bord) : limites a jour sans attendre un claim
                 with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            INST.seen(app, w["id"], b)
+            GPH.ingest_body(app, w["id"], b)                           # agent >= 3.4 : parties terminees (compte cumulatif par bail, jamais d'issue)
             r = app.planner.heartbeat(w["id"], b)
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
-            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b)
+            b = self._json(); GPH.ingest_body(app, w["id"], b); r = app.planner.complete(w["id"], b); self._post_complete(b)
             if r.get("accepted") and not r.get("idempotent_replay"): EXT.on_complete(app, b.get("task_id"), b)     # un resultat tardif REJETE ne declenche rien (audit)
+            if r.get("accepted") and not r.get("idempotent_replay"):
+                GPH.legacy_complete(app, w["id"], b)                       # agent ancien : parties d'une eval comptees a la fin
+                INST.record_result(app, w["id"], b)                        # resultat <- agent, session, PID, installation, calcul (device, dtype)
             return self._send(200, r)
         r = EXT.worker_dispatch(app, method, p, self._json() if method == "POST" else {}, w["id"])      # routes d'extension ouvertes aux workers (ex. resultat de diagnostic)
         if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})
+
+    def _public_live(self, ck):
+        """GET /api/v1/public/live : debit de parties public, SANS jeton. 404 sans OFSI_PUBLIC_LIVE=1 ; cache 10 s ; 429 au-dela des limites (IP, global).
+        Liste blanche stricte verifiee avant envoi (ext_gph.whitelist_violations)."""
+        app = self.app; pl = app.public_live
+        if not pl.enabled(): return self._send(404, {"error": "introuvable"})
+        if not pl.allow(ck):
+            self.send_response(429); b = b'{"error":"trop de requetes"}'; self.send_header("Retry-After", "60"); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+        body = pl.body(app)
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=10"); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers(); self.wfile.write(body)
 
     def _wait(self, w):
         """Long-polling du canal de controle (doorbell.py). Rend la main des qu'un ordre concerne ce PC (au plus `timeout` <= 25 s).
@@ -441,6 +467,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._send(200, app.planner.placement_options(m.group(1), retry=qs.get("retry") == ["1"], copy=qs.get("copy") == ["1"]))
             if p == "/api/v1/status": return self._send(200, app.status())
+            if p == "/api/v1/x/sessions": return self._send(200, INST.list_sessions(app, qs))
             if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
             if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
             if p == "/api/v1/private-store":

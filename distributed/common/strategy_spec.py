@@ -194,4 +194,4 @@ def validate_scenario(sc):
     return {"params": params, "agent_extra": dict(hand), "artificiel": art, "avertissements": warn, "parties": n, "cartes_source": src}
 
 
-BASE_PROTOCOL = {"maps": "train+heldout", "difficulties": "Easy,Medium", "bots": "8,12", "per": 1, "max_steps": 1500}      # protocole de base d'eval2 (controle d'oubli/regression)
+BASE_PROTOCOL = {"maps": "train+heldout", "difficulties": "Easy,Medium", "bots": "8,12", "per": 1, "max_steps": 6000}      # protocole de base d'eval2 (controle d'oubli/regression)

@@ -20,6 +20,7 @@ from distributed.worker import gpu_watch as GW
 from distributed.worker import device_check as DC
 from distributed.common import device_mode as DM
 from distributed.worker import power as PW
+from distributed.worker import update_guard as UG
 
 def gpu_visible(env, cuda, windows=None):
     """Un GPU CUDA est-il visible pour un processus lance avec `env` ? Variable absente = tout visible ; "-1" (ou une liste sans indice) = rien ;
@@ -40,9 +41,10 @@ def used_gpu_of(device, env, cuda):
     return gpu_visible(env, cuda)
 
 
+GAMES_EVERY_S = 15                                     # parties terminees : remontees a chaque changement, au plus toutes les 15 s
 LIVE_EVERY_S = 10                                       # spectateur en direct : au plus une image toutes les ~10 s
 RESTART_EXIT = 75                                      # code de sortie « redemarrez-moi » (le superviseur EXE traitait 0 comme un arret definitif)
-AGENT_VERSION = "3.3"                                  # 3.3 : canal de controle instantane (long-polling POST /api/v1/worker/wait : console, activation, pause/arret, ordres de tache en ~1 s ; repli silencieux sur le heartbeat si 404/5xx/reseau), sortie partielle de la console, bridage EcoQoS desactive (Windows) ; mode de calcul par tache (device_mode, PR #9) ; GPU masque par CUDA_VISIBLE_DEVICES=-1 (valeur NON vide : la valeur vide etait sans effet sous Windows) pour TOUTES les taches CPU, historiques comprises, + OFSI_DEVICE lu par les scripts ; sonde du peripherique au demarrage (classe config si un GPU reste visible en CPU) ; used_gpu juste ; materiel : modele exact du processeur, coeurs physiques sous Windows ; 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
+AGENT_VERSION = "3.4"                                  # 3.4 : parties terminees comptees par tache (sortie [k/N], fin d eval ; jamais d issue) et remontees (heartbeat, canal instantane) ; gardien de mise a jour independant du nouvel agent (update_guard) ; verrou d instance par configuration et par identite + identifiant de session ; 3.3 : canal de controle instantane (long-polling POST /api/v1/worker/wait : console, activation, pause/arret, ordres de tache en ~1 s ; repli silencieux sur le heartbeat si 404/5xx/reseau), sortie partielle de la console, bridage EcoQoS desactive (Windows) ; mode de calcul par tache (device_mode, PR #9) ; GPU masque par CUDA_VISIBLE_DEVICES=-1 (valeur NON vide : la valeur vide etait sans effet sous Windows) pour TOUTES les taches CPU, historiques comprises, + OFSI_DEVICE lu par les scripts ; sonde du peripherique au demarrage (classe config si un GPU reste visible en CPU) ; used_gpu juste ; materiel : modele exact du processeur, coeurs physiques sous Windows ; 3.2 : arret (fichier STOP) pris en compte pendant les attentes reseau ; 3.1 : surveillance GPU (GPU eteint / en veille / pilote installe apres l installation -> PyTorch CUDA installe en arriere-plan puis bascule automatique) ; 3.0 : console sans motif de porte derobee (pas de Bypass, code sur l entree standard) ; 2.9 : OFSI_FRACS/OFSI_SPAWNFEAT acceptes + profil verifie contre l'arch du checkpoint (classe config) ; 2.8 : console activable depuis l'interface (interrupteur de prod + code secret ; verrou local « never ») ; 2.7 : console a distance (opt-in LOCAL) ; 2.6 : utilisation processeur mesuree sous Windows (jauge « n/d ») ; 2.5 : mode et performances choisis depuis le tableau de bord (limits_want), profil effectif rapporte ; 2.4 : diagnostic du lancement (compte, session, comptes du PC) remonte au tableau de bord ; 2.3 : audit (instance du moteur suit les reparations du runtime, renommages reessayes, verrou des liens, rollback = relance) ; 2.2 : liens du moteur poses APRES le renommage de l'instance (jonctions absolues) ; 2.1 : proxy pour l'installation depuis le tableau de bord, etat reel du demarrage auto ; 2.0 : mise a jour automatique des installations EXE (agent/ superpose), code 75 = redemarrage ; 1.9 : liens npm du moteur sous Windows (jonctions) ; 1.8 : installation du runtime depuis le tableau de bord + statut `system`
 DEFAULTS = {"coordinator": "", "enroll_token": "", "name": platform.node()[:32] or "pc", "work_dir": "worker-data", "runtime_root": "", "python": "",
             "public_key": "", "allow_unsigned": False, "allow_remote_commands": False, "proxy": "", "reauth_poll_s": 30, "cafile": None, "heartbeat_s": 15, "poll_s": 20, "instant_control": True, "disable_ecoqos": True, "ckpt_upload_every_s": 120, "cache_gb": 10,
             "keep_versions": 3, "limits": {"max_cores": None, "max_ram_gb": None, "use_gpu": True, "allowed_kinds": None, "max_task_hours": None,
@@ -95,6 +97,9 @@ class Worker:
         self.rt = RR.RemoteInstall(self, logf=log)                         # installation du runtime demandee depuis le tableau de bord
         self.gw = GW.GpuWatch(self, logf=log)                               # GPU apparu apres l'installation (eteint, veille, pilote) : bascule automatique
         self._wake = threading.Condition(); self._wake_gen = 0; self._rclock = threading.RLock(); self.ctl_state = "off"   # canal de controle instantane
+        self.prev_session = None                                            # session du processus precedent sur CE dossier (relais, pas un doublon)
+        self.instance = uuid.uuid4().hex[:16]                               # session de CE processus : le coordinateur detecte deux sessions simultanees d'une identite
+        self._games_push = True                                             # POST /api/v1/worker/games (canal instantane) ; False apres un 404 (coordinateur ancien)
 
     def _build_routes(self):
         """Routes reseau essayees dans l'ordre : proxy explicite seul ; sinon proxy du systeme (Windows : reglages Internet, PAC, WPAD) puis DERNIER proxy qui a
@@ -184,6 +189,7 @@ class Worker:
                 else: err = e
             except OSError as e:
                 err = e; self._route_failed()
+            if not (isinstance(err, HTTPError) and err.code == 401): UG.probe(self.base, "reseau")      # mise a jour en attente : le nouvel agent tourne, le coordinateur manque
             n += 1
             if retries is not None and n > retries: raise err
             auth = isinstance(err, HTTPError) and err.code == 401
@@ -215,6 +221,14 @@ class Worker:
         self.state.update(worker_id=r["worker_id"], token=r["token"]); self.save_state(); self.client.token = r["token"]
         log(f"machine enregistree : {r['worker_id']}")
 
+    def identity_lock(self):
+        """Premier demarrage (identite obtenue a l'enrolement) : prend aussi le verrou d'identite ; deja tenu -> arret propre (code 3)."""
+        cfgp = getattr(self, "_cfgp", None)
+        if cfgp is None or getattr(self, "_id_locked", False): return
+        held = instance_locks(cfgp, self, only_identity=True)
+        if isinstance(held, str): log(held); self.stop_evt.set(); raise SystemExit(3)
+        self._locks = list(getattr(self, "_locks", None) or []) + held; self._id_locked = True
+
     def limits(self):
         lim = dict(self.cfg["limits"]); f = self.base / "limits.json"
         if f.exists():
@@ -224,12 +238,13 @@ class Worker:
 
     def hello(self, restarted, rescued=None):
         self._sent_limits = self.limits()
-        body = {"hw": self.hw, "agent": AGENT_VERSION, "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
+        body = {"hw": self.hw, **self.session_fields(), "restarted": restarted, "limits": self._sent_limits, "autostart": self.check_autostart(True)}
         if rescued: body["rescued"] = rescued
         try: body["deploy"] = DEP.collect(self.base)       # champ optionnel : un coordinateur ancien l'ignore
         except Exception: pass
         try: body["system"] = RR.system_report(self); self.rt.last_system = time.time()     # statut reel (runtime, moteur, GPU/pilote, demarrage auto, lancement)
         except Exception as e: log(f"statut systeme non calcule : {type(e).__name__}")
+        UG.probe(self.base, "hello")
         r = self.call(self.client.post, "/api/v1/worker/hello", body)
         self.server_paused = r.get("paused", False); self.apply_autostart(r.get("autostart_want"))
         done = AU.commit(self.base)                                   # le nouvel agent a joint le coordinateur : mise a jour definitive
@@ -259,12 +274,37 @@ class Worker:
             self._au_failed.add(key); log(f"mise a jour de l'agent en echec : {type(e).__name__}: {e}"); self.agent_report("failed", AGENT_VERSION, req.get("agent"), f"{type(e).__name__}: {e}"); return False
         if not rep.get("ok") or rep.get("skipped"):
             self._au_failed.add(key); self.agent_report("skipped" if rep.get("ok") else "failed", AGENT_VERSION, req.get("agent"), rep.get("reason", "")); log(f"mise a jour de l'agent : {rep.get('reason')}"); return False
+        self.spawn_update_guard()
         self.agent_report("applied", rep["from"], rep["to"]); return True
 
+    def spawn_update_guard(self):
+        """Gardien DETACHE (update_guard.py de CET agent, eprouve, copie dans worker-data/agent_guard/) : sans confirmation du nouvel agent dans les
+        5 min (import impossible, blocage avant hello, sortie en code 2, lanceur passe en « fatal »...), il restaure l'ancien agent et relance."""
+        try:
+            frozen = bool(getattr(sys, "frozen", False)); pkg = self.pkg.resolve()
+            py = self.python if frozen else sys.executable                    # EXE : l'EXE ne sait pas executer un .py ; le Python du runtime, si.
+            if frozen: relaunch = [sys.executable, "start", "--home", str(pkg)]
+            elif os.name == "nt" and (pkg / "START_WORKER.bat").is_file(): relaunch = ["cmd.exe", "/c", "start", "OFSI worker", "/min", str(pkg / "START_WORKER.bat")]
+            elif (pkg / "start_worker.sh").is_file(): relaunch = ["/bin/sh", str(pkg / "start_worker.sh")]
+            else: relaunch = None
+            p = UG.spawn_watchdog(self.base, AU.agent_root(self.pkg), py, relaunch=relaunch, relaunch_cwd=str(pkg),
+                                  stop_markers=[str(self.base / "STOPPED"), str(pkg / "supervisor" / "manual_stop")], supervisor_dir=str(pkg / "supervisor") if frozen else None)
+            log("gardien de mise a jour lance (retour arriere automatique sans confirmation du nouvel agent)" if p else "gardien de mise a jour non lance (pas de Python separe) : garde du superviseur seule")
+        except Exception as e: log(f"gardien de mise a jour non lance : {type(e).__name__}: {e}")
+
     # ------------------------------------------------------------------ demarrage automatique / commandes depuis l'interface
+    def session_fields(self):
+        """Tracabilite (STR-121) : version de l'agent, session (tiree au demarrage), session precedente de ce dossier, PID, empreinte de l'installation
+        (chemin de l'EXE ou du paquet, hache : aucun nom d'utilisateur). Joints au hello, a chaque claim et a chaque resultat."""
+        if not hasattr(self, "_install_fp"):
+            import hashlib
+            where = sys.executable if getattr(sys, "frozen", False) else str(pathlib.Path(__file__).resolve().parents[2])
+            self._install_fp = hashlib.sha256(os.path.normcase(where).encode("utf-8", "replace")).hexdigest()[:16]
+        return {"agent": AGENT_VERSION, "session": self.instance, "prev_session": self.prev_session, "pid": os.getpid(), "install": self._install_fp}
+
     def claim_body(self):
         """Corps de claim : `limits` n'est joint que s'il a change depuis le dernier envoi (limits.json modifie sans redemarrage, ex. `slots`) : le coordinateur applique la meme capacite."""
-        body = {"live": HW.live(self.base), "autostart": self.check_autostart()}; lim = self.limits()
+        body = {**self.session_fields(), "live": HW.live(self.base), "autostart": self.check_autostart()}; lim = self.limits()
         with self._slock:
             if lim != getattr(self, "_sent_limits", None): body["limits"] = lim; self._sent_limits = lim
         return body
@@ -611,6 +651,7 @@ class Worker:
             else: run.build(init_path=init_path, resume=bool(task.get("resume_sha")))
             log("commande :", " ".join(map(str, run.steps[0])), f"(+{len(run.steps) - 1} etape(s) ensuite)" if len(run.steps) > 1 else "", "| profil :", json.dumps(task.get("env") or {}))
             run.start(); self._unthrottle(run); last_eco = time.time(); hb_gen = self._wake_gen; last_row = {}; last_plog = 0; last_hb = 0; last_ck_up = time.time() if task.get("resume_sha") else 0; pending_rows = []; live_on = False; last_live = 0
+            g_last = None; g_sent = 0.0                                       # parties terminees : derniere valeur remontee, heure de l'envoi
             while True:
                 rc = run.poll(); done = rc is not None
                 if live_on and not done and time.time() - last_live >= LIVE_EVERY_S:      # envoi SEPARE du heartbeat : au plus 1 image / ~10 s, <= 16 Ko, derniere image seulement
@@ -618,6 +659,10 @@ class Worker:
                     if fr:
                         try: self.call(self.client.post, "/api/v1/worker/live/frame", {"task_id": tid, "lease_id": task["lease_id"], "live": fr}, retries=0)
                         except Exception as e: log(f"image de direct non envoyee ({e}) : sans consequence")
+                gs = self._games_of(run)
+                if gs is not None and gs != g_last and time.time() - g_sent >= GAMES_EVERY_S:      # a chaque changement, au plus toutes les 15 s
+                    g_sent = time.time(); g_last = gs
+                    if not (self.ctl_state == "ok" and self.push_games(task, gs)): hb_gen = -1             # sans canal instantane : heartbeat tout de suite
                 rows = run.new_metrics(); pending_rows += rows
                 if rows: last_row = rows[-1]
                 if not done and time.time() - last_eco >= 20: last_eco = time.time(); self._unthrottle(run)      # moteurs node.exe / python.exe lances depuis
@@ -641,7 +686,8 @@ class Worker:
                     if prog and time.time() - last_plog > 30:
                         last_plog = time.time(); log(f"{tid} :", ", ".join(f"{k}={round(v, 4) if isinstance(v, float) else v}" for k, v in list(prog.items())[:7]))
                     body = {"task_id": tid, "lease_id": task["lease_id"], "progress": prog, "metrics": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in pending_rows[-50:]],
-                            "checkpoint_sha": ck_sha, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta(), **({"device": device} if device else {})}
+                            "checkpoint_sha": ck_sha, "session": self.instance, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta(), **({"device": device} if device else {}), **({"games": gs} if gs is not None else {})}
+                    if gs is not None: g_last = gs; g_sent = time.time()
                     try:
                         r = self.call(self.client.post, "/api/v1/worker/heartbeat", body, retries=2); pending_rows = []; last_hb = time.time()
                         cmd = r.get("task_command") or ""
@@ -695,14 +741,33 @@ class Worker:
                 "exit_code": rc, "error_class": env_err if isinstance(env_err, str) else ("env" if env_err else ""), "checkpoint_sha": uploaded_ck, "artifacts": arts, "elapsed_s": round(time.time() - t0, 1),
                 "used_gpu": used_gpu_of(device, run.env if run else None, self.hw.get("cuda")), "requeue": requeue,
                 "metrics_tail": [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in (run.new_metrics() if run else [])][-20:]}
+        fg = self._games_of(run)
+        if fg is not None: body["games"] = {**fg, "running": 0}                  # dernier compte (rien ne se perd entre deux heartbeats)
         final = {k: v for k, v in (locals().get("last_row") or {}).items() if not isinstance(v, (list, dict))}
         if final: final["step"] = final.get("update", final.get("step", 0)); body["progress"] = final       # derniere progression REELLE (et non celle du dernier heartbeat)
         if device: body["device"] = device
+        body.update(self.session_fields())                                 # tracabilite du resultat (STR-121)
+        if device: body["calcul"] = {"device": device.split(" ")[0], **({"dtype": "fp32"} if device == "cpu" else {})}
         (self.base / "outbox" / f"{body['result_id']}.json").write_text(json.dumps(body))
         self._unmark(task, slot); self.send_outbox()
         if outcome == "succeeded" and run: shutil.rmtree(run.rd, ignore_errors=True)              # disque : les sorties sont sur le coordinateur
         elif slot is not None and run and outcome in ("suspended", "cancelled"): shutil.rmtree(run.rd, ignore_errors=True)   # multi-slots : dossier PAR tentative ; la reprise part du checkpoint du coordinateur
         log(f"{tag}tache {tid} : {outcome}" + (f" ({(result or {}).get('summary', '')})" if result else ""))
+
+    @staticmethod
+    def _games_of(run):
+        try: return run.games() if run is not None and hasattr(run, "games") else None
+        except Exception: return None                                     # le comptage ne doit jamais gener la tache
+
+    def push_games(self, task, gs):
+        """Parties terminees par le canal instantane (POST /api/v1/worker/games, leger). False si indisponible (404 = coordinateur ancien : plus essaye)."""
+        if not self._games_push: return False
+        try:
+            self.call(self.client.post, "/api/v1/worker/games", {"games": [{"task_id": task["id"], "lease_id": task["lease_id"], **gs}]}, retries=0); return True
+        except HTTPError as e:
+            if e.code == 404: self._games_push = False
+            return False
+        except Exception: return False
 
     def _unthrottle(self, run):
         """Windows : retire le bridage d'energie EcoQoS de l'arbre de processus de la tache (moteurs lances en arriere-plan bridees a ~1/3 de coeur
@@ -732,7 +797,7 @@ class Worker:
         for stale in ("STOP", "STOPPED"): (self.base / stale).unlink(missing_ok=True)       # reliquat d'un arret precedent : ne doit pas arreter ce demarrage
         self.stopped_on_request = False
         threading.Thread(target=self._watch_stop_file, daemon=True).start()               # STOP honore aussi pendant une attente reseau (superviseur EXE, STOP_WORKER.bat)
-        self.enroll(); restarted = self.busy()
+        self.enroll(); self.identity_lock(); restarted = self.busy()
         rescued = []
         if restarted:
             try: rescued = self.rescue_checkpoints()
@@ -754,7 +819,7 @@ class Worker:
             if why or self.server_paused:
                 if idle_logged != why: log(f"en pause : {why or 'demandee par le coordinateur'}"); idle_logged = why
                 try:
-                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
+                    r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"session": self.instance, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
                     self.server_paused = r.get("command") == "pause"
                     if self.on_command(r): break
                 except (OSError, HTTPError): pass
@@ -813,7 +878,7 @@ class Worker:
                     if time.time() - last_hb >= self.cfg["poll_s"] or hb_gen != self._wake_gen:
                         last_hb = time.time(); hb_gen = self._wake_gen
                         try:
-                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
+                            r = self.call(self.client.post, "/api/v1/worker/heartbeat", {"session": self.instance, "live": HW.live(self.base), "autostart": self.check_autostart(), **self._lim_delta()}, retries=1)
                             self.server_paused = r.get("command") == "pause"; self.on_command(r)
                         except (OSError, HTTPError, Fatal): pass
                 else: idle_logged = ""
@@ -867,6 +932,39 @@ def acquire_lock(path):
         return f
     except OSError:
         f.close(); return None
+
+
+def instance_keys(cfgp, w):
+    """Cles d'instance unique, INDEPENDANTES du dossier de donnees : fichier de configuration (chemin reel) et identite (coordinateur + machine).
+    Constat du 2026-12-17 : 4 workers (4 OFSI-Setup.exe differents, meme worker.json, meme identite w_...) tournaient en meme temps."""
+    import hashlib
+    cp = str(pathlib.Path(cfgp).resolve()); cp = cp.lower() if os.name == "nt" else cp
+    keys = {"configuration " + cp: "cfg-" + hashlib.sha256(cp.encode()).hexdigest()[:24]}
+    ident = w.state.get("worker_id")
+    if ident:
+        k = (str(w.cfg.get("coordinator") or "").rstrip("/").lower() + "|" + str(ident))
+        keys["identite " + str(ident)] = "id-" + hashlib.sha256(k.encode()).hexdigest()[:24]
+    return keys
+
+
+def instance_locks(cfgp, w, lock_dir=None, only_identity=False):
+    """Prend les verrous d'instance (dossier temporaire du compte, partage par tous les EXE et lanceurs). Retourne la liste des fichiers tenus (a garder
+    ouverts) ou un message d'erreur clair si l'un est deja tenu par un autre worker."""
+    import tempfile
+    d = pathlib.Path(lock_dir or os.environ.get("OFSI_INSTANCE_LOCK_DIR") or tempfile.gettempdir()) / "ofsi-worker-locks"
+    try: d.mkdir(parents=True, exist_ok=True)
+    except OSError: return []
+    held = []
+    for what, name in instance_keys(cfgp, w).items():
+        if only_identity and not what.startswith("identite"): continue
+        try: f = acquire_lock(d / (name + ".lock"))
+        except OSError: continue                                                # dossier temporaire inutilisable : verrou du dossier de donnees seul
+        if f is None:
+            for x in held: x.close()
+            return (f"un autre worker tourne deja avec la meme {what.split(' ')[0]} ({what.split(' ', 1)[1]}) : celui-ci s'arrete. "
+                    "Un seul worker par identite : arreter l'autre (OFSI-Setup stop, STOP_WORKER.bat) ou fermer sa fenetre")
+        held.append(f)
+    return held
 
 
 def extended_path(p, nt=None):
@@ -1031,9 +1129,17 @@ def main():
             except (ValueError, OSError): pass
     lock = acquire_lock(w.base / "worker.lock")
     if lock is None: log("un worker tourne deja avec ce dossier (demarrage automatique ?) : celui-ci s'arrete"); sys.exit(3)
+    held = instance_locks(cfgp, w)                                             # meme worker.json / meme identite lances depuis un AUTRE dossier ou un autre EXE
+    if isinstance(held, str): log(held); sys.exit(3)
+    w._cfgp, w._locks, w._id_locked = cfgp, held, bool(w.state.get("worker_id"))
     (w.base / "worker.pid").write_text(str(os.getpid()))
+    try: w.prev_session = json.loads((w.base / "session.json").read_text()).get("session") or None      # relais d'une session precedente de CE dossier
+    except (OSError, ValueError, AttributeError): w.prev_session = None
+    try: (w.base / "session.json").write_text(json.dumps({"session": w.instance, "pid": os.getpid(), "t": time.time()}))
+    except OSError: pass
     state, pend = AU.on_start(AU.agent_root(w.pkg), w.base)                    # nouvel agent qui echoue en boucle -> ancien restaure, redemarrage par le lanceur
     if state == "rollback": log(f"RETOUR ARRIERE : le nouvel agent {pend.get('to')} a echoue {pend.get('attempts', 0) - 1} fois au demarrage ; agent {pend.get('from')} restaure, redemarrage"); sys.exit(RESTART_EXIT)
+    UG.probe(w.base, "demarrage")
     if pend: log(f"premier(s) demarrage(s) du nouvel agent {AGENT_VERSION} (essai {pend['attempts']}/{AU.MAX_START_ATTEMPTS}, ancien : {pend.get('from')})")
     try: w.run(once=a.once, max_tasks=a.max_tasks)
     except Fatal as e:
