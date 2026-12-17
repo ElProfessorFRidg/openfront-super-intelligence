@@ -194,6 +194,11 @@ fournir de faux résultats) : révoquez-le au moindre doute ; la promotion d'un 
    *Mettre en pause / Reprendre* (le worker reste vivant et joignable : réversible à distance, c'est le bon « interrupteur »), *Redémarrer le worker* (arrêt propre puis relance par le lanceur après ~30 s),
    *Arrêter le worker*, *Activer / Désactiver le démarrage auto*, *Annuler la demande*, *Limites*, *Révoquer / Réautoriser*. API : `POST /api/v1/workers/<id>/control`
    `{"action": "pause|resume|restart|stop|autostart_on|autostart_off|autostart_cancel|revoke|allow|limits|canary|rename"}` (`rename` : `value` = nouveau nom affiché, 60 caractères max ; l'identifiant et le jeton ne changent pas).
+   **Canal de contrôle instantané (agent ≥ 3.3)** — le worker garde en permanence une requête `POST /api/v1/worker/wait` ouverte (long-polling ≤ 25 s, thread à part,
+   même jeton et même proxy que le reste) : console à distance, activation de la console, pause/arrêt/redémarrage et ordres sur sa tâche (annulation, suspension) arrivent en ~0,1 s
+   au lieu de 15–45 s ; la sortie d'une commande longue remonte en continu (`POST /api/v1/worker/rcmd/progress`). Repli automatique : coordinateur ancien (404), proxy qui coupe,
+   ou `OFSI_INSTANT_CONTROL=0` côté serveur → heartbeat habituel. Une attente par PC, `OFSI_WAIT_MAX` (200) au total. Désactivable sur un PC : `"instant_control": false` dans worker.json.
+   Windows : le worker retire aussi le bridage d'énergie EcoQoS de lui-même et des processus de ses tâches (`"disable_ecoqos": false` pour le garder).
    Tableau de bord unique (`coordinator/web/`, l'ancienne console `console.js`/`ui.html` est retirée) : menu « ⋯ » de chaque machine (pause, redémarrage, arrêt, démarrage auto, limites, **renommer**, **mode canari**, révocation) ;
    Administration → **Interventions** (liste des alertes avec acquittement unitaire ou global), **Expériences** (pause, **priorité**, **annulation**) ; tiroir d'une tâche → **Version du code…** (re-pointer une tâche non en cours après un correctif, ou « dernière approuvée »).
    Le démarrage automatique est un **état voulu durable** : le coordinateur le redemande à chaque appel du worker tant que l'état rapporté diffère (PC hors ligne = appliqué à sa reconnexion) ;

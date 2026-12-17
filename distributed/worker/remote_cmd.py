@@ -48,20 +48,28 @@ def _cmd(kind, code, w):
 
 
 class RemoteCmd:
+    PROGRESS_EVERY_S = 1.0
+
     def __init__(self, worker, log=print):
-        self.w = worker; self.log = log; self.thread = None; self.seen = set()
+        self.w = worker; self.log = log; self.thread = None; self.seen = set(); self.lock = threading.Lock(); self.progress_ok = True
 
     @property
     def running(self): return bool(self.thread and self.thread.is_alive())
 
     def start(self, req):
-        """req = {id, kind, code, timeout}. Refuse (avec rapport) si non autorise, deja en cours ou deja vu."""
-        if not isinstance(req, dict) or not req.get("id") or req["id"] in self.seen: return False
-        self.seen.add(req["id"])
-        if not allowed(self.w): return self._report(req, {"status": "refused", "output": "commandes a distance DESACTIVEES sur ce PC (activer sur le PC : OFSI-Setup remote-commands on)"})
-        if self.running: return self._report(req, {"status": "refused", "output": "une autre commande est en cours"})
-        if getattr(self.w, "rt", None) is not None and self.w.rt.running: return self._report(req, {"status": "refused", "output": "installation du moteur en cours"})
-        self.thread = threading.Thread(target=self._run, args=(req,), daemon=True); self.thread.start(); return True
+        """req = {id, kind, code, timeout}. Refuse (avec rapport) si non autorise, deja en cours ou deja vu. Appelable depuis deux threads (heartbeat et
+        canal instantane) : la verification « deja vu » et le lancement sont atomiques."""
+        if not isinstance(req, dict) or not req.get("id"): return False
+        with self.lock:
+            if req["id"] in self.seen: return False
+            self.seen.add(req["id"])
+            if not allowed(self.w): refuse = "commandes a distance DESACTIVEES sur ce PC (activer sur le PC : OFSI-Setup remote-commands on)"
+            elif self.running: refuse = "une autre commande est en cours"
+            elif getattr(self.w, "rt", None) is not None and self.w.rt.running: refuse = "installation du moteur en cours"
+            else:
+                refuse = None; self.thread = threading.Thread(target=self._run, args=(req,), daemon=True); self.thread.start()
+        if refuse: return self._report(req, {"status": "refused", "output": refuse})
+        return True
 
     def _run(self, req):
         kind = req.get("kind", ""); code = str(req.get("code", ""))[:20000]; to = max(1, min(MAX_TIMEOUT, int(req.get("timeout") or 120)))
@@ -69,14 +77,51 @@ class RemoteCmd:
         t0 = time.time(); res = {"status": "error", "output": "", "exit_code": None}
         try:
             argv, inp = _cmd(kind, code, self.w)
-            p = subprocess.run(argv, capture_output=True, timeout=to, cwd=str(self.w.pkg), **({"input": (inp + "\n").encode("utf-8")} if inp is not None else {"stdin": subprocess.DEVNULL}), **hidden_kwargs())
-            out = (p.stdout or b"") + (b"\n--- stderr ---\n" + p.stderr if p.stderr else b"")
-            res = {"status": "done", "exit_code": p.returncode, "output": out[-MAX_OUT:].decode("utf-8", "replace") if len(out) > MAX_OUT else out.decode("utf-8", "replace"), "truncated": len(out) > MAX_OUT}
-        except subprocess.TimeoutExpired as e:
-            res = {"status": "timeout", "output": ((e.stdout or b"")[-MAX_OUT:]).decode("utf-8", "replace") + f"\n[arret : plus de {to} s]"}
+            res = self._exec(req, argv, inp, to, t0)
         except Exception as e: res = {"status": "error", "output": f"{type(e).__name__}: {e}"}
         res["seconds"] = round(time.time() - t0, 2); self.log(f"commande a distance {req['id']} : {res['status']} (code {res.get('exit_code')}, {res['seconds']} s)")
         self._report(req, res)
+
+    def _exec(self, req, argv, inp, to, t0):
+        """Comme subprocess.run(capture_output, timeout) mais lit la sortie AU FIL DE L'EAU : une sortie partielle est envoyee toutes les ~1 s
+        (POST /api/v1/worker/rcmd/progress ; abandonne sans bruit si le coordinateur ne la connait pas). Sortie bornee (64 Kio, fin conservee)."""
+        p = subprocess.Popen(argv, cwd=str(self.w.pkg), stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **hidden_kwargs())
+        bufs = {"out": bytearray(), "err": bytearray()}; blk = threading.Lock(); total = {"n": 0}
+        def pump(stream, key):
+            try:
+                for chunk in iter(lambda: stream.read1(8192) if hasattr(stream, "read1") else stream.read(8192), b""):
+                    with blk:
+                        b = bufs[key]; b += chunk; total["n"] += len(chunk)
+                        if len(b) > MAX_OUT: del b[:len(b) - MAX_OUT]
+            except (OSError, ValueError): pass
+        rd = [threading.Thread(target=pump, args=(p.stdout, "out"), daemon=True), threading.Thread(target=pump, args=(p.stderr, "err"), daemon=True)]
+        for t in rd: t.start()
+        if inp is not None:
+            def feed():
+                try: p.stdin.write((inp + "\n").encode("utf-8")); p.stdin.close()
+                except (OSError, ValueError): pass
+            threading.Thread(target=feed, daemon=True).start()
+        def text():
+            with blk: out = bytes(bufs["out"]) + (b"\n--- stderr ---\n" + bytes(bufs["err"]) if bufs["err"] else b""); n = total["n"]
+            return out[-MAX_OUT:].decode("utf-8", "replace"), n > MAX_OUT
+        last_sent = None; last_t = time.time(); timed_out = False
+        while True:
+            try: p.wait(timeout=0.2); break
+            except subprocess.TimeoutExpired: pass
+            if time.time() - t0 > to: timed_out = True; p.kill(); p.wait(); break
+            if self.progress_ok and time.time() - last_t >= self.PROGRESS_EVERY_S:
+                last_t = time.time(); cur = text()[0]
+                if cur != last_sent: last_sent = cur; self._progress(req, cur, time.time() - t0)
+        end = time.time() + (2 if timed_out else 5)                       # un petit-enfant qui garde la sortie ouverte ne bloque pas le rapport
+        for t in rd: t.join(max(0.0, end - time.time()))
+        out, trunc = text()
+        if timed_out: return {"status": "timeout", "output": out + f"\n[arret : plus de {to} s]"}
+        return {"status": "done", "exit_code": p.returncode, "output": out, "truncated": trunc}
+
+    def _progress(self, req, output, seconds):
+        try: self.w.client.post("/api/v1/worker/rcmd/progress", {"id": req["id"], "output": output, "seconds": round(seconds, 1)})
+        except Exception as e:
+            if getattr(e, "code", None) == 404 and "commande inconnue" not in str(e): self.progress_ok = False      # coordinateur sans sortie partielle
 
     def _report(self, req, res):
         for _ in range(3):

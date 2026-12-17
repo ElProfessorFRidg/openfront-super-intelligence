@@ -13,7 +13,7 @@ from .store import Store, J, L, hash_token
 from .planner import Planner, _device_str as _dev
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B, slots as SL, device_mode as DM
-from . import realtime as RT, pilot, extensions as EXT
+from . import realtime as RT, pilot, extensions as EXT, doorbell as DB
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
@@ -96,6 +96,7 @@ class App:
             with self.store.tx() as db: self.store.event(db, "schema_migrated", "warning", attention=True, **self.store.migration_snapshot, rollback="restaurer ce fichier avec l'ancienne version du coordinateur")
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
         self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.throttle = Throttle(int(os.environ.get('OFSI_AUTH_FAIL_LIMIT', '10')), 60.0); self.stop = threading.Event(); self.broker = RT.Broker(self)
+        self.bell = DB.Doorbell(); DB.install_triggers(self.store, self.bell)        # canal de controle instantane (POST /api/v1/worker/wait)
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -331,6 +332,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _worker(self, method, p, w):
         app = self.app
+        if p == "/api/v1/worker/wait" and method == "POST": return self._wait(w)
         if p == "/api/v1/worker/hello" and method == "POST":
             b = self._json()
             with app.store.tx() as db:
@@ -367,6 +369,35 @@ class Handler(BaseHTTPRequestHandler):
         if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})
 
+    def _wait(self, w):
+        """Long-polling du canal de controle (doorbell.py). Rend la main des qu'un ordre concerne ce PC (au plus `timeout` <= 25 s).
+        Porte directement la commande de console / l'activation (ext_rcmd.wait_payload, meme verrou et meme marquage « sent » que le heartbeat :
+        jamais livree deux fois) ; `wake: true` = faire un heartbeat/claim tout de suite pour le reste."""
+        app = self.app; b = self._json(); wid = w["id"]
+        if not DB.enabled(): return self._send(404, {"error": "canal instantane desactive (OFSI_INSTANT_CONTROL=0)"})
+        try: to = max(1.0, min(DB.WAIT_S, float(b.get("timeout") or DB.WAIT_S)))
+        except (TypeError, ValueError): to = DB.WAIT_S
+        from . import ext_rcmd
+        r = {"wait_s": DB.WAIT_S}; ext_rcmd.wait_payload(app, wid, r)
+        if "remote_cmd" in r or "rcmd_enable" in r:
+            r.update(wake=True, gen=app.bell.mark(wid)); return self._send(200, r)
+        if not b.get("since"): return self._send(200, {**r, "gen": app.bell.mark(wid), "wake": False})     # poignee de main : marque courante, sans attendre
+        st, gen = app.bell.wait(wid, b.get("since"), to, app.stop)
+        if st == "busy": return self._send(503, {"error": "trop de PC en attente sur le canal instantane : heartbeat seul", "retry_s": 60})
+        r["gen"] = gen; r["wake"] = st == "wake"
+        if st == "superseded": r["superseded"] = True
+        if st == "wake": ext_rcmd.wait_payload(app, wid, r)
+        try: return self._send(200, r)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):           # PC parti (arret, proxy qui coupe) pendant l'attente : rien a journaliser
+            self.close_connection = True                                       # une commande deja marquee « sent » est renvoyee par le heartbeat apres 60 s
+
+    def _ring_targets(self, p, b):
+        ids = [x for x in p.split("/") if x]
+        if isinstance(b, dict):
+            for k in ("worker", "worker_id", "workers", "machine"):
+                v = b.get(k); ids += v if isinstance(v, list) else [v]
+        self.app.bell.ring_known([x for x in ids if isinstance(x, str)][:64])
+
     def _post_complete(self, b):
         """Selftest d'une version canari : succes -> version approuvee (deploiement progressif) ; echec definitif -> revoquee (rollback automatique)."""
         app = self.app; t = app.store.q1("SELECT id,kind,status,resolved,result,error_class FROM tasks WHERE id=?", (b.get("task_id"),))
@@ -391,8 +422,11 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app; s = app.store
         if p == "/api/v1/extensions" and method == "GET": return self._send(200, {"pages": EXT.pages()})
         if p.startswith("/api/v1/x/"):                              # routes des extensions (ext_*.py)
-            r = EXT.dispatch(app, method, p, qs, self._json() if method == "POST" else {}, role)
-            if r is not None: return self._send(r[0], r[1])
+            b = self._json() if method == "POST" else {}
+            r = EXT.dispatch(app, method, p, qs, b, role)
+            if r is not None:
+                if method == "POST" and r[0] < 400: self._ring_targets(p, b)       # console, performances, installation, diagnostic... : le PC vise est prevenu tout de suite
+                return self._send(r[0], r[1])
         if method == "GET":
             if p == "/api/v1/console":
                 checkpoints = s.q("SELECT sha,name,task_id FROM artifacts WHERE kind='checkpoint' ORDER BY created DESC LIMIT 50")
@@ -498,6 +532,7 @@ class Handler(BaseHTTPRequestHandler):
                 else: raise ValueError("action inconnue")
                 s.event(db, "worker_control", worker=wid, action=act, value=b.get("value"))
             if act == "revoke": app.planner.worker_restarted(wid)
+            app.bell.ring_known([wid])                                 # limites, demarrage auto... : appliques au prochain heartbeat, provoque tout de suite
             return self._send(200, {"ok": True})
         if p == "/api/v1/enroll-tokens" and method == "POST":
             return self._send(200, {"enroll_token": s.create_enroll(b.get("label", ""), float(b.get("ttl_h", 0)), int(b.get("uses", 0)), bool(b.get("canary")))})

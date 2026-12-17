@@ -196,7 +196,7 @@ export async function consoleDialog(id) {
     <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px;gap:8px;flex-wrap:wrap"><h3>Historique</h3><button class="btn sm" type="button" data-copy="all" data-k="rcc-all">Copier tout l’historique</button></div><div id="rh">${hist(V)}</div>` });
   const f = d.el.querySelector('#rc'); f.querySelector('[data-x]').onclick = d.close; let alive = true, timer = null; d.onClose = () => { alive = false; clearTimeout(timer) };
   let cur = V;
-  const poll = async () => { if (!alive) return; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); cur = v; paint(d.el.querySelector('#rh'), hist(v)) } catch { } timer = setTimeout(poll, 2500) };
+  const poll = async () => { if (!alive) return; let busy = false; try { const v = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)); cur = v; busy = (v.history || []).some(c => ['pending', 'sent', 'running'].includes(c.status)); paint(d.el.querySelector('#rh'), hist(v)) } catch { } timer = setTimeout(poll, busy ? 800 : 2500) };   /* commande en cours : sortie partielle suivie de pres */
   d.el.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-copy]'); if (!b || b.disabled) return;
     const k = b.dataset.copy, c = (cur.history || []).find(x => x.id === b.dataset.rcid);
