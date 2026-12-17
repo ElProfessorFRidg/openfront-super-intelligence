@@ -10,9 +10,9 @@ import argparse, base64, hashlib, hmac, json, os, re, select, ssl, sys, threadin
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
-from .planner import Planner
+from .planner import Planner, _device_str as _dev
 from .manual import PRESETS, REQUIREMENTS, task_from_form
-from ..common import bundle as B, slots as SL
+from ..common import bundle as B, slots as SL, device_mode as DM
 from . import realtime as RT, pilot, extensions as EXT
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
@@ -168,6 +168,8 @@ class App:
         for r in rows:
             for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "progress", "best", "resolved", "result", "excluded", "placement", "env"): r[k] = L(r[k])
             r.pop("fingerprint", None)
+            # device_mode : '' = historique ; device_mode_effective = mode declare, ou EQUIVALENT derive de req.gpu / params.device (affichage seulement)
+            r["device_mode_effective"] = r.get("device_mode") or DM.legacy_mode(r["kind"], r["req"], r["params"])
         return rows
 
     def events(self, qs):
@@ -270,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
                 if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 code, msg = app.store.put_artifact(m.group(1), self.rfile, n, qs.get("kind", ["file"])[0][:32], qs.get("name", [""])[0][:200],
-                                                   w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role})
+                                                   w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role, **({"device": _dev(qs["device"][0])} if qs.get("device") else {})})
                 return self._send(code, {"status": code, "message": msg})
             if m and method == "GET":
                 a = app.store.q1("SELECT * FROM artifacts WHERE sha=?", (m.group(1),)); path = app.store.artifact_path(m.group(1))

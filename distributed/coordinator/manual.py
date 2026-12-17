@@ -2,6 +2,7 @@
 import math
 import re
 import json
+from ..common import device_mode as DM
 
 PPO = [
     {"key": "updates", "label": "Mises à jour PPO", "min": 1, "max": 100000, "default": 100},
@@ -123,9 +124,13 @@ def task_from_form(body, store):
     if not isinstance(raw_req, dict) or set(raw_req) - {f["key"] for f in REQUIREMENTS}:
         raise ValueError("Exigences matérielles invalides.")
     req = {f["key"]: number(raw_req.get(f["key"], f["default"]), f) for f in REQUIREMENTS}
+    device_mode = DM.check(body.get("device_mode"))                  # facultatif : absent = « Calcul » historique (req.gpu / params.device)
+    if device_mode:
+        device = "cuda" if device_mode == "gpu" else "cpu" if device_mode == "cpu" else "prefer"
     if req["vram_gb"] and device != "cuda":
         raise ValueError("Pour imposer une VRAM minimale, choisissez « GPU CUDA obligatoire ».")
     req["gpu"] = {"cpu": False, "cuda": True, "prefer": "prefer"}[device]
+    if device_mode: req.pop("gpu")                                    # le mode de calcul decide seul du placement
     kind = scenario["kind"]
     init_from = None
     unit = "seconds"
@@ -139,7 +144,7 @@ def task_from_form(body, store):
             init_from = {"task": init["from_task"]} if "from_task" in init else init
             compat_need = "checkpoint"
         params["real"] = True
-        if device != "prefer":
+        if device != "prefer" and not device_mode:
             params["device"] = device
         req["ram_gb"] = max(req["ram_gb"], math.ceil(2 + 0.45 * params["envs"]))
         unit, cost = "decisions", params["updates"] * params["envs"] * params["T"]
@@ -198,4 +203,5 @@ def task_from_form(body, store):
             "params": params, "req": req, "priority": priority, "unit": unit, "est_cost": cost,
             "init_from": init_from, "compat_need": compat_need, "env": env,
             "held": held, "placement": placement(body.get("placement"))}
+    if device_mode: task["device_mode"] = device_mode
     return {"experiment": {"id": eid, "title": name.strip(), "hypothesis": goal.strip()}, "tasks": [task]}
