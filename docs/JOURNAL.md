@@ -2183,3 +2183,15 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - La mise à jour était appliquée par l'agent 3.3, qui n'a pas encore le gardien de la 3.4 : elle n'était donc pas protégée.
   - Remise en route demandée à Aubin : `taskkill /F /IM OFSI-Setup.exe` puis `OFSI-Setup.exe start` ; diagnostic des processus demandé avant.
 - Mise à jour automatique des agents : laissée **coupée** tant que la mise à jour de MSI n'est pas réglée.
+
+### 17/12 19:45 — MSI relancé en 3.4 ; débit en direct vérifié sur les deux machines ; mise à jour automatique réactivée
+- Aubin a relancé MSI (`taskkill /F /IM OFSI-Setup.exe` puis `start`) : **agent 3.4 en ligne à 19:38**. Un seul superviseur et un seul worker (vérifié par la console, aller-retour en 2,8 s).
+- Contrôle `live_check_msi` lancé : 24 parties, graines techniques 99980101-124, `device_mode=cpu`, 12 en parallèle.
+- `/api/v1/public/live`, sans jeton, 3 appels à 1 min d'écart :
+  - 19:41:26 : total gph 18 (cloud 15, running 4 ; MSI 3, running 12) ;
+  - 19:42:27 : total 20 ;
+  - 19:43:27 : total 22 (cloud 18, MSI 4).
+
+  Les deux machines sont visibles avec `task=eval_big` et `exp=live_check`.
+- **Mise à jour automatique des agents réactivée** (`auto: true`), comme Aubin l'a autorisé : les deux machines sont en 3.4 avec le gardien de mise à jour.
+- Reste à vérifier : le critère ±10 % sur 1 h (total compté contre lignes produites), à la fin des deux tâches `live_check`.
