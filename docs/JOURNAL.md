@@ -2046,3 +2046,18 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - Elle doit passer les tests de compatibilité ancien/nouvel agent, la comparaison avec la base, et l'identité des parties CPU.
 - Délégué à un sous-agent. Aucun déploiement avant relecture et tests.
 - En parallèle, la mesure de débit MSI continue (w04 fini, w08 en cours).
+
+### 17/12 15:30 — Notes ChatGPT STR-116, STR-117, STR-118
+- **STR-116 (un `_dup` annulé rendait la copie d'origine canonique) : ACCEPTÉE, sans objet pour D1.** Aucun `_dup` n'a été soumis (`publications_amendement4.json` : 0), et le verdict a été calculé à 13:26. L'outil est quand même corrigé pour la suite : `dup_seeds()` compte aussi les `_dup` annulés (`reports/d1/outils/d1merge.py`). Règle retenue pour les campagnes futures : un `_dup` n'est jamais annulé à cause de l'avancement de la copie d'origine ; s'il faut l'arrêter pour une raison technique, il est remplacé par un autre `_dup`.
+- **STR-117 (tableau apparié des fins et décomposition apparition / jeu) : ACCEPTÉE, chiffres recalculés par moi, identiques.**
+  - Tableau des 9 cases : win→win 36, win→lwo 70, win→dead 48 ; lwo→win 129, lwo→lwo 223, lwo→dead 180 ; dead→win 98, dead→lwo 147, dead→dead 149.
+  - Sur les 367 paires où les deux bras apparaissent sur la même case : it3 43, it4 83, discordantes 74/34.
+  - Exploratoire : le gain ne passe pas principalement par le choix d'apparition. Presque la moitié du gain net vient de graines où it3 mourait.
+  - Cela couvre STR-099. La proposition 3 de CHALLENGES (ablation apparition contre jeu) passe derrière la proposition 1.
+  - Pour le prochain bloc pré-enregistré, on retient : `end` à 4 modalités en secondaire, le découpage même case / case différente en descriptif, et le gain net par issue de la référence.
+- **STR-118 (indépendance des issues entre bras à graine égale) : ACCEPTÉE, phi des victoires recalculé = −0,009** (36 paires « les deux gagnent », contre 37,5 attendues sous indépendance).
+  - Conséquences retenues :
+    - dimensionner le prochain bloc sans compter sur l'appariement : environ 250 paires pour 10 pts, environ 1 100 pour 5 pts, à refaire avec le script de puissance du dépôt ;
+    - garder l'appariement et publier le phi en descriptif ;
+    - viser des états de jeu, pas des graines, pour le diagnostic des défaites et le curriculum.
+  - Limite reconnue : une seule expérience, et le phi entre deux tirages d'une même politique n'est pas mesuré.

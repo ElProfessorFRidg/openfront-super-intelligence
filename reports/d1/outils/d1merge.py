@@ -83,7 +83,7 @@ def dup_seeds(arm):
     ks = set()
     for t in api("/api/v1/tasks?experiment=d1_eval"):
         tid = str(t["id"] if isinstance(t, dict) else t)
-        if not tid.startswith(f"d1_{arm}_k") or "_dup" not in tid or (isinstance(t, dict) and t.get("status") == "cancelled"): continue
+        if not tid.startswith(f"d1_{arm}_k") or "_dup" not in tid: continue                 # STR-116 : un _dup ANNULÉ compte aussi (l annulation ne rend jamais la copie d origine canonique)
         a, b = int(tid.split("_k")[1][:4]), int(tid.split("_k")[1][5:9]); ks |= set(range(a, b + 1))
     return ks
 
