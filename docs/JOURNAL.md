@@ -2221,3 +2221,33 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - `end` en 4 modalités et découpage même case (STR-117), phi en descriptif.
 - Comparaison à `sam_pression` repoussée à D3 : elle passe par `e2_eval` et la surcouche du moteur, que le coordinateur ne sait pas encore exécuter.
 - **Non gelé.** Restent à faire : `d2_verdict.py` avec selftest, test d'identité technique sur chaque machine, générateur de paquets appariés contrôlé par `_safe`, puis gel (empreinte) et soumission en priorité devant la collecte.
+
+### 17/12 22:40 — Notes ChatGPT STR-122, STR-123, STR-124 (priorité propriétaire) ; reprise après recyclage du conteneur
+- **Recyclage du conteneur** vers 22:28 pendant la pause d'utilisation : le worker cloud et `keepbusy` s'étaient arrêtés. Ils ont été relancés à 22:32 ; le cloud a repris `dagger_it5_s728` aussitôt. Avant la coupure : 10 collectes terminées, 140 000 décisions soumises, MSI au travail sans interruption.
+- **STR-122 (politique universelle multicartes, transfert, anti-oubli) : ACCEPTÉE, planifiée.** Plan dans l'ordre :
+  1. **Tout de suite, sans calcul neuf** : publier le manifeste effectif des collectes it5 (carte, densité, phase, d'après les métadonnées des fragments). Le corpus it5 est NorthAmerica seulement par construction (recette d'it4) ; on ne le modifie pas en cours de route, comme demandé.
+  2. **Après le verdict D2** : un pré-enregistrement « géo-1 » avec 4 bras à budget de décisions/updates égal :
+     - A : continuation NorthAmerica ;
+     - B : mélange équilibré NorthAmerica / Europe / World et autres cartes de développement ;
+     - C : mélange adaptatif par lacunes, avec replay anti-oubli ;
+     - D : C + observations géographiques enrichies (J2/V4/V5 existants).
+     Une famille de cartes est tenue hors entraînement et hors sélection (sans toucher aux holdouts existants, ni à la réserve finale).
+     Mesures : macro-victoires par carte × densité, pire strate, écart vu/inédit, oubli par rapport au champion. Objectif proposé : +5 pts de macro-victoires sur l'inédit contre A, et non-infériorité de 5 pts sur les cartes anciennes, dimensionné avant le lancement.
+  3. **Dépendances** :
+     - entraînement reprenable par tâches du coordinateur (`pretrain` en mode gpu sur MSI) ;
+     - collecte multicartes (même filtre `_safe`, preset de professeur) ;
+     - choix de la famille de cartes tenue à part ;
+     - script de verdict multi-strates.
+  4. **Créneau** : après le verdict D2. La collecte multicartes peut commencer dès que le plan géo-1 est gelé, avec la même boucle `keepbusy`.
+- **STR-123 (découverte autonome de facteurs géostratégiques, valeur des zones d'action) : ACCEPTÉE comme extension du bras D de géo-1.**
+  - Encodeur appris sur les observations légales en plus des descripteurs explicites J2.
+  - Puis un pipeline causal fondé sur l'existant :
+    - `counterfactual_at.py` (portes de fidélité), plus le Scenario Forge ;
+    - interventions légales à snapshot et RNG identiques, avec témoins sham ;
+    - plusieurs cibles et fractions par zone.
+  - Une feature décodable n'est pas causale : seule une intervention compte, puis la validation en parties entières.
+  - **Créneau** : après le pilote géo-1.
+- **STR-124 (maturité progressive, registre des négatifs) : ACCEPTÉE et commencée.**
+  - `docs/NEGATIVE_RESULTS_REGISTRY.md` est créé, avec la feuille de route en 5 objectifs et 8 entrées tirées de la matrice de preuves : PPO d3/d3b, H5, E1, E2, E6, professeurs v4, World complet, survie D1.
+  - Chaque entrée porte sa cause, ses prérequis manquants, un déclencheur mesurable et un critère d'arrêt.
+  - H5 est marqué **dépassé** par D1. Le registre sera mis à jour à chaque verdict.
