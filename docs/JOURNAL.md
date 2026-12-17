@@ -2106,3 +2106,15 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   2. si l'agent ne démarre pas : `OFSI-Setup rollback` puis `OFSI-Setup start`.
   - Je n'ai pas vérifié si `rollback` couvre aussi la mise à jour d'agent ; sinon, il faut relancer OFSI-Setup (installation ou réparation).
 - Leçon : il manque un retour arrière de l'agent indépendant du démarrage Python (par le superviseur) et un essai réel sur Windows avant toute mise à jour. C'est à corriger avant la prochaine version.
+
+### 17/12 17:45 — Chantier « débit en direct par machine » (demande d'Aubin) : démarré
+- État vérifié avant de commencer :
+  - coordinateur déployé sur 0999ff8 (image Coolify courante) ;
+  - cloud-principal en agent 3.3, en ligne ;
+  - MSI toujours hors ligne depuis sa mise à jour de 17:23 (agent enregistré 3.1) ;
+  - mise à jour automatique des agents coupée.
+- Autorisation d'Aubin (17/12) : pousser `plan/worker-manager-v2` sans force, redéployer, publier une version signée et l'approuver après le canari, mettre à jour l'agent du cloud puis celui de MSI quand il n'a aucune tâche, réactiver la mise à jour automatique, et mettre `OFSI_PUBLIC_LIVE=1`. Tout cela **après des tests passés**.
+- Développement délégué, sur la branche locale `feat/live-gph` (depuis 0999ff8, agent 3.4), en deux parties :
+  - **A**, sûreté de la mise à jour : un retour arrière de l'agent par le superviseur, indépendant du code du nouvel agent, plus un incident si une machine reste hors ligne après une mise à jour. C'est la leçon de MSI.
+  - **B**, le débit de parties : comptage `[k/N]` par l'agent (jamais d'issue lue), fenêtres de 15 et 60 min, `today` à l'heure de Paris, persistance 24 h, `/api/v1/status`, console web, et l'adresse publique `/api/v1/public/live` (liste blanche stricte, cache de 10 s, limitation, 404 sans `OFSI_PUBLIC_LIVE`).
+- Rien n'est déployé avant relecture et tests. MSI ne sera mis à jour qu'après un retour arrière démontré et son retour en ligne.
