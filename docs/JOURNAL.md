@@ -1929,3 +1929,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 ### 2026-12-17 05:45 UTC — D1 : noms de sortie uniques par paquet (collision avec des fichiers partiels sur MSI)
 - Deux paquets `_w4` ont échoué en classe `data` : « REPRISE REFUSÉE : manifeste différent (games 44 → 22) ». La tentative à 44 graines, annulée, avait laissé sur MSI un fichier partiel au même nom de sortie, et eval_big refuse à juste titre de le mélanger. Aucune donnée n'a été mélangée.
 - Correction : le nom de sortie inclut maintenant la plage et le suffixe du paquet (`d1_it3_kAAAA_BBBB_w4b.json`) ; la fusion reconnaît les deux formes. Les 23 paquets non commencés ou en échec (528 graines) sont annulés et resoumis en 24 paquets `_w4b` : 22 graines, 4 en parallèle, sur MSI et le cloud. Le paquet `_w4` en cours (k317–338) continue.
+
+### 2026-12-17 06:00 UTC — Demande d'Aubin : mode de calcul par tâche (après D1)
+- Chaque tâche déclarera un mode : `cpu` (CPU uniquement, réellement imposé ; défaut des évals appariées), `gpu` (GPU uniquement), `cpu_puis_gpu`, `gpu_puis_cpu`, `les_deux` (une tâche GPU et des tâches CPU en même temps sur la même machine, par ex. un entraînement sur la RTX de MSI et des évals sur ses cœurs).
+- Le worker l'impose avec un masquage non vide, valable sous Windows, et vérifie le mode au démarrage : une éval `cpu` qui voit un GPU s'arrête. Le périphérique réel est enregistré par partie et par checkpoint. Le coordinateur place selon le mode et les ressources libres (cœurs, RAM, VRAM), avec la priorité stricte (STR-109).
+- Livré dans la version suivante, après le verdict D1. Tests avant adoption : un test par mode, et graines témoins identiques pour les évals.
