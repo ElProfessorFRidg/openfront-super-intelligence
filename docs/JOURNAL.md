@@ -2118,3 +2118,20 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - **A**, sûreté de la mise à jour : un retour arrière de l'agent par le superviseur, indépendant du code du nouvel agent, plus un incident si une machine reste hors ligne après une mise à jour. C'est la leçon de MSI.
   - **B**, le débit de parties : comptage `[k/N]` par l'agent (jamais d'issue lue), fenêtres de 15 et 60 min, `today` à l'heure de Paris, persistance 24 h, `/api/v1/status`, console web, et l'adresse publique `/api/v1/public/live` (liste blanche stricte, cache de 10 s, limitation, 404 sans `OFSI_PUBLIC_LIVE`).
 - Rien n'est déployé avant relecture et tests. MSI ne sera mis à jour qu'après un retour arrière démontré et son retour en ligne.
+
+### 17/12 17:55 — MSI rétabli ; version 3.3 VALIDÉE sous Windows (CPU imposé, parties identiques)
+- **Diagnostic avec Aubin sur le PC** :
+  - `OFSI-Setup status` affichait « ready » avec `worker PID None` ;
+  - `agent_update.json` : 60 fichiers ajoutés dans l'overlay `agent/`, `attempts: 0`, donc le nouvel agent n'avait jamais démarré ;
+  - `supervisor/state.json` était figé depuis 03:47 (worker mort, 0 relance), et `OFSI-Setup stop` restait sans effet.
+  - Aubin a tué le superviseur bloqué (`taskkill`), puis lancé `start --foreground` et `start`. **Agent 3.3 en ligne à 17:46.** Le retour arrière n'était pas en cause : c'est le superviseur qui ne relançait plus rien.
+- **4 workers MSI tournaient en même temps** avec la même identité, lancés par 4 EXE différents (Programs actuel et ancien, deux dossiers Téléchargements). Ils prenaient des tâches avec des agents différents (3.1 embarqué contre 3.3 en overlay). Les 3 orphelins ont été arrêtés par la console. Il reste un superviseur et un worker.
+  - Ce doublon explique probablement le mélange GPU/CPU vu dans l'audit D1 (15 parties identiques, 5 différentes) et les versions d'agent incohérentes.
+- **Validation 3.3 sous Windows** (tâches `v33chk_msi3` / `v33chk_cloud3`, `device_mode=cpu` au niveau de la tâche, graines techniques 99970001-02) : `device_used=cpu`, 0 s de GPU, `calcul` = cpu/fp32 sur les deux machines. **Parties identiques à la référence locale sur MSI comme sur le cloud.**
+  - Mes deux premiers essais sur MSI étaient faux : j'avais mis `device_mode` dans `params`, donc la tâche était sans mode. Une tâche `script` sans mode reste en « auto », c'est-à-dire sur le GPU.
+- **Console à distance** : 3,5 s aller-retour, contre 20 à 45 s avant.
+- **Ajouté au chantier en cours** :
+  - verrou d'instance unique du worker et détection des sessions en double au coordinateur ;
+  - chien de garde du superviseur figé ;
+  - `device_mode=cpu` par défaut pour les scripts d'évaluation.
+- Mise à jour automatique des agents : toujours coupée, en attendant la version 3.4 (sûreté et débit en direct).
