@@ -2301,3 +2301,10 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - `ofsi/rl2/d2_verdict.py` : 088a37e20226b9c5f483f255c029539c91a7099827808f0cad36294feb9d7769 ;
   - `ops/d2/d2coord.py` : 5027e978c5b530b926cbda3aa7f024e2bee2290d8bb4b0ec37757ed247e41a74.
 - Une seule analyse est prévue, à 1 080 paires. Aucune issue ne sera lue avant le verdict : seuls les statuts et les comptes sont suivis, via `d2coord.py status`.
+- **01:25 — D2 soumis** : 108 tâches `d2_{A,B}_pNN` (expérience `d2_eval`, priorité 60), contrôlées par `d2coord.py check`, sans doublon refusé.
+  - Elles démarrent quand les collectes en cours (s734 cloud, s736 MSI) se terminent.
+- **MSI : demande de 2 emplacements** (`POST /api/v1/x/perf/w_40f01106 {"slots":2}`).
+  - But : 8 parties en parallèle, le niveau demandé par Aubin, au lieu de 4. MSI n'a que 14,5 Go de RAM libres : 12 parties seraient risquées (le 17/12, 16 parties avaient vidé la RAM).
+  - MSI rapporte `slots: 2` ; le coordinateur affiche encore 1 emplacement effectif. À vérifier.
+  - Ce réglage ne touche ni les graines, ni la machine des paquets, ni l'analyse.
+- **Réseau** : coupures intermittentes du proxy vers le coordinateur (`ws_closed_mid_exchange`, `Connection reset`) entre 01:20 et 01:35.
