@@ -2324,3 +2324,10 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - (b) Bruts de l'identité à 20 bots publiés dans `reports/d2/identite/` avec SHA256SUMS.
   - (c) Version publiée : `release/v34-d2` = 0fabd38ff74059c98a5f4f067936570a46a7cb3b.
   - (d) L'`eval_big` de la release fait foi pour une réplication.
+
+## 18/12 02:35 UTC — D2 : identité à 100 bots réussie (amendement 1 § 6, STR-127 a)
+- Les 4 tâches `d2_ident100` ont réussi : cloud-principal et MSI en cpu, graines techniques bg99990003-04, NorthAmerica 100 bots, horizon 2500. Le pipeline local a aussi rejoué ces graines.
+- `d2_verdict.py --ident` : it4 cloud = MSI, **OK** ; teacher5 cloud = MSI, **OK**. Local = cloud = MSI pour les 2 bras, sur `end, win, survit, steps, tick, tuiles_finales, vivants_fin`. Seule l'égalité a été lue.
+- La copie canonique « code = dépôt local » est donc justifiée **pour les deux cellules** (20 et 100 bots).
+- Les bruts sont publiés dans `reports/d2/identite/` (14 fichiers + SHA256SUMS).
+- Santé : worker cloud, `keepbusy` et MSI OK ; disque à 6,3 Go. D2 tourne (MSI : d2_B_p01 ; cloud : d2_A_p05).
