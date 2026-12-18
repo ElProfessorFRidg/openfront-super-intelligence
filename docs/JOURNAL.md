@@ -2287,3 +2287,17 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - `d2_verdict.py` exige désormais que l'adaptateur de chaque partie soit égal à celui du fichier final. Selftest : 23/23.
 - **Écart noté :** l'`eval_big` de la branche de travail n'écrit pas encore `calcul`. Il vient de la version signée 0fabd38. La fusion et le verdict s'appuient sur les sorties des workers.
 - **Prochaine étape :** (c), le générateur de paquets appariés et `d2merge`.
+
+## 18/12 01:15 UTC — D2 GELÉ (étapes c et d)
+- **(c)** `ops/d2/d2coord.py` : génération, contrôle, soumission, statut et fusion aveugle. Selftest 14/14 :
+  - 108 tâches, réparties 36 paquets MSI / 18 cloud ;
+  - graines = bg83000001-1080 dans l'ordre du plan ;
+  - refus : machines différentes dans une paire, `device_mode` absent, `--out` hors racine ;
+  - relance d'un paquet entier ;
+  - fusion suivie du verdict, refus de la fusion (graine manquante, erreur, hors paquet), choix de la tentative.
+- **(d) Gel**, avant toute partie du bloc 83 M :
+  - `PLAN` de `d2_verdict.py` : **de3a6c3e1b779b69381dfb7bbb8e92812839ba54cb84ecc649076a6261786b08** ;
+  - `docs/PREREGISTRATION_D2.md` : e4518d70d0494eb863d7f31e80779c9d859570919e189a875c3108c89fb8a5ea ;
+  - `ofsi/rl2/d2_verdict.py` : 088a37e20226b9c5f483f255c029539c91a7099827808f0cad36294feb9d7769 ;
+  - `ops/d2/d2coord.py` : 5027e978c5b530b926cbda3aa7f024e2bee2290d8bb4b0ec37757ed247e41a74.
+- Une seule analyse est prévue, à 1 080 paires. Aucune issue ne sera lue avant le verdict : seuls les statuts et les comptes sont suivis, via `d2coord.py status`.

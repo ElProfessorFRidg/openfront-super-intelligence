@@ -23,7 +23,10 @@ PLAN = {
     "agents": {"A": "spawngreedy:runs/_snap/spawn_it4_last.pt", "B": "teacher5"},
     "calcul": {"A": {"device": "cpu", "dtype": "fp32"}, "B": {"device": "cpu", "dtype": None}},
     "device_mode": "cpu", "meme_machine_par_paire": True,
-    "relances_max": 3, "derniere_relance": "cloud CPU",
+    "version_code": "0fabd38ff740", "checkpoint_A_sha256": "8e9c4bdd098228ccea7691d99966572a8c8b69ca302f33184dd93a80b12d6bed",
+    "paquets": {"taille": 20, "n": 54, "machine": "p % 3 == 2 -> w_b820a1a1 (cloud), sinon w_40f01106 (MSI)", "outil": "ops/d2/d2coord.py",
+                "relance": "reprises automatiques du coordinateur (max 3) sur la machine imposee ; machine perdue -> paquet ENTIER (A et B) resoumis sur l'autre machine (_rN)"},
+    "copie_canonique": "ops/d2/d2coord.py merge : code = identite du depot local propre (moteur db8bf7c4, test d'identite du 18/12), code_workers garde ; integrite.machine = lease_worker",
     "identite_technique": {"graines": ["bg99990001", "bg99990002"], "maps": ["NorthAmerica"], "bots": [20], "bras": ["A", "B"], "machines": ["w_b820a1a1", "w_40f01106"]},
     "end_modalites": ["win", "loss_winner_other", "dead", "horizon"],
 }

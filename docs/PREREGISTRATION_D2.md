@@ -1,6 +1,6 @@
-# Pré-enregistrement D2 — l'élève it4 contre la référence v5 (BROUILLON, non gelé)
+# Pré-enregistrement D2 — l'élève it4 contre la référence v5 (GELÉ le 18/12)
 
-Statut : **brouillon** du 2026-12-17. Rien n'est joué sur le bloc 83 M avant que ce plan soit gelé (empreinte SHA-256 publiée dans le journal) et que le script de verdict existe.
+Statut : **gelé le 2026-12-18, avant toute partie du bloc 83 M.** L'empreinte du `PLAN` de `ofsi/rl2/d2_verdict.py` (de3a6c3e…) et le SHA-256 de ce document sont publiés dans le journal. Toute modification ultérieure sera un amendement daté.
 
 ## 1. Contexte
 - D1 (bloc 99 M, verdict du 17/12) : it4 (distillé de `sam_pression`) > it3, avec +10,09 pts de victoires, p = 4,6e-9, NorthAmerica Medium 20 et 100 bots. Cela ne dit rien contre les références (proposition 1 de `docs/CHALLENGES.md` du 17/12).
@@ -25,7 +25,15 @@ Statut : **brouillon** du 2026-12-17. Rien n'est joué sur le bloc 83 M avant qu
 - Coordinateur, version de code approuvée à la date du gel, avec l'empreinte notée au gel. `eval_big --horizon 2500` **explicite**, aucune partie ne doit être coupée (STR-119/120 ; D1 n'avait aucune fin `horizon`).
 - `device_mode=cpu` **au niveau de la tâche** pour toutes les tâches. Chaque partie enregistre `calcul` (device, dtype, générateur). Une partie avec un `calcul` autre que cpu/fp32 est relancée (règle d'exécution ; ce n'est pas une exclusion).
 - **Les deux bras d'une même graine sont joués sur la même machine** : paquets appariés, même placement d'une seule machine pour A et B. Le worker trace l'agent, la session et le calcul de chaque tâche (agent 3.4).
-- Relances (reprise de D1, amendement 4 § 2) : au plus 3 ; la dernière seule, sur le CPU du cloud. Au-delà, REFUS et deux bornes de sensibilité.
+- **Paquets** (`ops/d2/d2coord.py`) : 54 paquets de 20 graines contiguës, sans chevaucher les cellules. Chaque paquet donne 2 tâches, A et B, imposées à la **même** machine.
+  - La machine est fixée d'avance par l'indice du paquet : p % 3 == 2 → cloud-principal, sinon MSI. Soit 18 paquets sur le cloud et 36 sur MSI.
+  - Priorité 60, au-dessus de la collecte DAgger (30).
+  - Avant soumission, chaque tâche passe `_safe`, puis les contrôles de version, profil, `device_mode`, graines et machine.
+- **Relances** :
+  - les reprises automatiques du coordinateur (3 au plus) restent sur la machine imposée ;
+  - si une machine est perdue, ou si un paquet échoue définitivement, le paquet **entier** (A et B) est resoumis sur l'autre machine (suffixe `_rN`, 3 au plus) ;
+  - la fusion prend, pour chaque paquet, la tentative la plus récente où les deux bras ont réussi sur la même machine. Ce choix ne dépend que des statuts, jamais des issues ;
+  - au-delà, REFUS.
 - Copie canonique, doublons, `_dup` : règles des amendements 4 bis et 4 ter de D1, reprises à l'identique.
 - **Aveugle** : rien n'est lu des issues avant le verdict (statuts et durées seulement).
 - **Copie canonique et identité du code** (constat du test d'identité du 18/12) :
@@ -59,5 +67,5 @@ Statut : **brouillon** du 2026-12-17. Rien n'est joué sur le bloc 83 M avant qu
 ## 6. À faire avant le gel
 1. ~~Script `ofsi/rl2/d2_verdict.py`, adapté de `d1_verdict.py`, avec selftest.~~ Fait : selftest 23/23.
 2. ~~Test d'identité technique.~~ Fait le 18/12 : identique sur les 3 plateformes.
-3. Générateur de paquets appariés (une machine par paire), contrôlé par le filtre `_safe` du worker avant toute soumission.
+3. ~~Générateur de paquets appariés.~~ Fait : `ops/d2/d2coord.py`, selftest 14/14 (génération, contrôles, choix des tentatives, fusion puis verdict).
 4. Gel : empreinte SHA-256 du plan dans le journal, puis soumission. Les tâches D2 passent en priorité devant la collecte DAgger (boucle `keepbusy`).
