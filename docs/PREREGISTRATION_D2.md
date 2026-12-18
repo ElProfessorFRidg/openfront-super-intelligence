@@ -28,6 +28,14 @@ Statut : **brouillon** du 2026-12-17. Rien n'est joué sur le bloc 83 M avant qu
 - Relances (reprise de D1, amendement 4 § 2) : au plus 3 ; la dernière seule, sur le CPU du cloud. Au-delà, REFUS et deux bornes de sensibilité.
 - Copie canonique, doublons, `_dup` : règles des amendements 4 bis et 4 ter de D1, reprises à l'identique.
 - **Aveugle** : rien n'est lu des issues avant le verdict (statuts et durées seulement).
+- **Copie canonique et identité du code** (constat du test d'identité du 18/12) :
+  - Les sorties des workers ne portent ni le commit du moteur, ni (sous Windows) l'état git, ni la machine.
+  - Un script de fusion `d2merge` télécharge les sorties et vérifie leur SHA-256. Il note la machine de chaque graine d'après le dossier de la tâche, puis écrit les deux JSON finaux.
+  - Le bloc `code` de ces JSON est l'identité du dépôt local propre au gel : moteur db8bf7c4, adaptateur 17bafa65…
+  - Cette attribution repose sur le test d'équivalence ci-dessous. Chaque partie doit porter `integrite.code.adapter_sha256` égal à celui du fichier final, sinon REFUS.
+- **Test d'identité (fait le 18/12, graines techniques bg99990001-02, horizon 2500, cpu)** :
+  - it4 et teacher5 ont été joués sur cloud-principal et sur MSI (version 0fabd38ff740), puis par le pipeline local (moteur db8bf7c4).
+  - Les issues `end, win, survit, steps, tick, tuiles_finales, vivants_fin` sont **identiques** sur les 3 plateformes, pour les 2 bras.
 
 ## 5. Analyse (une seule, à 1 080 paires)
 - **Primaire** : victoires, McNemar exact bilatéral, α = 0,05.
@@ -49,7 +57,7 @@ Statut : **brouillon** du 2026-12-17. Rien n'est joué sur le bloc 83 M avant qu
 - **REFUS** : agent, horizon, profil ou drapeaux différents du plan ; identité moteur ou adaptateur différente entre les bras ; graine hors plan, en double, manquante ou en erreur ; `calcul` non cpu/fp32 laissé dans les bruts ; n ≠ 1 080.
 
 ## 6. À faire avant le gel
-1. Script `ofsi/rl2/d2_verdict.py`, adapté de `d1_verdict.py`, avec selftest.
-2. Test d'identité technique : 2 graines hors bloc, chaque bras sur chaque machine, identiques entre machines.
+1. ~~Script `ofsi/rl2/d2_verdict.py`, adapté de `d1_verdict.py`, avec selftest.~~ Fait : selftest 23/23.
+2. ~~Test d'identité technique.~~ Fait le 18/12 : identique sur les 3 plateformes.
 3. Générateur de paquets appariés (une machine par paire), contrôlé par le filtre `_safe` du worker avant toute soumission.
 4. Gel : empreinte SHA-256 du plan dans le journal, puis soumission. Les tâches D2 passent en priorité devant la collecte DAgger (boucle `keepbusy`).

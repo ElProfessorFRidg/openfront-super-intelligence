@@ -2274,3 +2274,16 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - Les arguments ont passé `_safe` avant la soumission. Spec : `/home/user/ofsi-worker/d2/spec_ident.json`.
   - Ces graines tombent dans la plage du bloc 99 M, mais hors des graines jouées par D1. Ce sont des graines techniques, comme 9996-9998xxxx.
   - Seule l'égalité entre machines sera lue.
+
+## 18/12 00:50 UTC — D2, étape (b) : test d'identité réussi
+- **Redémarrage du conteneur** vers 00:30 : le worker cloud et `keepbusy` se sont arrêtés. Je les ai relancés à 00:35, et le cloud a repris `dagger_it5_s734`.
+- **Les 4 tâches `d2_ident` ont réussi.** Les sorties ont été téléchargées avec vérification du SHA-256.
+  - `d2_verdict.py --ident` : bras A (it4) cloud = MSI, **OK** ; bras B (teacher5) cloud = MSI, **OK**.
+  - Le pipeline local (dépôt, moteur db8bf7c4) a aussi rejoué les 2 graines : **identique** au cloud et à MSI pour les 2 bras. Seule l'égalité a été lue.
+- **Constat technique :**
+  - Les sorties des workers ont `engine_commit = None`. Sous Windows, elles ont aussi `git_dirty = None`, et la machine n'est jamais notée.
+  - Le `calcul` est bien présent : A en cpu/fp32, B en cpu/règles. L'adaptateur est identique partout (17bafa65…).
+  - Conséquence : comme pour D1 (amendement 1), les JSON finaux seront écrits par une fusion locale. Le plan est amendé en ce sens.
+  - `d2_verdict.py` exige désormais que l'adaptateur de chaque partie soit égal à celui du fichier final. Selftest : 23/23.
+- **Écart noté :** l'`eval_big` de la branche de travail n'écrit pas encore `calcul`. Il vient de la version signée 0fabd38. La fusion et le verdict s'appuient sur les sorties des workers.
+- **Prochaine étape :** (c), le générateur de paquets appariés et `d2merge`.

@@ -69,6 +69,8 @@ def load_arm(arm, src):
         c = p.get("calcul")
         if not isinstance(c, dict) or c.get("device") != want["device"] or c.get("dtype") != want["dtype"]:
             raise Refus(f"{arm} ({name}) : partie {sd} calcul {c!r} != {want} (a relancer, pas a exclure)")
+        pa = ((p.get("integrite") or {}).get("code") or {}).get("adapter_sha256")
+        if pa != code.get("adapter_sha256"): raise Refus(f"{arm} ({name}) : partie {sd} adaptateur {pa!r} != celui du fichier final")
         games[sd] = p
     missing = sorted(set(specs) - set(games))
     if missing: raise Refus(f"{arm} ({name}) : {len(missing)} paires absentes (ex. {missing[:3]})")
@@ -189,7 +191,7 @@ def selftest():
             r = random.Random(sd); wb = r.random() < 0.3; wa = (r.random() < 0.3 + gain) if r.random() < 0.6 else wb
             w = wa if name == "A" else wb; tile = r.randrange(5) if name == "A" else r.randrange(5)
             parts.append({"spec": dict(sp), "win": w, "survit": w or r.random() < 0.8, "end": "win" if w else r.choice(["dead", "loss_winner_other", "horizon"]),
-                          "calcul": dict(PLAN["calcul"][name]), "integrite": {"spawn_acceptee": {"tile": tile}}})
+                          "calcul": dict(PLAN["calcul"][name]), "integrite": {"spawn_acceptee": {"tile": tile}, "code": {"adapter_sha256": "a"}}})
         return {**copy.deepcopy(base), "agent": PLAN["agents"][name], "parties": parts}
 
     def run(a, b, m=None):
@@ -209,6 +211,7 @@ def selftest():
     a = arm("A", .2); a["parties"][7]["calcul"] = {"device": "cuda:0", "dtype": "fp32"}; ok["refus_calcul_cuda"] = run(a, arm("B", 0)).startswith("REFUS")
     a = arm("A", .2); a["parties"][8]["calcul"] = {"device": "cpu", "dtype": "bf16"}; ok["refus_calcul_bf16"] = run(a, arm("B", 0)).startswith("REFUS")
     a = arm("A", .2); del a["parties"][9]["calcul"]; ok["refus_calcul_absent"] = run(a, arm("B", 0)).startswith("REFUS")
+    a = arm("A", .2); a["parties"][11]["integrite"]["code"]["adapter_sha256"] = "z"; ok["refus_adaptateur_partie"] = run(a, arm("B", 0)).startswith("REFUS")
     a = arm("A", .2); a["parties"][10]["spec"]["_seed"] = "bg99000001"; ok["refus_hors_plan"] = run(a, arm("B", 0)).startswith("REFUS")
     m = {sd: {"A": "w1", "B": "w1"} for sd in specs}; ok["machines_ok"] = run(arm("A", .2), arm("B", 0), m).startswith("A_MEILLEUR")
     m2 = copy.deepcopy(m); m2["bg83000005"]["B"] = "w2"; ok["refus_deux_machines"] = run(arm("A", .2), arm("B", 0), m2).startswith("REFUS")
