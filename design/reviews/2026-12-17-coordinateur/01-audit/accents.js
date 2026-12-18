@@ -1,0 +1,7 @@
+// Compte les mots français sans accents visibles dans le texte rendu (mobile).
+const { chromium } = require('playwright'); const sleep = ms => new Promise(r => setTimeout(r, ms));
+const W = /\b(tache|taches|telemetrie|perimee|echec|definitif|reference|appariees?|mesurees?|parallele|repare|verifie|respectee|deterministe|debit|supplementaires|declaree?|entree|genere|cree|selectionnee?|donnees|prive|configure|rapportee?|comptees|etape|resultat|precedent|systeme|deja|criteres?|privee|reserves?|negatif|independantes?|egalite|strategie|decision|decisions|evaluation|generalisation|controle|ecart|eleve)\b/g;
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  await p.goto('http://127.0.0.1:8791'); await p.fill('#tok', 'admin-token-0123456789abcdef'); await p.click('#lf button[type=submit]'); await p.waitForSelector('#app:not([hidden])'); await sleep(1200);
+  let tot = 0; for (const pg of ['accueil','entrainements','taches','experiences','comparateur','arene','modeles','donnees','machines','journaux','versions','pilotage','campagnes','calcul','suivi','studio','strategie','diagnostics','admin']) { await p.evaluate(x => location.hash = '#/' + x, pg); await sleep(1300); const t = await p.evaluate(() => document.getElementById('view').innerText); const m = t.match(W) || []; tot += m.length; if (m.length) console.log(pg, m.length, [...new Set(m)].slice(0, 10).join(',')) }
+  console.log('total', tot); await b.close() })();

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OpenFront SI · Encre et couleur</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-ecran="accueil" data-theme="clair">
+
+<!-- ============ éléments partagés (clonés par app.js) ============ -->
+<template id="t-statut">
+  <div class="statut"><span>18:10</span>
+    <svg viewBox="0 0 66 12" aria-hidden="true" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M29 3.2a9 9 0 0 1 11.6 0l-1.3 1.4a7 7 0 0 0-9 0zM31.3 5.8a5.5 5.5 0 0 1 7 0L34.8 9.5z"/><rect x="44.5" y=".5" width="19" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="46.5" y="2.5" width="12" height="7" rx="1.5"/><rect x="64.5" y="4" width="1.5" height="4" rx=".7" opacity=".45"/></svg>
+  </div>
+</template>
+<template id="t-dock">
+  <nav class="dock" aria-label="Navigation principale">
+    <a href="?ecran=accueil" data-k="accueil"><i data-i="accueil"></i>Accueil<span class="badge">3</span></a>
+    <a href="#" data-k="taches"><i data-i="taches"></i>Tâches</a>
+    <a href="?ecran=creer" class="creer" data-k="creer" aria-label="Créer"><i data-i="plus"></i></a>
+    <a href="?ecran=machines" data-k="machines"><i data-i="machines"></i>Machines</a>
+    <a href="#" data-k="resultats"><i data-i="resultats"></i>Résultats</a>
+    <a href="#" data-k="plus"><i data-i="plusmenu"></i>Plus</a>
+  </nav>
+</template>
+
+<!-- ============ ACCUEIL iPhone ============ -->
+<template id="t-accueil">
+<div class="m">
+  <div data-slot="statut"></div>
+  <div class="page">
+    <div class="tete">
+      <label class="recherche"><i data-i="loupe"></i><input placeholder="Rechercher ou agir" aria-label="Rechercher"></label>
+      <a class="avatar" href="#" aria-label="Aubin, préférences">A</a>
+    </div>
+    <section class="une">
+      <p class="date"><span>Jeudi 17 décembre, 18:10</span><span class="frais"><i data-p="direct" class="c-ok"></i>En direct</span></p>
+      <h1 class="verdict"><span class="n">3</span><span>à traiter</span></h1>
+    </section>
+
+    <ol class="atraiter">
+      <li class="item"><span class="num">1</span><div>
+        <div class="haut"><h2 class="titre">Éval it5 carte Monde a échoué</h2></div>
+        <p class="etatl"><span class="etat c-bad"><i data-p="echec"></i>Échouée</span><span class="sep">·</span>cloud-ovh-1<span class="sep">·</span>il y a 30 min</p>
+        <p class="cause">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+        <p class="meta" style="margin-top:8px">3 tentatives sur 3<span class="sep">·</span>bloque aussi 3 évals en file</p>
+        <div class="actions"><button class="btn prim"><i data-i="relancer"></i>Relancer</button><button class="rond" aria-label="Autres actions"><i data-i="points"></i></button></div>
+      </div></li>
+      <li class="item"><span class="num">2</span><div>
+        <h2 class="titre">PC salon hors ligne</h2>
+        <p class="etatl"><span class="etat c-bad"><i data-p="horsligne"></i>Hors ligne</span><span class="sep">·</span>vue il y a 26 h</p>
+        <p class="meta" style="margin-top:4px">Agent 1.8 obsolète, moteur absent</p>
+        <div class="actions"><button class="btn prim">Voir la machine</button><button class="rond" aria-label="Autres actions"><i data-i="points"></i></button></div>
+      </div></li>
+      <li class="item"><span class="num">3</span><div>
+        <h2 class="titre">Version <span style="font-family:var(--mono);font-size:15px">ea67dc90</span> à approuver</h2>
+        <p class="etatl"><span class="etat c-warn"><i data-p="essai"></i>En essai</span><span class="sep">·</span>sur 1 machine</p>
+        <div class="actions"><div class="glisser" role="button" tabindex="0" aria-label="Approuver la version ea67dc90"><span class="bouton"><i data-i="fleche"></i></span>Glisser pour approuver<span class="fleches"></span></div><button class="rond" aria-label="Autres actions"><i data-i="points"></i></button></div>
+      </div></li>
+    </ol>
+
+    <section class="bloc">
+      <h3 class="rubrique"><span>En cours<span class="compte">1</span></span><a href="#">Tâches<i data-i="chev"></i></a></h3>
+      <a class="vedette" href="#" style="display:block">
+        <div class="haut"><div><h2 class="titre">Entraînement PPO it5</h2><div class="bas"><span class="etatl" style="margin:0"><span class="etat c-run"><i data-p="encours"></i>En cours</span><span class="sep">·</span>MSI<span class="sep">·</span>depuis 1 h 30</p></div><i data-i="chev" class="chev"></i></div>
+        <div class="corps-v">
+          <div class="anneau" data-pct="71"><div class="centre"><span class="chiffre">71<span class="unite"> %</span></span><small>212/300</small></div></div>
+          <dl>
+            <div><dt>Fin estimée</dt><dd>18:47<small>dans 37 min</small></dd></div>
+            <div><dt>Taux de victoire</dt><dd>0,59<small>meilleur 0,62</small></dd><svg class="spark" data-spark viewBox="0 0 150 26" preserveAspectRatio="none"></svg></div>
+          </dl>
+        </div>
+        <div class="file"><i data-p="file" class="c-neu" style="color:var(--v-ink-2)"></i><div style="flex:1"><p class="titre">3 en file</p><p class="meta">Attendent le moteur réparé</p></div><i data-i="chev" class="chev"></i></div>
+      </a>
+    </section>
+
+    <section class="bloc">
+      <h3 class="rubrique"><span>Machines<span class="compte">4</span></span><a href="?ecran=machines">Tout voir<i data-i="chev"></i></a></h3>
+      <div class="grille">
+        <a class="case" href="#"><span class="etat c-bad"><i data-p="horsligne"></i>Hors ligne</span><span class="titre">PC salon</span><span class="meta">vue il y a 26 h</span></a>
+        <a class="case" href="#"><span class="etat c-warn"><i data-p="pause"></i>En pause</span><span class="titre">Portable Aubin</span><span class="meta">depuis 14:02</span></a>
+        <a class="case" href="#"><span class="etat c-run"><i data-p="encours"></i>Occupée</span><span class="titre">MSI</span><span class="meta">Entraînement PPO it5</span></a>
+        <a class="case" href="#"><span class="etat c-ok"><i data-p="libre"></i>Libre</span><span class="titre">cloud-ovh-1</span><span class="meta">aucune tâche compatible</span></a>
+      </div>
+    </section>
+  </div>
+  <div data-slot="dock" data-on="accueil"></div>
+</div>
+</template>
+
+<main class="ecran" id="e-accueil"></main>
+
+<!-- ============ CRÉER (feuille ouverte au-dessus de l'accueil) ============ -->
+<main class="ecran" id="e-creer"></main>
+
+<!-- ============ TÂCHE iPhone (feuille pleine hauteur) ============ -->
+<main class="ecran" id="e-tache">
+<div class="m">
+  <div data-slot="statut"></div>
+  <div class="sous-page"></div>
+  <div class="feuille">
+    <div class="poignee"></div>
+    <div class="barre-haut">
+      <span class="chip-etat"><i data-p="echec"></i>Échouée</span>
+      <button class="rond" aria-label="Fermer"><i data-i="fermer"></i></button>
+    </div>
+    <h1>Éval it5 carte Monde</h1>
+    <p class="sous">cloud-ovh-1<span class="sep">·</span>il y a 30 min</p>
+
+    <div class="rapides">
+      <a href="#"><span class="r plein"><i data-i="relancer"></i></span>Relancer</a>
+      <a href="#"><span class="r"><i data-i="ailleurs"></i></span>Relancer ailleurs</a>
+      <a href="#"><span class="r"><i data-i="journal"></i></span>Journal</a>
+      <a href="#"><span class="r"><i data-i="classer"></i></span>Classer</a>
+    </div>
+
+    <nav class="segments" aria-label="Sections de la tâche"><a class="on" href="#">Résumé</a><a href="#">Métriques</a><a href="#">Journal</a><a href="#">Configuration</a></nav>
+
+    <div class="corps" style="margin-top:18px">
+      <p class="etiq">Cause</p>
+      <p class="cause" style="margin-top:0;font-size:14px">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+      <div class="tent">
+        <div><p class="etiq" style="margin:0 0 4px">Tentatives</p><span class="chiffre">3<span class="unite"> sur 3</span></span></div>
+        <div class="marques" aria-label="3 tentatives échouées"><span><i data-p="echec"></i></span><span><i data-p="echec"></i></span><span><i data-p="echec"></i></span></div>
+      </div>
+      <dl class="def">
+        <dt>Machine</dt><dd><a href="#">cloud-ovh-1<i data-i="chev" class="chev"></i></a></dd>
+        <dt>Type</dt><dd>Évaluation</dd>
+        <dt>Dernier échec</dt><dd>17:40</dd>
+      </dl>
+      <a class="lien-bloc" href="#"><i data-p="file" class="c-neu"></i><div style="flex:1"><p class="titre" style="font-size:16px">Bloque aussi 3 évals en file</p><p class="meta">Éval it5 lot 1, lot 2, lot 3</p></div><i data-i="chev" class="chev"></i></a>
+    </div>
+  </div>
+</div>
+</main>
+
+<!-- ============ MACHINES iPhone ============ -->
+<main class="ecran" id="e-machines">
+<div class="m">
+  <div data-slot="statut"></div>
+  <div class="page">
+    <div class="entete-page"><h1>Machines</h1><a class="avatar" href="#" aria-label="Aubin, préférences">A</a></div>
+    <label class="recherche"><i data-i="loupe"></i><input placeholder="Rechercher une machine" aria-label="Rechercher une machine"></label>
+    <button class="btn prim ajout"><i data-i="plus"></i>Ajouter un ordinateur</button>
+
+    <section class="bloc" style="margin-top:22px">
+      <h3 class="rubrique"><span>Mes ordinateurs<span class="compte">4</span></span></h3>
+      <div>
+        <div class="ligne mach">
+          <div class="haut"><div><h2 class="titre">PC salon</h2><p class="mat">i5-10400F · RTX 3060</p></div><i data-i="chev" class="chev"></i></div>
+          <div class="bas"><span class="etatl" style="margin:0"><span class="etat c-bad"><i data-p="horsligne"></i>Hors ligne</span><span class="sep">·</span>vue il y a 26 h</span>
+          <span class="inter off dis" aria-disabled="true"><span>Active</span><i></i></span></div>
+        </div>
+        <div class="ligne mach">
+          <div class="haut"><div><h2 class="titre">Portable Aubin</h2><p class="mat">Ryzen 7 5800U · 16 Go</p></div><i data-i="chev" class="chev"></i></div>
+          <div class="bas"><span class="etatl" style="margin:0"><span class="etat c-warn"><i data-p="pause"></i>En pause</span><span class="sep">·</span>depuis 14:02</span>
+          <button class="inter off" role="switch" aria-checked="false"><span>Active</span><i><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="2.6" height="10" rx="1"/><rect x="9.4" y="3" width="2.6" height="10" rx="1"/></svg></i></button></div>
+        </div>
+        <div class="ligne mach">
+          <div class="haut"><div><h2 class="titre">MSI</h2><p class="mat">i7-13700H · RTX 4070</p></div><i data-i="chev" class="chev"></i></div>
+          <div class="bas"><span class="etatl" style="margin:0"><span class="etat c-run"><i data-p="encours"></i>Occupée</span><span class="sep">·</span>PPO it5</span>
+          <button class="inter" role="switch" aria-checked="true"><span>Active</span><i><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg></i></button></div>
+          <p class="mes" style="margin-top:4px"><span><b>71 %</b>processeur</span><span><b>88 %</b>GPU</span><span><b>22,6</b>sur 32 Go</span></p>
+        </div>
+        <div class="ligne mach">
+          <div class="haut"><div><h2 class="titre">cloud-ovh-1</h2><p class="mat">EPYC 7543 · 16 Go · sans GPU</p></div><i data-i="chev" class="chev"></i></div>
+          <div class="bas"><span class="etatl" style="margin:0"><span class="etat c-ok"><i data-p="libre"></i>Libre</span><span class="sep">·</span>aucune tâche compatible</span>
+          <button class="inter" role="switch" aria-checked="true"><span>Active</span><i><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg></i></button></div>
+          <p class="mes" style="margin-top:4px"><span><b>12 %</b>processeur</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloc">
+      <h3 class="rubrique"><span>À mettre à jour<span class="compte">2</span></span></h3>
+      <div class="maj">
+        <div class="ligne"><div><p class="titre" style="font-size:16px">Portable Aubin</p><p class="meta">Agent 3.2, 3.3 disponible</p></div><button class="btn prim petit">Mettre à jour</button></div>
+        <div class="ligne"><div><p class="titre" style="font-size:16px">PC salon</p><p class="meta">Agent 1.8 obsolète, à sa reconnexion</p></div><button class="btn sec petit" disabled>Hors ligne</button></div>
+      </div>
+    </section>
+
+    <section class="bloc">
+      <a class="rubrique" href="#"><span>Révoquées<span class="compte">0</span></span><i data-i="chev" class="chev"></i></a>
+    </section>
+  </div>
+  <div data-slot="dock" data-on="machines"></div>
+</div>
+</main>
+
+<!-- ============ PC 1280 × 800 ============ -->
+<main class="ecran" id="e-pc">
+<div class="d">
+  <aside class="rail">
+    <div class="marque"><i>O</i>OpenFront SI</div>
+    <label class="recherche"><i data-i="loupe"></i><span>Rechercher</span><span class="k">Ctrl K</span></label>
+    <button class="btn safran creer-pc"><i data-i="plus"></i>Créer</button>
+    <nav>
+      <a class="on" href="#"><i data-i="accueil"></i>Accueil<span class="n">3</span></a>
+      <a href="#"><i data-i="taches"></i>Tâches</a>
+      <a href="#"><i data-i="machines"></i>Machines</a>
+      <a href="#"><i data-i="resultats"></i>Résultats</a>
+    </nav>
+    <div class="sep2"></div>
+    <nav class="plus">
+      <a href="#">Versions du code</a><a href="#">Pilotage automatique</a><a href="#">Journaux</a><a href="#">Stockage et publication</a><a href="#">Accès et jetons</a><a href="#">Diagnostics</a><a href="#">Atelier</a><a href="#">Préférences</a>
+    </nav>
+    <div class="moi"><span class="avatar">A</span><span><b>Aubin</b>Administrateur</span></div>
+  </aside>
+
+  <section class="liste">
+    <p class="date"><span>Jeudi 17 décembre, 18:10</span><span class="frais"><i data-p="direct" class="c-ok"></i>En direct</span></p>
+    <div class="une"><h1 class="verdict"><span class="n">3</span><span>à traiter</span></h1></div>
+    <ol class="atraiter">
+      <li class="item"><span class="num">1</span><div>
+        <h2 class="titre">Éval it5 carte Monde a échoué</h2>
+        <p class="etatl"><span class="etat c-bad"><i data-p="echec"></i>Échouée</span><span class="sep">·</span>cloud-ovh-1<span class="sep">·</span>il y a 30 min<span class="sep">·</span>3 sur 3</p>
+        <p class="cause">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+        <div class="actions"><button class="btn prim"><i data-i="relancer"></i>Relancer</button><button class="btn sec">Relancer ailleurs</button><button class="rond" aria-label="Autres actions"><i data-i="points"></i></button></div>
+      </div></li>
+      <li class="item"><span class="num">2</span><div>
+        <h2 class="titre">PC salon hors ligne</h2>
+        <p class="etatl"><span class="etat c-bad"><i data-p="horsligne"></i>Hors ligne</span><span class="sep">·</span>vue il y a 26 h<span class="sep">·</span>agent 1.8 obsolète</p>
+        <div class="actions"><button class="btn prim">Voir la machine</button><button class="btn sec">Reporter 24 h</button></div>
+      </div></li>
+      <li class="item"><span class="num">3</span><div>
+        <h2 class="titre">Version <span style="font-family:var(--mono);font-size:14px">ea67dc90</span> à approuver</h2>
+        <p class="etatl"><span class="etat c-warn"><i data-p="essai"></i>En essai</span><span class="sep">·</span>sur 1 machine</p>
+        <div class="actions"><div class="glisser" role="button" tabindex="0" aria-label="Approuver la version ea67dc90"><span class="bouton"><i data-i="fleche"></i></span>Glisser pour approuver</div><button class="btn sec">Révoquer</button></div>
+      </div></li>
+    </ol>
+    <section class="bloc">
+      <h3 class="rubrique"><span>En cours<span class="compte">1</span></span><a href="#" style="font-size:13.5px">3 en file<i data-i="chev"></i></a></h3>
+      <a class="enc-sel" href="#" aria-current="true">
+        <div class="anneau" data-pct="71" data-w="9"><div class="centre"><span class="chiffre">71 %</span></div></div>
+        <div><p class="titre">Entraînement PPO it5</p><p class="meta">MSI<span class="sep" style="color:inherit">·</span>212/300<span class="sep" style="color:inherit">·</span>fin vers 18:47</p></div>
+        <i data-i="chev" class="chev"></i>
+      </a>
+    </section>
+    <section class="bloc">
+      <h3 class="rubrique"><span>Machines<span class="compte">4</span></span></h3>
+      <div>
+        <a class="mrow" href="#"><span class="nom">PC salon</span><span class="cpl">vue il y a 26 h</span><span class="etat c-bad"><i data-p="horsligne"></i>Hors ligne</span><i data-i="chev" class="chev"></i></a>
+        <a class="mrow" href="#"><span class="nom">Portable Aubin</span><span class="cpl">depuis 14:02</span><span class="etat c-warn"><i data-p="pause"></i>En pause</span><i data-i="chev" class="chev"></i></a>
+        <a class="mrow" href="#"><span class="nom">MSI</span><span class="cpl">Entraînement PPO it5</span><span class="etat c-run"><i data-p="encours"></i>Occupée</span><i data-i="chev" class="chev"></i></a>
+        <a class="mrow" href="#"><span class="nom">cloud-ovh-1</span><span class="cpl">aucune tâche compatible</span><span class="etat c-ok"><i data-p="libre"></i>Libre</span><i data-i="chev" class="chev"></i></a>
+      </div>
+    </section>
+  </section>
+
+  <section class="detail">
+    <p class="fil"><a href="#">Tâches</a><span class="sep">›</span>Entraînement</p>
+    <div class="dtete">
+      <div><h1>Entraînement PPO it5</h1>
+        <p class="etatl"><span class="etat c-run"><i data-p="encours"></i>En cours</span><span class="sep">·</span>MSI<span class="sep">·</span>démarré à 16:40</p></div>
+      <div class="actions"><button class="btn sec"><i data-i="pause"></i>Suspendre</button><button class="btn dang"><i data-i="fermer"></i>Annuler</button></div>
+    </div>
+    <nav class="segments"><a class="on" href="#">Résumé</a><a href="#">Métriques</a><a href="#">Journal</a><a href="#">Configuration</a></nav>
+    <div class="hero">
+      <div class="anneau" data-pct="71" data-w="11"><div class="centre"><span class="chiffre">71<span class="unite"> %</span></span><small>212 sur 300</small></div></div>
+      <dl class="chiffres">
+        <div><dt>Fin estimée</dt><dd>18:47<small>dans 37 min</small></dd></div>
+        <div><dt>Taux de victoire</dt><dd>0,59<small>meilleur 0,62</small></dd></div>
+        <div><dt>Perte</dt><dd>0,33<small>mise à jour 212</small></dd></div>
+      </dl>
+    </div>
+    <div class="courbe">
+      <div class="ct"><h2>Taux de victoire</h2><span class="v">par mise à jour, sur 300</span></div>
+      <svg data-courbe viewBox="0 0 620 190" role="img" aria-label="Taux de victoire de 0,18 à 0,59 sur 212 mises à jour, meilleur 0,62"></svg>
+    </div>
+    <dl class="def">
+      <dt>Processeur</dt><dd>71 %</dd><dt>GPU</dt><dd>88 %</dd>
+      <dt>Mémoire</dt><dd>22,6/32 Go</dd><dt>VRAM</dt><dd>7,9/12 Go</dd>
+    </dl>
+  </section>
+</div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Accueil PC · concept A</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#111;--ink2:#444;--ink3:#666;--line:#d4d4d4;--line2:#e8e8e8;--bg:#fff;--bg2:#f3f3f3;--bg3:#e9e9e9}
+html{-webkit-text-size-adjust:100%}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+h1,h2,h3{font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.st{flex:none;display:inline-block;vertical-align:-2px}
+.chev{flex:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.g2{color:var(--ink2)} .g3{color:var(--ink3)}
+.small{font-size:13px}
+
+/* boutons */
+.btn{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;white-space:nowrap;background:#fff}
+.btn.pri{background:var(--ink);color:#fff}
+.btn.ghost{border-color:var(--line)}
+.btn.icon{width:44px;padding:0}
+.btn.wide{width:100%}
+.btn.danger{border-color:var(--line);text-decoration:underline;text-underline-offset:3px}
+.btn:disabled{border-color:var(--line);color:var(--ink3);background:var(--bg2)}
+.btn:active,.btn.pressed{background:var(--bg3)}
+.btn.pri:active{background:#333}
+.lnk{min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+
+/* ---------- iPhone ---------- */
+.ph{width:390px;min-height:844px;display:flex;flex-direction:column;padding-top:47px}
+.ph main{flex:1;padding:0 16px 24px}
+.status{position:absolute;top:0;left:0;width:390px;height:47px;display:flex;align-items:center;justify-content:space-between;padding:0 28px 0 36px;font-weight:600;font-size:15px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;padding:8px 0 14px}
+.top h1{font-size:30px;line-height:36px;letter-spacing:-.3px}
+.fresh{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);margin-top:2px}
+.fresh i{width:8px;height:8px;border-radius:50%;background:#111;display:inline-block}
+.sec{margin-top:22px}
+.sec>h2{font-size:13px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;border-bottom:1.5px solid var(--ink)}
+.sec>h2 .lnk{min-height:44px;margin:-14px 0 -12px;font-size:13px}
+
+/* À traiter */
+.item{padding:14px 0 14px;border-bottom:1px solid var(--line)}
+.item .hd{display:flex;align-items:flex-start;gap:8px;min-height:44px}
+.item .hd .st{margin-top:4px}
+.item .hd .t{flex:1}
+.item .hd b{font-size:17px;line-height:22px;display:block}
+.item .meta{font-size:13px;color:var(--ink2);margin-top:2px}
+.item .cause{margin:8px 0 0 22px;padding:8px 10px;border-left:3px solid var(--ink);background:var(--bg2);font-size:13px;line-height:1.45}
+.item .acts{display:flex;gap:8px;margin:12px 0 0 22px;flex-wrap:wrap}
+.todo-first{border-top:0}
+
+/* En cours */
+.run{display:block;padding:14px 0;border-bottom:1px solid var(--line)}
+.run .r1{display:flex;align-items:center;gap:8px}
+.run .r1 b{font-size:17px;flex:1}
+.run .r2{margin-left:22px;color:var(--ink2);font-size:13px;display:flex;justify-content:space-between}
+.bar{height:6px;background:var(--bg3);margin:8px 0 0 22px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.run .r3{display:flex;align-items:center;gap:10px;margin:10px 0 0 22px;font-size:13px;color:var(--ink2)}
+.run .r3 span{flex:1}
+.line{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--line)}
+.line .t{flex:1;min-width:0}
+.line .t b{font-weight:600}
+.line .t small{display:block;font-size:13px;color:var(--ink2)}
+
+/* Machines */
+.mach{display:flex;align-items:center;gap:10px;min-height:64px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mach .info{flex:1;min-width:0;display:flex;gap:8px;align-items:flex-start}
+.mach .info .st{margin-top:4px}
+.mach .info b{font-size:16px;display:block}
+.mach .info span{display:block;font-size:13px;color:var(--ink2)}
+.mach .info span.q{color:var(--ink3)}
+.add{display:flex;align-items:center;gap:8px;min-height:52px;font-weight:600}
+
+/* Récents */
+.res{display:flex;align-items:center;gap:8px;min-height:56px;border-bottom:1px solid var(--line)}
+.res .t{flex:1}
+.res .t small{display:block;font-size:13px;color:var(--ink2)}
+.res time{font-size:13px;color:var(--ink3)}
+
+/* barre d'onglets */
+.tabs{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 8px 34px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:50px;justify-content:center;font-size:11px;font-weight:600;color:var(--ink3);position:relative}
+.tabs a[aria-current]{color:var(--ink)}
+.tabs a[aria-current]::before{content:"";position:absolute;top:-7px;left:30%;right:30%;height:2px;background:var(--ink)}
+.badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#111;color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px;border:2px solid #fff;box-sizing:content-box}
+
+/* feuilles (iPhone) */
+.peek{position:relative;height:70px;overflow:hidden;padding:0 16px}
+.peek::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.42)}
+.dimbg{background:#6c6c6c}
+.sheet{background:#fff;border-radius:14px 14px 0 0;flex:1;padding:0 16px 40px;position:relative}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 4px}
+.sh-hd{display:flex;align-items:flex-start;gap:8px;padding:6px 0 12px;border-bottom:1.5px solid var(--ink)}
+.sh-hd .t{flex:1}
+.sh-hd h1{font-size:22px;line-height:28px}
+.sh-hd p{font-size:13px;color:var(--ink2);display:flex;gap:6px;align-items:center;margin-top:2px}
+.blk{padding:14px 0;border-bottom:1px solid var(--line)}
+.blk>h3{font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:8px}
+.kv{display:grid;grid-template-columns:120px 1fr;row-gap:6px;font-size:14px}
+.kv dt{color:var(--ink2)}
+.kv dd{font-variant-numeric:tabular-nums}
+.radio{display:flex;gap:12px;align-items:flex-start;padding:10px 0;min-height:56px;border-bottom:1px solid var(--line2)}
+.radio:last-child{border-bottom:0}
+.radio .o{flex:none;width:22px;height:22px;border-radius:50%;border:1.8px solid var(--ink);margin-top:1px;position:relative}
+.radio.on .o::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--ink)}
+.radio.off{color:var(--ink3)}
+.radio.off .o{border-color:var(--line);background:var(--bg2)}
+.radio b{display:block;font-weight:600}
+.radio small{display:block;font-size:13px;color:var(--ink2)}
+.radio.off small{color:var(--ink3)}
+.menu a{display:flex;align-items:center;min-height:48px;border-bottom:1px solid var(--line2);justify-content:space-between}
+.danger-zone{margin-top:8px}
+.danger-zone h3{font-size:13px;color:var(--ink2);margin-bottom:4px}
+.danger-zone a{display:flex;align-items:center;min-height:48px;font-weight:600;text-decoration:underline;text-underline-offset:3px;border-bottom:1px solid var(--line2)}
+.meter{display:grid;grid-template-columns:96px 1fr 92px;align-items:center;gap:10px;font-size:14px;min-height:28px}
+.meter .bar{margin:0}
+.meter dd{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:28px;font-weight:600;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.toggle{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line2)}
+.sw{width:51px;height:31px;border-radius:16px;border:1.5px solid var(--ink);position:relative}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--ink)}
+.sw.on{background:var(--ink)}.sw.on::after{left:23px;background:#fff}
+
+/* dialogue de confirmation */
+.dlg{position:absolute;left:8px;right:8px;bottom:42px;background:#fff;border-radius:14px;padding:20px 16px 16px;border:1.5px solid var(--ink)}
+.dlg h2{font-size:19px;margin-bottom:6px}
+.dlg p{font-size:15px;color:var(--ink2);margin-bottom:16px}
+.dlg .btn{margin-top:8px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+
+/* ---------- PC ---------- */
+.pc{width:1280px;min-height:800px;position:relative}
+.pcbar{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:28px;padding:0 32px}
+.pcbar .brand{font-weight:700;font-size:15px;letter-spacing:.2px;margin-right:8px}
+.pcbar nav{display:flex;gap:4px}
+.pcbar nav a{height:56px;display:flex;align-items:center;gap:6px;padding:0 12px;font-weight:600;color:var(--ink3);position:relative}
+.pcbar nav a[aria-current]{color:var(--ink)}
+.pcbar nav a[aria-current]::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--ink)}
+.pcbar nav .n{background:#111;color:#fff;border-radius:9px;font-size:11px;line-height:18px;min-width:18px;padding:0 5px;text-align:center}
+.pcsearch{margin-left:auto;width:300px;height:36px;border:1.5px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--ink3)}
+.pcsearch kbd{white-space:nowrap;margin-left:auto;font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--ink2)}
+.pcfresh{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+.pcfresh i{width:8px;height:8px;border-radius:50%;background:#111}
+.pcgrid{display:grid;grid-template-columns:1fr 400px;gap:56px;padding:28px 40px 48px;max-width:1280px}
+.pcgrid .verdict h1{font-size:32px;line-height:38px;letter-spacing:-.4px}
+.pcgrid .verdict p{color:var(--ink2);font-size:14px;margin-top:2px}
+.pc .item{display:grid;grid-template-columns:1fr auto;column-gap:24px;padding:16px 0}
+.pc .item .acts{margin:0;align-self:start;flex-wrap:nowrap}
+.pc .item .cause{margin-right:0}
+.pc .item.sel{background:var(--bg2);box-shadow:inset 3px 0 0 var(--ink);padding-left:14px;padding-right:14px;margin:0 -14px}
+.pc .btn{min-height:36px;padding:0 14px;font-size:14px}
+.pc .btn.icon{width:36px;padding:0}
+.pc .mach{min-height:56px}
+.pc .line{min-height:46px}
+.runpc{display:grid;grid-template-columns:1fr 300px;gap:24px;padding:16px 0;border-bottom:1px solid var(--line)}
+.panel{position:absolute;top:56px;right:0;min-height:744px;width:480px;background:#fff;border-left:1.5px solid var(--ink);padding:0 28px 40px}
+.panel .sh-hd{padding-top:20px}
+.panel .btn{min-height:40px}
+.pcpage{padding:28px 40px 48px}
+.pcpage h1{font-size:28px;letter-spacing:-.3px}
+.split{display:grid;grid-template-columns:420px 1fr;gap:48px;margin-top:20px}
+.lrow{display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--line);padding:6px 10px;margin:0 -10px}
+.lrow.sel{background:var(--bg2);box-shadow:inset 3px 0 0 var(--ink)}
+.lrow .t{flex:1}
+.lrow .t small{display:block;font-size:13px;color:var(--ink2)}
+table.tb{border-collapse:collapse;width:100%;font-size:14px}
+.tb th{text-align:left;font-size:12.5px;color:var(--ink2);font-weight:600;padding:8px 10px 8px 0;border-bottom:1.5px solid var(--ink)}
+.tb td{padding:12px 10px 12px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg a{min-height:36px;display:flex;align-items:center;padding:0 14px;font-weight:600;font-size:14px;border-right:1px solid var(--line)}
+.seg a:last-child{border-right:0}
+.seg a[aria-current]{background:var(--ink);color:#fff}
+</style></head><body><div class="pc">
+<header class="pcbar"><span class="brand">OFSI</span>
+  <nav aria-label="Sections"><a aria-current="page" href="#e1">Accueil<span class="n">2</span></a><a href="#taches" >Tâches</a><a href="#e5" >Résultats</a><a href="#e6" >Plus</a></nav>
+  <div class="pcsearch"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#111" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg><span style="white-space:nowrap">Rechercher partout</span><kbd>Ctrl K</kbd></div>
+  <span class="pcfresh"><i></i>En direct</span>
+</header>
+<div class="pcgrid">
+  <div>
+    <div class="verdict"><h1>2 à traiter</h1><p>Jeudi 17 déc., 18:10 · 4 machines, 1 occupée</p></div>
+    <section aria-label="À traiter" style="margin-top:12px;border-top:1.5px solid var(--ink)">
+<article class="item">
+  <div>
+    <a class="hd" href="#e2"><svg class="st" width="14" height="14" viewBox="0 0 14 14"><path d="M7 1.2L13.2 12.4H.8z" fill="#111"/><path d="M7 5v3.4" stroke="#fff" stroke-width="1.5"/><circle cx="7" cy="10.3" r=".9" fill="#fff"/></svg><span class="t"><b>Éval it5 carte Monde a échoué</b><span class="meta">cloud-ovh-1 · 3 tentatives sur 3 · il y a 30 min</span></span></a>
+    <p class="cause mono">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+  </div>
+  <div class="acts"><button class="btn pri">Relancer</button><button class="btn">Relancer ailleurs</button><button class="btn icon" aria-label="Autres actions : journal, classer, reporter"><svg width="20" height="20" viewBox="0 0 20 20" fill="#111"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button></div>
+</article>
+<article class="item">
+  <div>
+    <a class="hd" href="#e4"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="1.6"><circle cx="7" cy="7" r="5" stroke-dasharray="2.2 1.8"/><path d="M3 11L11 3"/></svg><span class="t"><b>PC salon hors ligne</b><span class="meta">Hors ligne · vue il y a 26 h · moteur absent</span></span></a>
+  </div>
+  <div class="acts"><button class="btn">Voir la machine</button><button class="btn ghost">Reporter 24 h</button></div>
+</article></section>
+    
+<section class="sec"><h2>En cours</h2>
+  <a class="runpc" href="#e3">
+    <div>
+      <div style="display:flex;gap:8px;align-items:center"><svg class="st" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="#111"/></svg><b style="font-size:17px">Entraînement PPO it5</b></div>
+      <div class="small g2 num" style="margin:2px 0 0 22px">MSI · 212/300 mises à jour · 71 % · fin vers 18:47</div>
+      <div class="bar" style="margin-top:10px"><i style="width:71%"></i></div>
+      <div class="small g2 num" style="margin:10px 0 0 22px">Taux de victoire 0,59 · meilleur 0,62 · perte 0,33</div>
+    </div>
+    <div><svg width="300" height="64" viewBox="0 0 300 64" role="img" aria-label="Taux de victoire au fil des mises à jour, 0,59 à 212 sur 300"><line x1="0" x2="300" y1="63" y2="63" stroke="#e3e3e3"/><line x1="212" x2="300" y1="13.366666666666667" y2="13.366666666666667" stroke="#aaa" stroke-dasharray="2 3"/><path d="M0.0 53.7 L20.0 49.5 L40.0 42.3 L60.0 37.1 L80.0 30.9 L100.0 25.8 L120.0 21.6 L140.0 17.5 L160.0 14.4 L175.0 10.3 L190.0 12.3 L200.0 14.4 L212.0 13.4" fill="none" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/><circle cx="212" cy="13.366666666666667" r="3" fill="#111"/></svg></div>
+  </a>
+  <a class="line" href="#taches"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="1.6"><rect x="2" y="2" width="10" height="10"/></svg><span class="t"><b>3 en file</b> <span class="g2 small">· Éval it5 lot 1, lot 2, lot 3</span></span><svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#6b6b6b" stroke-width="1.8"><path d="M1 1l6 6-6 6"/></svg></a>
+  <div class="line"><svg class="st" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="#111" stroke-width="1.6"/><path d="M7 2a5 5 0 0 1 0 10z" fill="#111"/></svg><span class="t"><b>Version ea67dc90</b> <span class="g2 small">· En essai sur 1 machine</span></span><button class="btn">Approuver…</button></div>
+</section>
+  </div>
+  <div>
+<section class="sec" style="margin-top:0"><h2><span>Machines · 4</span><a class="lnk" href="#ajouter">Ajouter un ordinateur</a></h2>
+  <div class="mach"><a class="info" href="#e4"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="1.6"><circle cx="7" cy="7" r="5" stroke-dasharray="2.2 1.8"/><path d="M3 11L11 3"/></svg><span><b>PC salon</b><span>Hors ligne · vue il y a 26 h</span><span class="q">Moteur absent · agent 1.8 trop ancien</span></span></a><svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#6b6b6b" stroke-width="1.8"><path d="M1 1l6 6-6 6"/></svg></div>
+  <div class="mach"><a class="info" href="#e4"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="#111"><rect x="2.5" y="2" width="3.2" height="10"/><rect x="8.3" y="2" width="3.2" height="10"/></svg><span><b>Portable Aubin</b><span>En pause depuis 14:02</span><span class="q">Mise à jour 3.3 disponible</span></span></a><button class="btn">Reprendre</button></div>
+  
+  <div class="mach"><a class="info" href="#e4"><svg class="st" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="#111"/></svg><span><b>MSI</b><span>Occupée · Entraînement PPO it5</span></span></a><button class="btn">Mettre en pause</button></div>
+  <div class="mach"><a class="info" href="#e4"><svg class="st" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="#111" stroke-width="1.6"/></svg><span><b>cloud-ovh-1</b><span>Libre · aucune tâche compatible</span></span></a><button class="btn">Mettre en pause</button></div>
+</section>
+<section class="sec"><h2><span>Terminé récemment</span><a class="lnk" href="#e5">Tous les résultats</a></h2>
+  <a class="res" href="#e5"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="2"><path d="M2 7.5l3.2 3.2L12 3.8"/></svg><span class="t"><b>Professeur contre aléatoire</b><small>Professeur meilleur · 52 contre 17 · p &lt; 0,001</small></span><time>18:08</time></a>
+  <a class="res" href="#e5"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="2"><path d="M2 7.5l3.2 3.2L12 3.8"/></svg><span class="t"><b>Éval professeur</b><small class="num">70 % · 45/64 victoires</small></span><time>16:10</time></a>
+  <a class="res" href="#e5"><svg class="st" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111" stroke-width="2"><path d="M2 7.5l3.2 3.2L12 3.8"/></svg><span class="t"><b>Éval élève it4</b><small class="num">34 % · 22/64 victoires</small></span><time>16:10</time></a>
+</section></div>
+</div></div></body></html>
