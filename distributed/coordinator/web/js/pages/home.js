@@ -32,7 +32,7 @@ function curve(vals, label) {
 }
 
 export function mount(root) {
-  root.innerHTML = `<div class="home"><div class="hm-head" id="hv"></div><section class="hm-todo" id="ht" aria-label="À traiter"></section><section class="hm-run" id="hr"></section><section class="hm-mach" id="hm"></section></div>`;
+  root.innerHTML = `<div class="home"><div class="hm-head" id="hv"></div><div class="hm-now" id="hl"></div><section class="hm-todo" id="ht" aria-label="À traiter"></section><section class="hm-run" id="hr"></section><section class="hm-mach" id="hm"></section></div>`;
   const q = s => root.querySelector(s);
   let items = [], expanded = false, dirty = false, feat = { id: '', task: null, rows: [], tAt: 0, mAt: 0, step: null, busy: false }, queue = [], qAt = 0, qSig = '', busyKeys = new Set(), errs = {}, off = false;
 
@@ -155,11 +155,24 @@ export function mount(root) {
       if (changed || t0 - feat.mAt >= 20000 || feat.step !== step) { feat.rows = await api('/api/v1/tasks/' + encodeURIComponent(m.id) + '/metrics?n=600').catch(() => feat.rows); feat.mAt = Date.now(); feat.step = step }
     } catch { } finally { feat.busy = false; drawRun() }
   }
+  /* fin estimée : ['Fin vers', '15:58'] ou ['Fin dans', '14 h'], null si on ne peut pas l'estimer */
+  function endOf(t, frac) {
+    const now = Date.now() / 1000, st = t.started; if (!(frac && frac >= .02 && frac < 1 && st && now > st)) return null;
+    const rem = (now - st) * (1 - frac) / frac; if (rem >= 2 * 86400) return null;
+    return [rem < 86400 / 2 ? 'Fin vers' : 'Fin dans', rem < 43200 ? hhmm((now + rem) * 1000) : Math.round(rem / 3600) + ' h'];
+  }
+  /* Téléphone : quand plusieurs éléments à traiter repoussent le bloc « En cours » sous l'écran, la tâche principale tient en une ligne juste sous le verdict. */
+  function drawNow(m) {
+    if (!m || items.length < 2) { paint(q('#hl'), ''); return }
+    const t = feat.id === m.id && feat.task ? feat.task : { ...m, params: {} }, p = progressOf(t), e = endOf(t, p.frac);
+    const sub = [p.frac != null ? Math.round(p.frac * 100) + ' %' : (STATUS[m.status] || [m.status])[0], e ? e[0].toLowerCase() + ' ' + e[1] : ''].filter(Boolean).join(' · ');
+    paint(q('#hl'), `<button class="hm-nowb" data-do="t-open" data-id="${esc(m.id)}" data-k="now">${glyph(STATUS_GLYPH[m.status] || 'running').s}<b>${esc(m.name || 'Tâche')}</b><span>${esc(sub)}</span>${icon('chev', 'chev').s}</button>`);
+  }
   function heroHtml(m) {
     const t = feat.id === m.id && feat.task ? feat.task : { ...m, params: {} }, p = progressOf(t), now = Date.now() / 1000, frac = p.frac, n = v => Number(v).toLocaleString('fr-FR');
     const inner = frac != null ? `<span class="ring-n">${Math.round(frac * 100)}<small> %</small></span><span class="ring-s mono">${n(p.step)}/${n(p.total)}</span>` : p.step != null ? `<span class="ring-n sm">${n(p.step)}</span><span class="ring-s">étape</span>` : '';
-    let end = ''; const st = t.started;
-    if (frac && frac >= .02 && frac < 1 && st && now > st) { const rem = (now - st) * (1 - frac) / frac; if (rem < 2 * 86400) end = `<span class="k">${rem < 86400 / 2 ? 'Fin vers' : 'Fin dans'}</span><b class="h-end">${rem < 43200 ? hhmm((now + rem) * 1000) : Math.round(rem / 3600) + ' h'}</b>` }
+    let end = ''; const e = endOf(t, frac);
+    if (e) end = `<span class="k">${e[0]}</span><b class="h-end">${e[1]}</b>`;
     const key = METRICS.find(k => feat.rows.some(r => typeof r[k] === 'number')), series = key ? feat.rows.map(r => r[key]).filter(v => typeof v === 'number') : [];
     const band = series.length > 1 ? `<div class="h-band"><div class="hb-l"><span class="k">Taux de victoire</span><b>${esc(fmtMetric(key, series.at(-1)))}</b></div>${curve(series, 'Taux de victoire : ' + fmtMetric(key, series.at(-1)))}<div class="hb-r"><span class="k">Meilleur</span><b>${esc(fmtMetric(key, Math.max(...series)))}</b></div></div>` : '';
     const [sw] = STATUS[m.status] || [m.status], id = esc(m.id), qa = (ic, l, d, dis = false) => `<button class="qa${d === 't-suspend' ? ' admin-only' : ''}" data-do="${d}" data-id="${id}" ${dis ? 'disabled' : ''}><span class="orb">${icon(ic).s}</span><span class="qa-l">${l}</span></button>`;
@@ -168,9 +181,9 @@ export function mount(root) {
       + `<div class="h-acts">${qa('pause', 'Suspendre', 't-suspend', off || m.status === 'suspending')}${qa('chart', 'Métriques', 't-metrics')}${qa('logs', 'Journal', 't-logs')}${qa('expand', 'Ouvrir', 't-open')}</div></article>`;
   }
   function drawRun() {
-    const S = state.status; if (!S) { paint(q('#hr'), ''); return }
+    const S = state.status; if (!S) { paint(q('#hr'), ''); paint(q('#hl'), ''); return }
     const a = activeTasks(), m = mainTask(a), others = a.filter(t => !m || t.id !== m.id), T = S.tasks || {}, nq = (T.ready || 0) + (T.waiting || 0);
-    let html = '';
+    let html = ''; drawNow(m);
     if (m) html += heroHtml(m);
     html += others.map(t => { const p = progressOf({ ...t, params: {} }), [sw] = STATUS[t.status] || [t.status], nn = v => Number(v).toLocaleString('fr-FR');
       return `<button class="card hm-row" data-do="t-open" data-id="${esc(t.id)}" data-k="r-${esc(t.id)}"><span class="pst p-ac">${glyph(STATUS_GLYPH[t.status] || 'running').s}</span><span class="mr-t"><b>${esc(t.name || 'Tâche')}</b><span>${esc(sw)} · ${esc(t.wname)}${p.frac != null ? ` · ${nn(p.step)}/${nn(p.total)} · ${Math.round(p.frac * 100)} %` : ''}</span></span>${icon('chev', 'chev').s}</button>` }).join('');
@@ -215,7 +228,7 @@ export function mount(root) {
     if (d === 't-suspend') return taskControl('suspend', id).catch(x => toast(x.message, 'err'));
   };
   root.addEventListener('click', onClick);   // #view est partagé entre les pages : le retirer à la sortie, sinon chaque retour sur l'accueil double les actions
-  const unsub = subscribeTodo(() => { drawTodo(); drawVerdict() });
+  const unsub = subscribeTodo(() => { drawTodo(); drawVerdict(); if (state.status) drawNow(mainTask(activeTasks())) });
   const onNet = () => { drawTodo(true); drawVerdict(); drawRun() };
   addEventListener('online', onNet); addEventListener('offline', onNet);
   const tick = setInterval(() => { if (!state.status) return; drawTodo(); drawVerdict() }, 3000);

@@ -79,11 +79,13 @@ function limitsDialog(w, base) {
   f.onsubmit = e => { e.preventDefault(); run(st, async () => { const fd = new FormData(f), v = { ...l, use_gpu: fd.has('use_gpu') }; for (const n of ['max_cores', 'max_ram_gb', 'max_task_hours']) { if (fd.get(n)) v[n] = Number(fd.get(n)); else delete v[n] } await api(base, { action: 'limits', value: v }); return 'Limites enregistrées pour ' + w.name + '.' }, d) };
 }
 /* ---------- contrôle tâche ---------- */
+const retried = id => import('./todo.js').then(m => m.taskRetried(id)).catch(() => { });   // la carte « À traiter » et son événement suivent la relance, d'où qu'elle parte
 export async function taskControl(action, id) {
   const base = '/api/v1/tasks/' + encodeURIComponent(id);
   if (action === 'retry' || action === 'resume') {      // un geste : la même tâche repart (même attribution) ; l'erreur du serveur remonte à l'appelant, qui l'affiche près du bouton
     const t = await api(base);
     if (action === 'retry') await api(base + '/control', { action: 'placement', value: t.placement || { best: false, workers: [] } }); else await api(base + '/control', { action: 'resume', value: null });
+    if (action === 'retry') retried(id);
     toast((action === 'retry' ? 'Relancée · ' : 'Reprise · ') + (t.name || 'tâche'), 'ok'); refreshAll(); return;
   }
   if (action === 'priority') {
@@ -142,7 +144,7 @@ export async function placementDialog(id, copyMode) {
     e.preventDefault(); const pol = polOf(cur);
     run(st, async () => {
       if (copyMode) { const r = await api(base + '/copy', { placement: pol }); return 'Copie mise en file · ' + (r.created?.length > 1 ? r.created.length + ' tâches' : (t.name || 'tâche')) }
-      await api(base + '/control', { action: 'placement', value: pol }); return moving ? 'Déplacement demandé au worker.' : 'Attribution enregistrée · ' + (t.name || 'tâche');
+      await api(base + '/control', { action: 'placement', value: pol }); if (t.status === 'failed') retried(id); return moving ? 'Déplacement demandé au worker.' : 'Attribution enregistrée · ' + (t.name || 'tâche');
     }, d);
   };
 }

@@ -5,6 +5,7 @@ import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs, plural, the
 import * as live from './live.js';
 import { todoItems, subscribeTodo } from './todo.js';
 import { closeAll, menu, dialog } from './ui.js';
+import { STATUS } from './labels.js';
 import * as home from './pages/home.js';
 import * as tasks from './pages/tasks.js';
 import * as machines from './pages/machines.js';
@@ -68,7 +69,7 @@ function freshness() {
 }
 setInterval(freshness, 1000); addEventListener('online', freshness); addEventListener('offline', freshness);
 $('#fresh').onclick = () => go('diagnostics'); $('#fresh').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('diagnostics') } };
-function remember() { const S = state.status; if (!S) return; const on = S.workers.filter(w => w.online).length, T = S.tasks || {}; LS.set('ofsi-last', { t: Date.now() / 1000, summary: `${on}/${S.workers.length} machines en ligne · ${(T.running || 0) + (T.leased || 0)} en cours · ${T.failed || 0} échouées` }) }
+function remember() { const S = state.status; if (!S) return; const on = S.workers.filter(w => w.online).length, T = S.tasks || {}; LS.set('ofsi-last', { t: Date.now() / 1000, summary: `${on}/${S.workers.length} machines en ligne · ${(T.running || 0) + (T.leased || 0)} en cours · ${plural(T.failed || 0, 'échouée')}` }) }
 /* ---------- routeur ---------- */
 const REDIRECT = { resultats: '#/comparateur?t=evals' }, ADMIN_MOVED = { attention: '#/accueil', experiments: '#/experiences' };   // anciens segments d'Accès et jetons, devenus l'Accueil et la page Expériences
 function parse() { const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'); const [p, id] = path.split('/'); return { raw: p, p: PAGES[p] ? p : 'accueil', id: id ? decodeURIComponent(id) : '', params: new URLSearchParams(qs || '') } }
@@ -131,6 +132,7 @@ $('#acct').onclick = () => menu($('#acct'), [{ label: session.write ? 'Administr
 /* ---------- palette ---------- */
 let pal = null;
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const stem = w => w.length > 4 ? w.replace(/aux$/, 'al').replace(/[sx]$/, '') : w;
 function commands() {
   const c = [], A = 'Actions', P = 'Pages';
   if (session.write) c.push({ g: A, label: 'Créer une tâche…', ic: 'newtask', sub: 'action', run: () => createTask().catch(e => toast(e.message, 'err')) }, { g: A, label: 'Créer une évaluation…', ic: 'flask', sub: 'action', run: () => createTask('', state.console?.presets?.eval ? { preset: 'eval' } : {}).catch(e => toast(e.message, 'err')) }, { g: A, label: 'Ajouter un ordinateur…', ic: 'laptop', sub: 'action', run: addMachine });
@@ -141,7 +143,9 @@ function commands() {
   if (deferred) c.push({ g: A, label: 'Installer l’application', ic: 'down', run: () => deferred.prompt() });
   for (const v of LS.get('ofsi-views', [])) c.push({ g: 'Vues enregistrées', label: v.name, ic: 'star', sub: 'vue', run: () => { location.hash = v.hash } });
   for (const w of state.status?.workers || []) c.push({ g: 'Machines', label: w.name, ic: 'server', sub: w.online ? 'en ligne' : 'hors ligne', run: () => openMachine(w.id) });
-  for (const t of (state.tasks || []).slice(0, 60)) c.push({ g: 'Tâches', label: taskTitle(t), ic: 'tasks', sub: t.status, run: () => go('taches/' + encodeURIComponent(t.id)) });
+  if (session.write) for (const w of state.status?.workers || []) if (w.online || w.paused) c.push({ g: 'Machines', q: true, label: (w.paused ? 'Reprendre ' : 'Mettre en pause ') + w.name, ic: 'server', sub: 'action', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', w.id) });
+  for (const t of (state.tasks || []).slice(0, 200)) c.push({ g: 'Tâches', label: taskTitle(t), ic: 'tasks', sub: (STATUS[t.status]?.[0] || '').toLowerCase(), run: () => go('taches/' + encodeURIComponent(t.id)) });
+  if (session.write) for (const t of (state.tasks || []).filter(t => t.status === 'failed').slice(0, 20)) c.push({ g: 'Tâches', q: true, label: 'Relancer ' + taskTitle(t), ic: 'refresh', sub: 'action', run: () => taskControl('retry', t.id).catch(e => toast(e.message, 'err')) });
   for (const [k, [l, ic]] of Object.entries(PAGES)) c.push({ g: P, label: l, ic, sub: section(k) === 'plus' && k !== 'plus' ? 'Plus' : 'page', run: () => go(k) });
   c.push({ g: P, label: 'Résultats', ic: 'results', sub: 'page', run: () => { location.hash = SECTION_HOME.resultats } });
   return c;
@@ -154,8 +158,8 @@ function openPalette() {
   const close = () => { el.remove(); scrim.remove(); pal = null; if (!document.querySelector('.drawer,.dlg')) $('#app').inert = false; (prev?.isConnected ? prev : $('#pal')).focus?.({ preventScroll: true }) }; pal = { close };
   const draw = () => {
     const q = norm(el.querySelector('#pq').value).trim(), all = commands();
-    const rank = c => { const l = norm(c.label); return l.startsWith(q) ? 0 : l.split(/[\s:]+/).some(w => w.startsWith(q)) ? 1 : l.includes(q) ? 2 : norm(c.sub || '').includes(q) ? 3 : 9 };
-    items = q ? all.map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40) : [...['Actions', 'Vues enregistrées', 'Machines', 'Tâches', 'Pages'].flatMap(g => all.filter(c => c.g === g).slice(0, g === 'Pages' ? 30 : 6))];
+    const qs = stem(q), rank = c => { const l = norm(c.label), ws = l.split(/[\s:]+/); return l.startsWith(q) ? 0 : ws.some(w => w.startsWith(q) || stem(w).startsWith(qs)) ? 1 : l.includes(q) ? 2 : norm(c.sub || '').includes(q) ? 3 : 9 };   // « journal » trouve « Journaux »
+    items = q ? all.map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40) : [...['Actions', 'Vues enregistrées', 'Machines', 'Tâches', 'Pages'].flatMap(g => all.filter(c => c.g === g && !c.q).slice(0, g === 'Pages' ? 30 : 6))];
     sel = Math.min(sel, Math.max(0, items.length - 1)); let last = '';
     el.querySelector('#pl').innerHTML = items.map((c, i) => { const hd = !q && c.g !== last ? `<li class="g" role="presentation">${esc(c.g)}</li>` : ''; last = c.g; return `${hd}<li role="option" data-i="${i}" aria-selected="${i === sel}">${icon(c.ic).s}<span>${esc(c.label)}</span><small>${esc(c.sub || '')}</small></li>` }).join('') || `<li class="g" role="presentation">Aucun résultat pour « ${esc(el.querySelector('#pq').value)} »</li>`;
     el.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
@@ -163,6 +167,7 @@ function openPalette() {
   const runI = i => { const c = items[i]; if (c) { close(); setTimeout(c.run, 0) } };
   el.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); e.stopPropagation() } else if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault() } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault() } else if (e.key === 'Enter') { runI(sel); e.preventDefault() } else if (e.key === 'Tab') e.preventDefault() });
   el.querySelector('#pq').oninput = () => { sel = 0; draw() }; el.querySelector('#pl').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) runI(+li.dataset.i) }; scrim.onclick = close; draw(); el.querySelector('#pq').focus();
+  if (!state.tasks?.length) api('/api/v1/tasks?limit=200').then(t => { if (Array.isArray(t) && !state.tasks?.length) state.tasks = t; if (pal && el.isConnected) draw() }).catch(() => { });   // les tâches se cherchent sans être passé par la page Tâches
 }
 function help() {
   dialog({ title: 'Raccourcis clavier', body: `<dl class="facts"><dt><kbd>Ctrl</kbd> <kbd>K</kbd> ou <kbd>/</kbd></dt><dd>Rechercher ou lancer une action</dd><dt><kbd>g</kbd> puis <kbd>a</kbd></dt><dd>Accueil</dd><dt><kbd>g</kbd> puis <kbd>t</kbd></dt><dd>Tâches</dd><dt><kbd>g</kbd> puis <kbd>m</kbd></dt><dd>Machines</dd><dt><kbd>g</kbd> puis <kbd>r</kbd></dt><dd>Résultats</dd><dt><kbd>g</kbd> puis <kbd>p</kbd> <kbd>o</kbd> <kbd>n</kbd></dt><dd>Parties · Modèles · Données</dd><dt><kbd>g</kbd> puis <kbd>e</kbd></dt><dd>Entraînements</dd><dt><kbd>g</kbd> puis <kbd>v</kbd> <kbd>i</kbd> <kbd>j</kbd> <kbd>d</kbd> <kbd>x</kbd></dt><dd>Versions du code · Pilotage automatique · Journaux · Diagnostics · Accès et jetons</dd><dt><kbd>?</kbd></dt><dd>Cette aide</dd><dt><kbd>Échap</kbd></dt><dd>Fermer</dd></dl>` });

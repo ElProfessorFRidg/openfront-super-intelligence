@@ -25,10 +25,10 @@ export async function approveVersionSheet(v, ctx = {}) {
     const names = canaryNames(), st = selftest(v.id), cur = vers.filter(x => x.status === 'approved' && x.id !== v.id).sort((a, b) => b.created - a.created)[0], n = usage(v.id);
     const rows = [['Empreinte', h`<span class="mono">${short(v.id)}</span>`], ['Déposée', h`<span class="mono">${when(v.created)}</span>`],
       ['Bundle', h`<span class="mono">${String(v.bundle_sha || v.manifest?.bundle_sha256 || '').slice(0, 12) || 'Inconnue'}</span>`],
-      ['Essai', names.length ? h`Sur ${names.join(', ')}` : 'Aucune machine en essai'], ['Auto-test', st ? (TEST[st.status] || st.status) : 'aucun'],
+      ['Essai', names.length ? h`Sur ${names.join(', ')}` : 'Aucune machine en essai'], ['Auto-test', st ? (TEST[st.status] || st.status) : 'Aucun'],
       ...(n ? [['Tâches', String(n)]] : []), ...(cur ? [['Approuvée actuellement', h`<span class="mono">${short(cur.id)}</span>`]] : [])];
     const d = dialog({ title: 'Approuver ' + short(v.id), body: String(h`<dl class="facts mo-kv">${rows.map(([k, x]) => h`<dt>${k}</dt><dd>${x}</dd>`)}</dl><p class="mo-conseq">Toutes les machines pourront exécuter cette version à leur prochaine tâche, y compris celles qui ne reçoivent pas les versions en essai.</p>`),
-      footer: `<button class="btn pri" data-yes>${icon('check').s}Approuver ${esc(short(v.id))}</button><button class="btn" data-no>Fermer</button>` });
+      footer: `<button class="btn pri" data-yes>${icon('check').s}Approuver ${esc(short(v.id))}</button><button class="btn" data-no>Fermer</button>`, scrimClose: true });
     let done = false; const fin = async yes => { if (done) return; done = true; d.close(); if (yes) await control(); res(yes) };
     d.el.querySelector('[data-yes]').onclick = () => fin(true); d.el.querySelector('[data-no]').onclick = () => fin(false); d.onClose = () => { if (!done) { done = true; res(false) } };
   });

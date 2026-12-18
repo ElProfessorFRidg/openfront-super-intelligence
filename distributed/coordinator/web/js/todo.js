@@ -4,7 +4,7 @@
    Classement : événement d'attention -> POST /api/v1/events/ack ; sinon (et en plus, pour qu'un élément qui reste visible côté serveur disparaisse) classement local `ofsi-ack`
    au schéma versionné { v: 2, items: { clé: { t, début } } } : t = fin du report en secondes (0 = classé jusqu'à une nouvelle occurrence), début = date de début de l'élément
    (un élément dont le début est plus récent réapparaît). L'ancien format { clé: date de fin de report } est relu et converti, jamais effacé. */
-import { api, state, subscribe } from './api.js';
+import { api, session, state, subscribe } from './api.js';
 import { LS, plural, num } from './util.js';
 import { eventInfo } from './labels.js';
 import { loadAlerts } from './live.js';
@@ -42,7 +42,7 @@ let failed = [], failedAt = 0, failedCount = null, loading = false, seqAcked = n
 export async function refreshTodo() {
   if (loading || !state.status || !navigator.onLine) return; loading = true;   // hors ligne : aucune requête vouée à l'échec
   try {
-    const rows = await api('/api/v1/tasks?status=failed&limit=100'); failed = Array.isArray(rows) ? rows : []; failedAt = Date.now(); failedCount = state.status?.tasks?.failed || 0;
+    const rows = await api('/api/v1/tasks?status=failed&limit=100'); failed = Array.isArray(rows) ? rows : []; failedAt = Date.now(); failedCount = state.status?.tasks?.failed || 0; evTask.clear();
   } catch { } finally { loading = false }
   recompute();
 }
@@ -59,10 +59,17 @@ function failedItems() {
       meta: [w, tries].filter(Boolean).join(' · '), cause: x.reason || '', taskId: x.id, workerId: x.lease_worker || '', placement: x.placement || null };
   });
 }
+/* Cause lisible d'une machine hors ligne dont le moteur est en panne ou en cours d'installation : une phrase, pas la ligne brute du journal (elle reste dans la fiche). */
+function engineCause(rs) {
+  const short = String(rs.detail || '').split(/==|\s+\(/)[0].trim().slice(0, 48);
+  if (rs.active) return 'Installation du moteur interrompue' + (short ? ' à « ' + short + ' »' : '');
+  if (rs.k === 'err') return rs.label.charAt(0).toUpperCase() + rs.label.slice(1) + (rs.detail ? ' : ' + rs.detail : '');
+  return '';
+}
 function machineItem(w, extra = {}) {
   const rs = runtimeState(w), noEngine = w.hw && w.hw.engine === false;
   return { key: 'worker_offline:' + w.id, kind: 'machine', sev: 'warn', title: w.name, since: w.last_seen || null, time: null, seen: w.last_seen || null, glyph: 'offline', pst: 'p-neutral', stw: '', word: 'Hors ligne',
-    meta: noEngine ? 'Moteur absent' : '', cause: rs.k === 'err' || rs.active ? (rs.detail || '') : '', workerId: w.id, ...extra };
+    meta: noEngine ? 'Moteur absent' : '', cause: engineCause(rs), workerId: w.id, ...extra };
 }
 function alertItems() {
   const S = state.status, out = [], seen = new Set(); if (!S) return out;
@@ -93,13 +100,25 @@ function versionItems() {
   return (state.status?.versions || []).filter(v => v.status === 'canary' || v.status === 'pending').map(v => ({ key: 'version:' + v.id, kind: 'version', sev: 'ver', title: v.id.slice(0, 8), since: v.created || null, time: v.created || null,
     glyph: 'pending', pst: 'p-ac', stw: '', word: 'À approuver', meta: v.status === 'canary' ? 'En essai' : '', versionId: v.id }));
 }
+/* État actuel de la tâche d'un événement « tâche échouée » que la liste des échecs ne couvre pas : relancée ailleurs (autre écran, autre appareil), elle n'est plus à traiter ;
+   supprimée, l'événement reste à classer. Relu à chaque rafraîchissement des échecs ; tant que la réponse n'est pas là, l'élément n'est pas affiché (pas de carte fantôme). */
+const evTask = new Map();
+function taskOf(id) {
+  if (evTask.has(id)) return evTask.get(id);
+  evTask.set(id, null); if (!navigator.onLine) { evTask.delete(id); return null }
+  api('/api/v1/tasks?limit=1&id=' + encodeURIComponent(id))   // la liste filtrée répond [] pour une tâche supprimée (pas d'erreur 404 dans la console)
+    .then(r => { if (!Array.isArray(r)) throw 0; const t = r[0]; evTask.set(id, t ? { status: t.status, name: t.name || '' } : { gone: true }); recompute(true) })
+    .catch(() => evTask.delete(id));
+  return null;
+}
 /* Aucun événement d'attention non acquitté ne reste invisible : un événement que ni une tâche échouée connue, ni une machine, ni une alerte n'a produit devient un élément à part entière. */
 function orphanEvents(known) {
   const covered = new Set(), seqs = new Set(); for (const i of known) { if (i.taskId) covered.add(i.taskId); (i.seqs || []).forEach(x => seqs.add(x)); if (i.key.startsWith('ev:')) seqs.add(+i.key.slice(3)) }
   const out = [];
   for (const e of state.events || []) {
     if (!e.attention || e.acked || seqAcked.has(e.seq) || seqs.has(e.seq) || (e.task_id && covered.has(e.task_id) && e.type === 'task_failed')) continue;
-    const x = worker(e.worker_id), nm = x?.name || state.tasks?.find?.(t => t.id === e.task_id)?.name || '', err = e.severity === 'error';
+    let tk = null; if (e.type === 'task_failed' && e.task_id) { tk = taskOf(e.task_id); if (!tk || (!tk.gone && tk.status !== 'failed')) continue }   // en attente de réponse, ou tâche repartie
+    const x = worker(e.worker_id), nm = [tk?.name || state.tasks?.find?.(t => t.id === e.task_id)?.name || (tk?.gone ? 'Tâche supprimée' : ''), x?.name || ''].filter(Boolean).join(' · '), err = e.severity === 'error';
     out.push({ key: 'ev:' + e.seq, kind: 'event', sev: err ? 'err' : 'warn', title: eventInfo(e)[0], since: e.t || null, time: e.t || null, glyph: err ? 'failed' : 'warn', pst: err ? 'p-fail' : 'p-warn', stw: err ? 'w-fail' : 'w-warn', word: err ? 'Erreur' : 'À examiner', meta: nm, cause: '', seqs: [e.seq], href: '#/journaux', label: 'Voir le journal' });
   }
   return out;
@@ -120,7 +139,7 @@ function recompute(force) {
 }
 let dT = null;
 subscribe(what => {
-  if (!state.status) { failed = []; failedAt = 0; failedCount = null; seqAcked.clear(); sig = null; return }
+  if (!state.status) { failed = []; failedAt = 0; failedCount = null; seqAcked.clear(); evTask.clear(); sig = null; return }
   if (['status', 'delta', 'refresh', 'alerts', 'events'].includes(what)) {
     const n = state.status.tasks?.failed || 0;
     if (what === 'refresh' || n !== failedCount || Date.now() - failedAt > 60000) { clearTimeout(dT); dT = setTimeout(refreshTodo, what === 'refresh' ? 0 : 400) }
@@ -158,7 +177,11 @@ export async function retryTask(id, placement) {
   const base = '/api/v1/tasks/' + encodeURIComponent(id);
   const pol = placement || (await api(base)).placement || { workers: [], best: true };
   await api(base + '/control', { action: 'placement', value: pol });
-  failed = failed.filter(x => x.id !== id); recompute(true);
-  ackServer(e => e.type === 'task_failed' && e.task_id === id).catch(() => { });
+  taskRetried(id);
+}
+/** À appeler après toute relance réussie d'une tâche échouée (accueil, fiche de tâche, « Relancer ailleurs ») : la carte disparaît et l'événement d'attention est classé côté serveur. */
+export function taskRetried(id) {
+  failed = failed.filter(x => x.id !== id); evTask.delete(id); recompute(true);
+  if (session.write) ackServer(e => e.type === 'task_failed' && e.task_id === id).catch(() => { });
 }
 armTimer();

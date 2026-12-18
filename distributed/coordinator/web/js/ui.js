@@ -64,14 +64,14 @@ export function drawer({ title, sub = '', badges = '', tabs = null, body = '', f
   c.onTab = fn => el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); fn(b.dataset.tab) });
   return c;
 }
-export function dialog({ title, body = '', footer = '', wide = false }) {
+export function dialog({ title, body = '', footer = '', wide = false, scrimClose = false }) {
   const id = 'dl' + ++uid, el = document.createElement('section'); el.className = 'dlg' + (wide ? ' wide' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', id);
   el.innerHTML = grab + `<header><h2 id="${id}">${esc(title)}</h2><button class="btn ghost ic" data-close aria-label="Fermer">${icon('x')}</button></header><div class="body" data-body>${body}</div><footer data-footer>${footer}</footer>`;
-  const c = layer(el, false); el.querySelector('[data-close]').onclick = c.close; c.body = el.querySelector('[data-body]'); c.footer = el.querySelector('[data-footer]'); return c;
+  const c = layer(el, scrimClose); el.querySelector('[data-close]').onclick = c.close; c.body = el.querySelector('[data-body]'); c.footer = el.querySelector('[data-footer]'); return c;
 }
 export function confirmDialog({ title, text, ok = 'Confirmer', danger = false }) {
   return new Promise(res => {
-    const d = dialog({ title, body: `<p>${esc(text)}</p>`, footer: `<button class="btn" data-no>Retour</button><button class="btn ${danger ? 'dng' : 'pri'}" data-yes>${esc(ok)}</button>` });
+    const d = dialog({ title, body: `<p>${esc(text)}</p>`, footer: `<button class="btn" data-no>Retour</button><button class="btn ${danger ? 'dng' : 'pri'}" data-yes>${esc(ok)}</button>`, scrimClose: true });   // une confirmation n'a rien à perdre : toucher le fond vaut « Retour »
     let done = false; const fin = v => { if (!done) { done = true; res(v); d.close() } };
     d.el.querySelector('[data-no]').onclick = () => fin(false); d.el.querySelector('[data-yes]').onclick = () => fin(true); d.onClose = () => { if (!done) { done = true; res(false) } };
     requestAnimationFrame(() => d.el.querySelector('[data-yes]').focus({ preventScroll: true }));
