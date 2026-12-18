@@ -12,7 +12,7 @@ export function start() {
 }
 export function stop() { alive = false; clearTimeout(timer); clearInterval(poll); clearInterval(start.safety); if (ws) { const w = ws; ws = null; try { w.close() } catch { } } state.fresh.live = false; state.fresh.mode = 'off'; emit('fresh') }
 async function fallback() {
-  if (!session.tok) return;
+  if (!session.tok || !navigator.onLine) return;   // hors ligne : aucune requete vouee a l'echec (pas de bruit dans la console)
   try { setStatus(await api('/api/v1/status')); state.fresh.lastMsg = state.fresh.live ? state.fresh.lastMsg : Date.now(); if (!state.fresh.live) { state.fresh.mode = 'poll'; emit('fresh') } } catch { }
 }
 function connect() {
@@ -38,7 +38,7 @@ function handle(m) {
   } else if (m.type === 'pong' && m.n === pingN) { state.fresh.rtt = Date.now() - rttAt; emit('fresh') }
 }
 export async function loadAlerts() {
-  if (!session.tok) return;
+  if (!session.tok || !navigator.onLine) return;
   try { state.alerts = await api('/api/v1/alerts'); emit('alerts'); notifyAlerts() } catch { }
 }
 /* ---------- alertes : report + notifications ---------- */

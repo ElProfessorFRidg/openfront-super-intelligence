@@ -1,16 +1,21 @@
 <!doctype html>
-<html lang="fr" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>OpenFront SI · Console</title><meta name="theme-color" content="#0a0e13"><meta name="color-scheme" content="dark light">
+<html lang="fr" data-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OpenFront SI · Console</title><meta name="theme-color" content="#0A0A0A"><meta name="color-scheme" content="dark light">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg"><link rel="stylesheet" href="/web/app.css">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('ofsi-theme')||'dark'}catch{}</script></head>
-<body>
-<div id="login" hidden><form class="login-card" id="lf" autocomplete="off"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console de supervision</small></span></div>
-<h1>Connexion</h1><p>Saisissez le jeton d’administration (écriture) ou de lecture. Il reste dans cet onglet uniquement et n’est jamais placé dans une adresse.</p>
-<label class="f">Jeton d’accès<input id="tok" type="password" required autofocus autocomplete="off" spellcheck="false"></label><p id="lerr" class="err" role="alert" style="min-height:22px;margin:10px 0 0"></p><button class="btn pri" type="submit" style="width:100%;margin-top:6px">Se connecter</button></form></div>
+<link rel="stylesheet" href="/web/css/home.css"><link rel="stylesheet" href="/web/css/tasks.css"><link rel="stylesheet" href="/web/css/machines.css"><link rel="stylesheet" href="/web/css/results.css"><link rel="stylesheet" href="/web/css/more.css">
+<script>try{var t=String(localStorage.getItem('ofsi-theme')||'').replace(/"/g,'');if(t!=='dark'&&t!=='light')t='system';document.documentElement.dataset.theme=t;var d=t==='dark'||(t==='system'&&!matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name=theme-color]').content=d?'#0A0A0A':'#E6E3DB'}catch(e){}</script></head>
+<body class="is-phone">
+<div id="login" hidden><form class="login-card" id="lf" autocomplete="on"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div>
+<h1>Connexion</h1>
+<input type="text" name="username" autocomplete="username" value="coordinateur" tabindex="-1" aria-hidden="true" readonly style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+<label class="f">Jeton d’accès<input id="tok" name="password" type="password" required autofocus autocomplete="current-password" spellcheck="false" autocapitalize="off"></label><p id="lerr" class="err" role="alert"></p><button class="btn pri" type="submit">Se connecter</button></form></div>
 <div id="app" class="shell" hidden>
-<aside class="side" aria-label="Navigation"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div><nav class="nav" id="nav" aria-label="Pages"></nav><div class="sp"></div><div class="foot"><span id="role"></span><span id="ver"></span></div></aside>
-<div class="main"><div id="banner" class="banner" hidden role="status"></div>
-<header class="top"><div><div class="crumb" id="crumb"></div><h1 id="ttl"></h1></div><span class="sp"></span><button class="search" id="pal" type="button" aria-label="Commandes rapides"></button><span class="badge" id="fresh" role="status" aria-live="polite"></span><button class="btn ghost ic" id="bell" aria-label="Alertes" title="Alertes"></button><button class="btn ghost ic" id="th" aria-label="Changer de thème"></button><button class="btn ghost ic" id="out" aria-label="Se déconnecter" title="Se déconnecter"></button></header>
+<aside class="rail" aria-label="Navigation"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div><button class="btn pri create" id="create" type="button"></button><nav class="nav" id="nav" aria-label="Pages"></nav>
+<div class="foot"><div class="info-l"><span id="role"></span><span id="ver"></span></div><div class="acts-l"><button class="btn ghost ic" id="th" type="button" aria-label="Changer de thème"></button><button class="btn ghost ic" id="out" type="button" aria-label="Se déconnecter" title="Se déconnecter"></button></div></div></aside>
+<div class="main"><div class="cbar" id="cbar" aria-hidden="true"></div><div id="banner" class="banner" hidden role="status"></div>
+<header class="top"><button class="search" id="pal" type="button" aria-label="Rechercher ou lancer une action"></button><span class="badge" id="fresh" role="status" aria-live="polite" tabindex="0"></span><button class="btn ghost ic" id="bell" type="button" aria-label="Alertes" hidden></button><button class="acct" id="acct" type="button" aria-label="Compte et préférences" aria-haspopup="menu"></button></header>
+<div class="pg-h"><a class="back" id="back" href="#/plus" hidden></a><div class="crumb" id="crumb"></div><h1 id="ttl" tabindex="-1"></h1></div>
+<nav id="subnav" aria-label="Section"></nav>
 <main class="view" id="view" tabindex="-1"></main></div>
 <nav class="tabbar" id="tabbar" aria-label="Pages"></nav></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>

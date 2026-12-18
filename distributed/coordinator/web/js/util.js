@@ -18,6 +18,8 @@ export const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } },
 };
+/* Preference de theme : 'dark' | 'light' | 'system' ; relit aussi l'ancien format JSON ("light") et la valeur brute (light). */
+export function themePref() { try { const t = String(localStorage.getItem('ofsi-theme') || '').replace(/"/g, ''); return t === 'dark' || t === 'light' ? t : 'system' } catch { return 'system' } }
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const num = (v, d = '—') => v == null || Number.isNaN(v) ? d : nf.format(v);
 export const pct = (v, d = '—') => v == null || Number.isNaN(v) ? d : Math.round(v * 100) + ' %';
@@ -39,23 +41,65 @@ export function dur(sec) {
   return nf.format(sec / 3600) + ' h';
 }
 export const bytes = n => n == null ? '—' : n < 2 ** 20 ? nf.format(n / 1024) + ' Ko' : n < 2 ** 30 ? nf.format(n / 2 ** 20) + ' Mo' : nf.format(n / 2 ** 30) + ' Go';
+/* Icones : un seul style (trait 1,75, bouts arrondis), reprises du prototype ; les anciens noms restent valides. Valeur = contenu SVG (la classe .f remplit la forme). */
+const p = d => `<path d="${d}"/>`;
 const P = {
-  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
-  tasks: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
-  server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
-  logs: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',
-  pulse: 'M3 12h4l2-6 4 12 2-6h6',
-  cog: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2L10 21h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
-  bell: 'M6 9a6 6 0 1112 0c0 6 2 7 2 7H4s2-1 2-7zM10 20a2 2 0 004 0',
-  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4-4',
-  plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', more: 'M5 12h.01M12 12h.01M19 12h.01', chev: 'M9 6l6 6-6 6',
-  play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', stop: 'M6 6h12v12H6z', copy: 'M9 9h11v11H9zM5 15V4h11', ext: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
-  check: 'M5 13l4 4L19 7', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
-  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z',
-  down: 'M12 4v12M6 11l6 6 6-6M5 20h14', refresh: 'M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', flask: 'M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3', box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
-  link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', cpu: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4', logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+  home: p('M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z'),
+  tasks: p('M9 6h11M9 12h11M9 18h11') + '<path class="f" d="M4.5 4.8a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zm0 6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zm0 6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/>',
+  server: '<rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/>',
+  results: p('M4 20h16') + p('M7 16v-5M12 16V6M17 16v-8'),
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>',
+  plus: p('M12 5v14M5 12h14'), x: p('M6 6l12 12M18 6 6 18'),
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  refresh: p('M4 12a8 8 0 1 0 2.4-5.7') + p('M4 4v4.5h4.5'),
+  arrow: p('M5 12h14M13 6l6 6-6 6'), chev: p('m9 5 7 7-7 7'), check: p('m5 12.5 4.5 4.5L19 7.5'), pause: p('M9 6v12M15 6v12'),
+  play: '<path class="f" d="M8 5.5v13l10-6.5z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  chart: p('M4 19h16') + p('m5 15 4.5-4.5 3.5 3 6-6.5'), expand: p('M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7'),
+  logs: p('M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z') + p('M14 3.5V8h4M9 12h6M9 15.5h6'),
+  flask: p('M9.5 3.5h5M10 3.5v6L4.8 18.3A1.5 1.5 0 0 0 6.1 20.5h11.8a1.5 1.5 0 0 0 1.3-2.2L14 9.5v-6M7.5 15h9'),
+  newtask: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  branch: '<circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 7.5v9M17 10c0 4-10 2.5-10 6.5"/>',
+  pilot: '<circle cx="12" cy="13" r="7.5"/><path d="M12 13l4-4M12 5.5V4"/>',
+  storage: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
+  pulse: p('M3 12h4l2.5-6 5 12 2.5-6H21'), tool: p('M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3z') + p('M14.5 6.5 17 4l3 3-2.5 2.5'),
+  sliders: p('M4 7h9M17 7h3M4 17h3M11 17h9') + '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  down: p('M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14'), later: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  more: '<path class="f" d="M5.5 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm6.5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm6.5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
+  logout: p('M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14M10.5 12H20M16.5 8.5 20 12l-3.5 3.5'), back: p('M19 12H5M11 6l-6 6 6 6'),
+  pin: p('M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5zM12 12v8.5'), bell: p('M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0'),
+  edit: p('M4 20h4L19 9l-4-4L4 16z') + p('m13.5 6.5 4 4'), star: p('m12 4 2.4 5 5.4.7-4 3.8 1 5.4L12 16.3 7.2 18.9l1-5.4-4-3.8 5.4-.7z'),
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  moon: p('M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z'), auto: '<circle cx="12" cy="12" r="8"/><path class="f" d="M12 4a8 8 0 0 1 0 16z"/>',
+  laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h21"/>', archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/>',
+  elsewhere: p('M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4'),
+  // anciens noms conservés (trait unique, même épaisseur)
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.4 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>',
+  ext: p('M14 4h6v6M20 4l-9 9M18 14v5H5V6h5'), warn: p('M12 4l9 16H3zM12 10v4M12 17h.01'), info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', bolt: p('M13 3L5 14h6l-1 7 8-11h-6z'), box: p('M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'),
+  link: p('M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'), trash: p('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'),
+  cpu: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
 };
-export const icon = (n, cls = '') => raw(`<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.info}"/></svg>`);
+P.machines = P.server; P.journal = P.logs; P.close = P.x; P.retry = P.refresh; P.update = P.down; P.download = P.down; P.dots = P.more;
+export const icon = (n, cls = '') => raw(`<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`);
+/* Glyphes d'etat (forme + mot : jamais la couleur seule). */
+const GL = {
+  failed: '<path d="M8 1.8 15 14.2H1z" fill="currentColor"/>',
+  offline: '<rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 11.5l7-7" stroke="currentColor" stroke-width="1.8"/>',
+  pending: '<path d="M8 1.5 14.5 8 8 14.5 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  busy: '<circle cx="8" cy="8" r="6.2" fill="currentColor"/>',
+  free: '<circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  paused: '<rect x="3" y="2.5" width="3.4" height="11" rx="1" fill="currentColor"/><rect x="9.6" y="2.5" width="3.4" height="11" rx="1" fill="currentColor"/>',
+  running: '<circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.4"/><path d="M8 2.4A5.6 5.6 0 1 1 2.6 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  queue: '<rect x="2" y="2.5" width="12" height="2.6" rx="1.3" fill="currentColor"/><rect x="2" y="6.7" width="12" height="2.6" rx="1.3" fill="currentColor"/><rect x="2" y="10.9" width="12" height="2.6" rx="1.3" fill="currentColor"/>',
+  warn: '<path d="M8 2.2 14.6 13.8H1.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 6.5v3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.7" r=".95" fill="currentColor"/>',
+  done: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5 8.2 2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  live: '<circle cx="8" cy="8" r="3.4" fill="currentColor"/><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+};
+export const glyph = (n, cls = '') => raw(`<svg class="glyph ${cls}" viewBox="0 0 16 16" aria-hidden="true">${GL[n] || GL.pending}</svg>`);
+/* Pluriel francais : plural(2, 'tâche') -> « 2 tâches » ; plural(1, 'cheval', 'chevaux'). */
+export const plural = (n, one, many) => `${n} ${n > 1 ? (many || one + 's') : one}`;
 export function toast(msg, kind = '') {
   const box = $('#toasts'); if (!box) return;
   const el = document.createElement('div'); el.className = 'toast ' + kind; el.setAttribute('role', kind === 'err' ? 'alert' : 'status'); el.textContent = msg; box.append(el);
@@ -82,4 +126,4 @@ const FAV = 'ofsi-fav';
 export const favs = kind => new Set(LS.get(FAV, {})[kind] || []);
 export const isFav = (kind, id) => favs(kind).has(id);
 export function toggleFav(kind, id) { const all = LS.get(FAV, {}), s = new Set(all[kind] || []); s.has(id) ? s.delete(id) : s.add(id); all[kind] = [...s]; LS.set(FAV, all); return s.has(id) }
-export const star = (kind, id) => raw(`<button class="btn ghost sm ic" data-act="fav" data-kind="${esc(kind)}" data-id="${esc(id)}" data-k="fav-${esc(kind)}-${esc(id)}" aria-pressed="${isFav(kind, id)}" aria-label="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}" title="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="${isFav(kind, id) ? 'fill:var(--warn);stroke:var(--warn)' : ''}"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg></button>`);
+export const star = (kind, id) => raw(`<button class="btn ghost sm ic" data-act="fav" data-kind="${esc(kind)}" data-id="${esc(id)}" data-k="fav-${esc(kind)}-${esc(id)}" aria-pressed="${isFav(kind, id)}" aria-label="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}" title="${isFav(kind, id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon('star').s}</button>`);

@@ -37,7 +37,7 @@ export function lineChart(el, pts, { xLabel = 'pas', yLabel = '', color = 'var(-
   svg.addEventListener('pointermove', move); svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); pt.setAttribute('visibility', 'hidden'); tip.hidden = true });
 }
 
-export const SERIES = [['#4fd1c5', ''], ['#7db9ff', '6 3'], ['#f5b955', '2 3'], ['#ff7a88', '9 3 2 3'], ['#b8a1ff', ''], ['#4ade9a', '6 3'], ['#f08fd0', '2 3'], ['#c9d36a', '9 3 2 3']];   // couleur + trait : lisible aussi en daltonisme
+export const SERIES = [['var(--s1)', ''], ['var(--s2)', '6 3'], ['var(--s3)', '2 3'], ['var(--s4)', '9 3 2 3'], ['var(--s5)', ''], ['var(--s6)', '6 3'], ['var(--s7)', '2 3'], ['var(--s8)', '9 3 2 3']];   // couleur + trait : lisible aussi en daltonisme
 /** Courbes superposees sur un axe X commun (curseur synchronise, valeurs exactes de TOUTES les series a l'abscisse la plus proche). series : [{name, pts:[[x,y]]}] */
 export function multiLine(el, series, { xLabel = 'pas', height = 280 } = {}) {
   const all = series.flatMap(s => s.pts); if (!all.length) { el.innerHTML = '<div class="empty"><span>Aucune donnée à afficher.</span></div>'; return }

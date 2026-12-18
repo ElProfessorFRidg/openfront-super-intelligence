@@ -1,11 +1,12 @@
 /* Briques partagees entre pages : badges d'etat, progression de tache, carte machine. */
-import { esc, h, raw, icon, num, ago, dur } from '../util.js';
-import { STATUS, KINDS, PC_STATES, pcState, ACTIVE } from '../labels.js';
+import { esc, h, raw, icon, glyph, num, ago, dur } from '../util.js';
+import { STATUS, STATUS_GLYPH, KINDS, PC_STATES, PC_GLYPH, pcState, pcWord, ACTIVE } from '../labels.js';
 import { gauge } from '../charts.js';
 import { loadOf } from '../api.js';
 import { star } from '../util.js';
 
-export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${esc(label || t)}</span>`) };
+/* pastille d'etat : forme (glyphe) + mot, couleur en renfort seulement */
+export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${glyph(STATUS_GLYPH[s] || (k === 'err' ? 'failed' : k === 'warn' ? 'warn' : 'pending')).s}${esc(label || t)}</span>`) };
 export function progressOf(t) {
   const p = t.progress || {}, md = t.kind === 'ppo_train' ? Number(t.params?.max_decisions || 0) : 0;
   if (md > 0 && typeof p.env_steps === 'number') return { step: p.env_steps, total: md, frac: Math.min(1, p.env_steps / md), unit: 'décisions' };   // budget en decisions : vraie progression
@@ -51,32 +52,35 @@ export function gamesLine(w) {
   if (!w.gph && !w.today && !w.running) return h`<div class="sub" data-gph="${w.id}">Parties : aucune terminée aujourd’hui</div>`;
   return h`<div class="sub" data-gph="${w.id}" title="Parties terminées : 60 dernières minutes ; 15 dernières minutes × 4 ; depuis minuit (heure de Paris) ; jouées en parallèle maintenant">Parties : <b>${fr1(w.gph)}/h</b> · 15 min : ${fr1(w.gph15)}/h · aujourd’hui ${w.today}${w.running ? ' · ' + w.running + ' en parallèle' : ''}${w.last_game ? ' · dernière ' + ago(w.last_game) : ''}</div>`;
 }
-const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
+const stFam = st => st === 'offline' ? '' : st === 'paused' || st === 'stopping' ? 'w-warn' : st === 'busy' || st === 'partial' ? '' : 'w-ac';
+/* Tuile machine : etat (forme + mot), interrupteur de pause, nom, raison, jauges, tache en cours. Le « … » ouvre le menu (data-act=pc-menu), l'interrupteur appelle workerControl via app.js (data-act=pc-sw). */
 export function machineCard(w, { full = false, write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
   const gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null, vt = gpu?.vram_gb;
-  const online = w.online;
+  const online = w.online, on = online && !w.paused && !w.stopping;
   const g = online ? [
-    gauge('Processeur', lv.cpu_pct != null ? lv.cpu_pct / 100 : lv.load1 == null ? null : loadOf(w), lv.cpu_pct != null ? Math.round(lv.cpu_pct) + ' %' : lv.load1 == null ? 'n/d' : Math.round(loadOf(w) * 100) + ' %', { title: lv.cpu_pct != null ? 'Utilisation du processeur mesurée par le PC' : 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
-    gauge('Mémoire', ramUsed, ramUsed == null ? 'n/d' : num(ramTot * ramUsed) + ' / ' + num(ramTot) + ' Go'),
-    gpu ? gauge('GPU', gu == null ? null : gu / 100, gu == null ? 'n/d' : Math.round(gu) + ' %') : '',
-    gpu && vt ? gauge('VRAM', vf == null ? null : 1 - vf / vt, vf == null ? 'n/d' : num(vt - vf) + ' / ' + num(vt) + ' Go') : '',
+    gauge('Processeur', lv.cpu_pct != null ? lv.cpu_pct / 100 : lv.load1 == null ? null : loadOf(w), lv.cpu_pct != null ? Math.round(lv.cpu_pct) + ' %' : lv.load1 == null ? '' : Math.round(loadOf(w) * 100) + ' %', { title: lv.cpu_pct != null ? 'Utilisation du processeur mesurée par le PC' : 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
+    gauge('Mémoire', ramUsed, ramUsed == null ? '' : num(ramTot * ramUsed) + ' / ' + num(ramTot) + ' Go'),
+    gpu ? gauge('GPU', gu == null ? null : gu / 100, gu == null ? '' : Math.round(gu) + ' %') : '',
+    gpu && vt ? gauge('VRAM', vf == null ? null : 1 - vf / vt, vf == null ? '' : num(vt - vf) + ' / ' + num(vt) + ' Go') : '',
     lv.disk_free_gb != null ? gauge('Disque', lv.disk_free_gb < 5 ? .95 : .3, num(lv.disk_free_gb) + ' Go libres', { warn: .9, err: .94 }) : '',
   ].join('') : '';
-  const t = w.task;
-  return h`<article class="card pc" data-machine="${w.id}">
-    <h3><span class="dot ${stDot(st)}"></span><span class="nm" style="overflow-wrap:anywhere">${w.name}</span> <span class="badge ${st === 'free' || st === 'partial' ? 'ok' : st === 'busy' ? 'info' : st === 'offline' ? '' : 'warn'}">${PC_STATES[st]}${st === 'partial' ? ' · ' + (w.slots - w.free_slots) + '/' + w.slots : ''}</span>
-      <span style="margin-left:auto"></span>${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></h3>
+  const t = w.task, reason = t ? '' : online ? (w.paused ? '' : (w.idle_reason || 'aucune tâche compatible')) : (w.last_seen ? 'vue ' + ago(w.last_seen) : 'jamais vue');
+  return h`<article class="card pc" data-machine="${w.id}" data-state="${st}">
+    <div class="pc-top"><span class="stw ${stFam(st)}">${glyph(PC_GLYPH[st])}${pcWord(w)}</span>
+      ${online ? h`<button class="sw admin-only ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="pc-sw" data-id="${w.id}" data-on="${on ? 1 : 0}" data-k="sw-${w.id}" aria-label="Recevoir des tâches : ${w.name}" ${w.stopping ? raw('disabled') : ''}><span class="sw-k"></span></button>` : ''}</div>
+    <h3><span class="nm">${w.name}</span><span class="row" style="gap:0;flex-wrap:nowrap;flex:none">${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></span></h3>
+    ${reason ? h`<div class="why">${reason}</div>` : ''}
     <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores ?? '—'} cœurs · ${ramTot ?? '—'} Go de RAM${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
-    <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
+    <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? '' : raw('<span class="badge err">Moteur absent</span>')}${w.canary ? raw('<span class="badge info">Versions en essai</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
-    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : h`<div class="sub">${online ? (w.paused ? 'En pause — ne prend pas de nouvelle tâche.' : (w.idle_reason || 'Disponible : aucune tâche attribuée.')) : 'Hors ligne depuis ' + ago(w.last_seen).replace('il y a ', '') + '.'}</div>`}
+    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
     ${gamesLine(w)}
     ${full ? runtimeLines(w) : ''}
     ${full ? h`<div class="sub">Vu ${ago(w.last_seen)}${w.enroll_label ? ' · jeton « ' + w.enroll_label + ' »' : ''} · <span class="mono">${w.id}</span></div>` : ''}
   </article>`;
 }
-export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);
+export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);   // un seul message court, jamais de paragraphe d'aide
 
 const PERF_SHORT = { eco: 'Éco', balanced: 'Équilibré', high: 'Élevé', extreme: 'Extrême', night: 'Nuit/jour', custom: 'Personnalisé', legacy: 'par défaut' };
 export function perfLine(w) {
@@ -158,7 +162,7 @@ export function trendText(k, first, last) {
 export function explainCard(t, trend = {}) {
   const x = explainTask(t), hm = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
   if (!x.what) return '';
-  return h`<div class="card"><div class="card-h"><h3>Ce que fait cette tâche</h3></div><p>${x.what}</p>${x.goal ? h`<p><b>${x.goal}</b></p>` : ''}${x.next ? h`<p class="sub">Et ensuite : ${x.next}</p>` : ''}
-    ${x.settings.length ? h`<dl class="facts">${x.settings.map(([k, v]) => h`<dt>${k}</dt><dd>${String(v)}</dd>`)}</dl>` : ''}</div>
-    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(m => h`<dt title="${m.why}">${m.label}</dt><dd><b>${m.value}</b>${m.judge ? h` <span class="${m.judge[0]}">· ${m.judge[1]}</span>` : ''}${trend[m.k] ? h` <span class="sub">· ${trend[m.k]}</span>` : ''}${m.why ? h`<div class="sub">${m.why}</div>` : ''}</dd>`)}</dl></div>` : ''}`;
+  return h`<details class="card"><summary><h3>Ce que fait cette tâche</h3></summary><p>${x.what}</p>${x.goal ? h`<p><b>${x.goal}</b></p>` : ''}${x.next ? h`<p class="sub">Et ensuite : ${x.next}</p>` : ''}
+    ${x.settings.length ? h`<dl class="facts">${x.settings.map(([k, v]) => h`<dt>${k}</dt><dd>${String(v)}</dd>`)}</dl>` : ''}</details>
+    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(m => h`<dt title="${m.why}">${m.label}</dt><dd><b>${m.value}</b>${m.judge ? h` <span class="${m.judge[0]}">· ${m.judge[1]}</span>` : ''}${trend[m.k] ? h` <span class="sub">· ${trend[m.k]}</span>` : ''}</dd>`)}</dl></div>` : ''}`;
 }

@@ -1,7 +1,8 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const U = process.env.OFSI_URL, T = process.env.OFSI_TOKEN; const sleep = ms => new Promise(r => setTimeout(r, ms));
 const shots = process.env.OFSI_SHOTS || '.';
 (async () => {
-  const b = await chromium.launch(); const errs = []; const ctx = await b.newContext({ viewport: { width: 1360, height: 860 } }); const p = await ctx.newPage();
+  const b = await chromium.launch(); const errs = []; const ctx = await b.newContext({ viewport: { width: 1360, height: 860 } }); await ctx.addInitScript(() => { try { if (!localStorage.getItem('ofsi-theme')) localStorage.setItem('ofsi-theme', '"dark"') } catch { } });   // lot 0 : le defaut suit le systeme ; le test de bascule part du sombre explicite
+  const p = await ctx.newPage();
   p.on('pageerror', e => errs.push('PAGEERR ' + e.message)); p.on('console', m => { if (m.type() === 'error' && !m.text().includes('401')) errs.push('CONSOLE ' + m.text()) });   // le 401 du test de mauvais jeton est attendu
   await p.goto(U); await p.fill('#tok', 'mauvais-jeton'); await p.click('#lf button[type=submit]'); await p.waitForFunction(() => document.getElementById('lerr').textContent.length > 0); console.log('bad token:', await p.innerText('#lerr'));
   await p.fill('#tok', T); await p.click('#lf button[type=submit]'); await p.waitForSelector('#app:not([hidden])');
