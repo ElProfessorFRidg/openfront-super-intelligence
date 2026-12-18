@@ -27,18 +27,18 @@ const api = async (p, body) => (await fetch(U + 'api/v1' + p, { method: body ? '
   // en file: priorité, version, suspendre, reprendre, ailleurs, annuler
   await open('Éval it5 lot 1'); await p.click('.drawer [data-do=priority]'); await p.fill('#pr input', '7'); await p.click('#pr button[type=submit]'); await sleep(1000); ok('priorité', (await byName('Éval it5 lot 1')).priority === 7);
   await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Version du code'); await p.waitForSelector('#vf'); await p.click('#vf button[type=submit]'); await sleep(900); ok('version', (await toast()).includes('Version enregistrée'));
-  await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Choisir une machine'); await p.waitForSelector('#pl'); await p.click('#pl [data-v=best]'); await p.click('#pl button[type=submit]'); await sleep(1000); ok('attribuer (meilleure)', (await byName('Éval it5 lot 1')).placement.best === true);
+  await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Choisir une machine'); await p.waitForSelector('#pl'); await p.click('#pl [data-v=best]'); await p.click('.dlg footer button[type=submit]'); await sleep(1000); ok('attribuer (meilleure)', (await byName('Éval it5 lot 1')).placement.best === true);
   await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Suspendre'); await p.click('.dlg [data-yes]'); await sleep(1000); ok('suspendre en file', (await byName('Éval it5 lot 1')).status === 'suspended');
   await p.click('.drawer [data-do=resume]'); await sleep(1000); ok('reprendre', ['waiting', 'ready'].includes((await byName('Éval it5 lot 1')).status));
   await p.click('.drawer [data-do=cancel]'); await p.click('.dlg [data-yes]'); await sleep(1000); ok('annuler: effet', (await byName('Éval it5 lot 1')).status === 'cancelled'); await close();
   // échouée : relancer ailleurs puis relancer
   await open('Éval it5 carte'); await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Relancer ailleurs'); await p.waitForSelector('#pl'); ok('ailleurs: incompatibles grisées', await p.locator('#pl .radio[aria-disabled=true]').count() >= 1);
-  await p.click('#pl .radio[aria-disabled=true] >> nth=0', { force: true }); ok('ailleurs: grisé non sélectionnable', (await p.locator('#pl [aria-checked=true]').getAttribute('data-v')) === 'auto');
-  await p.click('#pl button[type=submit]'); await sleep(1200); const f = await byName('Éval it5 carte'); ok('ailleurs: effet', f.status !== 'failed', f.status); await close();
+  await p.evaluate(() => document.querySelector('#pl .radio[aria-disabled=true]').click()); ok('ailleurs: grisé non sélectionnable', (await p.locator('#pl [aria-checked=true]').getAttribute('data-v')) === 'auto');
+  await p.click('.dlg footer button[type=submit]'); await sleep(1200); const f = await byName('Éval it5 carte'); ok('ailleurs: effet', f.status !== 'failed', f.status); await close();
   await open('Éval it5 lot 2'); // retry sur une autre échec : on en fabrique via copie
   await close();
   // copie d'une réussie
-  const n0 = (await tasks()).length; await open('Éval professeur'); await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Relancer une copie'); await p.waitForSelector('#pl'); await p.click('#pl button[type=submit]'); await sleep(1200); ok('copie', (await tasks()).length === n0 + 1); await close();
+  const n0 = (await tasks()).length; await open('Éval professeur'); await p.click('.drawer [data-do=more]'); await p.click('.menu >> text=Relancer une copie'); await p.waitForSelector('#pl'); await p.click('.dlg footer button[type=submit]'); await sleep(1200); ok('copie', (await tasks()).length === n0 + 1); await close();
   // création
   await p.evaluate(() => location.hash = '#/taches'); await sleep(500); await p.click('#nt'); await p.waitForSelector('#mk'); await sleep(600);
   ok('créer: bouton dans le pied', await p.locator('.dlg > footer button[type=submit]').isVisible());

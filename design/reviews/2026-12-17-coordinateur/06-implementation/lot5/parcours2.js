@@ -6,7 +6,7 @@ const res = [], errs = [];
 const step = async (n, fn) => { try { const r = await fn(); res.push([n, r === false ? 'KO' : 'OK']); if (r === false) console.log('KO', n) } catch (e) { res.push([n, 'KO ' + e.message.split('\n')[0]]); console.log('KO', n, e.message.split('\n')[0]) } };
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' }); await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 160)) });
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.request().method() + ' ' + r.url().replace(/^https?:..[^/]+/, '')) }); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 160)) });
   await p.addInitScript(() => { try { localStorage.setItem('ofsi-theme', 'dark') } catch { } });
   await p.goto(U); await p.fill('#tok', TOK); await p.click('#lf button[type=submit]'); await p.waitForSelector('#app:not([hidden])'); await sleep(1200);
   const API = path => p.evaluate(path => fetch(path, { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()), path);
@@ -31,7 +31,7 @@ const step = async (n, fn) => { try { const r = await fn(); res.push([n, r === f
   /* Studio */
   await go('#/studio');
   await step('studio: registre, sélection d’une entrée', async () => { await p.click('[data-sel] >> nth=0'); await sleep(1000); return (await p.locator('#nset').count()) === 1 });
-  await step('studio: Ajouter au journal de statut', async () => { await p.selectOption('#ns', 'valide'); await p.fill('#nw', 'vérifié à la main'); await p.click('#nset'); await sleep(1200); return (await p.innerText('#toasts')).includes('Statut') });
+  await step('studio: Ajouter au journal de statut', async () => { await p.selectOption('#ns', 'valide'); await p.fill('#nw', 'vérifié à la main'); await p.evaluate(() => document.querySelector('#nset').click()); await sleep(1200); return (await p.innerText('#toasts')).includes('Statut') });
   await step('studio: lignage', async () => { await p.click('[data-tab=lignage]'); await sleep(1000); return (await p.innerText('#sb')).includes('Lignage') });
   await step('studio: actions (Lancer = confirmation, Retour)', async () => { await p.click('[data-tab=actions]'); await sleep(800); const f = (await API('/api/v1/tasks?limit=500')).find(t => t.status === 'failed'); await p.fill('#at', f ? f.id : 't_x'); await p.click('#ago'); await sleep(600); const v = await dlg().isVisible(); await p.click('.dlg button:has-text("Retour")'); await sleep(400); return v });
   await step('studio: pipelines aperçu + Soumettre (Retour)', async () => { await p.click('[data-tab=pipelines]'); await p.waitForSelector('#pvw'); await p.click('#pvw'); await sleep(1500); const sub = await p.locator('#psub').isEnabled(); if (sub) { await p.click('#psub'); await sleep(500); const v = await dlg().isVisible(); await p.click('.dlg button:has-text("Retour")'); await sleep(400); return v } return true });
