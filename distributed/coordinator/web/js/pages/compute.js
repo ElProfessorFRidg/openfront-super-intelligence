@@ -22,7 +22,7 @@ export function mount(root) {
     const snippet = a.recs.filter(r => r.value != null).map(r => [r.setting.replace('limits.', ''), r.value]);
     return `<div class="mo-m"><div class="mo-line"><span class="nm">${esc(m.name)} <span class="badge ${m.online ? 'ok' : ''}">${m.online ? 'en ligne' : 'hors ligne'}</span></span>
       <span class="sub">Profil <b>${esc(m.profile)}</b> · ${esc(m.cores ?? '?')} cœurs logiques${m.gpus.length ? ' · ' + esc(m.gpus.join(', ')) : ''}</span></div>
-      <div class="sub">Débits mesurés : ${perf.length ? perf.map(([k, v]) => esc(k) + ' = ' + esc(v.rate) + '/s (' + v.samples + ' tâche(s))').join(' · ') : 'aucun'}</div>
+      <div class="sub">Débits mesurés : ${perf.length ? perf.map(([k, v]) => esc(k) + ' = ' + esc(v.rate) + '/s (' + v.samples + ' tâche' + (v.samples > 1 ? 's' : '') + ')').join(' · ') : 'aucun'}</div>
       <div class="sub">Benchmark : ${b ? 'v' + esc(b.bench_version) + ', ' + ago(b.t) + (a.bench_stale ? ' <b>(périmé)</b>' : '') + ' · ' + b.duration_s + ' s' : '<b>aucun</b>'}</div>
       ${recs || ''}${a.missing.map(x => `<div class="sub">Non mesuré : ${esc(x)}</div>`).join('')}
       ${snippet.length ? `<button class="btn" type="button" data-copy='${esc(JSON.stringify(Object.fromEntries(snippet)))}'>Copier la recommandation (limits.json)</button>` : ''}</div>`;
@@ -30,7 +30,7 @@ export function mount(root) {
   function draw() {
     paint(q('#cm'), D.machines.length ? D.machines.map(machine).join('') : String(empty('Aucune machine enrôlée', 'server')));
     const S = D.simulation.scenarios;
-    paint(q('#cs'), S.length ? S.map(s => `<div class="mo-m"><div class="mo-line"><b>${esc(s.label)}</b><span>${s.placed ? dur(s.eta_s) : '—'}</span></div><div class="sub">${s.placed ? range(s.range_s) : 'non placée'}${s.unplaceable_cost ? ' · ' + esc(s.unplaceable_cost) + ' unités sans mesure' : ''}</div><div class="sub">${esc(s.uncertainty)}</div></div>`).join('') : String(empty('Rien à simuler : file vide ou aucun débit mesuré', 'free')));
+    paint(q('#cs'), S.length ? S.map(s => `<div class="mo-m"><div class="mo-line"><b>${esc(s.label)}</b><span>${s.placed ? dur(s.eta_s) : 'Inconnue'}</span></div><div class="sub">${s.placed ? range(s.range_s) : 'non placée'}${s.unplaceable_cost ? ' · ' + esc(s.unplaceable_cost) + ' unités sans mesure' : ''}</div><div class="sub">${esc(s.uncertainty)}</div></div>`).join('') : String(empty('Rien à simuler : file vide ou aucun débit mesuré', 'free')));
     paint(q('#cx'), D.multi_slots.implemented ? `<b>Disponible</b><div class="sub">${esc(D.multi_slots.how)}</div><div class="warn">${esc(D.multi_slots.limits)}</div>` : `<b>Non disponible</b><div class="sub">${esc(D.multi_slots.why || '')}</div>`);
   }
   root.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copy(b.dataset.copy, 'Recommandation copiée.') });

@@ -10,7 +10,7 @@ const CST = { active: ['Active', 'info'], terminee: ['Terminée', 'ok'], arretee
 const TST = { succeeded: 'ok', failed: 'err', cancelled: '', running: 'info', leased: 'info', ready: 'info', waiting: '', held: '', blocked: 'warn', calculee: 'ok' };
 const pill = (k, l) => raw(`<span class="badge ${k}">${esc(l)}</span>`);
 const UNIT = { games: 'parties', decisions: 'décisions', seconds: 's' };
-const cost = c => Object.entries(c || {}).map(([u, v]) => `${num(v)} ${UNIT[u] || u}`).join(' · ') || '—';
+const cost = c => Object.entries(c || {}).map(([u, v]) => `${num(v)} ${UNIT[u] || u}`).join(' · ') || 'Inconnu';
 
 export function mount(root) {
   root.innerHTML = `<div class="mo-w mo-x"><div class="card cr-list mo-first" id="cl"></div>
@@ -48,7 +48,7 @@ export function mount(root) {
     const errs = [...(r.errors || []), ...(r.needs_implementation || []).map(x => x.why)];
     let s = errs.length ? h`<div class="err"><b>Refusé avant lancement :</b><ul>${errs.map(e => h`<li>${e}</li>`)}</ul></div>`.s : h`<p class="ok"><b>Valide.</b> Rien n’a été créé.</p>`.s;
     if ((r.warnings || []).length) s += h`<ul class="sub">${r.warnings.map(w => h`<li>${w}</li>`)}</ul>`.s;
-    if (r.plan) s += h`<p>Coût estimé : <b>${cost(r.plan.cost)}</b></p><div class="tbl-wrap"><table class="t"><thead><tr><th>Nœud</th><th>Étape</th><th>Type</th><th>Dépend de</th><th>Coût</th></tr></thead><tbody>${r.plan.nodes.map(x => h`<tr><td class="mono sub">${x.id}</td><td>${STAGE[x.stage] || x.stage}</td><td class="mono">${x.kind}</td><td class="mono sub">${(x.deps || []).filter(Boolean).map(d => String(d).replace(r.plan.id + '.', '')).join(', ') || '—'}</td><td class="sub">${x.est_cost == null ? '—' : num(x.est_cost) + ' ' + (UNIT[x.unit] || x.unit)}</td></tr>`)}</tbody></table></div>`.s;
+    if (r.plan) s += h`<p>Coût estimé : <b>${cost(r.plan.cost)}</b></p><div class="tbl-wrap"><table class="t"><thead><tr><th>Nœud</th><th>Étape</th><th>Type</th><th>Dépend de</th><th>Coût</th></tr></thead><tbody>${r.plan.nodes.map(x => h`<tr><td class="mono sub">${x.id}</td><td>${STAGE[x.stage] || x.stage}</td><td class="mono">${x.kind}</td><td class="mono sub">${(x.deps || []).filter(Boolean).map(d => String(d).replace(r.plan.id + '.', '')).join(', ') || 'Aucune'}</td><td class="sub">${x.est_cost == null ? 'Inconnu' : num(x.est_cost) + ' ' + (UNIT[x.unit] || x.unit)}</td></tr>`)}</tbody></table></div>`.s;
     q('#cp').innerHTML = s;
   }
   async function preview() { try { drawPreview(await api('/api/v1/x/campaigns/preview', body())) } catch (e) { toast(e.message, 'err') } }
@@ -62,7 +62,7 @@ export function mount(root) {
     const st = d.state || {}, ag = st.aggregates || {}, [l, k] = CST[d.status] || [d.status, ''];
     q('#cd').hidden = false;
     paint(q('#cd'), h`<div class="card-h"><h2>${d.title}</h2>${pill(k, l)}</div>
-      <dl class="facts mo-kv"><dt>Hypothèse</dt><dd>${d.spec.hypothesis || '—'}</dd><dt>Arrêt</dt><dd>${d.stop.max_failed_shards} shards en échec ou ${d.stop.max_hours} h</dd><dt>Promotion</dt><dd>p &lt; ${d.promotion.alpha} et ${d.promotion.min_net_wins} victoires nettes</dd><dt>Coût estimé</dt><dd>${cost(d.cost)}</dd></dl>
+      <dl class="facts mo-kv"><dt>Hypothèse</dt><dd>${d.spec.hypothesis || 'Aucune'}</dd><dt>Arrêt</dt><dd>${d.stop.max_failed_shards} shards en échec ou ${d.stop.max_hours} h</dd><dt>Promotion</dt><dd>p &lt; ${d.promotion.alpha} et ${d.promotion.min_net_wins} victoires nettes</dd><dt>Coût estimé</dt><dd>${cost(d.cost)}</dd></dl>
       ${st.verdict ? h`<p><b>Verdict :</b> ${st.verdict}</p>` : ''}${st.stopped ? h`<p class="warn"><b>Arrêt :</b> ${st.stopped}</p>` : ''}
       ${Object.keys(ag).length ? h`<p class="sub">${Object.entries(ag).map(([s, a]) => s === 'collect' ? `Collecte : ${a.wins}/${a.n} (IC95 ${a.ci95?.join('–')})` : `${STAGE[s] || s} : B seul ${a.b_only}, A seul ${a.a_only}, p = ${Number(a.p).toPrecision(3)} sur ${a.n} parties`).join(' · ')}</p>` : ''}
       ${d.stages.map(s => h`<div class="mo-stage"><div class="mo-line"><b>${STAGE[s.stage] || s.stage}</b><span class="sub">${Object.entries(s.counts).map(([x, c]) => c + ' ' + x).join(' · ')}</span></div>

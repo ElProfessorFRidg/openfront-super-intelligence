@@ -2,6 +2,12 @@
 import { esc, num } from './util.js';
 import { inlineVars, svgStandalone } from './stats.js';
 const sig = (v, n = 4) => new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: n }).format(v);
+/* Graduations « rondes » (1, 2, 5 × 10^n) : 0,2 · 0,4 · 0,6 au lieu de 0,658 · 0,401. Renvoie { ticks, fmt }. */
+export function niceTicks(lo, hi, n = 5) {
+  const raw = (hi - lo) / Math.max(1, n - 1) || 1, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag, step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const ticks = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : +v.toFixed(dec + 2));
+  const nf = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); return { ticks, fmt: v => nf.format(v) };
+}
 export function spark(vals, { w = 120, h = 34, color = 'var(--acc)', fill = true } = {}) {
   const v = vals.filter(x => typeof x === 'number');
   if (v.length < 2) return '';
@@ -21,9 +27,9 @@ export function lineChart(el, pts, { xLabel = 'pas', yLabel = '', color = 'var(-
   if (x1 === x0) x1 = x0 + 1; if (y1 === y0) { y1 += 1; y0 -= 1 }
   const pad = (y1 - y0) * .08; y0 -= pad; y1 += pad;
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
-  const ticks = n => Array.from({ length: n }, (_, i) => i / (n - 1));
-  const grid = ticks(5).map(f => { const y = T + f * (H - T - B), v = y1 - f * (y1 - y0); return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${sig(v, 3)}</text>` }).join('');
-  const xt = ticks(5).map(f => { const x = L + f * (W - L - R), v = x0 + f * (x1 - x0); return `<text x="${x}" y="${H - 6}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}" font-size="11" fill="var(--fg3)">${num(Math.round(v))}</text>` }).join('');
+  const yt = niceTicks(y0, y1, 5), xt_ = niceTicks(x0, x1, 5);
+  const grid = yt.ticks.map(v => { const y = Y(v); return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${yt.fmt(v)}</text>` }).join('');
+  const xt = xt_.ticks.map(v => `<text x="${X(v)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--fg3)">${xt_.fmt(v)}</text>`).join('');
   const d = pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
   const last = pts.at(-1), summary = `Courbe ${yLabel} : ${pts.length} points, dernier ${sig(last[1])}, min ${sig(Math.min(...ys))}, max ${sig(Math.max(...ys))}.`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary)}">${grid}${xt}<polygon points="${L},${H - B} ${d} ${X(last[0])},${H - B}" fill="${color}" opacity=".1"/><polyline points="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><line class="cur" y1="${T}" y2="${H - B}" stroke="var(--fg3)" stroke-dasharray="3 3" visibility="hidden"/><circle class="pt" r="4.5" fill="${color}" stroke="var(--card)" stroke-width="2" visibility="hidden"/><circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3.5" fill="${color}"/></svg><div class="tip" hidden></div>`;
@@ -44,18 +50,18 @@ export function multiLine(el, series, { xLabel = 'pas', height = 280 } = {}) {
   const W = Math.max(360, el.clientWidth || 700), H = height, L = 50, R = 14, T = 12, B = 28; let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1]));
   if (x1 === x0) x1 = x0 + 1; if (y1 === y0) { y1 += 1; y0 -= 1 } const pad = (y1 - y0) * .08; y0 -= pad; y1 += pad;
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B), sg = (v, n = 4) => new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: n }).format(v);
-  const tk = n => Array.from({ length: n }, (_, i) => i / (n - 1));
-  const grid = tk(5).map(f => { const y = T + f * (H - T - B); return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${sg(y1 - f * (y1 - y0), 3)}</text>` }).join('');
-  const xt = tk(5).map(f => `<text x="${L + f * (W - L - R)}" y="${H - 8}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}" font-size="11" fill="var(--fg3)">${sg(x0 + f * (x1 - x0), 4)}</text>`).join('');
+  const yt = niceTicks(y0, y1, 5), xq = niceTicks(x0, x1, 5);
+  const grid = yt.ticks.map(v => { const y = Y(v); return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${yt.fmt(v)}</text>` }).join('');
+  const xt = xq.ticks.map(v => `<text x="${X(v)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--fg3)">${xq.fmt(v)}</text>`).join('');
   const lines = series.map((s, i) => `<polyline points="${s.pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${SERIES[i % 8][0]}" stroke-width="2" stroke-dasharray="${SERIES[i % 8][1]}" stroke-linejoin="round"/>`).join('');
-  const sum = series.map(s => `${s.name} : dernier ${s.pts.length ? sg(s.pts.at(-1)[1]) : 'n/d'}`).join(' ; ');
+  const sum = series.map(s => `${s.name} : dernier ${s.pts.length ? sg(s.pts.at(-1)[1]) : 'inconnu'}`).join(' ; ');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc('Comparaison de ' + series.length + ' courbes. ' + sum)}">${grid}${xt}${lines}<line class="cur" y1="${T}" y2="${H - B}" stroke="var(--fg3)" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip" hidden></div>`;
   const svg = el.querySelector('svg'), cur = svg.querySelector('.cur'), tip = el.querySelector('.tip');
   svg.addEventListener('pointermove', ev => {
     const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width), xv = x0 + (mx - L) / (W - L - R) * (x1 - x0); let bx = null;
     for (const p of all) if (bx == null || Math.abs(p[0] - xv) < Math.abs(bx - xv)) bx = p[0];
     cur.setAttribute('x1', X(bx)); cur.setAttribute('x2', X(bx)); cur.setAttribute('visibility', 'visible');
-    const rows = series.map((s, i) => { let b = null; for (const p of s.pts) if (b == null || Math.abs(p[0] - bx) < Math.abs(b[0] - bx)) b = p; return `<div><span style="color:${SERIES[i % 8][0]}">━</span> ${esc(s.name)} : <b>${b && Math.abs(b[0] - bx) <= (x1 - x0) / 20 ? esc(sg(b[1], 5)) : 'n/d'}</b></div>` }).join('');
+    const rows = series.map((s, i) => { let b = null; for (const p of s.pts) if (b == null || Math.abs(p[0] - bx) < Math.abs(b[0] - bx)) b = p; return `<div><span style="color:${SERIES[i % 8][0]}">━</span> ${esc(s.name)} : <b>${b && Math.abs(b[0] - bx) <= (x1 - x0) / 20 ? esc(sg(b[1], 5)) : 'inconnu'}</b></div>` }).join('');
     tip.hidden = false; tip.innerHTML = `<div class="dim">${esc(xLabel)} ${esc(sg(bx, 6))}</div>${rows}`; tip.style.left = Math.min(88, Math.max(12, X(bx) / W * 100)) + '%'; tip.style.top = '20%'; tip.style.transform = 'translate(-50%,0)';
   });
   svg.addEventListener('pointerleave', () => { cur.setAttribute('visibility', 'hidden'); tip.hidden = true });

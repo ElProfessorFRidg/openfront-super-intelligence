@@ -1,7 +1,7 @@
 /* Journaux en direct : filtres combinables (niveau, type, tâche, machine, période, texte), « Plus ancien », pause, export expurgé, lien de la vue.
    Liste d'événements lisible sur iPhone (heure, forme + niveau, phrase en français, objet lié cliquable) ; toucher une ligne déplie le détail. */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, glyph, dt, copy, toast, paint } from '../util.js';
+import { h, raw, esc, icon, glyph, dt, copy, toast, paint, taskTitle } from '../util.js';
 import { EVENTS, eventInfo, sevFamily } from '../labels.js';
 import { empty } from './shared.js';
 import { onEvents } from '../live.js';
@@ -48,7 +48,7 @@ export function mount(root, params) {
     q('#lc').textContent = rows.length + (rows.length > 1 ? ' événements' : ' événement'); chips();
     q('#lo').hidden = !oldest || !rows.length;
   }
-  async function names() { try { const t = await api('/api/v1/tasks?limit=500'); for (const x of t) tnames[x.id] = x.name || x.id; state.tasks = state.tasks?.length ? state.tasks : t; draw() } catch { } }
+  async function names() { try { const t = await api('/api/v1/tasks?limit=500'); for (const x of t) tnames[x.id] = taskTitle(x); state.tasks = state.tasks?.length ? state.tasks : t; draw() } catch { } }
   async function load() { try { const r = await api('/api/v1/logs?' + aq({ limit: '300' })); rows = r.events; oldest = r.first; draw() } catch (e) { q('#lc').textContent = 'Chargement impossible : ' + e.message } }
   const live = () => { q('#lv').className = 'badge ' + (state.fresh.live && !paused ? 'ok' : 'warn'); q('#lv').innerHTML = (paused ? 'En pause' : state.fresh.live ? 'En direct' : 'Sondage'); };
   const apply = () => { for (const k of Object.keys(f)) if (form.elements[k]) f[k] = form.elements[k].value.trim(); const p = fp(); history.replaceState(null, '', '#/journaux' + (p.toString() ? '?' + p : '')); load() };

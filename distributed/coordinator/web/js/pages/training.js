@@ -4,7 +4,7 @@
 import { api, session, state } from '../api.js';
 import { h, raw, esc, icon, num, ago, dur, paint, clearPaint, plural, toast } from '../util.js';
 import { lineChart } from '../charts.js';
-import { badge, empty, progressBar, progressOf, kindLabel, METRIC_FR } from './shared.js';
+import { badge, empty, progressBar, progressOf, kindLabel, METRIC_FR, metricLabel } from './shared.js';
 import { clock, stw, pst } from './tasks.js';
 import { createTask } from '../operator.js';
 
@@ -14,7 +14,7 @@ const CHARTS = [
   ['decisions_per_s', 'var(--s1)', ''], ['pg_loss', 'var(--s2)', ''], ['v_loss', 'var(--s7)', ''], ['entropy', 'var(--s3)', ''], ['approx_kl', 'var(--s4)', ''], ['grad_norm', 'var(--s5)', ''],
   ['recent200_winrate', 'var(--s6)', 'Victoires sur les 200 dernières parties d’entraînement : ce n’est pas une mesure de force'],
 ];
-const titleOf = k => k === 'recent200_winrate' ? 'Victoires internes' : (METRIC_FR[k]?.[0] || k);
+const titleOf = k => k === 'recent200_winrate' ? 'Victoires internes' : metricLabel(k);
 const pctTxt = v => v == null ? '' : (v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %';
 const big = v => v == null ? '' : v >= 1e6 ? num(v / 1e6) + ' M' : v >= 1e4 ? num(v / 1e3) + ' k' : num(v);
 const isActive = t => ['leased', 'running', 'suspending'].includes(t.status);

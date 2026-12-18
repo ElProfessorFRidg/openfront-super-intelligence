@@ -13,7 +13,7 @@ export const PC_GLYPH = { free: 'free', busy: 'busy', partial: 'busy', paused: '
 export function pcWord(w) { const s = pcState(w); if (s === 'partial') { const n = w.free_slots || 0; return `Occupée, ${n} place${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}` } return PC_STATES[s] }
 export const DEVICE_MODES = { cpu: 'CPU uniquement', gpu: 'GPU uniquement', cpu_puis_gpu: 'CPU, puis GPU si aucun CPU libre', gpu_puis_cpu: 'GPU, puis CPU si aucun GPU libre', les_deux: 'GPU + cœurs (hybride), CPU si GPU occupé' };
 /* Mode de calcul d'une tache : declare (device_mode) ou, pour une tache historique, equivalent derive de req.gpu / params.device (« par défaut »). */
-export function deviceModeText(t) { const m = t.device_mode || t.device_mode_effective; if (!m) return '—'; return (DEVICE_MODES[m] || m) + (t.device_mode ? '' : ' (par défaut)') }
+export function deviceModeText(t) { const m = t.device_mode || t.device_mode_effective; if (!m) return ''; return (DEVICE_MODES[m] || m) + (t.device_mode ? '' : ' (par défaut)') }
 export const DEVICES = { cpu: 'CPU uniquement', prefer: 'GPU préféré, CPU possible', cuda: 'GPU CUDA obligatoire' };
 export const ACTIVE = new Set(['leased', 'running', 'suspending']);
 export const TERMINAL = new Set(['failed', 'succeeded', 'cancelled']);

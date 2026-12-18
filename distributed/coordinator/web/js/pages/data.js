@@ -1,6 +1,6 @@
 /* Donnees : tous les artefacts adresses par contenu (hors checkpoints : voir Modeles), par type, avec occupation du stockage, epinglage et telechargement. */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, ago, bytes, copy, toast, paint } from '../util.js';
+import { h, raw, esc, icon, ago, bytes, copy, toast, paint, taskTitle } from '../util.js';
 import { empty } from './shared.js';
 import { download } from './models.js';
 import { stackTables } from './compare.js';
@@ -9,7 +9,7 @@ const ui = { kind: '' };
 export function mount(root) {
   root.innerHTML = `<div class="card" id="sto"></div><div class="card" id="prv"></div><div class="seg-scroll"><div class="seg" id="kf" role="group" aria-label="Type d’artefact"></div></div><div class="bar-tools"><input id="dq" type="search" placeholder="Rechercher un nom, une empreinte" aria-label="Rechercher"><span class="sp"></span><span class="k" id="dc"></span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Artefact</th><th>Type</th><th>Tâche</th><th>Envoyé</th><th>Taille</th><th></th></tr></thead><tbody id="db"></tbody></table></div>`;
   root.classList.add('rs'); const q = s => root.querySelector(s); let arts = [], priv = null, tnames = new Map(); const taskName = id => tnames.get(id) || id;
-  async function load() { try { arts = await api('/api/v1/artifacts'); tnames = new Map((await api('/api/v1/tasks?limit=500').catch(() => [])).map(t => [t.id, t.name || t.id])) } catch (e) { q('#dc').textContent = e.message; return } try { priv = await api('/api/v1/private-store') } catch (e) { priv = { error: e.message } } draw() }
+  async function load() { try { arts = await api('/api/v1/artifacts'); tnames = new Map((await api('/api/v1/tasks?limit=500').catch(() => [])).map(t => [t.id, taskTitle(t)])) } catch (e) { q('#dc').textContent = e.message; return } try { priv = await api('/api/v1/private-store') } catch (e) { priv = { error: e.message } } draw() }
   const KIND_FR = { checkpoint: 'Checkpoint', dataset: 'Jeu de données', trace: 'Trace', eval: 'Résultat d’évaluation' }, ST = { local: 'local (serveur seulement)', uploading: 'envoi en cours', uploaded: 'envoyé, non vérifié', verified: 'vérifié', error: 'en échec' }, LV = { normal: '', attention: 'warn', eleve: 'warn', critique: 'err' };
   const RT = { pinned: 'épinglés', champion: 'champions', checkpoint_reprise: 'checkpoints de reprise', reference_tache: 'références de tâche', resultat_reference: 'résultats référencés', rapport_non_sauvegarde: 'rapports non sauvegardés' };
   function drawPrivate() {

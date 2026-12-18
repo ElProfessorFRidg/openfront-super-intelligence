@@ -26,7 +26,7 @@
 .mc-fleet { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mc-fleet .pc { padding: 14px 16px 16px; gap: 8px; cursor: pointer; transition: background .2s var(--ease); }
 .mc-fleet .pc:hover { background: color-mix(in srgb, var(--card-bg) 90%, var(--tx) 5%); }
-.mc-fleet .pc:has(.mc-rt) { grid-column: 1 / -1; }
+.mc-fleet .pc.has-rt, .mc-fleet .pc:has(.mc-rt) { grid-column: 1 / -1; }   /* classe posée par machines.js ; :has() en renfort (Safari < 15.4 ne le connaît pas) */
 .mc-fleet .pc:not(.mc-row) .meta, .mc-fleet .pc:not(.mc-row) .tags, .mc-fleet .pc:not(.mc-row) .gauge, .mc-fleet .pc:not(.mc-row) [data-gph] { display: none; }
 .mc-fleet .pc:not(.mc-row) .task-line { background: none; box-shadow: none; padding: 0; min-height: var(--tap); align-content: center; }
 .mc-fleet .pc:not(.mc-row) .task-line > :not(:first-child), .mc-fleet .pc:not(.mc-row) .task-line .badge { display: none !important; }   /* !important : la barre porte un style en ligne dans shared.js */

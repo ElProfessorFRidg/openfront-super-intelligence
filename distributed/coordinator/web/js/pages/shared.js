@@ -1,5 +1,5 @@
 /* Briques partagees entre pages : badges d'etat, progression de tache, carte machine. */
-import { esc, h, raw, icon, glyph, num, ago, dur } from '../util.js';
+import { esc, h, raw, icon, glyph, num, ago, dur, plural, taskTitle } from '../util.js';
 import { STATUS, STATUS_GLYPH, KINDS, PC_STATES, PC_GLYPH, pcState, pcWord, ACTIVE } from '../labels.js';
 import { gauge } from '../charts.js';
 import { loadOf } from '../api.js';
@@ -15,13 +15,13 @@ export function progressOf(t) {
   return { step: typeof step === 'number' ? step : null, total: typeof total === 'number' && total > 0 ? total : null, frac: typeof step === 'number' && typeof total === 'number' && total > 0 ? Math.min(1, step / total) : null };
 }
 export function progressBar(t, compact = false) {
-  if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i style="width:100%"></i></div>`);
+  if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i class="u-full"></i></div>`);
   const p = progressOf(t);
-  if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : '—'}</span>`);
+  if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : 'Sans avancement'}</span>`);
   const n = v => Number(v).toLocaleString('fr-FR');
   return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(n(p.step))} / ${esc(n(p.total))}${p.unit ? ' ' + esc(p.unit) : ''} · ${Math.round(p.frac * 100)} %</span></div>`);
 }
-export const taskLabel = t => t.name || t.id;
+export const taskLabel = t => taskTitle(t);
 export const kindLabel = k => KINDS[k] || k;
 /* Etat du moteur (runtime) et du demarrage automatique tels que la machine les RAPPORTE (ext_runtime) ; « inconnu » si l'agent ne les envoie pas. */
 export const RT_ACTIVE = ['pending', 'sent', 'running'];
@@ -62,12 +62,12 @@ export function machineCard(w, { write = false } = {}) {
   return h`<article class="card pc" data-machine="${w.id}" data-state="${st}">
     <div class="pc-top"><span class="stw ${stFam(st)}">${glyph(PC_GLYPH[st])}${pcWord(w)}</span>
       ${online ? h`<button class="sw admin-only ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="pc-sw" data-id="${w.id}" data-on="${on ? 1 : 0}" data-k="sw-${w.id}" aria-label="Recevoir des tâches : ${w.name}" ${w.stopping ? raw('disabled') : ''}><span class="sw-k"></span></button>` : ''}</div>
-    <h3><span class="nm">${w.name}</span><span class="row" style="gap:0;flex-wrap:nowrap;flex:none">${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></span></h3>
+    <h3><span class="nm">${w.name}</span><span class="row u-tight">${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></span></h3>
     ${reason ? h`<div class="why">${reason}</div>` : ''}
-    <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores ?? '—'} cœurs · ${ramTot ?? '—'} Go de RAM${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
+    <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores != null ? hw.cores + ' cœurs' : 'Cœurs inconnus'} · ${ramTot != null ? ramTot + ' Go de RAM' : 'RAM inconnue'}${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? '' : raw('<span class="badge err">Moteur absent</span>')}${w.canary ? raw('<span class="badge info">Versions en essai</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
-    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
+    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row u-between"><span class="nm">${taskTitle(t)}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
     ${gamesLine(w)}
   </article>`;
 }
@@ -76,84 +76,39 @@ export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">
 const PERF_SHORT = { eco: 'Éco', balanced: 'Équilibré', high: 'Élevé', extreme: 'Extrême', night: 'Nuit/jour', custom: 'Personnalisé', legacy: 'par défaut' };
 export function perfLine(w) {
   const e = w.system?.profile || {}; if (!e.profile) return '';
-  return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${e.slots ?? 1} emplacement(s)${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
+  return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${plural(e.slots ?? 1, 'emplacement')}${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
 }
 
 /* ---------- explication en clair d'une tache : but, reglages, etat EN CE MOMENT interprete, evolution ---------- */
 // [libelle, explication, format] ; format : pct (0..1 -> %), num, int, dur (s), score
 export const METRIC_FR = {
-  recent200_winrate: ['Taux de victoire (200 dernières parties)', 'part des parties gagnées ; c’est LE chiffre qui doit monter', 'pct'],
-  recent200_mean_return: ['Score moyen de récompense', 'note interne que l’IA cherche à augmenter (négatif = elle perd encore souvent / meurt tôt)', 'score'],
-  recent200_progress: ['Avancée moyenne dans la partie', 'jusqu’où elle survit / s’étend avant la fin', 'pct'],
-  env_steps: ['Décisions jouées', 'expérience accumulée depuis le début', 'int'], decisions_per_s: ['Vitesse (décisions/s)', 'nombre de décisions jouées chaque seconde sur ce PC', 'num'],
+  recent200_winrate: ['Taux de victoire (200 dernières parties)', '', 'pct'],
+  recent200_mean_return: ['Score moyen de récompense', '', 'score'],
+  recent200_progress: ['Avancée moyenne dans la partie', '', 'pct'],
+  env_steps: ['Décisions jouées', '', 'int'], decisions_per_s: ['Vitesse (décisions/s)', '', 'num'],
   episodes_finished: ['Parties terminées (dernier lot)', '', 'int'], wins: ['Victoires (dernier lot)', '', 'int'],
-  entropy: ['Exploration (entropie)', 'haute = elle essaie encore beaucoup de choses au hasard ; doit baisser doucement quand elle apprend', 'num'],
-  pg_loss: ['Perte de la politique', 'indicateur technique', 'num'], v_loss: ['Erreur de prédiction du score', 'doit baisser : elle comprend mieux ce qui mène à la victoire', 'num'],
-  approx_kl: ['Ampleur des changements', 'trop haut (> 0,05) = apprentissage instable', 'num'], clipfrac: ['Mises à jour bridées', 'trop haut (> 30 %) = pas d’apprentissage trop grand', 'pct'],
-  grad_norm: ['Norme du gradient', 'technique', 'num'], invalid_exec_frac: ['Actions refusées par le jeu', 'ordres impossibles ; doit rester sous quelques %', 'pct'],
-  stage: ['Niveau du programme d’entraînement', 'commence contre peu de bots (niveau 0 : 20–50 bots) ; monte quand elle survit assez souvent (jusqu’au niveau 4 : 400 bots)', 'stage'],
+  entropy: ['Exploration (entropie)', '', 'num'],
+  pg_loss: ['Perte de la politique', '', 'num'], v_loss: ['Erreur de prédiction du score', '', 'num'],
+  approx_kl: ['Ampleur des changements', '', 'num'], clipfrac: ['Mises à jour bridées', '', 'pct'],
+  grad_norm: ['Norme du gradient', '', 'num'], invalid_exec_frac: ['Actions refusées par le jeu', '', 'pct'],
+  stage: ['Niveau du programme d’entraînement', '', 'stage'],
   wall_s: ['Durée écoulée', '', 'dur'], elapsed_s: ['Durée écoulée', '', 'dur'], cpu_pct: ['Processeur', '', 'pctraw'], load1: ['Charge du PC', '', 'num'], ram_avail_gb: ['RAM libre (Go)', '', 'num'], gpu_util_0: ['GPU', '', 'pctraw'],
-  winrate: ['Taux de victoire', '', 'pct'], ticks_per_s: ['Vitesse du moteur (ticks/s)', '', 'num'],
+  winrate: ['Taux de victoire', '', 'pct'], update: ['Mise à jour', '', 'int'], loss: ['Perte', '', 'num'], ticks_per_s: ['Vitesse du moteur (ticks/s)', '', 'num'],
 };
+/* Libellé français d'une métrique : le tableau METRIC_FR, sinon la clé lisible (« ticks_per_s » → « Ticks per s »), jamais un nom technique brut avec des soulignés. */
+export const metricLabel = k => METRIC_FR[k]?.[0] || (String(k).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()));
 const STAGE_BOTS = ['20 à 50', '50 à 100', '100 à 200', '200 à 400', '400'];
 export function fmtMetric(k, v) {
-  if (typeof v !== 'number') return v == null ? '—' : String(v);
+  if (typeof v !== 'number') return v == null ? 'Inconnu' : String(v);
   const f = METRIC_FR[k]?.[2] || 'num', n = (x, d = 2) => Number(x).toLocaleString('fr-FR', { maximumFractionDigits: d });
   if (f === 'pct') return n(v * 100, 1) + ' %'; if (f === 'pctraw') return n(v, 0) + ' %'; if (f === 'int') return n(v, 0);
   if (f === 'dur') return v < 90 ? n(v, 0) + ' s' : v < 5400 ? n(v / 60, 0) + ' min' : n(v / 3600, 1) + ' h';
   if (f === 'stage') return 'niveau ' + v + (STAGE_BOTS[v] ? ' (' + STAGE_BOTS[v] + ' bots)' : '');
   return n(v, Math.abs(v) < 10 ? 3 : 1);
 }
-/* interpretation : [classe css, phrase] ; seulement des seuils simples et explicites (aucune conclusion scientifique : voir les evaluations appariees) */
-function judge(k, v, t) {
-  const steps = t.progress?.env_steps || 0;
-  if (k === 'recent200_winrate') return v == null ? null : v === 0 ? (steps < 200000 ? ['', 'normal au début : elle apprend d’abord à survivre'] : ['warn', 'toujours aucune victoire après beaucoup de décisions : à surveiller']) : v < 0.2 ? ['', 'quelques victoires : elle progresse'] : v < 0.5 ? ['ok', 'gagne régulièrement'] : ['ok', 'gagne la majorité de ses parties à ce niveau'];
-  if (k === 'invalid_exec_frac') return v > 0.1 ? ['warn', 'beaucoup d’ordres refusés'] : ['ok', 'faible : correct'];
-  if (k === 'entropy') return null;
-  if (k === 'approx_kl') return v > 0.05 ? ['warn', 'changements trop brusques'] : ['ok', 'stable'];
-  if (k === 'decisions_per_s') return v < 20 ? ['warn', 'lent pour ce PC'] : null;
-  return null;
-}
-const DIFF = { Easy: 'facile', Medium: 'moyenne', Hard: 'difficile', Impossible: 'impossible' };
-const AGENT = a => !a ? 'l’agent' : typeof a === 'object' ? (a.from_task ? 'le modèle produit par la tâche ' + a.from_task : a.sha ? 'le modèle ' + String(a.sha).slice(0, 10) : 'un modèle') : { teacher: 'le « professeur » (IA scriptée de référence)', random: 'un joueur aléatoire' }[a] || 'le modèle ' + a;
-export function explainTask(t) {
-  const p = t.params || {}, pr = t.progress || {};
-  let what = '', goal = '', next = '', settings = [];
-  if (t.kind === 'ppo_train') {
-    what = `L’IA joue des parties d’OpenFront contre des bots (${p.envs || 'plusieurs'} en même temps). Après chaque lot de décisions, elle corrige son réseau de neurones pour refaire plus souvent ce qui a mené à de bons résultats (méthode PPO, apprentissage par renforcement).${p.init_from || t.init_from ? ' Elle repart d’un modèle déjà entraîné.' : ' Elle part de zéro.'}`;
-    goal = 'Objectif : survivre puis gagner contre de plus en plus de bots. Elle commence contre 20–50 bots ; quand elle survit assez souvent, le programme passe au niveau suivant (jusqu’à 400 bots).';
-    next = `À la fin${p.max_decisions ? ' (budget de ' + Number(p.max_decisions).toLocaleString('fr-FR') + ' décisions)' : ''}, elle produit un modèle (checkpoint). Ce modèle sera évalué sur des cartes qu’elle n’a jamais vues, puis comparé partie par partie au meilleur modèle actuel (« champion ») : il ne le remplace que si la différence est statistiquement fiable. « Meilleur » = gagne plus souvent sur les mêmes parties.`;
-    settings = [p.max_decisions && ['Budget', `${Number(p.max_decisions).toLocaleString('fr-FR')} décisions puis arrêt`], p.envs && ['Parties en parallèle', p.envs], p.lr && ['Vitesse d’apprentissage', p.lr + ' (plus haut = apprend plus vite mais plus instable)'],
-      p.device && ['Matériel', p.device === 'cuda' ? 'carte graphique (CUDA)' : p.device], p.T && ['Décisions par lot et par partie', p.T], p.max_steps && ['Durée max d’une partie', p.max_steps + ' pas de jeu'], p.seed != null && ['Graine (reproductibilité)', p.seed]].filter(Boolean);
-  } else if (t.kind === 'eval' || t.kind === 'paired_eval') {
-    what = t.kind === 'eval' ? `Mesure le niveau de ${AGENT(p.agent)} : il joue une série de parties contre des bots et on compte les victoires. Aucun apprentissage ici.`
-      : `Compare ${AGENT(p.agent_a)} et ${AGENT(p.agent_b)} sur EXACTEMENT les mêmes parties (mêmes cartes, mêmes graines), pour savoir lequel est meilleur sans que la chance fausse le résultat.`;
-    goal = t.kind === 'eval' ? 'But : connaître son taux de victoire réel, sur des cartes de validation qu’il n’a jamais vues à l’entraînement.' : 'But : décider, avec un test statistique (McNemar), si le nouveau modèle bat vraiment l’ancien.';
-    next = t.kind === 'eval' ? 'Le résultat (taux de victoire et intervalle de confiance) sert à choisir quel modèle comparer au champion.' : 'Si la différence est fiable, le nouveau modèle peut être promu champion ; sinon on garde l’ancien.';
-    settings = [p.maps && ['Cartes', p.maps === 'heldout' ? 'cartes de validation (jamais vues à l’entraînement)' : p.maps], p.difficulties && ['Difficulté des bots', String(p.difficulties).split(',').map(d => DIFF[d] || d).join(', ')],
-      p.per && ['Parties par difficulté et par carte', p.per], p.bots && ['Nombre de bots', p.bots], p.envs && ['Parties en parallèle', p.envs], p.sample && ['Politique', 'avec une part de hasard (échantillonnée)']].filter(Boolean);
-  } else if (t.kind === 'selftest') { what = 'Vérifie que le moteur OpenFront et PyTorch fonctionnent sur le PC (une courte vraie partie).'; goal = 'But : valider une version du code avant de la distribuer à tous les PC.' }
-  else if (t.kind === 'synthetic') what = 'Tâche de diagnostic sans calcul réel (vérifie le worker, les checkpoints et la reprise).';
-  else if (t.kind === 'script') what = `Exécute le script du projet « ${p.script || '?'} ».`;
-  const now = [];
-  for (const k of ['recent200_winrate', 'stage', 'recent200_mean_return', 'recent200_progress', 'env_steps', 'decisions_per_s', 'entropy', 'invalid_exec_frac', 'wall_s', 'elapsed_s']) {
-    if (pr[k] == null || typeof pr[k] === 'object' || (k === 'elapsed_s' && pr.wall_s != null)) continue;
-    now.push({ k, label: METRIC_FR[k]?.[0] || k, value: fmtMetric(k, pr[k]), why: METRIC_FR[k]?.[1] || '', judge: judge(k, pr[k], t) });
-  }
-  const pg = progressOf(t); let eta = null;
-  if (pg.frac && pg.frac > 0.01 && pg.frac < 1 && (pr.wall_s || pr.elapsed_s)) eta = (pr.wall_s || pr.elapsed_s) * (1 - pg.frac) / pg.frac;
-  return { what, goal, next, settings, now, eta };
-}
 /* evolution depuis le debut (premier point des metriques) : rempli par le tiroir de la tache */
 export function trendText(k, first, last) {
   if (typeof first !== 'number' || typeof last !== 'number') return '';
   const d = last - first, f = METRIC_FR[k]?.[2]; if (Math.abs(d) < 1e-9) return 'stable depuis le début';
   return (d > 0 ? '↑ ' : '↓ ') + (f === 'pct' ? (Math.abs(d) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' points' : fmtMetric(k, Math.abs(d)).replace(' %', '')) + ' depuis le début';
-}
-export function explainCard(t, trend = {}) {
-  const x = explainTask(t), hm = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
-  if (!x.what) return '';
-  return h`<details class="card"><summary><h3>Ce que fait cette tâche</h3></summary><p>${x.what}</p>${x.goal ? h`<p><b>${x.goal}</b></p>` : ''}${x.next ? h`<p class="sub">Et ensuite : ${x.next}</p>` : ''}
-    ${x.settings.length ? h`<dl class="facts">${x.settings.map(([k, v]) => h`<dt>${k}</dt><dd>${String(v)}</dd>`)}</dl>` : ''}</details>
-    ${x.now.length || x.eta ? h`<div class="card"><div class="card-h"><h3>En ce moment</h3>${x.eta ? h`<span class="sub">fin estimée dans ~${hm(x.eta)}</span>` : ''}</div><dl class="facts">${x.now.map(m => h`<dt title="${m.why}">${m.label}</dt><dd><b>${m.value}</b>${m.judge ? h` <span class="${m.judge[0]}">· ${m.judge[1]}</span>` : ''}${trend[m.k] ? h` <span class="sub">· ${trend[m.k]}</span>` : ''}</dd>`)}</dl></div>` : ''}`;
 }

@@ -8,7 +8,7 @@ import { STATUS, STATUS_GLYPH, eventInfo } from '../labels.js';
 import { confirmDialog, dialog, menu, slideConfirm } from '../ui.js';
 
 const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const when = t => t ? fmt.format(new Date(t * 1000)).replace(',', '') : '—';
+const when = t => t ? fmt.format(new Date(t * 1000)).replace(',', '') : 'Inconnue';
 const short = id => String(id).slice(0, 8);
 const TEST = { succeeded: 'réussi', failed: 'échoué', running: 'en cours', leased: 'en cours', ready: 'en file', waiting: 'en file', cancelled: 'annulé' };
 const FAM = { ok: '', err: 'w-fail', warn: 'w-warn', info: '', '': '' };
@@ -24,7 +24,7 @@ export async function approveVersionSheet(v, ctx = {}) {
   return new Promise(res => {
     const names = canaryNames(), st = selftest(v.id), cur = vers.filter(x => x.status === 'approved' && x.id !== v.id).sort((a, b) => b.created - a.created)[0], n = usage(v.id);
     const rows = [['Empreinte', h`<span class="mono">${short(v.id)}</span>`], ['Déposée', h`<span class="mono">${when(v.created)}</span>`],
-      ['Bundle', h`<span class="mono">${String(v.bundle_sha || v.manifest?.bundle_sha256 || '').slice(0, 12) || '—'}</span>`],
+      ['Bundle', h`<span class="mono">${String(v.bundle_sha || v.manifest?.bundle_sha256 || '').slice(0, 12) || 'Inconnue'}</span>`],
       ['Essai', names.length ? h`Sur ${names.join(', ')}` : 'Aucune machine en essai'], ['Auto-test', st ? (TEST[st.status] || st.status) : 'aucun'],
       ...(n ? [['Tâches', String(n)]] : []), ...(cur ? [['Approuvée actuellement', h`<span class="mono">${short(cur.id)}</span>`]] : [])];
     const d = dialog({ title: 'Approuver ' + short(v.id), body: String(h`<dl class="facts mo-kv">${rows.map(([k, x]) => h`<dt>${k}</dt><dd>${x}</dd>`)}</dl><p class="mo-conseq">Toutes les machines pourront exécuter cette version à leur prochaine tâche, y compris celles qui ne reçoivent pas les versions en essai.</p>`),

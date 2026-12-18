@@ -1,7 +1,7 @@
 /* Studio : registre immuable des modèles/datasets, lignage, actions de recherche distinctes (retry, reproduction, prolongation, warm-start, extension d'évaluation),
    qualité des données, export/import vérifié. Tout vient de /api/v1/x/registry : « inconnu » reste « inconnu », rien n'est deviné. */
 import { api, session } from '../api.js';
-import { h, raw, esc, ago, bytes, icon, toast, paint, copy } from '../util.js';
+import { h, raw, esc, ago, bytes, icon, toast, paint, copy, plural } from '../util.js';
 import { confirmDialog } from '../ui.js';
 import { empty } from './shared.js';
 import { dagSvg } from '../stats.js';
@@ -39,7 +39,7 @@ export function mount(root) {
     if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
   }
   function drawRegistry() {
-    const rows = entries.map(e => h`<button class="cr-row mo-lot" type="button" data-sel="${e.sha}" aria-pressed="${e.sha === state.sel}"><span class="mr-t"><b>${e.name || '—'}</b><span class="mono">${sh(e.sha)} · ${e.kind} · ${bytes(e.size)}</span><span>Parent ${e.parents.length ? e.parents.map(sh).join(', ') : e.parent_state} · code ${e.code && e.code.version ? e.code.version : 'inconnu'} · ${e.hardware && e.hardware.worker ? e.hardware.worker : 'matériel inconnu'}</span></span>${raw(pill(ST[e.status.status] || '', e.status.status))}</button>`).join('');
+    const rows = entries.map(e => h`<button class="cr-row mo-lot" type="button" data-sel="${e.sha}" aria-pressed="${e.sha === state.sel}"><span class="mr-t"><b>${e.name || 'Sans nom'}</b><span class="mono">${sh(e.sha)} · ${e.kind} · ${bytes(e.size)}</span><span>Parent ${e.parents.length ? e.parents.map(sh).join(', ') : e.parent_state} · code ${e.code && e.code.version ? e.code.version : 'inconnu'} · ${e.hardware && e.hardware.worker ? e.hardware.worker : 'matériel inconnu'}</span></span>${raw(pill(ST[e.status.status] || '', e.status.status))}</button>`).join('');
     let d = '';
     if (detail) {
       const x = detail.exposure, up = Array.isArray(x.entrainement_amont) ? x.entrainement_amont : [];
@@ -58,7 +58,7 @@ export function mount(root) {
     g.edges.forEach(e => (kids[e.from] = kids[e.from] || []).push(e.to));
     const hasParent = new Set(g.edges.map(e => e.to)), roots = g.nodes.filter(n => !hasParent.has(n.sha)).map(n => n.sha), seen = new Set();
     const tree = (s, d) => { if (seen.has(s)) return ''; seen.add(s); const n = by[s]; return `<div style="padding-left:${d * 22}px" class="row"><span class="mono">${esc(sh(s))}</span> <b>${esc(n.name)}</b> <span class="sub">${esc(n.kind)} · ${esc(n.status || '')}${n.absent ? ' · absent du registre' : ''}</span>${s === g.root ? pill('info', 'sélection') : ''}</div>` + (kids[s] || []).map(c => tree(c, d + 1)).join('') };
-    paint(body(), `<section class="card"><div class="card-h"><h2>Lignage de ${esc(sh(g.root))}</h2><span class="sub">${g.nodes.length} nœud(s), ${g.edges.length} lien(s) · parents → enfants</span></div>${roots.map(r => tree(r, 0)).join('') || empty('Aucun lien.', 'box')}</section>`);
+    paint(body(), `<section class="card"><div class="card-h"><h2>Lignage de ${esc(sh(g.root))}</h2><span class="sub">${plural(g.nodes.length, 'nœud')}, ${plural(g.edges.length, 'lien')} · parents → enfants</span></div>${roots.map(r => tree(r, 0)).join('') || empty('Aucun lien.', 'box')}</section>`);
   }
   function drawActions() {
     paint(body(), `<section class="card mo-form"><div class="card-h"><h2>Action sur une tâche</h2></div>
@@ -76,14 +76,14 @@ export function mount(root) {
     if (!state.sel && ck[0]) state.sel = ck[0].sha;
     paint(body(), `<section class="card mo-form"><div class="card-h"><h2>Presets de pipeline</h2></div>
       <div class="ff"><label class="f">Preset<select id="pp">${pr.presets.map(p => `<option value="${esc(p.key)}" ${p.key === cur.key ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
-      <label class="f">Checkpoint source<select id="ps">${ck.map(e => `<option value="${esc(e.sha)}" ${e.sha === state.sel ? 'selected' : ''}>${esc(e.name || '—')} · ${esc(sh(e.sha))}</option>`).join('') || '<option value="">aucun checkpoint</option>'}</select></label>
+      <label class="f">Checkpoint source<select id="ps">${ck.map(e => `<option value="${esc(e.sha)}" ${e.sha === state.sel ? 'selected' : ''}>${esc(e.name || 'Sans nom')} · ${esc(sh(e.sha))}</option>`).join('') || '<option value="">aucun checkpoint</option>'}</select></label>
       ${cur.key === 'prolonger_evaluer_confirmer' ? '<label class="f">MAJ PPO en plus<input id="pu" type="number" value="20" min="1"></label>' : ''}
       <label class="f">Parties par carte<input id="pe" type="number" value="2" min="1"></label><label class="f">Shards appariés<input id="pn" type="number" value="2" min="1" max="16"></label></div>
       <p class="mo-cause">${esc(cur.about)}</p><div class="mo-acts mo-wrap"><button class="btn" type="button" id="pvw">Aperçu et budget</button><button class="btn pri admin-only" type="button" id="psub" ${state.pv && state.pv.ok ? '' : 'disabled'}>Soumettre la campagne</button></div></section><div id="pvo"></div>`);
     if (state.pv && state.pv.preset === cur.key) showPreview(state.pv);
   }
   function showPreview(v) {
-    const cost = v.cost || {}, rows = Object.keys(v.budget).map(u => `<tr><td>${esc(u)}</td><td>${cost[u] != null ? esc(cost[u]) : '—'}</td><td><b>${esc(v.budget[u])}</b></td></tr>`).join('');
+    const cost = v.cost || {}, rows = Object.keys(v.budget).map(u => `<tr><td>${esc(u)}</td><td>${cost[u] != null ? esc(cost[u]) : 'Inconnu'}</td><td><b>${esc(v.budget[u])}</b></td></tr>`).join('');
     paint(q('#pvo'), `<section class="card"><div class="card-h"><h2>Aperçu : ${esc(v.source.name || sh(v.source.sha))}</h2>${pill(v.ok ? 'ok' : 'err', v.ok ? 'valide' : 'refusé')}</div>
       ${v.errors.length ? `<ul class="err">${v.errors.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${v.needs_implementation.length ? `<ul class="err">${v.needs_implementation.map(x => `<li>${esc(x.why)}</li>`).join('')}</ul>` : ''}${v.warnings.length ? `<ul class="sub">${v.warnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <h3 class="mo-sub">Étapes</h3><div class="mo-scroll">${v.nodes.length ? dagSvg(v.nodes) : '<p class="sub">Plan indisponible.</p>'}</div>
@@ -113,7 +113,7 @@ export function mount(root) {
         const sub = !!e.target.closest('#psub'), b = { preset: q('#pp').value, sha: q('#ps').value, per: +q('#pe').value, shards: +q('#pn').value };
         if (q('#pu')) b.updates = +q('#pu').value;
         if (sub) { b.seed_base = state.pv.seed_ranges[0].seed0; if (!await confirmDialog({ title: 'Soumettre la campagne ?', text: 'Crée de vraies tâches dans le budget affiché (' + JSON.stringify(state.pv.budget) + ').', ok: 'Soumettre' })) return;
-          const r = await api(`${R}/preset/submit`, b); toast(`Campagne ${r.campaign} créée (${r.created.length} tâche(s)).`, 'ok'); state.pv = null; return draw() }
+          const r = await api(`${R}/preset/submit`, b); toast(`Campagne ${r.campaign} créée (${plural(r.created.length, 'tâche')}).`, 'ok'); state.pv = null; return draw() }
         state.pv = await api(`${R}/preset/preview`, b); showPreview(state.pv); q('#psub').disabled = !state.pv.ok; return
       }
       if (e.target.closest('#nset')) { await api(`${R}/status`, { sha: state.sel, status: q('#ns').value, why: q('#nw').value }); toast('Statut ajouté.', 'ok'); await load(); pick(state.sel) }
@@ -122,7 +122,7 @@ export function mount(root) {
         if (a === 'prolongation') b.updates = +v; else if (a === 'reproduction' && v) b.seed = +v; else if (a === 'eval_extension' && v) b.seed0 = +v;
         if (a === 'warm_start') { const raw = prompt('Nouvelle configuration PPO (JSON : updates, envs, T, lr…)', '{"updates":50,"envs":4,"T":64}'); if (!raw) return; b.params = JSON.parse(raw); if (state.sel) b.sha = state.sel }
         if (!await confirmDialog({ title: ACTIONS[a][0] + ' ?', text: ACTIONS[a][1], ok: 'Créer la tâche' })) return;
-        const r = await api(`${R}/action`, b); toast(`${r.created.length} tâche(s) créée(s).`, 'ok'); q('#ar').innerHTML = `<pre class="mono sub">${esc(JSON.stringify(r.provenance, null, 1))}</pre>${r.warning ? `<p class="sub">${esc(r.warning)}</p>` : ''}`; drawActions()
+        const r = await api(`${R}/action`, b); toast(`${plural(r.created.length, 'tâche créée', 'tâches créées')}.`, 'ok'); q('#ar').innerHTML = `<pre class="mono sub">${esc(JSON.stringify(r.provenance, null, 1))}</pre>${r.warning ? `<p class="sub">${esc(r.warning)}</p>` : ''}`; drawActions()
       } else if (e.target.closest('#tgo')) { const r = await api(`${R}/transform`, { sha: state.sel, params: { every: +q('#te').value } }); toast(`Nouvel artefact ${sh(r.output)} (${r.lines_out}/${r.lines_in} lignes).`, 'ok'); await load() }
       else if (e.target.closest('#xgo')) { const m = await api(`${R}/export?sha=${state.sel}`); q('#xo').hidden = false; q('#xo').textContent = JSON.stringify(m, null, 1); copy(JSON.stringify(m), 'Manifeste copié.') }
       else if (e.target.closest('#igo')) { const r = await api(`${R}/import`, { manifest: JSON.parse(q('#im').value), file_b64: q('#if').value.trim() || undefined }); q('#ir').textContent = r.ok ? 'Vérifié et enregistré.' : 'Refusé : ' + r.problems.join(' ; '); if (r.ok) load() }

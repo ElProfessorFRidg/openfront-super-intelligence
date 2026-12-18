@@ -46,6 +46,9 @@ export function mount(root) {
   }
   const stale = () => offline() || (state.fresh.lastMsg && Date.now() - state.fresh.lastMsg > 120000);
   function drawVerdict() {
+    const keep = q('#hv').contains(document.activeElement) && document.activeElement.classList.contains('verdict'); try { drawVerdict_() } finally { if (keep) q('#hv .verdict')?.focus?.({ preventScroll: true }) }
+  }
+  function drawVerdict_() {
     if (!state.status) {
       const l = LS.get('ofsi-last', null);
       if (offline() && l) return paint(q('#hv'), h`<p class="fresh old">${glyph('offline')}Hors ligne · données de ${hhmm(l.t * 1000)}</p><h1 class="verdict" tabindex="-1">Hors ligne</h1><p class="hm-sum">${l.summary}</p>`.s);
@@ -92,8 +95,21 @@ export function mount(root) {
     dirty = false;
     const shown = expanded ? items : items.slice(0, 3), rest = items.length - shown.length;
     const html = shown.map(cardHtml).join('') + (rest > 0 ? `<button class="card hm-more-row" data-do="expand" data-k="expand"><b>${rest === 1 ? '1 autre' : rest + ' autres'}</b>${icon('chev', 'chev').s}</button>` : expanded && items.length > 3 ? `<button class="hm-fold" data-do="fold" data-k="fold">Réduire</button>` : '');
-    if (paint(q('#ht'), html)) mountSliders();
+    /* focus : si l'élément actif disparaît avec sa carte (relancer, classer), il va au même bouton de la carte suivante, sinon au titre : jamais à body */
+    const box = q('#ht'), act = document.activeElement, cards = [...box.querySelectorAll('.todo')], live = act && act !== document.body && box.contains(act);
+    let mem = pend || (live ? { ci: cards.indexOf(act.closest('.todo')), kind: act.dataset.do || '', k: act.dataset.k || '' } : null);
+    if (paint(box, html)) mountSliders();
+    const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+    if (lost && !mem && last && !last.el.isConnected && Date.now() - last.t < 5000) mem = last;   // filet : le focus était dans une carte qui vient de disparaître
+    if (mem && lost) { refocus(mem); pend = null; last = null }
   }
+  /* rend le focus à la carte qui a pris la place de celle qui a disparu (même bouton, sinon premier bouton, sinon le titre) */
+  function refocus(mem) {
+    const box = q('#ht'), again = mem.k && box.querySelector(`[data-k="${CSS.escape(mem.k)}"]`), nx = [...box.querySelectorAll('.todo')][Math.max(0, mem.ci)];
+    (again || nx?.querySelector(`[data-do="${mem.kind}"]`) || nx?.querySelector('button, a') || q('#hv .verdict'))?.focus?.({ preventScroll: true });
+  }
+  /* un bouton désactivé pendant son appel (Relancer) perd le focus un peu plus tard, parfois après le redessin : on le rend alors */
+  root.addEventListener('focusout', e => { const t = e.target; if (e.relatedTarget || !q('#ht').contains(t) || !(t.disabled || !t.isConnected)) return; const mem = last; setTimeout(() => { if (mem && document.activeElement === document.body && Date.now() - mem.t < 6000) { refocus(mem); last = null } }, 80) });
   function itemOf(el) { const k = el.closest('[data-key]')?.dataset.key || el.dataset.key; return items.find(i => i.key === k) }
   async function openTab(id, tab) {
     await openTask(id); let n = 0; const t = setInterval(() => { const b = document.querySelector(`.drawer [data-tab="${tab}"]`); if (b) { clearInterval(t); b.click() } else if (++n > 30) clearInterval(t) }, 100);
@@ -112,9 +128,12 @@ export function mount(root) {
     if (w) list.push({ label: 'Classer', icon: 'check', run: () => doClasser(it) });
     menu(btn, list);
   }
+  let last = null;   // dernier élément de #ht qui a eu le focus (filet de sécurité : le focus perdu par un redessin est rendu même si aucun clic n'a prévenu)
+  root.addEventListener('focusin', e => { const c = e.target.closest?.('#ht .todo'); if (c && q('#ht').contains(e.target)) last = { el: e.target, ci: [...q('#ht').querySelectorAll('.todo')].indexOf(c), kind: e.target.dataset?.do || '', k: e.target.dataset?.k || '', t: Date.now() } });
+  let pend = null;   // focus à rendre après un redessin (le bouton cliqué est désactivé pendant l'appel : le navigateur lâche alors le focus)
   async function retry(it, btn) {
-    if (busyKeys.has(it.key)) return; busyKeys.add(it.key); delete errs[it.key]; btn.disabled = true;
-    try { await retryTask(it.taskId, it.placement); toast(`${it.title} relancée : en file.`, 'ok'); refreshAll() } catch (e) { errs[it.key] = 'Relance refusée : ' + e.message } finally { busyKeys.delete(it.key); drawTodo(true); drawVerdict() }
+    if (busyKeys.has(it.key)) return; pend = { ci: [...q('#ht').querySelectorAll('.todo')].indexOf(btn.closest('.todo')), kind: 'retry', k: btn.dataset.k }; busyKeys.add(it.key); delete errs[it.key]; btn.disabled = true;
+    try { await retryTask(it.taskId, it.placement); toast(`${it.title} relancée : en file.`, 'ok'); refreshAll() } catch (e) { errs[it.key] = 'Relance refusée : ' + e.message } finally { busyKeys.delete(it.key); drawTodo(true); drawVerdict(); pend = null }
   }
   function todoMenu(btn) {
     const list = []; if (session.write && items.length) list.push({ label: 'Tout classer', icon: 'check', run: async () => {
@@ -172,7 +191,7 @@ export function mount(root) {
   /* ---------- Machines ---------- */
   const ORD = { offline: 0, stopping: 1, paused: 2, free: 3, partial: 4, busy: 5 };
   function drawMachines() {
-    const S = state.status; if (!S) { paint(q('#hm'), '<div class="sk sk-c" style="min-height:132px"></div>'); return }
+    const S = state.status; if (!S) { paint(q('#hm'), '<div class="sk sk-c sk-tall"></div>'); return }
     const W = [...S.workers].sort((a, b) => ORD[pcState(a)] - ORD[pcState(b)]), on = S.workers.filter(w => w.online).length;
     if (!W.length) return paint(q('#hm'), `<div class="sec-h"><h2>Machines</h2></div><div class="card hm-none">${icon('server').s}<p>Aucun ordinateur</p>${session.write ? `<button class="btn pri admin-only" data-do="add-machine">${icon('plus').s}Ajouter un ordinateur</button>` : ''}</div>`);
     paint(q('#hm'), `<div class="sec-h"><h2>Machines</h2><span class="sec-m">${on} en ligne sur ${W.length}</span><a class="btn sm ghost" href="#/machines">Tout voir</a></div><div class="hm-tiles">${W.slice(0, 6).map(w => machineCard(w).s).join('')}</div>`);

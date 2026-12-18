@@ -1,7 +1,7 @@
 /* Modèles : artefacts remontés par les workers, filtrés par type (checkpoints par défaut, jeux de données, traces). Empreinte, tâche source, parent connu, champion, épinglage, téléchargement, évaluation d'un checkpoint.
    Source = artefacts et tâches : aucune métadonnée inventée (parent inconnu = « inconnu »). */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, ago, bytes, copy, toast, paint } from '../util.js';
+import { h, raw, esc, icon, ago, bytes, copy, toast, paint, taskTitle } from '../util.js';
 import { empty } from './shared.js';
 import { createTask } from '../operator.js';
 import { stackTables } from './compare.js';
@@ -29,7 +29,7 @@ export function mount(root) {
     paint(q('#mb'), list.length ? list.map(a => {
       const t = byId.get(a.task_id), init = t?.init_from, parent = init?.sha ? init.sha.slice(0, 12) : init?.from_task ? (byId.get(init.from_task)?.name || null) : null;
       return h`<tr><td><div class="nm">${a.name || kindName(a.kind)} ${champ.has(a.sha) ? raw('<span class="badge ok">Champion</span>') : ''}${a.pinned ? raw('<span class="badge info">Épinglé</span>') : ''}</div><div class="k mono">${a.sha.slice(0, 16)}…</div></td>
-        <td>${t ? h`<a href="#/taches/${encodeURIComponent(t.id)}">${t.name || t.id}</a>` : raw('<span class="dim">inconnue</span>')}</td><td>${ck ? (parent ? h`<span class="mono">${parent}</span>` : raw('<span class="dim">inconnu</span>')) : ''}</td><td class="sub">${ago(a.created)}</td><td class="sub">${bytes(a.size)}</td>
+        <td>${t ? h`<a href="#/taches/${encodeURIComponent(t.id)}">${taskTitle(t)}</a>` : raw('<span class="dim">inconnue</span>')}</td><td>${ck ? (parent ? h`<span class="mono">${parent}</span>` : raw('<span class="dim">inconnu</span>')) : ''}</td><td class="sub">${ago(a.created)}</td><td class="sub">${bytes(a.size)}</td>
         <td class="rs-acts">${ck ? h`<button class="btn sm admin-only" data-do="eval" data-sha="${a.sha}" data-name="${a.name || ''}">Évaluer</button>` : ''}<button class="btn sm ic" data-do="dl" data-sha="${a.sha}" data-name="${a.name || ''}" aria-label="Télécharger" title="Télécharger">${icon('down')}</button><button class="btn sm ic ghost" data-do="copy" data-sha="${a.sha}" aria-label="Copier l’empreinte" title="Copier l’empreinte">${icon('copy')}</button><button class="btn sm admin-only" data-do="pin" data-sha="${a.sha}" data-pinned="${a.pinned ? 1 : 0}">${a.pinned ? 'Désépingler' : 'Épingler'}</button></td></tr>`;
     }).join('') : `<tr><td colspan="6">${empty(arts.some(a => a.kind === ui.kind) ? 'Aucun résultat.' : 'Aucun fichier de ce type pour le moment.', 'box')}</td></tr>`);
     root.querySelector('thead th:nth-child(3)').hidden = !ck; if (!ck) root.querySelectorAll('#mb tr').forEach(tr => { if (tr.children.length > 1) tr.children[2].hidden = true }); stackTables(root);

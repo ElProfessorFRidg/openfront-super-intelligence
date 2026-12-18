@@ -1,7 +1,7 @@
 /* Console OpenFront SI : coque (rail PC, dock iPhone, en-tete), navigation par intention (Accueil, Taches, Machines, Resultats, Plus), routeur par hash (#/page[/id][?filtres]),
    sous-navigation de section, connexion, recherche et commandes, raccourcis, themes, PWA. */
 import { api, session, setToken, state, subscribe, emit, onAuthLost } from './api.js';
-import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs, plural, themePref } from './util.js';
+import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs, plural, themePref, taskTitle } from './util.js';
 import * as live from './live.js';
 import { todoItems, subscribeTodo } from './todo.js';
 import { closeAll, menu, dialog } from './ui.js';
@@ -100,20 +100,29 @@ function route() {
   const { raw: rawKey, p, id, params } = parse(); if (REDIRECT[rawKey]) { location.replace(REDIRECT[rawKey]); return }
   if (rawKey === 'admin' && ADMIN_MOVED[params.get('s')]) { location.replace(ADMIN_MOVED[params.get('s')]); return }
   const key = p, sec = section(p), label = PAGES[p][0], title = SEC_TITLE[sec] && p !== 'plus' ? SEC_TITLE[sec] : label;
-  markNav(p); $('#ttl').textContent = title; $('#cbar').textContent = title; document.title = 'OpenFront SI · ' + label;
+  markNav(p); document.querySelector('.main')?.classList.toggle('on-home', p === 'accueil'); $('#ttl').textContent = title; $('#cbar').textContent = title; document.title = 'OpenFront SI · ' + label;
   const back = $('#back'); back.hidden = !(sec === 'plus' && p !== 'plus');
   const fresh = key !== pageKey || p === 'journaux' || (p === 'admin' && params.get('s') !== lastAdminTab); if (p === 'admin') lastAdminTab = params.get('s');
-  if (fresh) { page?.destroy?.(); root.replaceChildren(); page = PAGES[p][2].mount(root, params); pageKey = key; window.scrollTo(0, 0) }
+  if (fresh) { page?.destroy?.(); dropPageListeners(); root.replaceChildren(); page = PAGES[p][2].mount(root, params); pageKey = key; window.scrollTo(0, 0) }
   if (p === 'comparateur') { const t = params.get('t'); if (t && cmpTab() !== t) root.querySelector(`#ct [data-t="${CSS.escape(t)}"]`)?.click() }
   subnav(p, params);
   if (p === 'taches' && id) tasks.openTask(id);
 }
 addEventListener('hashchange', route);
 root.addEventListener('click', e => { const b = e.target.closest('#ct [data-t]'); if (b && parse().p === 'comparateur') setTimeout(() => { history.replaceState(null, '', '#/comparateur?t=' + b.dataset.t); subnav('comparateur', new URLSearchParams('t=' + b.dataset.t)) }, 0) });
+/* PC (≥ 900 px) : dans Résultats, un lien vers une tâche ouvre sa fiche dans le volet de droite sans quitter la liste ; sur téléphone, la navigation reste une page. */
+const SEES_TASKS = new Set(['comparateur', 'arene', 'modeles', 'donnees']);
+document.addEventListener('click', e => {
+  const a = e.target.closest('#view a[href^="#/taches/"]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || !desk() || !SEES_TASKS.has(parse().p)) return;
+  e.preventDefault(); tasks.openTask(decodeURIComponent(a.getAttribute('href').slice('#/taches/'.length)));
+});
+/* #view est partagé entre les pages : les écouteurs qu'une page y ajoute (`root.addEventListener`, `root.onclick`…) sont retirés à la sortie de la page, sinon chaque retour sur la page double les actions (deux confirmations, deux appels). */
+const pageListeners = []; { const add = root.addEventListener.bind(root); root.addEventListener = (t, f, o) => { pageListeners.push([t, f, o]); add(t, f, o) } }
+const dropPageListeners = () => { for (const [t, f, o] of pageListeners.splice(0)) root.removeEventListener(t, f, o); for (const k of ['onclick', 'onchange', 'oninput', 'onsubmit', 'onkeydown', 'onpointerdown']) root[k] = null };
 /* ---------- creer ---------- */
 function openCreate() {
   if (!session.write) return;
-  const evalOk = !!state.console?.presets?.eval, d = dialog({ title: 'Créer', body: `<div class="card cr-list" style="padding:0 12px"><button class="cr-row" type="button" data-c="task"><span class="cr-i ac">${icon('newtask').s}</span><span>Créer une tâche</span>${icon('chev', 'chev').s}</button><button class="cr-row" type="button" data-c="machine"><span class="cr-i">${icon('laptop').s}</span><span>Ajouter un ordinateur</span>${icon('chev', 'chev').s}</button><button class="cr-row" type="button" data-c="eval"><span class="cr-i">${icon('flask').s}</span><span>Créer une évaluation</span>${icon('chev', 'chev').s}</button></div>` });
+  const evalOk = !!state.console?.presets?.eval, d = dialog({ title: 'Créer', body: `<div class="card cr-list u-pad12"><button class="cr-row" type="button" data-c="task"><span class="cr-i ac">${icon('newtask').s}</span><span>Créer une tâche</span>${icon('chev', 'chev').s}</button><button class="cr-row" type="button" data-c="machine"><span class="cr-i">${icon('laptop').s}</span><span>Ajouter un ordinateur</span>${icon('chev', 'chev').s}</button><button class="cr-row" type="button" data-c="eval"><span class="cr-i">${icon('flask').s}</span><span>Créer une évaluation</span>${icon('chev', 'chev').s}</button></div>` });
   d.el.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; d.close(); const c = b.dataset.c; setTimeout(() => { if (c === 'machine') addMachine(); else createTask('', c === 'eval' && evalOk ? { preset: 'eval' } : {}).catch(err => toast(err.message, 'err')) }, 0) });
 }
 $('#create').onclick = openCreate; $('#tabbar').addEventListener('click', e => { if (e.target.closest('#fab')) openCreate() });
@@ -132,7 +141,7 @@ function commands() {
   if (deferred) c.push({ g: A, label: 'Installer l’application', ic: 'down', run: () => deferred.prompt() });
   for (const v of LS.get('ofsi-views', [])) c.push({ g: 'Vues enregistrées', label: v.name, ic: 'star', sub: 'vue', run: () => { location.hash = v.hash } });
   for (const w of state.status?.workers || []) c.push({ g: 'Machines', label: w.name, ic: 'server', sub: w.online ? 'en ligne' : 'hors ligne', run: () => openMachine(w.id) });
-  for (const t of (state.tasks || []).slice(0, 60)) c.push({ g: 'Tâches', label: t.name || t.id, ic: 'tasks', sub: t.status, run: () => go('taches/' + encodeURIComponent(t.id)) });
+  for (const t of (state.tasks || []).slice(0, 60)) c.push({ g: 'Tâches', label: taskTitle(t), ic: 'tasks', sub: t.status, run: () => go('taches/' + encodeURIComponent(t.id)) });
   for (const [k, [l, ic]] of Object.entries(PAGES)) c.push({ g: P, label: l, ic, sub: section(k) === 'plus' && k !== 'plus' ? 'Plus' : 'page', run: () => go(k) });
   c.push({ g: P, label: 'Résultats', ic: 'results', sub: 'page', run: () => { location.hash = SECTION_HOME.resultats } });
   return c;

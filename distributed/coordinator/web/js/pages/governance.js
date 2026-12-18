@@ -41,7 +41,7 @@ export function mount(root) {
 
   function drawSide() {
     const adr = data.adr || {};
-    const st = Object.entries(adr.par_statut || {}).map(([s, n]) => `${esc(s)} : ${n}`).join(' · ') || '—';
+    const st = Object.entries(adr.par_statut || {}).map(([s, n]) => `${esc(s)} : ${n}`).join(' · ') || 'Aucun';
     paint(q('#ga'), `<dl class="facts mo-kv"><dt>Décisions</dt><dd>${adr.total || 0}</dd><dt>Statuts</dt><dd>${st}</dd></dl>`);
     const sug = data.suggestions || [];
     paint(q('#gs'), sug.length ? sug.map(s => `<div class="mo-line"><span class="mo-dt"><b>${esc(s.titre)}</b><span class="sub">${esc(s.auteur)}${s.categorie ? ' · catégorie ' + esc(s.categorie) : ''}${s.lot ? ' · lot ' + esc(s.lot) : ''}</span><span class="sub">${esc(s.texte)}</span></span><span class="badge">${esc(s.statut)}</span></div>`).join('') : String(empty('Aucune suggestion', 'info')));

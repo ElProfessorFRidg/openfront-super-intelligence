@@ -93,9 +93,21 @@ function versionItems() {
   return (state.status?.versions || []).filter(v => v.status === 'canary' || v.status === 'pending').map(v => ({ key: 'version:' + v.id, kind: 'version', sev: 'ver', title: v.id.slice(0, 8), since: v.created || null, time: v.created || null,
     glyph: 'pending', pst: 'p-ac', stw: '', word: 'À approuver', meta: v.status === 'canary' ? 'En essai' : '', versionId: v.id }));
 }
+/* Aucun événement d'attention non acquitté ne reste invisible : un événement que ni une tâche échouée connue, ni une machine, ni une alerte n'a produit devient un élément à part entière. */
+function orphanEvents(known) {
+  const covered = new Set(), seqs = new Set(); for (const i of known) { if (i.taskId) covered.add(i.taskId); (i.seqs || []).forEach(x => seqs.add(x)); if (i.key.startsWith('ev:')) seqs.add(+i.key.slice(3)) }
+  const out = [];
+  for (const e of state.events || []) {
+    if (!e.attention || e.acked || seqAcked.has(e.seq) || seqs.has(e.seq) || (e.task_id && covered.has(e.task_id) && e.type === 'task_failed')) continue;
+    const x = worker(e.worker_id), nm = x?.name || state.tasks?.find?.(t => t.id === e.task_id)?.name || '', err = e.severity === 'error';
+    out.push({ key: 'ev:' + e.seq, kind: 'event', sev: err ? 'err' : 'warn', title: eventInfo(e)[0], since: e.t || null, time: e.t || null, glyph: err ? 'failed' : 'warn', pst: err ? 'p-fail' : 'p-warn', stw: err ? 'w-fail' : 'w-warn', word: err ? 'Erreur' : 'À examiner', meta: nm, cause: '', seqs: [e.seq], href: '#/journaux', label: 'Voir le journal' });
+  }
+  return out;
+}
 export function todoItems() {
   if (!state.status) return [];
-  return [...failedItems(), ...alertItems(), ...versionItems()].filter(i => !isAcked(i.key, i.since))
+  const base = [...failedItems(), ...alertItems(), ...versionItems()];
+  return [...base, ...orphanEvents(base)].filter(i => !isAcked(i.key, i.since))
     .sort((a, b) => SEV[a.sev] - SEV[b.sev] || (b.since || 0) - (a.since || 0));
 }
 export const todoCount = () => todoItems().length;

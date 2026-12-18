@@ -49,13 +49,27 @@ const shots = process.env.OFSI_SHOTS || '.';
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800); console.log('admin tabs:', await p.locator('#at button').count());
   // « à traiter » vit à l'Accueil (verdict = badge de la barre), la priorité d'expérience dans la fiche d'expérience
   const sapi = path => p.evaluate(path => fetch(path, { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()), path);
-  await p.evaluate(() => location.hash = '#/accueil'); await p.waitForSelector('.verdict', { timeout: 9000 }); await sleep(1500); console.log('DBG', await p.innerText('#hv'), '|', (await p.innerText('#ht')).slice(0,300), JSON.stringify(await sapi('/api/v1/alerts')).slice(0,400), JSON.stringify((await sapi('/api/v1/events?attention=1&limit=50')).map(e=>[e.type,e.acked])));
-  const vN = async () => +(await p.innerText('.verdict .n')), badgeN = async () => +((await p.locator('#nav [data-n=accueil]').innerText()) || 0);
+  await p.evaluate(() => location.hash = '#/accueil'); await p.waitForSelector('.verdict .n', { timeout: 9000 }); await sleep(800);
+  const vN = async () => (await p.locator('.verdict .n').count()) ? +(await p.innerText('.verdict .n')) : 0, badgeN = async () => (await p.locator('#nav [data-n=accueil]').isVisible()) ? +(await p.locator('#nav [data-n=accueil]').innerText()) : 0;
   const n0 = await vN(); console.log('home verdict equals bar badge:', n0 >= 1 && n0 === await badgeN() ? 'ok' : 'KO ' + n0 + ' / ' + await badgeN());
-  const ackBefore = (await sapi('/api/v1/events?attention=1&limit=500')).filter(e => !e.acked).length;
+  // relancer une tâche échouée depuis l'accueil : 1 clic, le verdict baisse de 1, la tâche repart en file côté serveur
+  { const failedId = (await sapi('/api/v1/tasks?status=failed&limit=20'))[0]?.id, n = await vN(); await p.click('.todo[data-key^="task:"] [data-do=retry]'); await sleep(1500);
+    const t = failedId ? await sapi('/api/v1/tasks/' + failedId) : null;
+    console.log('focus after retry:', await p.evaluate(() => document.activeElement !== document.body) ? 'ok' : 'BODY');
+    console.log('home retry one click:', failedId && (await vN()) === n - 1 && t.status !== 'failed' ? 'ok' : `KO ${n} -> ${await vN()} ${t && t.status}`); }
+  // approuver une version : la glissière ne fait qu'ouvrir la fiche de confirmation ; rien n'est approuvé avant « Approuver »
+  { const vs = async () => (await sapi('/api/v1/versions')).map(v => v.id + ':' + v.status).sort().join(','), v0 = await vs();
+    await p.click('.todo [data-slide] .slide-k'); await p.waitForSelector('.dlg [data-yes]'); await sleep(300);
+    const sheet = await p.innerText('.dlg'); console.log('approve needs confirmation:', sheet.includes('Empreinte') && (await vs()) === v0 ? 'ok' : 'KO');
+    await p.click('.dlg [data-no]'); await sleep(400); console.log('approve closed without effect:', (await vs()) === v0 && (await p.locator('.dlg').count()) === 0 ? 'ok' : 'KO');
+    await p.evaluate(() => location.hash = '#/versions'); await p.waitForSelector('#vb [data-slide] .slide-k'); await p.click('#vb [data-slide] .slide-k'); await p.waitForSelector('.dlg [data-yes]'); await p.click('.dlg [data-no]'); await sleep(300);
+    await p.click('[data-revoke] >> nth=0'); await p.waitForSelector('.dlg [data-yes]'); await sleep(300); const rv = await vs();
+    console.log('revoke needs confirmation:', rv === v0 && (await p.innerText('.dlg')).includes('Révoquer') ? 'ok' : 'KO'); await p.click('.dlg [data-no]'); await sleep(400); console.log('revoke kept without effect:', (await vs()) === v0 ? 'ok' : 'KO');
+    await p.evaluate(() => location.hash = '#/accueil'); await p.waitForSelector('.verdict', { timeout: 9000 }); await sleep(800); }
+  const nb = await vN(), ackBefore = (await sapi('/api/v1/events?attention=1&limit=500')).filter(e => !e.acked).length;
   await p.click('.todo[data-key^="ev:"] [data-do=more] >> nth=0'); await p.click('.menu >> text=Classer'); await sleep(1500);
   const n1 = await vN(), ackAfter = (await sapi('/api/v1/events?attention=1&limit=500')).filter(e => !e.acked).length;
-  console.log('attention ack1:', n1 === n0 - 1 && ackAfter === ackBefore - 1 && n1 === await badgeN() ? 'ok' : `KO verdict ${n0}->${n1}, événements ${ackBefore}->${ackAfter}`);
+  console.log('attention ack1:', n1 === nb - 1 && ackAfter === ackBefore - 1 && n1 === await badgeN() ? 'ok' : `KO verdict ${nb}->${n1}, événements ${ackBefore}->${ackAfter}`);
   await p.evaluate(() => location.hash = '#/experiences'); await p.waitForSelector('[data-xp]', { timeout: 8000 }); await p.click('[data-xp] >> nth=0'); await p.waitForSelector('.drawer [data-do=priority]'); await p.click('.drawer [data-do=priority]');
   await p.fill('input[name=priority]', '42'); await p.click('#xpr button[type=submit]'); await sleep(1200);
   console.log('experiment priority:', (await sapi('/api/v1/status')).experiments.some(e => e.priority === 42) ? 'ok' : 'KO'); await p.keyboard.press('Escape'); await sleep(300);
@@ -72,8 +86,31 @@ const shots = process.env.OFSI_SHOTS || '.';
   console.log('sw:', await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r))); console.log('manifest:', await p.evaluate(() => !!document.querySelector('link[rel=manifest]')));
   await ctx.setOffline(true); await sleep(1500); console.log('offline:', await p.locator('#banner').isVisible(), '|', await p.innerText('#fresh')); await ctx.setOffline(false);
   const m = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 2 }); const mp = await m.newPage(); await mp.goto(U); await mp.fill('#tok', T); await mp.click('#lf button[type=submit]'); await mp.waitForSelector('#app:not([hidden])'); await sleep(1800);
-  console.log('hscroll:', await mp.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)); console.log('tabbar visible:', await mp.locator('#tabbar').isVisible()); await mp.screenshot({ path: shots + '/mobile.png' });
+  console.log('hscroll:', await mp.evaluate(() => document.documentElement.scrollWidth > 390)); console.log('tabbar visible:', await mp.locator('#tabbar').isVisible()); await mp.screenshot({ path: shots + '/mobile.png' });
+  // aucune page ne dépasse la largeur demandée à 390 px (méthode d'outils/overflow.js : on compare à la largeur DEMANDÉE, innerWidth grandit avec le contenu en émulation mobile)
+  { const ext = ((await mp.evaluate(() => fetch('/api/v1/extensions', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()))).pages || []).map(x => x.key);
+    const routes = ['accueil', 'taches', 'entrainements', 'experiences', 'comparateur?t=evals', 'comparateur?t=paired', 'comparateur?t=league', 'comparateur?t=curves', 'arene', 'modeles', 'donnees', 'machines', 'journaux', 'versions', 'pilotage', 'diagnostics', 'admin', 'admin?s=storage', 'plus', 'atelier', 'preferences', ...ext];
+    const bad = [];
+    for (const rt of routes) { await mp.evaluate(x => { location.hash = '#/' + x }, rt); await sleep(900);
+      const m = await mp.evaluate(W => { const sw = document.documentElement.scrollWidth; const wide = [...document.querySelectorAll('#view *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > W + 1 && getComputedStyle(e).position !== 'fixed' }).filter(e => { let a = e.parentElement; while (a && a.id !== 'view') { const o = getComputedStyle(a).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden') return false; a = a.parentElement } return true }).length; return { sw, wide } }, 390);
+      if (m.sw > 391 || m.wide) bad.push(rt + ' ' + m.sw + '/' + m.wide); }
+    console.log('no page overflows at 390:', bad.length ? 'KO ' + bad.join(', ') : 'ok (' + routes.length + ' pages)'); }
+  // la recherche est atteignable sur téléphone : visible, cible >= 44 px, ouvre le panneau et trouve une machine
+  { await mp.evaluate(() => { location.hash = '#/accueil' }); await sleep(500); const bx = await mp.locator('#pal').boundingBox();
+    await mp.click('#pal'); await mp.waitForSelector('.pal #pq', { timeout: 4000 }); await mp.fill('#pq', 'PC-'); await sleep(300);
+    console.log('phone search reachable:', bx && bx.height >= 44 && bx.y >= 0 && bx.y + bx.height <= 844 && (await mp.locator('.pal li').count()) >= 1 ? 'ok' : 'KO ' + JSON.stringify(bx)); await mp.keyboard.press('Escape'); }
+  // anciennes adresses : elles redirigent
+  { const red = async (from, to) => { await mp.evaluate(x => { location.hash = x }, from); await sleep(700); return (await mp.evaluate(() => location.hash)) === to };
+    const a1 = await red('#/resultats', '#/comparateur?t=evals'), a2 = await red('#/admin?s=attention', '#/accueil'), a3 = await red('#/admin?s=experiments', '#/experiences');
+    console.log('old routes redirect:', a1 && a2 && a3 ? 'ok' : `KO ${a1} ${a2} ${a3}`); }
   const r = await b.newContext(); const rp = await r.newPage(); await rp.goto(U); await rp.fill('#tok', process.env.OFSI_READ); await rp.click('#lf button[type=submit]'); await rp.waitForSelector('#app:not([hidden])'); await sleep(1200); await rp.evaluate(() => location.hash = '#/taches'); await sleep(800);
   console.log('read-only create button visible:', await rp.locator('#nt').isVisible());
+  // lecture seule : aucun contrôle d'écriture visible sur l'accueil, Tâches, Machines et Versions
+  { const writes = () => rp.evaluate(() => { const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('[hidden]') };
+      const sel = '.admin-only, .slide, [data-act=pc-sw], #fab, #create, [data-do=retry], [data-do=fix-engine], [data-revoke], #nt, #am';
+      const byText = [...document.querySelectorAll('button:not([disabled]), a.btn')].filter(e => vis(e) && /^(Relancer|Approuver|Révoquer|Ajouter un ordinateur|Créer une tâche|Mettre en pause|Suspendre|Reprendre|Installer le moteur|Réparer le moteur)/.test(e.textContent.trim()));
+      return [...document.querySelectorAll(sel)].filter(vis).concat(byText).map(e => (e.id || e.className || e.tagName).toString().slice(0, 30)) });
+    const bad = []; for (const rt of ['accueil', 'taches', 'machines', 'versions']) { await rp.evaluate(x => { location.hash = '#/' + x }, rt); await sleep(1000); const w = await writes(); if (w.length) bad.push(rt + ': ' + w.join(' ; ')) }
+    console.log('read-only no write control:', bad.length ? 'KO ' + bad.join(' | ') : 'ok'); }
   console.log('js errors:', JSON.stringify(errs)); await b.close(); if (errs.length) process.exit(2);
 })().catch(e => { console.error('FAIL', e.message); process.exit(1) });

@@ -1,0 +1,10 @@
+const { open, go, ok } = require('./lib.js');
+(async () => { const { b, p, errs } = await open({ w: 1280, h: 900, mobile: false });
+  await go(p, '#/comparateur?t=curves', 2500); await p.screenshot({ path: 'b2-courbes.png' }); const lab = await p.evaluate(() => [...document.querySelectorAll('#mc svg text')].map(e => e.textContent)); console.log('graduations courbes:', lab.join(' '));
+  ok('B2 graduations arrondies (<= 2 décimales)', lab.length > 3 && lab.every(t => !/\d,\d{3,}/.test(t)));
+  await go(p, '#/comparateur?t=paired', 2000); const g = await p.locator('#cv .rs-n').first().innerText(); console.log(g.replace(/\n/g, ' | ')); ok('B1 écart du point de vue du gagnant', /Professeur \+ [\d,]+ pt/.test(g.replace(/\u00a0/g, ' ')) && !/-\d/.test(g));
+  await p.screenshot({ path: 'b1-duel.png' });
+  const r = await p.evaluate(async () => { const m = await import('/web/js/util.js'); return [m.bytes(30), m.bytes(0), m.bytes(1536), m.bytes(5 * 2 ** 20)] }); console.log(r); ok('B2 bytes(30) = « 30 o »', r[0] === '30 o');
+  await go(p, '#/taches?g=all'); await p.click('tr.rw:has-text("démonstration")'); await p.waitForSelector('.drawer'); await p.click('.drawer [data-tab=metrics]'); await p.waitForTimeout(1200);
+  console.log('métriques :', await p.locator('.drawer #mk option').allInnerTexts()); console.log('graduations tâche:', (await p.evaluate(() => [...document.querySelectorAll('.drawer #ch svg text')].map(e => e.textContent))).join(' '));
+  console.log(errs); await b.close() })();

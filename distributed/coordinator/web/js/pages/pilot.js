@@ -1,7 +1,7 @@
 /* Pilotage automatique : mode (Arrêté, Propose seulement, Automatique), pause, observation, propositions, décisions enregistrées (annulables),
    pourquoi chaque machine est (in)active, reste à calculer, incidents, attributions récentes. Tout vient de /api/v1/pilot, /incidents et des événements « decision ». */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, glyph, ago, dur, toast, paint, plural } from '../util.js';
+import { h, raw, esc, icon, glyph, ago, dur, toast, paint, plural, taskTitle } from '../util.js';
 import { confirmDialog } from '../ui.js';
 import { empty, kindLabel } from './shared.js';
 
@@ -25,7 +25,7 @@ export function mount(root) {
   async function load() {
     try { [P, I, A] = await Promise.all([api('/api/v1/pilot'), api('/api/v1/incidents').catch(() => null), api('/api/v1/events?type=decision&latest=1&limit=12').catch(() => [])]) }
     catch (e) { q('#pk').innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
-    if (!Object.keys(names).length) api('/api/v1/tasks?limit=500').then(t => { for (const x of t) names[x.id] = x.name || x.id; draw() }).catch(() => { });
+    if (!Object.keys(names).length) api('/api/v1/tasks?limit=500').then(t => { for (const x of t) names[x.id] = taskTitle(x); draw() }).catch(() => { });
     draw();
   }
   const tn = id => names[id] || 'tâche', wn = id => (state.status?.workers || []).find(w => w.id === id)?.name || 'machine';

@@ -30,7 +30,7 @@
 
 /* ---------- mise en page ---------- */
 /* le verdict remplace le titre de page de la coque */
-.main:has(.home) > .pg-h { display: none; }
+.main.on-home > .pg-h, .main:has(.home) > .pg-h { display: none; }   /* classe posée par app.js ; :has() en renfort */
 .home { display: grid; gap: 0; align-content: start; min-width: 0; margin-top: 2px; }
 .home > section, .home > div { min-width: 0; }
 .hm-todo { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }

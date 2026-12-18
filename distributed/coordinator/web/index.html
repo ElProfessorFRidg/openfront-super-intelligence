@@ -7,10 +7,10 @@
 <body class="is-phone">
 <div id="login" hidden><form class="login-card" id="lf" autocomplete="on"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div>
 <h1>Connexion</h1>
-<input type="text" name="username" autocomplete="username" value="coordinateur" tabindex="-1" aria-hidden="true" readonly style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+<input type="text" name="username" autocomplete="username" value="coordinateur" tabindex="-1" aria-hidden="true" readonly class="offscreen">
 <label class="f">Jeton d’accès<input id="tok" name="password" type="password" required autofocus autocomplete="current-password" spellcheck="false" autocapitalize="off"></label><p id="lerr" class="err" role="alert"></p><button class="btn pri" type="submit">Se connecter</button></form></div>
 <div id="app" class="shell" hidden>
-<aside class="rail" aria-label="Navigation"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div><button class="btn pri create" id="create" type="button"></button><nav class="nav" id="nav" aria-label="Pages"></nav>
+<aside class="rail" aria-label="Navigation"><div class="logo"><i>OF</i><span>OpenFront SI<small>Console</small></span></div><button class="btn pri create admin-only" id="create" type="button"></button><nav class="nav" id="nav" aria-label="Pages"></nav>
 <div class="foot"><div class="info-l"><span id="role"></span><span id="ver"></span></div><div class="acts-l"><button class="btn ghost ic" id="th" type="button" aria-label="Changer de thème"></button><button class="btn ghost ic" id="out" type="button" aria-label="Se déconnecter" title="Se déconnecter"></button></div></div></aside>
 <div class="main"><div class="cbar" id="cbar" aria-hidden="true"></div><div id="banner" class="banner" hidden role="status"></div>
 <header class="top"><button class="search" id="pal" type="button" aria-label="Rechercher ou lancer une action"></button><span class="badge" id="fresh" role="status" aria-live="polite" tabindex="0"></span><button class="btn ghost ic" id="bell" type="button" aria-label="Alertes" hidden></button><button class="acct" id="acct" type="button" aria-label="Compte et préférences" aria-haspopup="menu"></button></header>

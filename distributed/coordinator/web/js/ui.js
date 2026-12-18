@@ -56,7 +56,7 @@ export const closeAll = () => [...stack].reverse().forEach(x => x.close());
 const grab = '<div class="grab-zone" data-grab><div class="grab"></div></div>';
 export function drawer({ title, sub = '', badges = '', tabs = null, body = '', footer = '' }) {
   const id = 'dw' + ++uid, el = document.createElement('aside'); el.className = 'drawer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', id);
-  el.innerHTML = grab + `<header><div style="min-width:0;flex:1"><div class="sub" data-sub>${esc(sub)}</div><h2 id="${id}">${esc(title)}</h2><div class="row" style="margin-top:8px" data-badges>${badges}</div></div><button class="btn ghost ic" data-close aria-label="Fermer">${icon('x')}</button></header>`
+  el.innerHTML = grab + `<header><div class="u-grow"><div class="sub" data-sub>${esc(sub)}</div><h2 id="${id}">${esc(title)}</h2><div class="row u-mt8" data-badges>${badges}</div></div><button class="btn ghost ic" data-close aria-label="Fermer">${icon('x')}</button></header>`
     + (tabs ? `<div class="tabs" role="tablist">${tabs.map((t, i) => `<button role="tab" data-tab="${esc(t[0])}" aria-selected="${i === 0}">${esc(t[1])}</button>`).join('')}</div>` : '')
     + `<div class="body" data-body>${body}</div><footer data-footer>${footer}</footer>`;
   const c = layer(el, true); el.querySelector('[data-close]').onclick = c.close;

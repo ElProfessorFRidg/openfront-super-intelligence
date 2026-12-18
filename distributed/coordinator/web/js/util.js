@@ -21,12 +21,16 @@ export const LS = {
 /* Preference de theme : 'dark' | 'light' | 'system' ; relit aussi l'ancien format JSON ("light") et la valeur brute (light). */
 export function themePref() { try { const t = String(localStorage.getItem('ofsi-theme') || '').replace(/"/g, ''); return t === 'dark' || t === 'light' ? t : 'system' } catch { return 'system' } }
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-export const num = (v, d = '—') => v == null || Number.isNaN(v) ? d : nf.format(v);
-export const pct = (v, d = '—') => v == null || Number.isNaN(v) ? d : Math.round(v * 100) + ' %';
+/* Nom affiché d'une tâche ou d'une expérience : jamais l'identifiant brut (t_…, exp_…) en texte principal. */
+const RAWID = /^(t|w|exp|e|x)_[0-9a-f]{4,}$/i;
+export const taskTitle = t => { const n = t && t.name; return n && !RAWID.test(n) ? n : 'Tâche sans nom' };
+export const expTitle = e => { const n = e && (e.title || e.name); return n && !RAWID.test(n) ? n : 'Expérience sans titre' };
+export const num = (v, d = 'Inconnu') => v == null || Number.isNaN(v) ? d : nf.format(v);
+export const pct = (v, d = 'Inconnu') => v == null || Number.isNaN(v) ? d : Math.round(v * 100) + ' %';
 export const dt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
 export const hm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export function ago(t, now = Date.now() / 1000) {
-  if (!t) return '—';
+  if (!t) return 'jamais';
   const s = Math.max(0, now - t);
   if (s < 5) return 'à l’instant';
   if (s < 90) return 'il y a ' + Math.round(s) + ' s';
@@ -35,12 +39,12 @@ export function ago(t, now = Date.now() / 1000) {
   return 'il y a ' + Math.round(s / 86400) + ' j';
 }
 export function dur(sec) {
-  if (sec == null) return '—';
+  if (sec == null) return 'Inconnu';
   if (sec < 60) return Math.round(sec) + ' s';
   if (sec < 3600) return Math.round(sec / 60) + ' min';
   return nf.format(sec / 3600) + ' h';
 }
-export const bytes = n => n == null ? '—' : n < 2 ** 20 ? nf.format(n / 1024) + ' Ko' : n < 2 ** 30 ? nf.format(n / 2 ** 20) + ' Mo' : nf.format(n / 2 ** 30) + ' Go';
+export const bytes = n => n == null ? 'Inconnu' : n < 1024 ? nf.format(n) + ' o' : n < 2 ** 20 ? nf.format(n / 1024) + ' Ko' : n < 2 ** 30 ? nf.format(n / 2 ** 20) + ' Mo' : nf.format(n / 2 ** 30) + ' Go';
 /* Icones : un seul style (trait 1,75, bouts arrondis), reprises du prototype ; les anciens noms restent valides. Valeur = contenu SVG (la classe .f remplit la forme). */
 const p = d => `<path d="${d}"/>`;
 const P = {

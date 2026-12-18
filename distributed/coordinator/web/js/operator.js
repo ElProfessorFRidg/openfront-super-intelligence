@@ -246,4 +246,4 @@ export function connectCode(url, token, key = '', releases = '') {
   const body = btoa(JSON.stringify(d).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return 'OFSI1-' + body + '-' + CRC(body).toString(16).padStart(8, '0');
 }
-export async function showEnroll(token, label = '') { (await import('./pages/machines.js')).showCode(token, label, false) }
+export function showEnroll(token, label = '') { return import('./pages/machines.js').then(m => m.showCode(token, label, false)) }

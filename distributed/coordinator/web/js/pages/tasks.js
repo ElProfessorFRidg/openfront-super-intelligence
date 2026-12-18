@@ -5,7 +5,7 @@ import { h, raw, esc, icon, glyph, ago, dur, num, copy, toast, paint, clearPaint
 import { STATUS, STATUS_GLYPH, GROUPS, ACTIVE, TERMINAL, eventInfo, sevFamily, deviceModeText } from '../labels.js';
 import { drawer, menu, closeAll } from '../ui.js';
 import { lineChart } from '../charts.js';
-import { badge, progressBar, progressOf, empty, kindLabel, METRIC_FR, trendText, fmtMetric } from './shared.js';
+import { badge, progressBar, progressOf, empty, kindLabel, METRIC_FR, metricLabel, trendText, fmtMetric } from './shared.js';
 import { createTask, placementDialog, taskControl } from '../operator.js';
 
 let current = null;
@@ -182,7 +182,7 @@ function hero(t, w, rows) {
   const last = vals.at(-1), best = vals.length ? Math.max(...vals) : null;
   return h`<section class="tk-hero" aria-label="Avancement"><div class="tk-hero-top">${raw(ring(128, 14, p.frac || 0, inner))}<div class="tk-hero-r"><div class="tk-hero-st">${glyph(STATUS_GLYPH[t.status] || 'running')}${(STATUS[t.status] || [t.status])[0]}${w ? ' · ' + w : ''}</div>
     ${eta ? h`<div class="k">Fin vers</div><div class="tk-hero-end">${clock(now + eta)}</div>` : t.started ? h`<div class="k">Démarrée</div><div class="tk-hero-end sm">${clock(t.started)}</div>` : ''}</div></div>
-    ${vals.length > 1 ? h`<div class="tk-band"><div class="hb-l"><span class="k">${METRIC_FR[k]?.[0]?.replace(/ \(.*\)/, '') || k}</span><b>${fmtMetric(k, last)}</b></div>${raw(curve(vals.slice(-200), { frac: p.frac || 1, best }))}<div class="hb-r"><span class="k">Meilleur</span><b>${fmtMetric(k, best)}</b></div></div>` : ''}</section>`;
+    ${vals.length > 1 ? h`<div class="tk-band"><div class="hb-l"><span class="k">${metricLabel(k).replace(/ \(.*\)/, '')}</span><b>${fmtMetric(k, last)}</b></div>${raw(curve(vals.slice(-200), { frac: p.frac || 1, best }))}<div class="hb-r"><span class="k">Meilleur</span><b>${fmtMetric(k, best)}</b></div></div>` : ''}</section>`;
 }
 function live(w) {
   const lv = w?.live || {}, hw = w?.hw || {}, out = [], gpu = hw.gpus?.[0], gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null;
@@ -295,7 +295,7 @@ export async function openTask(id) {
       if (!session.write) d.body.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
     } else if (tab === 'config') {
       const t = task, cfg = cfgText(t), r = t.req || {};
-      paint(d.body, h`${kv([['Identifiant', mono(t.id)], ['Type', kindLabel(t.kind)], ['Expérience', expOf(t.experiment_id)?.title || ''], ['Mode de calcul', deviceModeText(t) === '—' ? '' : deviceModeText(t)], ['Périphérique', t.device_used ? mono(t.device_used) : ''],
+      paint(d.body, h`${kv([['Identifiant', mono(t.id)], ['Type', kindLabel(t.kind)], ['Expérience', expOf(t.experiment_id)?.title || ''], ['Mode de calcul', deviceModeText(t)], ['Périphérique', t.device_used ? mono(t.device_used) : ''],
         ['Exigences', [r.cores ? plural(r.cores, 'cœur') : '', r.ram_gb ? r.ram_gb + ' Go de RAM' : '', r.vram_gb ? r.vram_gb + ' Go de VRAM' : ''].filter(Boolean).join(' · ')], ['Point de reprise', t.checkpoint_sha ? mono(t.checkpoint_sha.slice(0, 12)) : '']])}
         <div class="card"><div class="card-h"><h3>Configuration d’origine</h3><span class="sp"></span><button class="btn sm" data-do="copycfg">${icon('copy').s}Copier</button></div><pre class="json">${cfg}</pre></div>`);
     } else if (tab === 'logs') {
@@ -311,14 +311,14 @@ export async function openTask(id) {
     if (!keys.length) { d.body.innerHTML = String(empty(ACTIVE.has(task.status) ? 'Pas encore de point mesuré' : 'Aucune métrique remontée', 'pulse')); mkey = ''; return }
     const sel = d.body.querySelector('#mk'), pref = sel?.value || prefKey(keys) || keys[0];
     if (!sel) {
-      d.body.innerHTML = String(h`<div class="card tk-met"><label class="f">Métrique<select id="mk">${keys.map(k => h`<option value="${k}" ${k === pref ? raw('selected') : ''}>${METRIC_FR[k]?.[0] || k}</option>`)}</select></label><div class="tk-met-s" id="ms"></div><div class="chart" id="ch"></div></div>${task.kind === 'ppo_train' ? h`<a class="btn" href="#/entrainements?t=${encodeURIComponent(id)}" data-xclose>${icon('chart').s}Toutes les courbes d’entraînement</a>` : ''}`);
+      d.body.innerHTML = String(h`<div class="card tk-met"><label class="f">Métrique<select id="mk">${keys.map(k => h`<option value="${k}" ${k === pref ? raw('selected') : ''}>${metricLabel(k)}</option>`)}</select></label><div class="tk-met-s" id="ms"></div><div class="chart" id="ch"></div></div>${task.kind === 'ppo_train' ? h`<a class="btn" href="#/entrainements?t=${encodeURIComponent(id)}" data-xclose>${icon('chart').s}Toutes les courbes d’entraînement</a>` : ''}`);
       d.body.querySelector('#mk').onchange = draw;
     }
     draw();
     function draw() {
       const k = d.body.querySelector('#mk').value, pts = metricRows.map((r, i) => [r.update ?? r.step ?? i, r[k]]).filter(p => typeof p[1] === 'number'), last = pts.at(-1);
       d.body.querySelector('#ms').innerHTML = last ? String(h`<b>${fmtMetric(k, last[1])}</b><span class="sub">${pts.length > 1 ? trendText(k, pts[0][1], last[1]) + ' · ' : ''}${plural(pts.length, 'point')}</span>`) : '';
-      lineChart(d.body.querySelector('#ch'), pts, { yLabel: METRIC_FR[k]?.[0] || k, xLabel: 'étape' });
+      lineChart(d.body.querySelector('#ch'), pts, { yLabel: metricLabel(k), xLabel: 'étape' });
     }
   }
   d.onTab(t => { tab = t; clearPaint(d.body); mkey = ''; show() });

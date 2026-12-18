@@ -2,15 +2,15 @@
    plus tournois round-robin (extension coordinateur ext_arena.py). Tout provient des fichiers `trace_*.json` remontes par le worker : rien n'est reconstitue.
    Trace format 1 : decisions seules. Format 2 : + images (`replay`) + inspecteur (`inspect` : propose / transmis / accepte / rejete / inconnu / effet observe). */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, toast, num } from '../util.js';
+import { h, raw, esc, icon, toast, num, taskTitle } from '../util.js';
 import { empty } from './shared.js';
 import { toCsv } from '../stats.js';
 import { createTask } from '../operator.js';
 import { typeFr, agentLabel, stackTables } from './compare.js';
 
 const ui = { task: '', game: '', type: '', q: '', max: 120, cur: 0, playing: false, speed: 1, zoom: 1, px: 0.5, py: 0.5 };
-const CATS = [['Attaque', t => t.startsWith('ATTACK') || t === 'CANCEL_ATTACK', '#ff7a88'], ['Mer', t => t === 'BOAT' || t === 'CANCEL_BOAT' || t === 'MOVE_WARSHIPS' || t === 'BUILD_Warship', '#7db9ff'], ['Construction', t => t.startsWith('BUILD_') && t !== 'BUILD_Warship' || t === 'UPGRADE', '#f5b955'],
-  ['Nucléaire', t => t.startsWith('NUKE_'), '#b8a1ff'], ['Diplomatie', t => t.startsWith('ALLY_') || t.startsWith('EMBARGO') || t === 'TARGET_PLAYER' || t.startsWith('DONATE') || t === 'EMOJI', '#4ade9a'], ['Autre', () => true, '#7a8a9d']];
+const CATS = [['Attaque', t => t.startsWith('ATTACK') || t === 'CANCEL_ATTACK', 'var(--s4)'], ['Mer', t => t === 'BOAT' || t === 'CANCEL_BOAT' || t === 'MOVE_WARSHIPS' || t === 'BUILD_Warship', 'var(--s2)'], ['Construction', t => t.startsWith('BUILD_') && t !== 'BUILD_Warship' || t === 'UPGRADE', 'var(--s3)'],
+  ['Nucléaire', t => t.startsWith('NUKE_'), 'var(--s1)'], ['Diplomatie', t => t.startsWith('ALLY_') || t.startsWith('EMBARGO') || t === 'TARGET_PLAYER' || t.startsWith('DONATE') || t === 'EMOJI', 'var(--s6)'], ['Autre', () => true, 'var(--s5)']];
 const catOf = t => CATS.findIndex(c => c[1](t));
 const STATUS = { accepte: ['accepté', 'ok'], rejete: ['rejeté', 'err'], inconnu: ['inconnu', ''], non_transmis: ['non transmis', 'warn'] };
 const cache = new Map(), decoded = new Map();
@@ -31,7 +31,7 @@ function timeline(el, tr, steps, color, cur) {
   const ticks = [];
   for (const s of steps) for (const a of s[2]) { const c = catOf(tr.types[a[0]] || ''); ticks.push(`<line x1="${X(s[0]).toFixed(1)}" x2="${X(s[0]).toFixed(1)}" y1="${(T + c * rh + 2).toFixed(1)}" y2="${(T + (c + 1) * rh - 2).toFixed(1)}" stroke="${CATS[c][2]}" stroke-width="2"/>`) }
   const prog = steps.map(s => `${X(s[0]).toFixed(1)},${(H - B - s[1] * (H - T - B)).toFixed(1)}`).join(' ');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chronologie des décisions : ${steps.length} décisions, progression finale ${steps.length ? Math.round(steps.at(-1)[1] * 100) : 0} %" style="cursor:pointer">${CATS.map((c, i) => `<text x="${L - 8}" y="${T + i * rh + rh / 2 + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${c[0]}</text><line x1="${L}" x2="${W - R}" y1="${T + (i + 1) * rh}" y2="${T + (i + 1) * rh}" stroke="var(--line)"/>`).join('')}${ticks.join('')}<polyline points="${prog}" fill="none" stroke="var(--fg2)" stroke-width="1.5" stroke-dasharray="4 3" opacity=".8"/><line class="tl-cur" x1="${X(cur || 0)}" x2="${X(cur || 0)}" y1="${T}" y2="${H - B}" stroke="var(--fg)" stroke-width="1.5"/><text x="${L}" y="${H - 6}" font-size="11" fill="var(--fg3)">décision 0</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--fg3)">${max}</text></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chronologie des décisions : ${steps.length} décisions, progression finale ${steps.length ? Math.round(steps.at(-1)[1] * 100) : 0} %" class="u-pointer">${CATS.map((c, i) => `<text x="${L - 8}" y="${T + i * rh + rh / 2 + 4}" text-anchor="end" font-size="11" fill="var(--fg3)">${c[0]}</text><line x1="${L}" x2="${W - R}" y1="${T + (i + 1) * rh}" y2="${T + (i + 1) * rh}" stroke="var(--line)"/>`).join('')}${ticks.join('')}<polyline points="${prog}" fill="none" stroke="var(--fg2)" stroke-width="1.5" stroke-dasharray="4 3" opacity=".8"/><line class="tl-cur" x1="${X(cur || 0)}" x2="${X(cur || 0)}" y1="${T}" y2="${H - B}" stroke="var(--fg)" stroke-width="1.5"/><text x="${L}" y="${H - 6}" font-size="11" fill="var(--fg3)">décision 0</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--fg3)">${max}</text></svg>`;
   el._x = { L, R, W, max };
 }
 const tlMove = (el, d) => { const x = el?._x; if (!x) return; const l = el.querySelector('.tl-cur'); const v = (x.L + Math.min(d, x.max) / x.max * (x.W - x.L - x.R)).toFixed(1); l?.setAttribute('x1', v); l?.setAttribute('x2', v) };
@@ -106,7 +106,7 @@ function inspectCell(ins) {
   if (fx.transport != null) bits.push(`transport #${fx.transport} lancé en (${fx.position})`); if (fx.unite != null) bits.push(`${fx.type} #${fx.unite} en (${fx.position})`);
   if (fx.niveau) bits.push(`niveau ${fx.niveau.join(' → ')}`); if (fx.alliance) bits.push('alliance formée'); if (fx.bateaux) bits.push(`bateaux ${fx.bateaux.join(' → ')}`);
   const tgt = it.targetID !== undefined ? (it.targetID ? 'joueur ' + it.targetID : 'terre neutre') : it.recipient || it.target || '';
-  return h`<span class="badge ${cls}" title="${ins.tx ? 'transmis au moteur' : 'non transmis'}">${lab}</span> <span class="mono">${it.type || ''}${tgt ? ' → ' + tgt : ''}</span> <span class="dim">${bits.join(' · ')}${bits.length ? ' — ' : ''}${ins.why || ''}</span>`;
+  return h`<span class="badge ${cls}" title="${ins.tx ? 'transmis au moteur' : 'non transmis'}">${lab}</span> <span class="mono">${it.type || ''}${tgt ? ' → ' + tgt : ''}</span> <span class="dim">${bits.join(' · ')}${bits.length ? ' : ' : ''}${ins.why || ''}</span>`;
 }
 
 function tournaments(el, tasks) {
@@ -116,7 +116,7 @@ function tournaments(el, tasks) {
     el.innerHTML = String(h`<div class="card-h"><h2>Duels et tournois</h2></div>
       ${ts.length ? ts.map(t => h`<div class="rs-lg"><b>${t.name}</b> <span class="k">${t.termines}/${t.duels.length} duels terminés</span>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Rang</th><th>Agent</th><th>Points</th><th>Gagnés / nuls / perdus</th><th>Parties gagnées</th><th>En attente</th></tr></thead><tbody>${t.classement.map(x => h`<tr><td>${x.rang ?? 'indisponible'}</td><td class="mono">${x.agent}</td><td>${x.points}</td><td>${x.gagnes} / ${x.nuls} / ${x.perdus}</td><td>${x.parties ? `${x.victoires}/${x.parties}` : 'indisponible'}</td><td>${x.en_attente}</td></tr>`)}</tbody></table></div></div>`) : h`<div class="k">Aucun tournoi.</div>`}
-      ${session.write && paired.length ? h`<div class="ff admin-only"><label class="f">Évaluation de base<select id="tb">${paired.map(t => h`<option value="${t.id}">${t.name || t.id}</option>`)}</select></label><label class="f">Agents (séparés par des virgules)<input id="tg" value="teacher,random" autocapitalize="off" autocomplete="off"></label><label class="f">Nom<input id="tn" value="Tournoi"></label><button class="btn pri admin-only" id="tc">${icon('plus')}Créer le tournoi</button></div>` : ''}`);
+      ${session.write && paired.length ? h`<div class="ff admin-only"><label class="f">Évaluation de base<select id="tb">${paired.map(t => h`<option value="${t.id}">${taskTitle(t)}</option>`)}</select></label><label class="f">Agents (séparés par des virgules)<input id="tg" value="teacher,random" autocapitalize="off" autocomplete="off"></label><label class="f">Nom<input id="tn" value="Tournoi"></label><button class="btn pri admin-only" id="tc">${icon('plus')}Créer le tournoi</button></div>` : ''}`);
     stackTables(el);
     el.querySelector('#tc')?.addEventListener('click', async () => {
       try { const agents = el.querySelector('#tg').value.split(',').map(s => s.trim()).filter(Boolean); const r = await api('/api/v1/x/arena/tournaments', { name: el.querySelector('#tn').value, base_task: el.querySelector('#tb').value, agents }); toast(r.duels > 1 ? `${r.duels} duels créés.` : `${r.duels} duel créé.`, 'ok'); tournaments(el, tasks) } catch (e) { toast(e.message, 'err') }
@@ -134,7 +134,7 @@ function liveSection(el, tasks) {
   if (!running.length && !lv.task) { el.hidden = true; el.innerHTML = ''; return }
   el.hidden = false;
   if (!el.querySelector('#lvb')) el.innerHTML = `<div class="card-h"><h2>En direct</h2></div><div id="lvb" class="row"></div><div id="lvs" hidden><div class="row rs-lvi"><span class="badge" id="lvf" role="status">En attente de la première image</span><span class="k" id="lvi"></span></div><div class="rs-cvw"><canvas id="lvc" class="rpc" width="640" height="400"></canvas><div class="rpt mono" id="lvt" hidden></div></div></div>`;
-  el.querySelector('#lvb').innerHTML = String(h`${running.map(t => h`<button class="btn lvgo" data-t="${t.id}" ${session.write ? '' : raw('disabled title="Lecture seule"')} aria-pressed="${t.id === lv.task}">${icon('play')} ${t.id === lv.task ? 'En direct : ' : 'Regarder en direct : '}${t.name || t.id}</button>`)}${lv.task ? h`<button class="btn" id="lvx">Arrêter le direct</button>` : ''}`);
+  el.querySelector('#lvb').innerHTML = String(h`${running.map(t => h`<button class="btn lvgo" data-t="${t.id}" ${session.write ? '' : raw('disabled title="Lecture seule"')} aria-pressed="${t.id === lv.task}">${icon('play')} ${t.id === lv.task ? 'En direct : ' : 'Regarder en direct : '}${taskTitle(t)}</button>`)}${lv.task ? h`<button class="btn" id="lvx">Arrêter le direct</button>` : ''}`);
   el.querySelectorAll('.lvgo').forEach(b => b.onclick = () => liveStart(el, b.dataset.t)); el.querySelector('#lvx')?.addEventListener('click', () => liveStop(el, true));
 }
 async function liveStart(el, id) {
@@ -177,7 +177,7 @@ export function mount(root) {
     for (const f of files) if (/^agent_[ab]$/.test(f.name)) f.name = agentLabel(task, f.name === 'agent_a' ? 'agent_a' : 'agent_b', tasks);
     const A = files[0]; if (!A) { q('#ah').innerHTML = '<p class="err">Fichier de traces illisible.</p>'; return }
     const ids = Object.keys(A.d.games); if (!ids.includes(ui.game)) { ui.game = ids[0]; ui.cur = 0 } const g = A.d.games[ui.game], B = files.find(f => f !== A && f.d.games[ui.game]);
-    q('#ah').innerHTML = String(h`<div class="card-h"><h2>Parties</h2><span class="k">${ids.length} par agent · format ${A.d.format || 1}</span></div><div class="ff"><label class="f">Évaluation<select id="at">${withTrace.map(t => h`<option value="${t.id}" ${t.id === ui.task ? raw('selected') : ''}>${t.name || t.id}</option>`)}</select></label><label class="f">Partie<select id="ag">${ids.map(i => { const x = A.d.games[i]; return h`<option value="${i}" ${i === ui.game ? raw('selected') : ''}>Partie ${i} · ${x.cfg.map} · ${DN[x.cfg.difficulty] || x.cfg.difficulty} · ${x.win ? 'victoire' : 'défaite'}</option>` })}</select></label></div>`);
+    q('#ah').innerHTML = String(h`<div class="card-h"><h2>Parties</h2><span class="k">${ids.length} par agent · format ${A.d.format || 1}</span></div><div class="ff"><label class="f">Évaluation<select id="at">${withTrace.map(t => h`<option value="${t.id}" ${t.id === ui.task ? raw('selected') : ''}>${taskTitle(t)}</option>`)}</select></label><label class="f">Partie<select id="ag">${ids.map(i => { const x = A.d.games[i]; return h`<option value="${i}" ${i === ui.game ? raw('selected') : ''}>Partie ${i} · ${x.cfg.map} · ${DN[x.cfg.difficulty] || x.cfg.difficulty} · ${x.win ? 'victoire' : 'défaite'}</option>` })}</select></label></div>`);
     const steps = g.steps, ins = g.inspect || null, flat = steps.flatMap((s, si) => s[2].map((a, ai) => ({ step: s[0], prog: s[1], a, label: describe(A.d, a), shown: describeFr(A.d, a), type: A.d.types[a[0]], ins: ins ? ins[si]?.[0]?.[ai] : undefined, ctx: ins ? ins[si]?.[1] : null })));
     const types = [...new Set(flat.map(x => x.type))].sort(), counts = Object.fromEntries(types.map(t => [t, flat.filter(x => x.type === t).length])), needle = ui.q.toLowerCase(), rows = flat.filter(x => (!ui.type || x.type === ui.type) && (!needle || x.label.toLowerCase().includes(needle) || x.shown.toLowerCase().includes(needle)));
     const div = B ? firstDivergence(steps, B.d.games[ui.game].steps) : undefined, gB = B?.d.games[ui.game], reps = [[A, g], ...(B && gB.replay ? [[B, gB]] : [])].filter(x => x[1].replay?.frames?.length);

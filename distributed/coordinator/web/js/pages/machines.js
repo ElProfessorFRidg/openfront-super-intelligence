@@ -78,7 +78,7 @@ function engineStrip(w) {
 const nameBtn = w => `<button type="button" class="nm mc-name" data-act="mc-open" data-id="${esc(w.id)}" data-k="mo-${esc(w.id)}">${esc(w.name)}</button>`;
 function tileOf(w) {
   let s = String(machineCard(w)).replace(/<span class="nm">[^<]*<\/span>/, nameBtn(w)); const strip = engineStrip(w);
-  return strip ? s.replace(/<\/article>\s*$/, strip + '</article>') : s;
+  return strip ? s.replace('<article class="card pc"', '<article class="card pc has-rt"').replace(/<\/article>\s*$/, strip + '</article>') : s;
 }
 const liveOf = w => {
   const hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], tot = hw.ram_gb, used = tot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / tot : null;
@@ -335,7 +335,7 @@ function rtJob(j) {
     <div class="mc-steps">${RT_STEPS.map(step).join('')}</div>
     ${j.warning ? `<div class="mc-note warn" data-rt-warning>${esc(j.warning)}</div>` : ''}${j.error ? `<div class="mc-note err"><b>Erreur</b><pre class="json">${esc(j.error)}</pre></div>` : ''}
     ${res.smoke ? `<p class="sub">Test réel : ${res.smoke.ok ? 'OK' : 'en échec'} · ${esc((res.smoke.checks || []).map(c => c.name + (c.ok ? ' ✓' : ' ✗ ' + (c.detail || ''))).join(' · '))}</p>` : ''}
-    <div class="mc-hw-t">Journal · ${j.lines_total || 0} lignes reçues</div><pre class="json mc-log" data-rtlog>${esc((j.log || []).join('\n') || '—')}</pre></section>`;
+    <div class="mc-hw-t">Journal · ${j.lines_total || 0} lignes reçues</div><pre class="json mc-log" data-rtlog>${esc((j.log || []).join('\n') || 'Aucune ligne')}</pre></section>`;
 }
 let rtOpen = null;                                   // un seul tiroir moteur à la fois (clic relayé par plusieurs écouteurs)
 export async function openRuntime(id) {
@@ -370,7 +370,7 @@ export async function perfDialog(id) {
   const opt = (k, v, l) => `<option value="${esc(v)}" ${String(cur[k] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
   const d = dialog({ title: 'Mode et performances · ' + V.name, wide: true, body: `<form id="pf">
     ${V.supported ? '' : `<p class="warn">Agent ${esc(V.agent || '?')} : le réglage à distance demande l’agent 2.5 (mise à jour automatique en cours, ou relancer OFSI-Setup).</p>`}
-    <div class="card mc-pnow"><b>Ce que fait le PC maintenant</b><p class="sub">${e.profile ? `Profil effectif <b>${esc(e.profile)}</b>${e.requested && e.requested !== e.profile ? ' (demandé : ' + esc(e.requested) + ')' : ''} · ${esc(e.cores ?? '?')} cœurs · RAM ${e.max_ram_gb ? esc(e.max_ram_gb) + ' Go' : 'sans plafond'} · GPU ${e.use_gpu ? 'oui' : 'non'} · ${esc(e.slots ?? 1)} emplacement(s)` : 'non rapporté (PC hors ligne ou agent ancien)'}</p>
+    <div class="card mc-pnow"><b>Ce que fait le PC maintenant</b><p class="sub">${e.profile ? `Profil effectif <b>${esc(e.profile)}</b>${e.requested && e.requested !== e.profile ? ' (demandé : ' + esc(e.requested) + ')' : ''} · ${esc(e.cores ?? '?')} cœurs · RAM ${e.max_ram_gb ? esc(e.max_ram_gb) + ' Go' : 'sans plafond'} · GPU ${e.use_gpu ? 'oui' : 'non'} · ${plural(e.slots ?? 1, 'emplacement')}` : 'non rapporté (PC hors ligne ou agent ancien)'}</p>
       ${(e.reasons || []).length ? `<p class="sub">${e.reduced ? '<span class="warn">Réduit par le PC</span> : ' : ''}${(e.reasons || []).map(esc).join(' · ')}</p>` : ''}
       ${V.want ? `<p class="sub warn">Réglage envoyé, en attente d’application par le PC.</p>` : ''}</div>
     <div class="ff"><label class="f">Mode<select name="profile"><option value="">Par défaut du PC (historique)</option>${Object.entries(PERF_P).map(([k, l]) => opt('profile', k, l)).join('')}</select></label>
@@ -413,11 +413,11 @@ export async function consoleDialog(id) {
   const { dialog } = await import('../ui.js');
   let V; try { V = await api('/api/v1/x/rcmd/' + encodeURIComponent(id)) } catch (e) { toast(e.message, 'err'); return }
   const KL = { powershell: 'PowerShell', cmd: 'cmd', sh: 'sh', python: 'Python' };
-  const hist = v => (v.history || []).map(c => `<div class="card mc-rcc" data-rcid="${esc(c.id)}"><div class="row mc-rcr"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><div class="row rc-copy" style="gap:4px">${[['cmd', 'Copier la commande'], ['out', 'Copier le résultat'], ['both', 'Copier les deux']].map(([k, l]) => `<button class="btn sm ghost" type="button" data-copy="${k}" data-rcid="${esc(c.id)}" data-k="rcc-${esc(c.id)}-${k}" ${k === 'out' && !c.output ? 'disabled title="Aucune sortie pour le moment"' : ''}>${l}</button>`).join('')}</div></div><pre class="json mc-pre mc-pre-s">${esc(c.code)}</pre>${c.output ? `<pre class="json mc-pre">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
+  const hist = v => (v.history || []).map(c => `<div class="card mc-rcc" data-rcid="${esc(c.id)}"><div class="row mc-rcr"><div class="sub">${esc(new Date(c.t * 1000).toLocaleString('fr-FR'))} · ${esc(c.kind)} · <b>${esc(c.status)}</b>${c.exit_code != null ? ' · code ' + esc(c.exit_code) : ''}${c.seconds != null ? ' · ' + esc(c.seconds) + ' s' : ''}</div><div class="row rc-copy u-gap4">${[['cmd', 'Copier la commande'], ['out', 'Copier le résultat'], ['both', 'Copier les deux']].map(([k, l]) => `<button class="btn sm ghost" type="button" data-copy="${k}" data-rcid="${esc(c.id)}" data-k="rcc-${esc(c.id)}-${k}" ${k === 'out' && !c.output ? 'disabled title="Aucune sortie pour le moment"' : ''}>${l}</button>`).join('')}</div></div><pre class="json mc-pre mc-pre-s">${esc(c.code)}</pre>${c.output ? `<pre class="json mc-pre">${esc(c.output)}</pre>` : ''}</div>`).join('') || '<p class="sub">Aucune commande envoyée.</p>';
   /* copie : texte brut, horodaté, une commande ou tout l'historique (ordre chronologique) */
-  const fmtT = t => t ? new Date(t * 1000).toLocaleString('fr-FR') : '—';
+  const fmtT = t => t ? new Date(t * 1000).toLocaleString('fr-FR') : 'Inconnue';
   const block = (c, v) => [`=== Commande ${c.id} ===`, `Horodatage : ${fmtT(c.t)} (envoi)${c.done_t ? ' · fin ' + fmtT(c.done_t) : ''}`, `PC : ${v.name} (${v.worker})`, `Type : ${KL[c.kind] || c.kind}`,
-    `Code de sortie : ${c.exit_code != null ? c.exit_code : '—'}${c.seconds != null ? ' · durée ' + c.seconds + ' s' : ''}`, `Statut : ${c.status}`, '--- Commande ---', c.code || '', '--- Sortie ---', c.output || '(aucune sortie)', ''].join('\n');
+    `Code de sortie : ${c.exit_code != null ? c.exit_code : 'inconnu'}${c.seconds != null ? ' · durée ' + c.seconds + ' s' : ''}`, `Statut : ${c.status}`, '--- Commande ---', c.code || '', '--- Sortie ---', c.output || '(aucune sortie)', ''].join('\n');
   const d = dialog({ title: 'Console à distance · ' + V.name, wide: true, body: `
     ${V.locked ? `<p class="err">Interdite par un verrou local sur ce PC (<code>OFSI-Setup remote-commands never</code>) : impossible de l’activer à distance.</p>`
       : !V.enabled ? (V.remote_enable_available ? `<form id="en" class="card mc-rcc"><b>Activer la console sur ce PC depuis l’interface</b><p class="sub">Protégé par deux sécurités du serveur : l’interrupteur <code>OFSI_RCMD_ENABLE</code> et le code secret <code>OFSI_RCMD_PIN</code> (Coolify → variables de l’application). 5 codes faux = blocage 15 min.</p><div class="mc-pin"><input name="pin" type="password" autocomplete="off" placeholder="Code secret" required><button class="btn pri" type="submit">Activer</button></div><p id="es" role="status"></p></form>`
