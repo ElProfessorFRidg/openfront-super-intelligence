@@ -18,7 +18,7 @@ function stateTexts() {
 const draw = () => { const t = stateTexts(); return h`<div class="hub">
   <section class="hub-g"><p class="sr-g">Code et automatisme</p><div class="card cr-list">${row('#/versions', 'branch', 'Versions du code', t.versions)}${row('#/pilotage', 'pilot', 'Pilotage automatique', t.pilot)}</div></section>
   <section class="hub-g"><p class="sr-g">Surveillance</p><div class="card cr-list">${row('#/journaux', 'logs', 'Journaux', t.logs)}${row('#/diagnostics', 'pulse', 'Diagnostics', '')}</div></section>
-  <section class="hub-g"><p class="sr-g">Données et accès</p><div class="card cr-list">${row('#/donnees', 'storage', 'Stockage et publication', t.storage)}${row('#/admin', 'key', 'Accès et jetons', t.admin)}</div></section>
+  <section class="hub-g"><p class="sr-g">Données et accès</p><div class="card cr-list">${row('#/admin?s=storage', 'storage', 'Stockage et publication', t.storage)}${row('#/admin', 'key', 'Accès et jetons', t.admin)}</div></section>
   <section class="hub-g"><p class="sr-g">Outils et réglages</p><div class="card cr-list">${row('#/atelier', 'tool', 'Atelier', t.atelier)}${row('#/preferences', 'sliders', 'Préférences', t.prefs)}</div></section>
   <section class="hub-g"><div class="card cr-list"><button class="cr-row logout" type="button" data-do="logout"><span class="cr-i">${icon('logout')}</span><span>Se déconnecter</span>${icon('chev', 'chev')}</button></div></section></div>`; };
 export function mount(root) {

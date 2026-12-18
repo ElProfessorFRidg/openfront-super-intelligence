@@ -31,7 +31,7 @@ const SECTION_OF = { accueil: 'accueil', taches: 'taches', entrainements: 'tache
 const section = p => SECTION_OF[p] || 'plus';
 const SECTIONS = [['accueil', 'Accueil', 'home'], ['taches', 'Tâches', 'tasks'], ['machines', 'Machines', 'server'], ['resultats', 'Résultats', 'results'], ['plus', 'Plus', 'grid']];
 const SECTION_HOME = { accueil: '#/accueil', taches: '#/taches', machines: '#/machines', resultats: '#/comparateur?t=evals', plus: '#/plus' };
-const RAIL_PLUS = [['versions', 'Versions du code', 'branch'], ['pilotage', 'Pilotage automatique', 'pilot'], ['journaux', 'Journaux', 'logs'], ['donnees', 'Stockage et publication', 'storage'], ['admin', 'Accès et jetons', 'key'], ['diagnostics', 'Diagnostics', 'pulse'], ['atelier', 'Atelier', 'tool'], ['preferences', 'Préférences', 'sliders']];
+const RAIL_PLUS = [['versions', 'Versions du code', 'branch'], ['pilotage', 'Pilotage automatique', 'pilot'], ['journaux', 'Journaux', 'logs'], ['admin?s=storage', 'Stockage et publication', 'storage'], ['admin', 'Accès et jetons', 'key'], ['diagnostics', 'Diagnostics', 'pulse'], ['atelier', 'Atelier', 'tool'], ['preferences', 'Préférences', 'sliders']];
 let page = null, pageKey = '', root = $('#view');
 const desk = () => matchMedia('(min-width: 900px)').matches;
 /* ---------- theme ---------- */
@@ -88,18 +88,20 @@ function subnav(p, params) {
   const mv = $('#more-views'); if (mv) mv.onclick = () => menu(mv, CMP_MORE.map(([k, l, ic]) => ({ label: l, icon: ic, run: () => { location.hash = '#/comparateur?t=' + k } })));
 }
 function markNav(p) {
-  const sec = section(p), inRail = RAIL_PLUS.some(x => x[0] === p) && p !== 'donnees';
+  const full = location.hash.replace(/^#\/?/, ''), railKey = RAIL_PLUS.some(x => x[0] === full) ? full : p;
+  const sec = section(p), inRail = RAIL_PLUS.some(x => x[0] === railKey);
   $$('#tabbar [data-s]').forEach(a => a.dataset.s === sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $$('#nav [data-s]').forEach(a => a.dataset.s === sec && !inRail ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $$('#nav [data-p]').forEach(a => a.dataset.p === p && (inRail || (sec === 'plus' && RAIL_PLUS.some(x => x[0] === p))) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $$('#nav [data-p]').forEach(a => a.dataset.p === railKey && inRail ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 }
+let lastAdminTab = null;
 function route() {
   if (!session.tok || $('#app').hidden) return;
   const { raw: rawKey, p, id, params } = parse(); if (REDIRECT[rawKey]) { location.replace(REDIRECT[rawKey]); return }
   const key = p, sec = section(p), label = PAGES[p][0], title = SEC_TITLE[sec] && p !== 'plus' ? SEC_TITLE[sec] : label;
   markNav(p); $('#ttl').textContent = title; $('#cbar').textContent = title; document.title = 'OpenFront SI · ' + label;
   const back = $('#back'); back.hidden = !(sec === 'plus' && p !== 'plus');
-  const fresh = key !== pageKey || p === 'journaux';
+  const fresh = key !== pageKey || p === 'journaux' || (p === 'admin' && params.get('s') !== lastAdminTab); if (p === 'admin') lastAdminTab = params.get('s');
   if (fresh) { page?.destroy?.(); root.replaceChildren(); page = PAGES[p][2].mount(root, params); pageKey = key; window.scrollTo(0, 0) }
   if (p === 'comparateur') { const t = params.get('t'); if (t && cmpTab() !== t) root.querySelector(`#ct [data-t="${CSS.escape(t)}"]`)?.click() }
   subnav(p, params);

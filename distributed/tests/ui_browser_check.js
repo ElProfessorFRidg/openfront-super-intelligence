@@ -48,6 +48,7 @@ const shots = process.env.OFSI_SHOTS || '.';
     await p.screenshot({ path: shots + '/arena_replay.png' }); }
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800); console.log('admin tabs:', await p.locator('#at button').count());
   // fusion des tableaux de bord : interventions (acquittement unitaire), experiences (priorite/annulation), machine (renommer, canari), tache (version du code)
+  await p.click('#at [data-t=attention]');   // refonte : la page d'accès s'ouvre sur Jetons, les éléments à traiter sont dans leur segment
   await p.waitForSelector('#av [data-do=ack1]', { timeout: 8000 }); const nAtt = await p.locator('#av [data-do=ack1]').count(); await p.click('#av [data-do=ack1] >> nth=0'); await sleep(1200);
   console.log('attention ack1:', nAtt >= 1 && (await p.locator('#av [data-do=ack1]').count()) === nAtt - 1 ? 'ok' : 'KO ' + nAtt);
   await p.click('#at [data-t=experiments]'); await p.waitForSelector('#av [data-do=eprio]'); await p.click('#av [data-do=eprio] >> nth=0'); await p.fill('#ep input[name=p]', '42'); await p.click('#ep button[type=submit]'); await sleep(1200);

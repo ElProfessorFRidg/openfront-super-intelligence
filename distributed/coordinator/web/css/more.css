@@ -1,1 +1,183 @@
-/* more : styles propres à cette section (lot suivant). Chargé après app.css. */
+/* more : styles propres à la section Plus (lot 5) : Versions, Journaux, Pilotage, Accès et jetons, Diagnostics, Atelier (Campagnes, Calcul, Suivi, Studio, Stratégie).
+   Chargé après app.css. Jetons de app.css uniquement ; préfixe mo- pour ne rien doubler. */
+
+/* ---------- briques communes ---------- */
+.mo-stack { display: grid; gap: 12px; min-width: 0; }
+.mo-tab, .mo-tab tbody, .mo-tab tr, .mo-tab td { display: block; width: 100%; border: 0; padding: 0; min-width: 0; }
+.mo-tab tr + tr { margin-top: 12px; }
+.mo-tab.card { padding: 4px 16px; }
+.mo-tab.card tr + tr { margin-top: 0; box-shadow: inset 0 1px 0 var(--line); }
+.mo-ptab td { padding: 12px 0; }
+.mo-sec { margin: 28px 4px 12px; font-size: var(--fs-sec); font-weight: 750; letter-spacing: -.03em; }
+.mo-sec.mo-first, .mo-w > .mo-sec:first-child { margin-top: 6px; }
+.mo-sech { display: flex; align-items: baseline; gap: 10px; }
+.mo-n { font-size: 15px; font-weight: 600; color: var(--mu); }
+.mo-zone .mo-sec { color: var(--alert); font-size: var(--fs-card); }
+.mo-zone .cr-row.dng { color: var(--alert); }
+.mo-zone .cr-i { color: var(--alert); }
+.mo-sub { margin: 16px 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.mo-w > * + .tools, .mo-w > * + .kpis, .mo-w > * + .card, .mo-w > * + .mo-lead { margin-top: 12px; }
+.mo-w { min-width: 0; max-width: 780px; }
+.mo-lead { width: 100%; height: 56px; border-radius: 28px; font-size: var(--fs-field); margin-top: 14px; }
+.mo-tools .btn { flex: 1 1 0; }
+.mo-more-btn { width: 100%; height: 56px; border-radius: 28px; margin-top: 12px; font-size: var(--fs-field); }
+.mo-wrap { flex-wrap: wrap; }
+
+/* pastille carrée (état en forme) */
+.mo-pst { width: 46px; height: 46px; border-radius: var(--r-pst); display: grid; place-items: center; flex: none; background: var(--well); color: var(--tx); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), inset 0 0 0 1px var(--line); }
+.mo-pst .glyph { width: 18px; height: 18px; }
+.mo-pst.ac { background: var(--ac-tint); color: var(--ac-tx); }
+.mo-pst.warn { background: var(--warn-tint); color: var(--warn); }
+.mo-pst.err { background: var(--alert-tint); color: var(--alert); }
+
+/* carte d'objet : tête, état, encart, actions */
+.mo-card { padding: 16px; display: grid; gap: 12px; }
+.mo-head { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.mo-ht { flex: 1; min-width: 0; }
+.mo-tr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mo-title { font-size: var(--fs-card); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.mo-title.mono { font-size: 20px; letter-spacing: -.02em; }
+.mo-time { font-size: var(--fs-mono); color: var(--mu); white-space: nowrap; }
+.mo-st { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; font-size: var(--fs-meta); color: var(--mu); }
+.mo-st .stw { font-size: var(--fs-meta); }
+.mo-cause { padding: 11px 14px; border-radius: var(--r-s); background: var(--well); box-shadow: var(--well-sh); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.mo-acts { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.mo-acts .mo-slot { flex: 1; }
+.mo-acts .slide { flex: 1; }
+.mo-acts .mo-more { flex: none; width: 56px; height: 56px; background: var(--glass); box-shadow: var(--hi), inset 0 0 0 1px var(--glass-brd); color: var(--tx); }
+.mo-acts.mo-wrap .btn { flex: 1 1 auto; }
+.mo-conseq { font-size: 17px; font-weight: 650; line-height: 1.35; }
+.mo-kv.facts { background: var(--well); box-shadow: var(--well-sh); border-radius: var(--r-m); padding: 4px 16px; }
+.card.mo-kv { padding: 6px 18px; }
+.mo-kv dt, .mo-kv dd { padding: 11px 0; }
+.mo-kv dd { text-align: right; overflow-wrap: anywhere; }
+.mo-kv dd.tags { justify-content: flex-end; }
+.mo-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; min-width: 0; }
+.mo-line + .mo-line { box-shadow: inset 0 1px 0 var(--line); }
+.mo-line > .sub { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.mo-dt { display: grid; gap: 2px; min-width: 0; }
+.mo-dt .sub { overflow-wrap: anywhere; }
+.mo-ml { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mo-err { display: block; padding: 6px 10px; margin-top: 4px; border-radius: 10px; background: var(--alert-well); color: var(--tx); font-size: 12.5px; overflow-wrap: anywhere; white-space: pre-wrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--alert) 18%, transparent); }
+.mo-tot { padding-top: 8px; }
+.mo-kpis { margin-top: 12px; }
+.mo-av { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
+.mo-av > * { margin-top: 0 !important; }
+.mo-av > .mo-sec { margin-bottom: 0; }
+.mo-role.facts { grid-template-columns: minmax(0, 1fr) auto; }
+.mo-role dd { white-space: nowrap; }
+.mo-prop, .mo-tok, .mo-int { align-items: center; }
+.mo-prop { min-height: 72px; cursor: default; }
+.mo-int { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.mo-int .mr-t { flex: 1 1 200px; }
+.mo-tok .mr-t b { font-size: 17px; }
+.mo-gcard { display: grid; gap: 6px; padding: 16px; }
+.mo-k { font: 12px var(--mono); color: var(--mu); }
+.mo-big { font-size: 34px; font-weight: 800; letter-spacing: -.045em; line-height: 1.1; }
+.mo-big small { font-size: 15px; font-weight: 600; color: var(--mu); letter-spacing: 0; }
+.mo-gbar { height: 14px; border-radius: 7px; margin-top: 8px; }
+.mo-gbar > i { border-radius: 7px; }
+.mo-verdict { display: flex; align-items: center; gap: 12px; font-size: 34px; font-weight: 800; letter-spacing: -.045em; margin: 4px 4px 14px; line-height: 1.1; }
+.mo-verdict .glyph { width: 26px; height: 26px; }
+.mo-verdict span { display: inline-flex; align-items: center; gap: 12px; }
+.mo-chks .mo-chk { min-height: 68px; padding: 8px 4px; }
+.mo-chk.chk { display: flex; grid-template-columns: none; border-top: 0; }
+.mo-chk .mo-pst { width: 40px; height: 40px; border-radius: 12px; }
+.mo-chk .mo-pst .glyph { width: 16px; height: 16px; }
+.mo-chk .mr-t > span { font-size: var(--fs-meta); }
+.mo-chk .stw { font-size: var(--fs-meta); }
+
+/* ---------- journaux ---------- */
+.mo-lgf { display: grid; gap: 12px; min-width: 0; }
+.sr-field { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-radius: 26px; background: var(--well); box-shadow: var(--well-sh); min-width: 0; }
+.sr-field input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; box-shadow: none; padding: 0; font-size: 17px; border-radius: 0; }
+.sr-field input:focus { box-shadow: none; }
+.sr-field:focus-within { box-shadow: inset 0 0 0 2px var(--tx); }
+.mo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mo-fields .mo-wide { grid-column: 1 / -1; }
+.mo-fields select { padding-left: 14px; padding-right: 34px; }
+.mo-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.mo-chips:empty { display: none; }
+.mo-chip { border: 0; min-height: var(--tap); padding: 0 14px; font-size: 14px; cursor: pointer; }
+.mo-meta { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.mo-log { list-style: none; padding: 4px 16px; margin-top: 12px; display: block; }
+.mo-ev { display: grid; grid-template-columns: 54px 14px minmax(0, 1fr); gap: 10px; padding: 13px 0; align-items: start; font-size: 15px; line-height: 1.35; }
+.mo-ev + .mo-ev { box-shadow: inset 0 1px 0 var(--line); }
+.mo-t { color: var(--mu); font-size: 13px; padding-top: 2px; display: grid; gap: 1px; }
+.mo-t small { font-size: 11px; color: var(--mu2); }
+.mo-lv { padding-top: 5px; }
+.mo-body { min-width: 0; overflow-wrap: anywhere; }
+.mo-ev { position: relative; }
+.mo-open { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: var(--tx); display: inline; cursor: pointer; }
+.mo-open::after { content: ""; position: absolute; inset: 0; }
+.mo-open b { font-weight: 650; }
+.mo-ln { position: relative; z-index: 1; border: 0; background: none; padding: 14px 4px; margin: -14px -4px; font: inherit; font-weight: 650; color: var(--tx); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; cursor: pointer; }
+.mo-ln::after { content: ""; }
+.mo-k { font-size: 13.5px; color: var(--mu); font-family: var(--font); }
+.mo-ev .mo-k { margin-top: 2px; }
+.mo-ev pre.json { margin-top: 8px; max-height: 240px; }
+.mo-none { list-style: none; }
+
+/* ---------- Atelier : pages d'extension ---------- */
+@media (min-width: 900px) {
+  .mo-fields { grid-template-columns: 1.2fr 1.6fr 1.2fr; }
+  .mo-fields .mo-wide { grid-column: auto; }
+  .mo-lead { width: auto; padding: 0 28px; }
+  .mo-more-btn { width: auto; padding: 0 32px; display: block; }
+}
+
+/* corrections de rangées : pastille et valeurs dans une rangée de liste */
+.cr-row > .mo-pst { flex: none !important; width: 46px; }
+.cr-row > .mo-pst + .mr-t { flex: 1 1 0; }
+.mo-chk.cr-row > .mo-pst { width: 40px; }
+.card .mo-kv.facts { background: none; box-shadow: none; padding: 0; border-radius: 0; }
+.dlg .mo-kv.facts { padding: 4px 16px; background: var(--well); box-shadow: var(--well-sh); border-radius: var(--r-m); }
+
+/* ---------- Atelier : Campagnes, Calcul, Suivi, Studio, Stratégie ---------- */
+.mo-x { display: grid; gap: 0; }
+.mo-x input:not([type=checkbox]):not([type=radio]), .mo-x select, .mo-x textarea { width: 100%; max-width: 100%; min-width: 0; }
+.mo-x select[multiple] { min-height: 170px; padding: 8px 12px; background-image: none; }
+.mo-form { display: grid; gap: 12px; }
+.mo-form > .card-h { margin-bottom: 0; }
+.mo-form .btn { width: 100%; }
+.mo-form .mo-acts .btn, .mo-x .mo-acts .btn { width: auto; flex: 1 1 140px; }
+.mo-steps { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px 14px !important; margin: 0; min-width: 0; }
+.mo-steps legend { padding: 0 4px; }
+.mo-ck { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-size: 15px; font-weight: 600; color: var(--tx); }
+.mo-ck input { margin: 0; flex: none; }
+.mo-lot { align-items: flex-start; padding: 12px 4px; min-height: 0; text-align: left; }
+.mo-lot .mr-t { flex: 1 1 0; }
+.mo-lot .mr-t > span { overflow-wrap: anywhere; line-height: 1.35; }
+.mo-lot > .badge { flex: none; max-width: 42%; white-space: normal; }
+.mo-lot[aria-pressed="true"] { background: var(--well); border-radius: var(--r-s); }
+.mo-camp .badge { flex: none; }
+.mo-m { padding: 12px 0; display: grid; gap: 2px; min-width: 0; }
+.mo-m + .mo-m { box-shadow: inset 0 1px 0 var(--line); }
+.mo-m .btn { margin-top: 8px; justify-self: start; }
+.mo-rec { padding: 6px 0; overflow-wrap: anywhere; }
+.mo-m .sub, .mo-rec .sub { overflow-wrap: anywhere; }
+.mo-stage { padding: 8px 0; box-shadow: inset 0 1px 0 var(--line); display: grid; gap: 6px; }
+.mo-tk { padding: 10px 0; display: grid; gap: 6px; box-shadow: inset 0 1px 0 var(--line); }
+.mo-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--mu); }
+.mo-nums > span { white-space: nowrap; }
+.mo-scroll, .mo-x .tbl-wrap { overflow: auto; max-width: 100%; }
+.mo-sf { margin-bottom: 12px; }
+.mo-count { margin: 10px 4px 12px; }
+.mo-sha { overflow-wrap: anywhere; }
+.mo-exp { margin-bottom: 12px; }
+.mo-x .card + .card, .mo-x .mo-stack > .card + .card { margin-top: 12px; }
+.mo-x .seg-scroll + .mo-count, .mo-x .seg-scroll + .sr-field { margin-top: 12px; }
+.mo-x #sb > * + * { margin-top: 12px; }
+.mo-x .card .card-h .sub { color: var(--mu); }
+.mo-x form.mo-form { padding: 16px; }
+.mo-x .json, .mo-x pre { overflow-wrap: anywhere; }
+@media (min-width: 700px) { .mo-form .btn { width: auto; justify-self: start; } }
+#cf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+#cf > label:has(input[type=text]), #cf > label:has(select), #cf > fieldset { grid-column: 1 / -1; }
+#cf label.f { font-size: 13.5px; }
+.mo-first { margin-top: 6px; }
+.mo-x > .card.mo-first { margin-top: 6px; }
+
+/* Une colonne de grille ne doit jamais s'élargir au contenu (onglets ou tableau larges) : sans cela Studio dépassait l'écran à 360 et 390 px. */
+.mo-w { grid-template-columns: minmax(0, 1fr); }
+.mo-w > * { min-width: 0; max-width: 100%; }
