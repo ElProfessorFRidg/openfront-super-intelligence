@@ -70,7 +70,7 @@ function engineStrip(w) {
   const st = runtimeState(w), r = w.system?.runtime, fixable = r || st.active, lm = { service: 'service', tache: 'tâche planifiée / unité', console: 'console' }[w.system?.launch] || '';
   return `<div class="rt-lines mc-rt" data-rt="${esc(w.id)}"><div class="mc-rt-top"><span class="dim">Moteur :</span> <span class="mc-rt-s ${st.k}" data-rt-state>${esc(st.label)}</span>
     ${fixable ? `<button class="btn sm ${st.active ? '' : 'pri'} admin-only" data-act="${st.active ? 'rt' : 'rt-fix'}" data-id="${esc(w.id)}" data-k="rt-${esc(w.id)}">${esc(st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur')}</button>` : ''}</div>
-    ${st.detail ? `<div class="sub mono mc-rt-d">${esc(st.detail.slice(0, 160))}</div>` : ''}
+    ${st.detail && !(st.active && w.online === false) ? `<div class="sub mono mc-rt-d">${esc(st.detail.slice(0, 160))}</div>` : ''}
     <div class="sub">Démarrage auto : ${esc(autostartShort(w))}${lm ? ' · lancé en ' + esc(lm) : ''}</div></div>`;
 }
 
@@ -207,7 +207,7 @@ const swRow = (key, label, on, { sub = '', disabled = false } = {}) => `<div cla
 const dangerRow = (key, label, ic) => `<button class="cr-row dng" data-do="${key}" data-k="dg-${key}"><span class="cr-i">${icon(ic).s}</span><span>${esc(label)}</span></button>`;
 function engineCard(w) {
   const st = runtimeState(w), r = w.system?.runtime, unknown = !r && !st.active && !st.k, old = unknown && w.agent && parseFloat(w.agent) < 1.8;
-  const word = st.active ? (w.runtime_job?.status === 'running' ? 'Installation en cours' : 'Installation demandée') : unknown ? (w.hw?.engine ? 'Détecté' : 'Non rapporté') : st.k === 'ok' ? 'Présent' : cap(st.label.split(' (')[0]);
+  const word = st.active ? (w.runtime_job?.status === 'running' ? (w.online === false ? 'Installation interrompue' : 'Installation en cours') : 'Installation demandée') : unknown ? (w.hw?.engine ? 'Détecté' : 'Non rapporté') : st.k === 'ok' ? 'Présent' : cap(st.label.split(' (')[0]);
   const detail = st.active ? st.detail : old ? 'Agent trop ancien' : unknown ? '' : st.k === 'ok' ? st.label : st.detail || (st.label.includes('(') ? st.label : '');
   const g = st.active ? 'running' : st.k === 'ok' || (unknown && w.hw?.engine) ? 'done' : unknown ? 'pending' : 'warn';
   const act = st.active ? `<button class="btn" data-do="eng-follow" data-k="eng">Suivre l’installation</button>`

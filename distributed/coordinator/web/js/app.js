@@ -3,7 +3,7 @@
 import { api, session, setToken, state, subscribe, emit, onAuthLost } from './api.js';
 import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs, plural, themePref, taskTitle } from './util.js';
 import * as live from './live.js';
-import { todoItems, subscribeTodo } from './todo.js';
+import { todoItems, subscribeTodo, todoReady } from './todo.js';
 import { closeAll, menu, dialog } from './ui.js';
 import { STATUS } from './labels.js';
 import * as home from './pages/home.js';
@@ -55,7 +55,7 @@ function shell() {
 function badges() {
   const S = state.status, a = todoItems(), T = S?.tasks || {};
   const set = (k, n, hot) => $$(`[data-n="${k}"]`).forEach(b => { b.hidden = !n; b.textContent = n; b.classList.toggle('hot', !!hot) });
-  set('taches', (T.running || 0) + (T.leased || 0) || '', false); set('machines', S ? S.workers.filter(w => w.online).length + '/' + S.workers.length : '', false); set('accueil', a.length || '', true);
+  set('taches', (T.running || 0) + (T.leased || 0) || '', false); set('machines', S ? S.workers.filter(w => w.online).length + '/' + S.workers.length : '', false); set('accueil', todoReady() ? a.length || '' : '', true);
   $('#bell').classList.toggle('dng', a.some(x => x.sev === 'err' || x.severity === 'error')); $('#bell').setAttribute('aria-label', 'À traiter : ' + a.length);
   $('#ver').textContent = 'Protocole 1';
 }
@@ -143,7 +143,7 @@ function commands() {
   if (deferred) c.push({ g: A, label: 'Installer l’application', ic: 'down', run: () => deferred.prompt() });
   for (const v of LS.get('ofsi-views', [])) c.push({ g: 'Vues enregistrées', label: v.name, ic: 'star', sub: 'vue', run: () => { location.hash = v.hash } });
   for (const w of state.status?.workers || []) c.push({ g: 'Machines', label: w.name, ic: 'server', sub: w.online ? 'en ligne' : 'hors ligne', run: () => openMachine(w.id) });
-  if (session.write) for (const w of state.status?.workers || []) if (w.online || w.paused) c.push({ g: 'Machines', q: true, label: (w.paused ? 'Reprendre ' : 'Mettre en pause ') + w.name, ic: 'server', sub: 'action', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', w.id) });
+  if (session.write) for (const w of state.status?.workers || []) if (w.online || w.paused) c.push({ g: 'Machines', q: true, label: (w.paused ? 'Reprendre ' : 'Mettre en pause ') + w.name, kw: w.paused ? 'reprise' : 'suspendre arreter', ic: 'server', sub: 'action', run: () => workerControl(w.paused ? 'pc-resume' : 'pc-pause', w.id) });
   for (const t of (state.tasks || []).slice(0, 200)) c.push({ g: 'Tâches', label: taskTitle(t), ic: 'tasks', sub: (STATUS[t.status]?.[0] || '').toLowerCase(), run: () => go('taches/' + encodeURIComponent(t.id)) });
   if (session.write) for (const t of (state.tasks || []).filter(t => t.status === 'failed').slice(0, 20)) c.push({ g: 'Tâches', q: true, label: 'Relancer ' + taskTitle(t), ic: 'refresh', sub: 'action', run: () => taskControl('retry', t.id).catch(e => toast(e.message, 'err')) });
   for (const [k, [l, ic]] of Object.entries(PAGES)) c.push({ g: P, label: l, ic, sub: section(k) === 'plus' && k !== 'plus' ? 'Plus' : 'page', run: () => go(k) });
@@ -158,7 +158,7 @@ function openPalette() {
   const close = () => { el.remove(); scrim.remove(); pal = null; if (!document.querySelector('.drawer,.dlg')) $('#app').inert = false; (prev?.isConnected ? prev : $('#pal')).focus?.({ preventScroll: true }) }; pal = { close };
   const draw = () => {
     const q = norm(el.querySelector('#pq').value).trim(), all = commands();
-    const qs = stem(q), rank = c => { const l = norm(c.label), ws = l.split(/[\s:]+/); return l.startsWith(q) ? 0 : ws.some(w => w.startsWith(q) || stem(w).startsWith(qs)) ? 1 : l.includes(q) ? 2 : norm(c.sub || '').includes(q) ? 3 : 9 };   // « journal » trouve « Journaux »
+    const qs = stem(q), rank = c => { const l = norm(c.label), ws = l.split(/[\s:]+/); return l.startsWith(q) ? 0 : ws.some(w => w.startsWith(q) || stem(w).startsWith(qs)) ? 1 : l.includes(q) ? 2 : norm(c.sub || '').includes(q) || norm(c.kw || '').split(' ').some(w => w && w.startsWith(q)) ? 3 : 9 };   // « journal » trouve « Journaux »
     items = q ? all.map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40) : [...['Actions', 'Vues enregistrées', 'Machines', 'Tâches', 'Pages'].flatMap(g => all.filter(c => c.g === g && !c.q).slice(0, g === 'Pages' ? 30 : 6))];
     sel = Math.min(sel, Math.max(0, items.length - 1)); let last = '';
     el.querySelector('#pl').innerHTML = items.map((c, i) => { const hd = !q && c.g !== last ? `<li class="g" role="presentation">${esc(c.g)}</li>` : ''; last = c.g; return `${hd}<li role="option" data-i="${i}" aria-selected="${i === sel}">${icon(c.ic).s}<span>${esc(c.label)}</span><small>${esc(c.sub || '')}</small></li>` }).join('') || `<li class="g" role="presentation">Aucun résultat pour « ${esc(el.querySelector('#pq').value)} »</li>`;
@@ -207,6 +207,7 @@ async function boot() {
   try {
     const c = await api('/api/v1/console'); state.console = c; session.write = c.write; session.role = c.write ? 'admin' : 'read';
     document.body.dataset.write = String(c.write); $('#role').textContent = c.write ? 'Administrateur' : 'Lecture seule'; $('#login').hidden = true; $('#app').hidden = false;
+    root.innerHTML = '<div class="sk sk-l"></div><div class="sk sk-t"></div><div class="sk sk-c"></div>';   // chargement à froid : jamais d'écran vide en attendant le serveur
     await loadExtensions(); shell(); badges(); live.start(); route(); freshness();
     document.getElementById('ro-style')?.remove(); if (!c.write) document.head.insertAdjacentHTML('beforeend', '<style id="ro-style">.admin-only{display:none!important}</style>');
   } catch (err) { $('#lerr').textContent = err.message; if (!$('#login').hidden || true) { setToken(''); $('#login').hidden = false; $('#app').hidden = true } }

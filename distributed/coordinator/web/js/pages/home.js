@@ -9,7 +9,7 @@ import { openTask } from './tasks.js';
 import { openMachine, repairRuntime, engineBroken } from './machines.js';
 import { approveVersionSheet } from './versions.js';
 import { taskControl, placementDialog, addMachine, refreshAll } from '../operator.js';
-import { todoItems, subscribeTodo, refreshTodo, retryTask, classer, reporter, classerTout } from '../todo.js';
+import { todoItems, subscribeTodo, refreshTodo, retryTask, classer, reporter, classerTout, todoReady } from '../todo.js';
 
 const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 5 ? 'à l’instant' : s < 90 ? `il y a ${Math.round(s)} s` : s < 5400 ? `il y a ${Math.round(s / 60)} min` : s < 129600 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j` };
@@ -54,6 +54,7 @@ export function mount(root) {
       if (offline() && l) return paint(q('#hv'), h`<p class="fresh old">${glyph('offline')}Hors ligne · données de ${hhmm(l.t * 1000)}</p><h1 class="verdict" tabindex="-1">Hors ligne</h1><p class="hm-sum">${l.summary}</p>`.s);
       return paint(q('#hv'), '<div class="sk sk-l"></div><div class="sk sk-t"></div>');
     }
+    if (!todoReady()) return paint(q('#hv'), '<div class="sk sk-l"></div><div class="sk sk-t"></div>');   // pas de verdict sur une liste incomplète
     const fl = freshLine(), n = items.length;
     const menuBtn = `<button class="hm-rbtn" data-do="todo-menu" data-k="todo-menu" aria-haspopup="menu" aria-label="Actions sur les éléments à traiter">${icon('more').s}</button>`;
     paint(q('#hv'), `<p class="fresh ${fl.cls}">${glyph(fl.g).s}${esc(fl.txt)}</p>` + (n ? `<div class="hm-vrow"><h1 class="verdict" tabindex="-1"><span class="n">${n}</span> à traiter</h1>${menuBtn}</div>`
@@ -90,7 +91,7 @@ export function mount(root) {
   }
   function drawTodo(force) {
     items = todoItems(); off = offline();
-    if (!state.status) { paint(q('#ht'), '<div class="sk sk-c"></div><div class="sk sk-c"></div>'); return }
+    if (!state.status || !todoReady()) { paint(q('#ht'), '<div class="sk sk-c"></div><div class="sk sk-c"></div>'); return }
     if (!force && (document.body.classList.contains('has-layer') || document.querySelector('.menu') || q('.slide.dragging'))) { dirty = true; return }
     dirty = false;
     const shown = expanded ? items : items.slice(0, 3), rest = items.length - shown.length;
@@ -163,9 +164,9 @@ export function mount(root) {
   }
   /* Téléphone : quand plusieurs éléments à traiter repoussent le bloc « En cours » sous l'écran, la tâche principale tient en une ligne juste sous le verdict. */
   function drawNow(m) {
-    if (!m || items.length < 2) { paint(q('#hl'), ''); return }
+    if (!m || items.length < 2 || !todoReady()) { paint(q('#hl'), ''); return }
     const t = feat.id === m.id && feat.task ? feat.task : { ...m, params: {} }, p = progressOf(t), e = endOf(t, p.frac);
-    const sub = [p.frac != null ? Math.round(p.frac * 100) + ' %' : (STATUS[m.status] || [m.status])[0], e ? e[0].toLowerCase() + ' ' + e[1] : ''].filter(Boolean).join(' · ');
+    const sub = [p.frac != null ? Math.round(p.frac * 100) + ' %' : (STATUS[m.status] || [m.status])[0], e ? (e[0] === 'Fin vers' ? 'fin ' : 'fin dans ') + e[1] : ''].filter(Boolean).join(' · ');   // court : le nom garde la place
     paint(q('#hl'), `<button class="hm-nowb" data-do="t-open" data-id="${esc(m.id)}" data-k="now">${glyph(STATUS_GLYPH[m.status] || 'running').s}<b>${esc(m.name || 'Tâche')}</b><span>${esc(sub)}</span>${icon('chev', 'chev').s}</button>`);
   }
   function heroHtml(m) {

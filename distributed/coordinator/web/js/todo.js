@@ -38,12 +38,15 @@ function armTimer() {   // un report qui s'achève fait réapparaître l'éléme
 }
 
 /* ---------- données : tâches échouées (24 h) ---------- */
-let failed = [], failedAt = 0, failedCount = null, loading = false, seqAcked = new Set();
+let failed = [], failedAt = 0, failedCount = null, loading = false, seqAcked = new Set(), ready = false;
+/** Faux tant que la première liste des échecs n'est pas arrivée : avant, le compte serait partiel (pas de verdict ni de badge sur une liste incomplète). */
+export const todoReady = () => ready || !navigator.onLine;
 export async function refreshTodo() {
   if (loading || !state.status || !navigator.onLine) return; loading = true;   // hors ligne : aucune requête vouée à l'échec
   try {
     const rows = await api('/api/v1/tasks?status=failed&limit=100'); failed = Array.isArray(rows) ? rows : []; failedAt = Date.now(); failedCount = state.status?.tasks?.failed || 0; evTask.clear();
-  } catch { } finally { loading = false }
+    if (!ready) { todoItems(); await Promise.allSettled([...evWait]) }   // premier affichage : attendre aussi l'état des tâches d'événements isolés
+  } catch { } finally { loading = false; const first = !ready; ready = true; if (first) { recompute(true); return } }
   recompute();
 }
 const wname = id => state.status?.workers?.find(w => w.id === id)?.name || '';
@@ -102,13 +105,14 @@ function versionItems() {
 }
 /* État actuel de la tâche d'un événement « tâche échouée » que la liste des échecs ne couvre pas : relancée ailleurs (autre écran, autre appareil), elle n'est plus à traiter ;
    supprimée, l'événement reste à classer. Relu à chaque rafraîchissement des échecs ; tant que la réponse n'est pas là, l'élément n'est pas affiché (pas de carte fantôme). */
-const evTask = new Map();
+const evTask = new Map(), evWait = new Set();
 function taskOf(id) {
   if (evTask.has(id)) return evTask.get(id);
   evTask.set(id, null); if (!navigator.onLine) { evTask.delete(id); return null }
-  api('/api/v1/tasks?limit=1&id=' + encodeURIComponent(id))   // la liste filtrée répond [] pour une tâche supprimée (pas d'erreur 404 dans la console)
-    .then(r => { if (!Array.isArray(r)) throw 0; const t = r[0]; evTask.set(id, t ? { status: t.status, name: t.name || '' } : { gone: true }); recompute(true) })
-    .catch(() => evTask.delete(id));
+  const w = api('/api/v1/tasks?limit=1&id=' + encodeURIComponent(id))   // la liste filtrée répond [] pour une tâche supprimée (pas d'erreur 404 dans la console)
+    .then(r => { if (!Array.isArray(r)) throw 0; const t = r[0]; evTask.set(id, t ? { status: t.status, name: t.name || '' } : { gone: true }); if (ready) recompute(true) })
+    .catch(() => evTask.delete(id)).finally(() => evWait.delete(w));
+  evWait.add(w);
   return null;
 }
 /* Aucun événement d'attention non acquitté ne reste invisible : un événement que ni une tâche échouée connue, ni une machine, ni une alerte n'a produit devient un élément à part entière. */
@@ -139,7 +143,7 @@ function recompute(force) {
 }
 let dT = null;
 subscribe(what => {
-  if (!state.status) { failed = []; failedAt = 0; failedCount = null; seqAcked.clear(); evTask.clear(); sig = null; return }
+  if (!state.status) { failed = []; failedAt = 0; failedCount = null; seqAcked.clear(); evTask.clear(); ready = false; sig = null; return }
   if (['status', 'delta', 'refresh', 'alerts', 'events'].includes(what)) {
     const n = state.status.tasks?.failed || 0;
     if (what === 'refresh' || n !== failedCount || Date.now() - failedAt > 60000) { clearTimeout(dT); dT = setTimeout(refreshTodo, what === 'refresh' ? 0 : 400) }
@@ -181,7 +185,7 @@ export async function retryTask(id, placement) {
 }
 /** À appeler après toute relance réussie d'une tâche échouée (accueil, fiche de tâche, « Relancer ailleurs ») : la carte disparaît et l'événement d'attention est classé côté serveur. */
 export function taskRetried(id) {
-  failed = failed.filter(x => x.id !== id); evTask.delete(id); recompute(true);
+  failed = failed.filter(x => x.id !== id); evTask.delete(id); const st = state.tasks?.find?.(t => t.id === id); if (st && st.status === 'failed') st.status = 'ready'; recompute(true);
   if (session.write) ackServer(e => e.type === 'task_failed' && e.task_id === id).catch(() => { });
 }
 armTimer();

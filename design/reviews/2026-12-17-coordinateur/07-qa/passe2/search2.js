@@ -1,0 +1,10 @@
+const { chromium, sleep, fresh, Sess } = require('./lib'); const PORT = 8797;
+const R = (n, v) => console.log(n, ':', v);
+(async () => { const b = await chromium.launch(); await fresh(PORT); const S = new Sess(b, PORT); const p = await S.open({ w: 1280, h: 800 });
+  const open = async () => { await p.keyboard.press('Control+k'); await p.waitForSelector('.pal #pq'); await sleep(900) };
+  await open(); await p.fill('#pq', 'it5 lot 3'); await sleep(400); R('liste', (await p.locator('.pal li').allInnerTexts()).join('|')); await p.keyboard.press('Enter'); await sleep(2000); R('hash', await p.evaluate(() => location.hash)); R('drawer', await p.locator('.drawer').count()); await p.screenshot({ path: 'shots/s2-enter-tache.png' });
+  await p.keyboard.press('Escape'); await sleep(500);
+  await S.go('#/accueil'); await open(); await p.fill('#pq', 'Mettre en pause MSI'); await sleep(300); await p.keyboard.press('Enter'); await sleep(1500);
+  const st = await S.api('/api/v1/status'); R('MSI via palette', JSON.stringify(st.workers.map(w => [w.name, w.paused, w.task]))); R('dlg', await p.locator('.dlg').count() + ' toast ' + JSON.stringify(await p.locator('.toast').allInnerTexts()));
+  await p.screenshot({ path: 'shots/s2-pause-msi.png' });
+  await b.close(); })();

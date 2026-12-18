@@ -22,7 +22,7 @@ function formSheet({ title, body, ok = 'Enregistrer', id, no = 'Fermer', danger 
 /* Confirmation : dit ce qui va se passer ; le bouton de retour s'appelle « Garder » (jamais « Annuler », qui est aussi une action sur les tâches). */
 export function ask({ title, text, ok = 'Confirmer', danger = false, no = 'Garder' }) {
   return new Promise(res => {
-    const d = dialog({ title, body: `<p>${esc(text)}</p>`, footer: `<button class="btn" data-no>${esc(no)}</button><button class="btn ${danger ? 'dng' : 'pri'}" data-yes>${esc(ok)}</button>` });
+    const d = dialog({ title, body: `<p>${esc(text)}</p>`, footer: `<button class="btn" data-no>${esc(no)}</button><button class="btn ${danger ? 'dng' : 'pri'}" data-yes>${esc(ok)}</button>`, scrimClose: true });   // toucher le fond vaut « Garder »
     let done = false; const fin = v => { if (!done) { done = true; res(v); d.close() } };
     d.el.querySelector('[data-no]').onclick = () => fin(false); d.el.querySelector('[data-yes]').onclick = () => fin(true); d.onClose = () => { if (!done) { done = true; res(false) } };
     requestAnimationFrame(() => d.el.querySelector('[data-yes]').focus({ preventScroll: true }));

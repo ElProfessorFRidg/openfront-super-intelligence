@@ -1,0 +1,7 @@
+const { chromium, sleep, fresh, Sess, sqlpy } = require('./lib'); const PORT = 8792; const flat = t => t.replace(/\s+/g, ' ');
+(async () => { const b = await chromium.launch(); await fresh(PORT); sqlpy(PORT, `c.execute("UPDATE tasks SET reason='aucune machine compatible : moteur absent' WHERE name IN ('Éval it5 lot 1','Éval it5 lot 2')")\nc.execute("UPDATE tasks SET reason='en attente de PC salon' WHERE name='Éval it5 lot 3'")`);
+  const S = new Sess(b, PORT); const p = await S.open({ w: 390, h: 844 }); const st = await S.api('/api/v1/status'); console.log('status.waiting', JSON.stringify(st.waiting), 'blocked', JSON.stringify(st.blocked));
+  console.log('ACCUEIL file:', flat(await p.locator('#hr').innerText()).slice(-260)); await p.screenshot({ path: 'shots/d6-accueil.png', fullPage: true });
+  await S.go('#/taches?g=all', 1500); await p.screenshot({ path: 'shots/d6-taches.png' }); console.log('TACHES:', flat(await p.locator('#view').innerText()).slice(0, 700));
+  const r = p.locator('#view [data-act=task]').filter({ hasText: 'lot 3' }).first(); await r.click().catch(async () => { await S.go('#/taches/' + (await S.api('/api/v1/tasks?status=ready'))[0].id, 1200) }); await sleep(1000); console.log('FICHE:', flat(await p.locator('.drawer').innerText()).slice(0, 400)); await p.screenshot({ path: 'shots/d6-fiche.png' });
+  await b.close(); })().catch(e => { console.log('FATAL', e.message.split('\n')[0]); process.exit(1) });
