@@ -31,6 +31,16 @@ PLAN = {
     "end_modalites": ["win", "loss_winner_other", "dead", "horizon"],
 }
 PLAN_SHA256 = hashlib.sha256(json.dumps(PLAN, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+# Amendement 1 (18/12, execution commencee, AUCUNE issue lue ; STR-125/126/127) : le PLAN gele ci-dessus est inchange ; seule l'INTERPRETATION est precisee.
+AMEND1 = {
+    "date": "2026-12-18", "notes": ["STR-125", "STR-126", "STR-127"],
+    "equivalence_victoires": {"marge_pts": 5.0, "ic": 0.90, "methode": "Newcombe apparie (TOST par IC 90 %), seulement si le McNemar bilateral n'est pas significatif"},
+    "survie_decision": "survie A_PIRE (Holm) => it4 ne bat pas v5, quel que soit le resultat des victoires",
+    "horizon": "2500 garde comme exception ecrite (comparabilite D1, identite jouee a 2500) ; fins `horizon` publiees a part",
+    "machines": "table obligatoire, format {graine: {A: worker, B: worker}} seulement",
+    "identite_100_bots": {"graines": ["bg99990003", "bg99990004"], "bots": 100},
+}
+AMEND1_SHA256 = hashlib.sha256(json.dumps(AMEND1, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 IDENT_KEYS = ("end", "win", "survit", "steps", "tick", "tuiles_finales", "vivants_fin")
 
 
@@ -138,14 +148,14 @@ def describe(a, b, machines=None):
 
 def check_machines(machines):
     """machines : {graine: worker} ou {graine: {"A": worker, "B": worker}} ; les deux bras d'une graine doivent etre sur la meme machine."""
-    if machines is None: return None
+    if machines is None: raise Refus("machines : table obligatoire (amendement 1)")
     specs, flat = plan_specs(), {}
     for sd in specs:
         m = machines.get(sd)
         if m is None: raise Refus(f"machines : graine {sd} sans machine")
-        if isinstance(m, dict):
-            if m.get("A") != m.get("B"): raise Refus(f"machines : graine {sd} jouee sur deux machines ({m.get('A')} / {m.get('B')})")
-            m = m.get("A")
+        if not isinstance(m, dict) or not m.get("A") or not m.get("B"): raise Refus(f"machines : graine {sd} : format {{A: worker, B: worker}} exige (amendement 1)")
+        if m.get("A") != m.get("B"): raise Refus(f"machines : graine {sd} jouee sur deux machines ({m.get('A')} / {m.get('B')})")
+        m = m.get("A")
         flat[sd] = m
     return flat
 
@@ -158,16 +168,29 @@ def verdict(a_src, b_src, machines=None):
     prim = test(A, B, "win"); sec = {"survie_A_vs_B": test(A, B, "survit")}
     for (k, v), h in zip(sec.items(), P.holm([v["p"] for v in sec.values()], PLAN["alpha"])): v["p_holm"] = h["p_ajuste"]; v["rejet_holm"] = bool(h["rejet"])
     rej = prim["p"] <= PLAN["alpha"]
-    v = ("A_MEILLEUR : it4 gagne plus souvent que v5 (NorthAmerica Medium, critere « battre les references » : partiel, contre v5 seulement, une carte)" if rej and prim["A_seul"] > prim["B_seul"] else
-         "A_PIRE : it4 reste sous v5 (la distillation continue ; D2 rejoue sur un bloc neuf avec l'eleve suivant)" if rej else
-         "NON CONFIRME (incertain : un test non significatif n'est pas une egalite)")
-    return {"plan_sha256": PLAN_SHA256, "bras": PLAN["agents"], "code": ia, "primaire_victoires_A_vs_B": prim, "secondaires": sec, "descriptif": describe(A, B, mflat), "verdict": v}
+    t = [prim["n11"], prim["A_seul"], prim["B_seul"], prim["n00"]]; lo90, hi90 = P.newcombe_paired(*t, conf=AMEND1["equivalence_victoires"]["ic"])
+    m = AMEND1["equivalence_victoires"]["marge_pts"]; prim["ic90_pts"] = [round(100 * lo90, 2), round(100 * hi90, 2)]
+    prim["equivalent_marge"] = bool(-m < 100 * lo90 and 100 * hi90 < m)
+    sv = sec["survie_A_vs_B"]; surv_pire = sv["rejet_holm"] and sv["A_seul"] < sv["B_seul"]; surv_mieux = sv["rejet_holm"] and sv["A_seul"] > sv["B_seul"]
+    vic = ("A_MEILLEUR" if rej and prim["A_seul"] > prim["B_seul"] else "A_PIRE" if rej else "EQUIVALENT_5PTS" if prim["equivalent_marge"] else "NON_CONCLUANT")
+    if vic == "A_MEILLEUR" and not surv_pire:
+        v = "A_MEILLEUR : it4 gagne plus souvent que v5 sans mourir plus (NorthAmerica Medium ; « battre les references » : partiel, contre v5 seulement, une carte)"
+    elif vic == "A_MEILLEUR":
+        v = "A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE : it4 gagne plus mais meurt plus que v5 ; ne compte PAS comme battre v5 (amendement 1)"
+    elif vic == "A_PIRE":
+        v = "A_PIRE : it4 gagne moins que v5 (la distillation continue ; D2 rejoue sur un bloc neuf avec l'eleve suivant)"
+    elif vic == "EQUIVALENT_5PTS":
+        v = ("EQUIVALENT_5PTS : victoires it4 et v5 equivalentes a +/-5 pts (IC 90 %)" + (" ; survie it4 PIRE (Holm) : it4 ne bat pas v5" if surv_pire else " ; survie it4 MEILLEURE (Holm)" if surv_mieux else " ; survie non tranchee"))
+    else:
+        v = "NON_CONCLUANT : ni difference ni equivalence a +/-5 pts sur les victoires" + (" ; survie it4 PIRE (Holm)" if surv_pire else "")
+    return {"plan_sha256": PLAN_SHA256, "amendement1_sha256": AMEND1_SHA256, "classe_victoires": vic, "survie_pire": surv_pire, "bras": PLAN["agents"], "code": ia, "primaire_victoires_A_vs_B": prim, "secondaires": sec, "descriptif": describe(A, B, mflat), "verdict": v}
 
 
 def ident(x_src, y_src):
     """Identite technique : meme bras sur deux machines (ou deux fois) -> issues identiques sur les graines techniques (sinon code 8)."""
     X, Y = (json.load(open(s)) if not isinstance(s, dict) else s for s in (x_src, y_src))
-    want = set(PLAN["identite_technique"]["graines"])
+    gx0 = {p["spec"]["_seed"] for p in X.get("parties", [])}
+    want = set(AMEND1["identite_100_bots"]["graines"]) if gx0 & set(AMEND1["identite_100_bots"]["graines"]) else set(PLAN["identite_technique"]["graines"])
     gx = {p["spec"]["_seed"]: p for p in X.get("parties", [])}; gy = {p["spec"]["_seed"]: p for p in Y.get("parties", [])}
     if set(gx) != want or set(gy) != want: raise Refus(f"identite : graines {sorted(gx)} / {sorted(gy)} != {sorted(want)}")
     if X.get("agent") != Y.get("agent"): raise Refus("identite : agents differents")
@@ -188,16 +211,18 @@ def selftest():
     base = {"horizon": 2500, "obs_profile": "v3", "spawnfeat": "share", "fracs": "fine", "code": {"git_dirty": False, "engine_commit": "e", "adapter_sha256": "a"},
             "profil": {"perf": dict(PLAN["perf_requis"])}}
 
-    def arm(name, gain):
+    def arm(name, gain, surv=0.8):
         parts = []
         for sd, sp in specs.items():
             r = random.Random(sd); wb = r.random() < 0.3; wa = (r.random() < 0.3 + gain) if r.random() < 0.6 else wb
             w = wa if name == "A" else wb; tile = r.randrange(5) if name == "A" else r.randrange(5)
-            parts.append({"spec": dict(sp), "win": w, "survit": w or r.random() < 0.8, "end": "win" if w else r.choice(["dead", "loss_winner_other", "horizon"]),
+            parts.append({"spec": dict(sp), "win": w, "survit": w or r.random() < (surv if name == "A" else 0.8), "end": "win" if w else r.choice(["dead", "loss_winner_other", "horizon"]),
                           "calcul": dict(PLAN["calcul"][name]), "integrite": {"spawn_acceptee": {"tile": tile}, "code": {"adapter_sha256": "a"}}})
         return {**copy.deepcopy(base), "agent": PLAN["agents"][name], "parties": parts}
 
-    def run(a, b, m=None):
+    MOK = {sd: {"A": "w1", "B": "w1"} for sd in specs}
+
+    def run(a, b, m=MOK):
         try: return verdict(a, b, m)["verdict"]
         except Refus as e: return "REFUS " + str(e)
     ok["succes"] = run(arm("A", 0.2), arm("B", 0)).startswith("A_MEILLEUR")
@@ -219,7 +244,12 @@ def selftest():
     m = {sd: {"A": "w1", "B": "w1"} for sd in specs}; ok["machines_ok"] = run(arm("A", .2), arm("B", 0), m).startswith("A_MEILLEUR")
     m2 = copy.deepcopy(m); m2["bg83000005"]["B"] = "w2"; ok["refus_deux_machines"] = run(arm("A", .2), arm("B", 0), m2).startswith("REFUS")
     m3 = dict(m); del m3["bg83000006"]; ok["refus_machine_absente"] = run(arm("A", .2), arm("B", 0), m3).startswith("REFUS")
-    r = verdict(arm("A", .2), arm("B", 0), {sd: "w1" for sd in specs})["descriptif"]
+    ok["refus_machines_absentes"] = run(arm("A", .2), arm("B", 0), None).startswith("REFUS")
+    ok["refus_machines_format_plat"] = run(arm("A", .2), arm("B", 0), {sd: "w1" for sd in specs}).startswith("REFUS")
+    ok["equivalent"] = run(arm("A", 0.0), arm("B", 0)).startswith("EQUIVALENT_5PTS")
+    ok["equivalent_survie_pire"] = "survie it4 PIRE" in run(arm("A", 0.0, surv=0.4), arm("B", 0))
+    ok["meilleur_mais_survie_pire"] = run(arm("A", 0.2, surv=0.1), arm("B", 0)).startswith("A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE")
+    r = verdict(arm("A", .2), arm("B", 0), MOK)["descriptif"]
     ok["descriptif_complet"] = (sum(r["end_A"].values()) == 1080 and sum(r["end_apparie"].values()) == 1080 and sum(v["n"] for v in r["apparition"].values()) == 1080
                                 and r["phi_victoires"] is not None and r["machines"]["w1"]["n"] == 1080 and sum(c["n"] for c in r["cellules"].values()) == 1080)
     i = {"agent": "teacher5", "horizon": 2500, "parties": [{"spec": {"_seed": s}, "win": False, "survit": True, "end": "dead", "steps": 1, "tick": 2, "tuiles_finales": 3,
@@ -229,6 +259,10 @@ def selftest():
     j = copy.deepcopy(i); j["parties"][1]["tick"] = 9
     try: ident(i, j); ok["ident_refus"] = False
     except Refus: ok["ident_refus"] = True
+    i100 = copy.deepcopy(i)
+    for g, sd in zip(i100["parties"], AMEND1["identite_100_bots"]["graines"]): g["spec"]["_seed"] = sd
+    try: ok["ident_100_ok"] = ident(i100, copy.deepcopy(i100))["identite"] == "OK"
+    except Refus: ok["ident_100_ok"] = False
     j = copy.deepcopy(i); j["parties"][0]["calcul"] = {"device": "cuda:0"}
     try: ident(i, j); ok["ident_refus_cuda"] = False
     except Refus: ok["ident_refus_cuda"] = True

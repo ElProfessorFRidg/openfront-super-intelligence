@@ -2308,3 +2308,19 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
   - MSI rapporte `slots: 2` ; le coordinateur affiche encore 1 emplacement effectif. À vérifier.
   - Ce réglage ne touche ni les graines, ni la machine des paquets, ni l'analyse.
 - **Réseau** : coupures intermittentes du proxy vers le coordinateur (`ws_closed_mid_exchange`, `Connection reset`) entre 01:20 et 01:35.
+
+## 18/12 02:05 UTC — Notes STR-125, STR-126, STR-127 (D2) : amendement 1
+- **Contexte.** Les notes sont arrivées après le gel et la soumission (01:25). 3 tâches D2 tournaient déjà (p00 A/B, p02 B). **Aucune issue n'a été lue.** Je n'ai pas annulé : relancer gaspillerait du calcul, et les notes ne touchent ni aux graines, ni aux bras, ni à l'exécution. Ce qu'elles mettent en cause, c'est l'interprétation et les contrôles. Tout est corrigé dans l'**amendement 1** de `docs/PREREGISTRATION_D2.md`.
+- **STR-125 : ACCEPTÉE et IMPLÉMENTÉE.**
+  - J'ai recompté E4 témoin sur NorthAmerica : 127/540 victoires = 23,5 %, 469/540 sans mort, au plus 1 637 décisions. Le « ≈ 32 % » du brouillon était faux pour une seule carte. La critique de puissance est juste.
+  - Implémenté : test d'équivalence ±5 pts (IC 90 % de Newcombe apparié) si le McNemar n'est pas significatif. Une survie pire empêche de conclure « it4 bat v5 ».
+  - Option 3 (garder le bloc pour it5) écartée : D2 sert aussi de mesure de départ du profil victoires/survie d'it4.
+- **STR-126 : ACCEPTÉE.**
+  - Horizon 2 500 gardé comme exception écrite, avec justification (§ 4 de l'amendement). Les fins `horizon` sont publiées à part.
+  - Table des machines rendue obligatoire, au format imbriqué seulement, avec 2 nouveaux cas de selftest. Le PLAN gelé ne change pas (de3a6c3e) ; `AMEND1` = a9ac8133…
+  - Selftest de `d2_verdict.py` : **29/29**. Celui de `d2coord.py` : 14/14.
+- **STR-127 : ACCEPTÉE.**
+  - (a) Identité à 100 bots soumise (`d2_ident100`, 4 tâches, priorité 70) et rejouée en local (en cours).
+  - (b) Bruts de l'identité à 20 bots publiés dans `reports/d2/identite/` avec SHA256SUMS.
+  - (c) Version publiée : `release/v34-d2` = 0fabd38ff74059c98a5f4f067936570a46a7cb3b.
+  - (d) L'`eval_big` de la release fait foi pour une réplication.

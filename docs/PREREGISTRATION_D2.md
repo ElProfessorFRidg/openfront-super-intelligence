@@ -69,3 +69,26 @@ Statut : **gelé le 2026-12-18, avant toute partie du bloc 83 M.** L'empreinte d
 2. ~~Test d'identité technique.~~ Fait le 18/12 : identique sur les 3 plateformes.
 3. ~~Générateur de paquets appariés.~~ Fait : `ops/d2/d2coord.py`, selftest 14/14 (génération, contrôles, choix des tentatives, fusion puis verdict).
 4. Gel : empreinte SHA-256 du plan dans le journal, puis soumission. Les tâches D2 passent en priorité devant la collecte DAgger (boucle `keepbusy`).
+
+## Amendement 1 (2026-12-18 ~02:00 UTC, exécution commencée, AUCUNE issue lue ; réponse à STR-125, STR-126, STR-127)
+Constat : à la soumission (01:25), 3 tâches D2 tournaient déjà quand les notes ont été lues. Je n'ai lu aucune issue du bloc 83 M ; seuls les statuts sont suivis. Le `PLAN` gelé (de3a6c3e…) **ne change pas** : graines, bras, horizon, paquets et test primaire restent les mêmes. Cet amendement précise l'**interprétation** et durcit deux contrôles. Il a sa propre empreinte : `AMEND1` de `d2_verdict.py` = **a9ac81336b1d4a40c32111f9a9e53164660174db66ce5987f4c2197566b0cbd6**.
+1. **Correction du § 1 (STR-125).** v5 sur NorthAmerica seule (bruts E4, `reports/e4/ctrl.json`, recompté le 18/12) : 127/540 = **23,5 %** de victoires, 469/540 = 86,9 % sans mort, au plus 1 637 décisions. Le « ≈ 32 % » mêlait NorthAmerica et Europe.
+   - L'écart attendu avec it4 (24,4 % dans D1, autre bloc) est donc proche de 0. La puissance de la supériorité à 1 080 paires est d'environ 7 % pour +0,8 pt.
+   - Réserve : ce témoin E4 est v5 via `e2_eval` (`e2_mode none`), et non `teacher5` via `eval_big`. Je n'ai pas vérifié qu'ils jouent pareil.
+2. **Équivalence sur les victoires (STR-125, option 1).** Le McNemar bilatéral reste le test primaire. S'il n'est **pas** significatif, les victoires sont dites **ÉQUIVALENTES à ±5 pts** quand l'IC 90 % de Newcombe apparié est entièrement dans ]−5 ; +5[ (TOST α = 0,05). Sinon : **NON CONCLUANT**. Un « NON CONFIRMÉ » ne s'écrit plus.
+3. **Règle de décision avec la survie (STR-125).** Survie : test secondaire, Holm, inchangé.
+   - Si la survie d'it4 est **significativement pire**, it4 **ne bat pas** v5, quel que soit le résultat des victoires. Classes : `A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE`, ou `ÉQUIVALENT_5PTS ; survie it4 PIRE`.
+   - **A_MEILLEUR** compte pour « battre v5 » seulement sans survie pire.
+4. **Horizon (STR-126).** 2 500 est **gardé, comme exception écrite** à la directive STR-098/119 (plafond 6 000) :
+   - comparabilité avec D1 ;
+   - test d'identité joué à 2 500 ;
+   - parties en cours lancées à 2 500 ;
+   - aucune partie mesurée au-delà de 1 652 décisions (it4, D1) ni de 1 637 (v5, E4).
+   Les fins `horizon` sont publiées à part. S'il y en a une seule, elle est signalée dans le verdict comme limite.
+5. **Machines (STR-126).** La table est **obligatoire**. Seul le format `{graine: {"A": worker, "B": worker}}` est accepté : REFUS si elle est absente, au format plat, ou si A ≠ B. `d2coord.py merge` la construit à partir de `lease_worker`, pour chaque bras.
+6. **Identité à 100 bots (STR-127 a).** Graines techniques bg99990003-04, NorthAmerica 100 bots, horizon 2500, cpu. Chaque bras est joué sur cloud-principal, sur MSI (expérience `d2_ident100`) et dans le pipeline local. Les issues doivent être identiques.
+   - En cas de différence, la copie canonique « code = dépôt local » n'est **pas** retenue pour la cellule 100 bots : l'identité devient `code_workers`, et le verdict le signale.
+7. **Provenance (STR-127 b, c, d).**
+   - Les bruts des tests d'identité sont publiés dans `reports/d2/identite/` avec `SHA256SUMS`.
+   - La version qui joue D2 est poussée sur `release/v34-d2` : commit **0fabd38ff74059c98a5f4f067936570a46a7cb3b**.
+   - **L'`eval_big` qui fait foi pour une réplication est celui de ce commit** : il écrit `calcul`. Celui de `main-vl3jm6` ne l'écrit pas encore.
