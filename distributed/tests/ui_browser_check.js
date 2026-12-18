@@ -47,12 +47,18 @@ const shots = process.env.OFSI_SHOTS || '.';
     await p.waitForSelector('#atn .card-h', { timeout: 5000 }); console.log('tournaments section:', (await p.innerText('#atn')).includes('Duels et tournois') ? 'ok' : 'MISSING');
     await p.screenshot({ path: shots + '/arena_replay.png' }); }
   await p.evaluate(() => location.hash = '#/admin'); await sleep(800); console.log('admin tabs:', await p.locator('#at button').count());
-  // fusion des tableaux de bord : interventions (acquittement unitaire), experiences (priorite/annulation), machine (renommer, canari), tache (version du code)
-  await p.click('#at [data-t=attention]');   // refonte : la page d'accès s'ouvre sur Jetons, les éléments à traiter sont dans leur segment
-  await p.waitForSelector('#av [data-do=ack1]', { timeout: 8000 }); const nAtt = await p.locator('#av [data-do=ack1]').count(); await p.click('#av [data-do=ack1] >> nth=0'); await sleep(1200);
-  console.log('attention ack1:', nAtt >= 1 && (await p.locator('#av [data-do=ack1]').count()) === nAtt - 1 ? 'ok' : 'KO ' + nAtt);
-  await p.click('#at [data-t=experiments]'); await p.waitForSelector('#av [data-do=eprio]'); await p.click('#av [data-do=eprio] >> nth=0'); await p.fill('#ep input[name=p]', '42'); await p.click('#ep button[type=submit]'); await sleep(1200);
-  console.log('experiment priority:', (await p.evaluate(() => fetch('/api/v1/status', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()))).experiments.some(e => e.priority === 42) ? 'ok' : 'KO');
+  // « à traiter » vit à l'Accueil (verdict = badge de la barre), la priorité d'expérience dans la fiche d'expérience
+  const sapi = path => p.evaluate(path => fetch(path, { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()), path);
+  await p.evaluate(() => location.hash = '#/accueil'); await p.waitForSelector('.verdict', { timeout: 9000 }); await sleep(1500); console.log('DBG', await p.innerText('#hv'), '|', (await p.innerText('#ht')).slice(0,300), JSON.stringify(await sapi('/api/v1/alerts')).slice(0,400), JSON.stringify((await sapi('/api/v1/events?attention=1&limit=50')).map(e=>[e.type,e.acked])));
+  const vN = async () => +(await p.innerText('.verdict .n')), badgeN = async () => +((await p.locator('#nav [data-n=accueil]').innerText()) || 0);
+  const n0 = await vN(); console.log('home verdict equals bar badge:', n0 >= 1 && n0 === await badgeN() ? 'ok' : 'KO ' + n0 + ' / ' + await badgeN());
+  const ackBefore = (await sapi('/api/v1/events?attention=1&limit=500')).filter(e => !e.acked).length;
+  await p.click('.todo[data-key^="ev:"] [data-do=more] >> nth=0'); await p.click('.menu >> text=Classer'); await sleep(1500);
+  const n1 = await vN(), ackAfter = (await sapi('/api/v1/events?attention=1&limit=500')).filter(e => !e.acked).length;
+  console.log('attention ack1:', n1 === n0 - 1 && ackAfter === ackBefore - 1 && n1 === await badgeN() ? 'ok' : `KO verdict ${n0}->${n1}, événements ${ackBefore}->${ackAfter}`);
+  await p.evaluate(() => location.hash = '#/experiences'); await p.waitForSelector('[data-xp]', { timeout: 8000 }); await p.click('[data-xp] >> nth=0'); await p.waitForSelector('.drawer [data-do=priority]'); await p.click('.drawer [data-do=priority]');
+  await p.fill('input[name=priority]', '42'); await p.click('#xpr button[type=submit]'); await sleep(1200);
+  console.log('experiment priority:', (await sapi('/api/v1/status')).experiments.some(e => e.priority === 42) ? 'ok' : 'KO'); await p.keyboard.press('Escape'); await sleep(300);
   await p.evaluate(() => location.hash = '#/machines'); await p.waitForSelector('#au:not([hidden])', { timeout: 8000 }); console.log('agent card:', (await p.innerText('#au')).includes('Mises à jour du worker') ? 'ok' : 'KO'); await p.waitForSelector('.pc [data-act=pc-menu]'); await p.click('.pc [data-act=pc-menu] >> nth=0'); await p.click('text=Renommer…'); await p.fill('#rn input[name=name]', 'PC-renommé'); await p.click('#rn button[type=submit]'); await sleep(1200);
   console.log('machine renamed:', (await p.innerText('#fl')).includes('PC-renommé') ? 'ok' : 'KO');
   await p.click('.pc [data-act=pc-menu] >> nth=0'); await p.click('text=Recevoir les versions en essai'); await p.click('.dlg button.pri, dialog button.pri, [role=dialog] button.pri >> nth=0').catch(() => { }); await sleep(1000);

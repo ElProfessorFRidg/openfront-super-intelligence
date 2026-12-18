@@ -1,6 +1,6 @@
 /* « À traiter » : source unique des éléments qui demandent une décision. L'accueil les affiche, le badge du dock et l'état de la coque les comptent.
    Composition (architecture §3.2) : une entrée par tâche échouée des dernières 24 h, alertes serveur hors échecs (titres recomposés ici), versions en essai ou à approuver.
-   API : todoItems() · todoCount() · subscribeTodo(fn) · refreshTodo() · actions : retryTask, approveVersion, classer, reporter, classerTout · isAcked(clé, début).
+   API : todoItems() · todoCount() · subscribeTodo(fn) · refreshTodo() · actions : retryTask, classer, reporter, classerTout · isAcked(clé, début).
    Classement : événement d'attention -> POST /api/v1/events/ack ; sinon (et en plus, pour qu'un élément qui reste visible côté serveur disparaisse) classement local `ofsi-ack`
    au schéma versionné { v: 2, items: { clé: { t, début } } } : t = fin du report en secondes (0 = classé jusqu'à une nouvelle occurrence), début = date de début de l'élément
    (un élément dont le début est plus récent réapparaît). L'ancien format { clé: date de fin de report } est relu et converti, jamais effacé. */
@@ -149,5 +149,4 @@ export async function retryTask(id, placement) {
   failed = failed.filter(x => x.id !== id); recompute(true);
   ackServer(e => e.type === 'task_failed' && e.task_id === id).catch(() => { });
 }
-export async function approveVersion(id) { await api('/api/v1/versions/' + encodeURIComponent(id) + '/control', { action: 'approve' }) }
 armTimer();

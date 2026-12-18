@@ -6,9 +6,10 @@ import { STATUS, STATUS_GLYPH, pcState } from '../labels.js';
 import { machineCard, empty, progressOf, fmtMetric } from './shared.js';
 import { slideConfirm, menu, confirmDialog } from '../ui.js';
 import { openTask } from './tasks.js';
-import { openMachine } from './machines.js';
+import { openMachine, repairRuntime, engineBroken } from './machines.js';
+import { approveVersionSheet } from './versions.js';
 import { taskControl, placementDialog, addMachine, refreshAll } from '../operator.js';
-import { todoItems, subscribeTodo, refreshTodo, retryTask, approveVersion, classer, reporter, classerTout } from '../todo.js';
+import { todoItems, subscribeTodo, refreshTodo, retryTask, classer, reporter, classerTout } from '../todo.js';
 
 const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 5 ? 'à l’instant' : s < 90 ? `il y a ${Math.round(s)} s` : s < 5400 ? `il y a ${Math.round(s / 60)} min` : s < 129600 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j` };
@@ -68,17 +69,19 @@ export function mount(root) {
     else if (it.kind === 'machine') primary = `<button class="btn" data-do="open" data-key="${k}" data-k="p-${k}">Voir la machine</button>`;
     else if (it.kind === 'version') primary = rd() ? `<a class="btn" href="#/versions" data-k="p-${k}">Voir la version</a>` : `<span class="hm-slide admin-only" data-slide-for="${k}"></span>`;
     else primary = `<a class="btn" href="${esc(it.href || '#/journaux')}" data-k="p-${k}">${esc(it.label || 'Voir')}</a>`;
+    const wk = it.kind === 'task' && !rd() && it.workerId ? (state.status?.workers || []).find(x => x.id === it.workerId) : null;
+    const fix = wk && engineBroken(wk) ? `<button class="btn sm hm-fix admin-only" data-do="fix-engine" data-wid="${esc(wk.id)}" data-k="fx-${k}" ${off_ ? 'disabled' : ''}>${icon('tool').s}Réparer le moteur de ${esc(wk.name)}</button>` : '';
     return `<article class="card todo" data-key="${k}" data-sev="${it.sev}"><div class="c-head"><span class="pst ${it.pst}">${glyph(it.glyph).s}</span><div class="c-ht"><div class="c-tr"><button class="c-title" data-do="open" data-key="${k}" data-k="t-${k}">${title}</button>${time ? `<span class="c-time">${esc(time)}</span>` : ''}</div>`
       + `<p class="c-st">${stw}${it.meta ? `<span>${esc(it.meta)}</span>` : ''}</p></div></div>`
       + (it.cause ? `<p class="cause${it.kind === 'task' ? ' cause-fail' : ''}">${esc(it.cause)}</p>` : '')
-      + (err ? `<p class="hm-err" role="alert">${glyph('failed').s}<span>${esc(err)}</span></p>` : '')
+      + fix + (err ? `<p class="hm-err" role="alert">${glyph('failed').s}<span>${esc(err)}</span></p>` : '')
       + `<div class="acts">${primary}<button class="hm-rbtn" data-do="more" data-key="${k}" data-k="m-${k}" aria-haspopup="menu" aria-label="Autres actions : ${esc(it.title)}">${icon('more').s}</button></div></article>`;
   }
   function mountSliders() {
     q('#ht').querySelectorAll('[data-slide-for]').forEach(el => {
       const it = items.find(i => i.key === el.dataset.slideFor); if (!it) return;
       const s = slideConfirm({ label: 'Glisser pour approuver', ariaLabel: `Approuver ${it.title}`, disabled: off, onConfirm: async () => {
-        try { await approveVersion(it.versionId); toast(`Version ${it.title} approuvée.`, 'ok'); refreshAll() } catch (e) { toast(e.message, 'err') }
+        const v = (state.status?.versions || []).find(x => x.id === it.versionId); if (v) await approveVersionSheet(v)   // la même fiche de confirmation que dans Versions : jamais d'approbation directe
       } }); el.replaceWith(s);
     });
   }
@@ -155,7 +158,8 @@ export function mount(root) {
     if (nq) {
       const names = queue.slice(0, 2).map(t => t.name).filter(Boolean), more = nq - names.length, reasons = [...(S.waiting || []), ...(S.blocked || [])].map(x => x.reason).filter(Boolean);
       const sub = reasons[0] ? reasons[0] : names.length ? names.join(', ') + (more > 0 ? ` et ${more > 1 ? more + ' autres' : '1 autre'}` : '') : '';
-      html += `<a class="card hm-q" href="#/taches?g=ready" data-k="q-link"><span class="pst p-neutral">${glyph('queue').s}</span><span class="mr-t"><b>${nq} en file</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>${icon('chev', 'chev').s}</a>`;
+      const raisonMoteur = /moteur/i.test(reasons.join(' ')), eng = session.write ? S.workers.find(w => w.online && engineBroken(w) && (raisonMoteur || /moteur/i.test(w.idle_reason || ''))) : null;   // le serveur donne le moteur comme raison d'attente : la machine concernée est lue dans ses données, pas devinée
+      html += `<a class="card hm-q" href="#/taches?g=ready" data-k="q-link"><span class="pst p-neutral">${glyph('queue').s}</span><span class="mr-t"><b>${nq} en file</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>${icon('chev', 'chev').s}</a>` + (eng ? `<button class="btn sm hm-fix admin-only" data-do="fix-engine" data-wid="${esc(eng.id)}" data-k="fx-queue">${icon('tool').s}Réparer le moteur de ${esc(eng.name)}</button>` : '');
     }
     paint(q('#hr'), html ? `<div class="sec-h"><h2>En cours</h2></div>${html}` : '');
     loadFeat(a); loadQueue(nq);
@@ -185,6 +189,7 @@ export function mount(root) {
     if (d === 'todo-menu') return todoMenu(b);
     if (d === 'expand') { expanded = true; return drawTodo(true) } if (d === 'fold') { expanded = false; return drawTodo(true) }
     if (d === 'add-machine') return addMachine();
+    if (d === 'fix-engine') return repairRuntime(b.dataset.wid);
     const id = b.dataset.id;
     if (d === 't-open') return openTask(id);
     if (d === 't-metrics') return openTab(id, 'metrics'); if (d === 't-logs') return openTab(id, 'logs');

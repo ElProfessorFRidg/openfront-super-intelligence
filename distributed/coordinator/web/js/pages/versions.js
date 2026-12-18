@@ -13,6 +13,26 @@ const short = id => String(id).slice(0, 8);
 const TEST = { succeeded: 'réussi', failed: 'échoué', running: 'en cours', leased: 'en cours', ready: 'en file', waiting: 'en file', cancelled: 'annulé' };
 const FAM = { ok: '', err: 'w-fail', warn: 'w-warn', info: '', '': '' };
 
+/* Fiche d'approbation (empreinte, date, essai, auto-test, conséquence) : la même depuis Versions et depuis l'Accueil (« À traiter »).
+   `ctx` peut fournir tasks/vers déjà chargés ; sinon ils sont lus ici. Résout à vrai si la version a été approuvée. */
+export async function approveVersionSheet(v, ctx = {}) {
+  const tasks = ctx.tasks || await api('/api/v1/tasks?limit=500').catch(() => []), vers = ctx.vers || state.status?.versions || [];
+  const control = async () => { try { await api(`/api/v1/versions/${v.id}/control`, { action: 'approve' }); toast('Version approuvée.', 'ok'); if (ctx.after) await ctx.after(); else window.dispatchEvent(new CustomEvent('ofsi:refresh')) } catch (x) { toast(x.message, 'err') } };
+  const canaryNames = () => (state.status?.workers || []).filter(w => w.canary).map(w => w.name);
+  const usage = id => tasks.filter(t => (t.resolved?.version || t.version) === id).length;
+  const selftest = id => tasks.find(t => t.id === 'selftest_' + id);
+  return new Promise(res => {
+    const names = canaryNames(), st = selftest(v.id), cur = vers.filter(x => x.status === 'approved' && x.id !== v.id).sort((a, b) => b.created - a.created)[0], n = usage(v.id);
+    const rows = [['Empreinte', h`<span class="mono">${short(v.id)}</span>`], ['Déposée', h`<span class="mono">${when(v.created)}</span>`],
+      ['Bundle', h`<span class="mono">${String(v.bundle_sha || v.manifest?.bundle_sha256 || '').slice(0, 12) || '—'}</span>`],
+      ['Essai', names.length ? h`Sur ${names.join(', ')}` : 'Aucune machine en essai'], ['Auto-test', st ? (TEST[st.status] || st.status) : 'aucun'],
+      ...(n ? [['Tâches', String(n)]] : []), ...(cur ? [['Approuvée actuellement', h`<span class="mono">${short(cur.id)}</span>`]] : [])];
+    const d = dialog({ title: 'Approuver ' + short(v.id), body: String(h`<dl class="facts mo-kv">${rows.map(([k, x]) => h`<dt>${k}</dt><dd>${x}</dd>`)}</dl><p class="mo-conseq">Toutes les machines pourront exécuter cette version à leur prochaine tâche, y compris celles qui ne reçoivent pas les versions en essai.</p>`),
+      footer: `<button class="btn pri" data-yes>${icon('check').s}Approuver ${esc(short(v.id))}</button><button class="btn" data-no>Fermer</button>` });
+    let done = false; const fin = async yes => { if (done) return; done = true; d.close(); if (yes) await control(); res(yes) };
+    d.el.querySelector('[data-yes]').onclick = () => fin(true); d.el.querySelector('[data-no]').onclick = () => fin(false); d.onClose = () => { if (!done) { done = true; res(false) } };
+  });
+}
 export function mount(root) {
   root.innerHTML = `<div class="mo-w"><div class="mo-stack"><table class="mo-tab" aria-label="Versions"><tbody id="vb"></tbody></table></div><section class="mo-zone admin-only" id="vz" hidden><h2 class="mo-sec">Zone dangereuse</h2><div class="card cr-list" id="vzl"></div></section>
   <h2 class="mo-sec">Agents des machines</h2><div class="card cr-list" id="va"></div>
@@ -73,19 +93,7 @@ export function mount(root) {
   }
   /* ----- actions : jamais sans confirmation ----- */
   async function control(v, action, ok) { try { await api(`/api/v1/versions/${v.id}/control`, { action }); toast(ok, 'ok'); await load() } catch (x) { toast(x.message, 'err') } }
-  function approveSheet(v) {
-    return new Promise(res => {
-      const names = canaryNames(), st = selftest(v.id), cur = vers.filter(x => x.status === 'approved' && x.id !== v.id).sort((a, b) => b.created - a.created)[0], n = usage(v.id);
-      const rows = [['Empreinte', h`<span class="mono">${short(v.id)}</span>`], ['Déposée', h`<span class="mono">${when(v.created)}</span>`],
-        ['Bundle', h`<span class="mono">${String(v.bundle_sha || v.manifest?.bundle_sha256 || '').slice(0, 12) || '—'}</span>`],
-        ['Essai', names.length ? h`Sur ${names.join(', ')}` : 'Aucune machine en essai'], ['Auto-test', st ? (TEST[st.status] || st.status) : 'aucun'],
-        ...(n ? [['Tâches', String(n)]] : []), ...(cur ? [['Approuvée actuellement', h`<span class="mono">${short(cur.id)}</span>`]] : [])];
-      const d = dialog({ title: 'Approuver ' + short(v.id), body: String(h`<dl class="facts mo-kv">${rows.map(([k, x]) => h`<dt>${k}</dt><dd>${x}</dd>`)}</dl><p class="mo-conseq">Toutes les machines pourront exécuter cette version à leur prochaine tâche, y compris celles qui ne reçoivent pas les versions en essai.</p>`),
-        footer: `<button class="btn pri" data-yes>${icon('check').s}Approuver ${esc(short(v.id))}</button><button class="btn" data-no>Fermer</button>` });
-      let done = false; const fin = async yes => { if (done) return; done = true; d.close(); if (yes) await control(v, 'approve', 'Version approuvée.'); res(yes) };
-      d.el.querySelector('[data-yes]').onclick = () => fin(true); d.el.querySelector('[data-no]').onclick = () => fin(false); d.onClose = () => { if (!done) { done = true; res(false) } };
-    });
-  }
+  const approveSheet = v => approveVersionSheet(v, { tasks, vers, after: load });
   async function trial(v) { if (await confirmDialog({ title: 'Mettre ' + short(v.id) + ' en essai ?', text: 'Seules les machines qui reçoivent les versions en essai pourront encore l’exécuter.', ok: 'Mettre en essai' })) control(v, 'canary', 'Version mise en essai.') }
   async function revoke(v) { if (await confirmDialog({ title: 'Révoquer ' + short(v.id) + ' ?', text: 'Plus aucune machine n’exécutera cette version. Les tâches qui la demandent restent bloquées tant qu’une autre n’est pas choisie.', ok: 'Révoquer ' + short(v.id), danger: true })) control(v, 'revoke', 'Version révoquée.') }
   function details(v) {

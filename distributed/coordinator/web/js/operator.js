@@ -56,14 +56,16 @@ export async function workerControl(action, id) {
     if (!(await ask({ title: (on ? 'Recevoir' : 'Ne plus recevoir') + ' les versions en essai · ' + w.name, text: on ? 'Ce PC pourra exécuter les versions du code encore en essai (non approuvées) et leur auto-test. À réserver à un PC de confiance.' : 'Ce PC n’exécutera plus que des versions approuvées.', ok: on ? 'Activer' : 'Désactiver' }))) return;
     try { await api(base, { action: 'canary', value: on }); toast('Versions en essai ' + (on ? 'activées' : 'désactivées') + ' · ' + w.name, 'ok'); refreshAll() } catch (e) { toast(e.message, 'err') } return;
   }
+  if (action === 'pc-pause' || action === 'pc-resume') {   // une seule logique de pause (machine libre : sans confirmation, avec « Annuler » ; occupée : confirmation qui nomme la tâche), celle de Machines
+    if ((action === 'pc-pause') === !!w.paused) return;
+    const { toggleReceive } = await import('./pages/machines.js'); return toggleReceive(id);
+  }
   const ops = {
     'pc-stop': ['Arrêter le worker', 'Le worker s’arrête à sa prochaine connexion (au plus ~20 s). Sa tâche est remise en file et reprend depuis un point de reprise. Un worker arrêté ne peut PAS être relancé à distance : il repartira au prochain démarrage de Windows si le démarrage automatique est actif, ou via START_WORKER.bat. Pour libérer le PC en pouvant le reprendre d’ici, utilisez plutôt « Mettre en pause ».', 'stop', true],
     'pc-restart': ['Redémarrer le worker', 'Le worker s’arrête proprement (tâche en cours remise en file avec son point de reprise) puis son lanceur le relance après ~30 s. Fonctionne si le worker a été lancé par START_WORKER.bat, par le démarrage automatique ou par le service.', 'restart', false],
     'pc-as-on': ['Activer le démarrage automatique', 'Le worker crée la tâche de démarrage sur le PC (tous les utilisateurs, avant toute ouverture de session) s’il tourne en administrateur ; sinon seulement pour son compte. La demande est durable : elle s’applique dès que le PC est en ligne.', 'autostart_on', false],
     'pc-as-off': ['Désactiver le démarrage automatique', 'Le worker supprime la tâche de démarrage ; il continue de tourner jusqu’à son arrêt et ne repartira pas au prochain démarrage de Windows. Réactivable ici tant qu’il est en ligne.', 'autostart_off', false],
     'pc-as-cancel': ['Annuler la demande de démarrage automatique', 'La demande en attente est retirée ; rien ne change sur le PC.', 'autostart_cancel', false],
-    'pc-pause': ['Mettre ce PC en pause', 'Le PC ne prend plus de nouvelle tâche ; sa tâche en cours est remise en file après l’arrêt propre du calcul.', 'pause', false],
-    'pc-resume': ['Reprendre sur ce PC', 'Le PC reprendra les tâches compatibles dès que le worker est connecté.', 'resume', false],
     'pc-revoke': ['Révoquer ce PC', w.name + ' ne pourra plus se connecter et ses tâches sont remises en file. Vous pourrez le réautoriser dans Machines, section Révoquées.', 'revoke', true],
   };
   const [title, text, cmd, danger] = ops[action];
@@ -235,11 +237,8 @@ export async function createTask(workerId = '', opts = {}) {
   preview(false);
   requestAnimationFrame(() => requestAnimationFrame(() => $q('#sc [aria-checked=true]')?.focus({ preventScroll: true })));   // pas de clavier qui s'ouvre tout seul sur iPhone
 }
-/* ---------- enrôlement ---------- */
-export async function addMachine() {
-  const { d, f, st } = formSheet({ title: 'Ajouter un ordinateur', id: 'en', ok: 'Créer le code', body: `<label class="f">Nom de l’ordinateur<input name="label" maxlength="80" placeholder="PC du salon" required autofocus autocomplete="off"></label>` });
-  f.onsubmit = async e => { e.preventDefault(); try { const r = await api('/api/v1/enroll-tokens', { label: f.label.value }); d.close(); showEnroll(r.enroll_token); refreshAll() } catch (x) { st.textContent = x.message; st.className = 'err' } };
-}
+/* ---------- enrôlement : un seul flux, celui de Machines (2 étapes) ; import dynamique pour éviter le cycle machines.js ↔ operator.js ---------- */
+export async function addMachine() { (await import('./pages/machines.js')).addComputer() }
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return s => { let c = 0xFFFFFFFF; for (let i = 0; i < s.length; i++) c = t[(c ^ s.charCodeAt(i)) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 } })();
 /* Code de connexion : meme algorithme que distributed/common/connect_code.py (teste) : OFSI1-<base64url(JSON compact)>-<crc32> */
 export function connectCode(url, token, key = '', releases = '') {
@@ -247,12 +246,4 @@ export function connectCode(url, token, key = '', releases = '') {
   const body = btoa(JSON.stringify(d).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return 'OFSI1-' + body + '-' + CRC(body).toString(16).padStart(8, '0');
 }
-export function showEnroll(token) {
-  const c = state.console || {}, url = c.public_url || location.origin, code = connectCode(url, token, c.signing_pubkey || '', c.releases_url || '');
-  const d = dialog({ title: 'Brancher un ordinateur', body: `<p>Sur le PC, lancez <b>OFSI-Setup</b> et collez ce code de connexion.</p>
-    <label class="f">Code de connexion<textarea readonly id="ec" rows="3" class="tk-code" onfocus="this.select()">${esc(code)}</textarea></label>
-    <p class="sub">Ce code contient un jeton d’ajout : transmettez-le comme un mot de passe.</p>
-    <details><summary>Valeurs séparées et ligne de commande</summary><label class="f">Adresse du coordinateur<input readonly value="${esc(url)}" onfocus="this.select()"></label><label class="f">Jeton d’ajout<input readonly value="${esc(token)}" onfocus="this.select()"></label><pre class="json">OFSI-Setup setup --code ${esc(code)} --yes
-OFSI-Worker start</pre></details>`, footer: `<button class="btn" id="cn">Copier le nom d’EXE</button><button class="btn pri" id="cc">Copier le code</button>` });
-  d.el.querySelector('#cc').onclick = () => copy(code, 'Code copié.'); d.el.querySelector('#cn').onclick = () => copy('OFSI-Setup_' + code + '.exe', 'Nom d’EXE copié.');
-}
+export async function showEnroll(token, label = '') { (await import('./pages/machines.js')).showCode(token, label, false) }

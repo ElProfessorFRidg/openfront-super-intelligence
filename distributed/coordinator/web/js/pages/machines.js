@@ -34,12 +34,14 @@ export async function toggleReceive(id) {
   try {
     if (w.paused) { await ctl(id, { action: 'resume' }); toast(w.name + ' reprend les tâches.', 'ok'); refreshAll(); return }
     if (w.task && !(await ask({ title: 'Mettre ' + w.name + ' en pause', text: taskText(w) + ' s’arrête à son prochain point de reprise, puis retourne en file.', ok: 'Mettre en pause' }))) return;
-    await ctl(id, { action: 'pause' }); toast(w.name + ' est en pause.', 'ok'); refreshAll();
+    await ctl(id, { action: 'pause' }); toast(w.name + ' est en pause.', 'ok', { label: 'Annuler', run: async () => { try { await ctl(id, { action: 'resume' }); toast(w.name + ' reprend les tâches.', 'ok'); refreshAll() } catch (e) { toast(e.message, 'err') } } }); refreshAll();
   } catch (e) { toast(e.message, 'err') }
 }
 
 /* ---------- menu « … » ---------- */
 const enginePresent = w => { const r = w.system?.runtime; return r ? !!r.present : !!w.hw?.engine };
+/* Moteur absent ou en échec : la même lecture que la fiche machine (données rapportées par la machine), utilisée aussi par l'Accueil pour proposer « Réparer le moteur ». */
+export const engineBroken = w => { const st = runtimeState(w); return !st.active && (!enginePresent(w) || st.k === 'err') };
 export function engineLabel(w) { const st = runtimeState(w); return st.active ? 'Suivre l’installation' : !enginePresent(w) ? 'Installer le moteur' : st.k === 'ok' || !w.system?.runtime ? 'Réinstaller le moteur' : 'Réparer le moteur' }
 export function pcMenu(anchor, id) {
   const w = wOf(id); if (!w) return;
@@ -142,9 +144,10 @@ export function addComputer() {
     try { const r = await api('/api/v1/enroll-tokens', { label }); d.close(); showCode(r.enroll_token, label); refreshAll() } catch (x) { st.textContent = x.message; st.hidden = false; b.disabled = false }
   };
 }
-function showCode(token, label) {
+/* Feuille du code : étape 2 de l'ajout ; `step` à faux pour « Afficher » un jeton existant (Accès et jetons). */
+export function showCode(token, label, step = true) {
   const c = state.console || {}, url = c.public_url || location.origin, code = connectCode(url, token, c.signing_pubkey || '', c.releases_url || ''), canShare = typeof navigator.share === 'function';
-  const d = dialog({ title: 'Ajouter un ordinateur', body: `<p class="sub mc-step-n">Étape 2 sur 2 · ${esc(label)}</p>
+  const d = dialog({ title: step ? 'Ajouter un ordinateur' : 'Code de connexion', body: `<p class="sub mc-step-n">${step ? 'Étape 2 sur 2 · ' : ''}${esc(label || '')}</p>
     <label class="f">Code de connexion<textarea readonly id="ec" rows="3" class="mc-code">${esc(code)}</textarea></label>
     <p>Sur l’ordinateur, lancez OFSI-Setup puis collez ce code.</p>
     ${c.releases_url ? `<a class="cr-row mc-dl" href="${esc(c.releases_url)}" target="_blank" rel="noopener"><span class="cr-i">${icon('down').s}</span><span>OFSI-Setup pour Windows</span>${icon('chev', 'chev').s}</a>` : ''}

@@ -100,10 +100,14 @@ const GL = {
 export const glyph = (n, cls = '') => raw(`<svg class="glyph ${cls}" viewBox="0 0 16 16" aria-hidden="true">${GL[n] || GL.pending}</svg>`);
 /* Pluriel francais : plural(2, 'tâche') -> « 2 tâches » ; plural(1, 'cheval', 'chevaux'). */
 export const plural = (n, one, many) => `${n} ${n > 1 ? (many || one + 's') : one}`;
-export function toast(msg, kind = '') {
+/* Message bref ; `action` = { label, run } ajoute un bouton (ex. « Annuler » après une pause) et allonge la durée d'affichage. */
+export function toast(msg, kind = '', action = null) {
   const box = $('#toasts'); if (!box) return;
-  const el = document.createElement('div'); el.className = 'toast ' + kind; el.setAttribute('role', kind === 'err' ? 'alert' : 'status'); el.textContent = msg; box.append(el);
-  setTimeout(() => el.remove(), kind === 'err' ? 7000 : 4200);
+  const el = document.createElement('div'); el.className = 'toast ' + kind; el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  const t = document.createElement('span'); t.textContent = msg; el.append(t);
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label; b.onclick = () => { el.remove(); action.run() }; el.append(b) }
+  box.append(el);
+  setTimeout(() => el.remove(), kind === 'err' ? 7000 : action ? 8000 : 4200);
 }
 export async function copy(text, msg = 'Copié.') {
   try { await navigator.clipboard.writeText(text); toast(msg, 'ok') } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); try { document.execCommand('copy'); toast(msg, 'ok') } catch { prompt('Copier :', text) } a.remove() }

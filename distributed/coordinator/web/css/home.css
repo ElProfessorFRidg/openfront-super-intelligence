@@ -153,3 +153,8 @@
 .hm-none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px; text-align: center; color: var(--mu); }
 .hm-none .ico { width: 30px; height: 30px; opacity: .6; }
 @media (min-width: 1200px) { .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Réparer le moteur depuis une carte d'échec ou la ligne « en file » : bouton secondaire pleine largeur, cible ≥ 44 px */
+.hm-fix { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 10px; }
+.hm-fix .ico, .hm-fix svg { width: 18px; height: 18px; }
+.hm-q + .hm-fix { margin: -4px 0 12px; }

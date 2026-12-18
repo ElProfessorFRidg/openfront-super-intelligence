@@ -38,13 +38,6 @@ export function runtimeState(w) {
 }
 const AS_SHORT = { task: 'activé (tous utilisateurs)', user: 'activé (ce compte)', none: 'désactivé' };
 export function autostartShort(w) { const a = (w.autostart && w.autostart.mode ? w.autostart : w.system?.autostart) || {}, m = a.mode, d = a.detail ? ' : ' + String(a.detail).slice(0, 80) : ''; return AS_SHORT[m] ? AS_SHORT[m] + d : (m === 'unsupported' ? 'non pris en charge' + (d || ' (hors Windows)') : m === 'error' ? 'erreur' + d : 'inconnu') }
-function runtimeLines(w) {
-  const st = runtimeState(w), r = w.system?.runtime, lm = { service: 'service', tache: 'tâche planifiée / unité', console: 'console' }[w.system?.launch] || '';
-  return h`<div class="rt-lines" data-rt="${w.id}"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:baseline"><span class="dim">Moteur :</span> <span class="${st.k}" data-rt-state>${st.label}</span>
-    <span style="margin-left:auto"></span>${!r && !st.active ? h`<span class="sub" title="L’installation à distance demande l’agent 1.8 ou plus récent">agent trop ancien : relancez OFSI-Setup sur le PC</span>` : h`<button class="btn sm admin-only" data-act="rt" data-id="${w.id}" data-k="rt-${w.id}">${st.active ? 'Suivre l’installation' : r?.present ? 'Réparer' : 'Installer le moteur'}</button>`}</div>
-    ${st.detail ? h`<div class="sub mono" style="overflow-wrap:anywhere">${st.detail.slice(0, 160)}</div>` : ''}
-    <div class="sub">Démarrage auto : ${autostartShort(w)}${lm ? ' · lancé en ' + lm : ''}</div>${perfLine(w)}</div>`;
-}
 /* debit de parties (ext_gph) : parties terminees sur 60 min (gph), sur 15 min x 4, depuis minuit (Paris), en parallele maintenant */
 const fr1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('fr-FR');
 export function gamesLine(w) {
@@ -54,7 +47,7 @@ export function gamesLine(w) {
 }
 const stFam = st => st === 'offline' ? '' : st === 'paused' || st === 'stopping' ? 'w-warn' : st === 'busy' || st === 'partial' ? '' : 'w-ac';
 /* Tuile machine : etat (forme + mot), interrupteur de pause, nom, raison, jauges, tache en cours. Le « … » ouvre le menu (data-act=pc-menu), l'interrupteur appelle workerControl via app.js (data-act=pc-sw). */
-export function machineCard(w, { full = false, write = false } = {}) {
+export function machineCard(w, { write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
   const gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null, vt = gpu?.vram_gb;
   const online = w.online, on = online && !w.paused && !w.stopping;
@@ -76,8 +69,6 @@ export function machineCard(w, { full = false, write = false } = {}) {
     ${raw(g)}
     ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
     ${gamesLine(w)}
-    ${full ? runtimeLines(w) : ''}
-    ${full ? h`<div class="sub">Vu ${ago(w.last_seen)}${w.enroll_label ? ' · jeton « ' + w.enroll_label + ' »' : ''} · <span class="mono">${w.id}</span></div>` : ''}
   </article>`;
 }
 export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);   // un seul message court, jamais de paragraphe d'aide

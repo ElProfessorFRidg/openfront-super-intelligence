@@ -70,7 +70,7 @@ setInterval(freshness, 1000); addEventListener('online', freshness); addEventLis
 $('#fresh').onclick = () => go('diagnostics'); $('#fresh').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('diagnostics') } };
 function remember() { const S = state.status; if (!S) return; const on = S.workers.filter(w => w.online).length, T = S.tasks || {}; LS.set('ofsi-last', { t: Date.now() / 1000, summary: `${on}/${S.workers.length} machines en ligne · ${(T.running || 0) + (T.leased || 0)} en cours · ${T.failed || 0} échouées` }) }
 /* ---------- routeur ---------- */
-const REDIRECT = { resultats: '#/comparateur?t=evals' };
+const REDIRECT = { resultats: '#/comparateur?t=evals' }, ADMIN_MOVED = { attention: '#/accueil', experiments: '#/experiences' };   // anciens segments d'Accès et jetons, devenus l'Accueil et la page Expériences
 function parse() { const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'); const [p, id] = path.split('/'); return { raw: p, p: PAGES[p] ? p : 'accueil', id: id ? decodeURIComponent(id) : '', params: new URLSearchParams(qs || '') } }
 export const go = (p, params) => { location.hash = '#/' + p + (params && [...params].length ? '?' + params : '') };
 const SEC_TITLE = { accueil: 'Accueil', taches: 'Tâches', machines: 'Machines', resultats: 'Résultats' };
@@ -98,6 +98,7 @@ let lastAdminTab = null;
 function route() {
   if (!session.tok || $('#app').hidden) return;
   const { raw: rawKey, p, id, params } = parse(); if (REDIRECT[rawKey]) { location.replace(REDIRECT[rawKey]); return }
+  if (rawKey === 'admin' && ADMIN_MOVED[params.get('s')]) { location.replace(ADMIN_MOVED[params.get('s')]); return }
   const key = p, sec = section(p), label = PAGES[p][0], title = SEC_TITLE[sec] && p !== 'plus' ? SEC_TITLE[sec] : label;
   markNav(p); $('#ttl').textContent = title; $('#cbar').textContent = title; document.title = 'OpenFront SI · ' + label;
   const back = $('#back'); back.hidden = !(sec === 'plus' && p !== 'plus');
