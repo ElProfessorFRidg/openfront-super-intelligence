@@ -20,7 +20,7 @@
 | ui-layout-c | Sonnet | sonnet (idem) |
 | ui-critic | Opus | opus (idem) |
 | 9 directions visuelles (hors skill, ajoutées à la demande d'Aubin) | non prévu | opus |
-| ui-implementer (lot 0) | Sonnet | sonnet |
+| ui-implementer (lots 0, 1, 2, 4, 5) | Sonnet | sonnet |
 | ui-prototyper | Sonnet | opus (écart : le prototype prolonge la direction 5, construite par un agent Opus dont le contexte a été repris) |
 
 Les 11 agents nommés du skill ne peuvent pas être enregistrés en cours de session : leurs rôles sont donnés à des agents génériques avec le modèle demandé. Écart : l'auditeur écrit lui-même `01-audit/AUDIT.md` (le rôle d'origine est en lecture seule).
@@ -57,6 +57,8 @@ Les 11 agents nommés du skill ne peuvent pas être enregistrés en cours de ses
 - (18/12) Reprise après coupure : l'agent du prototype avait été arrêté par une limite d'usage avant d'écrire quoi que ce soit du cycle 2 ; fichiers intacts (version du 17/12 20:26, celle de la page d'essai). Cycle 2 relancé. Serveur de démonstration relancé. Inventaire des classes CSS existantes pour le portage : 109 classes utilisées, 218 styles en ligne (`06-implementation/classes-existantes.json`).
 - (18/12) Consigne d'Aubin : « mets tout sur la branche que Coolify construit ». Arbre de travail avancé sur la tête de `plan/worker-manager-v2` (`dfb8d6ff`, agent 3.4 : ce commit ajoute `gamesLine` dans `shared.js` et `#gt` dans `machines.js`, à conserver dans la refonte). Revue de design commitée (`a74d55df`, 164 fichiers, 3 Mo de captures choisies dans `preuves/`, le reste des captures non versionné) et poussée sur `plan/worker-manager-v2`. Production vérifiée après la poussée : `/healthz` 200. Le code de l'interface sera poussé lot par lot, après tests et captures ; aucun déploiement Coolify n'est lancé par cette session sans demande d'Aubin.
 - (18/12, G3 passé) `04-critique/CRITIQUE-G3-CYCLE2.md` : 87/100, aucun bloquant, T1 à T6 dans leur budget, 0 erreur, 0 débordement sur 19 vues × 2 thèmes × 4 largeurs, contraste minimum 4,76:1. Restes : 1 P1 (libellés de Plus tronqués, corrigé dans le prototype le 18/12 et vérifié à 360, 390 et 430 px), 6 P2 et 4 P3 à traiter pendant l'intégration (listés dans `CONTRAT.md`). Non vérifié : vrai iPhone, Safari, feuille de partage iOS. `CONTRAT.md` complété (propriété des fichiers par lot, préférences, critères d'acceptation).
+- (18/12, lot 0 intégré) Fondation dans le vrai code : `app.css` remplacé, coque (dock, rail, recherche, sous-navigation, pages Plus / Atelier / Préférences), feuilles, vocabulaire, tuile machine, connexion. Vérifié par la session principale : captures indépendantes de l'app réelle regardées (`06-implementation/lot0/verif/`), 74 tests lancés, 2 ignorés, tous passent. Commit `7dc2d42e` poussé sur `plan/worker-manager-v2`. État intermédiaire : les pages gardent leur structure dans le nouveau style. Fragile : replis Safari écrits mais non vus ; deux barres d'onglets empilées dans Résultats ; formulaire de création très long ; badge du dock sans les versions à approuver.
+- (18/12) Lots 1 (Accueil), 2 (Tâches), 4 (Résultats) et 5 (Plus) lancés en parallèle, chacun dans un worktree git isolé avec son propre serveur de démonstration (ports 8801, 8802, 8804, 8805). Lot 3 (Machines) après le lot 2.
 
 ## Blocages
 Aucun.

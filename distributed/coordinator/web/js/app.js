@@ -3,6 +3,7 @@
 import { api, session, setToken, state, subscribe, emit, onAuthLost } from './api.js';
 import { $, $$, h, raw, esc, icon, LS, toast, copy, toggleFav, favs, plural, themePref } from './util.js';
 import * as live from './live.js';
+import { todoItems, subscribeTodo } from './todo.js';
 import { closeAll, menu, dialog } from './ui.js';
 import * as home from './pages/home.js';
 import * as tasks from './pages/tasks.js';
@@ -51,10 +52,10 @@ function shell() {
   $('#pal').innerHTML = `${icon('search').s}<span>Rechercher</span><kbd>Ctrl K</kbd>`; $('#bell').innerHTML = icon('bell').s; $('#out').innerHTML = icon('logout').s; $('#acct').innerHTML = icon('user').s; $('#back').innerHTML = icon('back').s + '<span>Plus</span>'; themeIcon();
 }
 function badges() {
-  const S = state.status, a = live.visibleAlerts(), T = S?.tasks || {};
+  const S = state.status, a = todoItems(), T = S?.tasks || {};
   const set = (k, n, hot) => $$(`[data-n="${k}"]`).forEach(b => { b.hidden = !n; b.textContent = n; b.classList.toggle('hot', !!hot) });
   set('taches', (T.running || 0) + (T.leased || 0) || '', false); set('machines', S ? S.workers.filter(w => w.online).length + '/' + S.workers.length : '', false); set('accueil', a.length || '', true);
-  $('#bell').classList.toggle('dng', a.some(x => x.severity === 'error')); $('#bell').setAttribute('aria-label', 'Alertes : ' + a.length);
+  $('#bell').classList.toggle('dng', a.some(x => x.sev === 'err' || x.severity === 'error')); $('#bell').setAttribute('aria-label', 'À traiter : ' + a.length);
   $('#ver').textContent = 'Protocole 1';
 }
 const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -200,6 +201,7 @@ onAuthLost(() => { if (!$('#app').hidden) { logout(); $('#lerr').textContent = '
 $('#lf').onsubmit = e => { e.preventDefault(); setToken($('#tok').value.trim()); $('#lerr').textContent = ''; boot() };
 /* ---------- reactivite ---------- */
 let lastRender = 0;
+subscribeTodo(() => { if (!$('#app').hidden) badges() });
 subscribe(what => {
   if ($('#app').hidden) return;
   if (['status', 'delta', 'alerts', 'events'].includes(what)) { badges(); if (what === 'status') remember() }
