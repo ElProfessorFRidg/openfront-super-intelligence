@@ -2331,3 +2331,8 @@ Script `perf/e4_diag_depassement.py`, sortie `reports/e4/diagnostic_depassement.
 - La copie canonique « code = dépôt local » est donc justifiée **pour les deux cellules** (20 et 100 bots).
 - Les bruts sont publiés dans `reports/d2/identite/` (14 fichiers + SHA256SUMS).
 - Santé : worker cloud, `keepbusy` et MSI OK ; disque à 6,3 Go. D2 tourne (MSI : d2_B_p01 ; cloud : d2_A_p05).
+
+## 18/12 14:55 UTC — D2 : relance de 12 paquets du MSI sur le cloud (règle « machine perdue » du plan)
+- Constat (statuts seulement, aucune issue lue) : le MSI w_40f01106 se déconnecte à répétition (hors ligne ~03:20→09:40, ~10:55→13:20, puis de nouveau depuis ~13:45). Le cloud a fini tous ses paquets (51/108 tâches réussies).
+- Application de la règle préenregistrée (PREREGISTRATION_D2 « Relances » : machine perdue → paquet ENTIER A+B resoumis sur l'autre machine, suffixe _rN) : paquets 36, 37, 39, 40, 42, 43, 45, 46, 48, 49, 51, 52 resoumis en `_r1` sur w_b820a1a1 (24 tâches, `ops/d2/d2coord.py` gen(only, "_r1", "cloud"), contrôle statique OK) ; originaux (jamais démarrés, statut ready) annulés pour éviter le double calcul.
+- Choix des paquets : les numéros les plus hauts parmi ceux jamais commencés, décidé sur les seuls statuts. Restent au MSI : 15 paquets entiers + bras B de p04, p12, p15 (bras A déjà faits sur MSI).
