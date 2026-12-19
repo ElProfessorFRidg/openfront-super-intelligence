@@ -82,9 +82,9 @@ Tout le fond technique : temps réel, bandeau hors ligne, tiroirs, liens profond
 
 ## Tests
 
-- Suite automatique, relancée par la session principale après chaque lot et après chaque correction : 9 modules de l'interface (74 tests, 2 ignorés) plus `test_exe_install` (89 tests, 1 ignoré). Dernier résultat, après les corrections de la seconde passe : `Ran 163 tests, OK (skipped=3)`.
+- Suite automatique, relancée par la session principale après chaque lot et après chaque correction : 9 modules de l'interface (74 tests, 2 ignorés) plus `test_exe_install` (89 tests, 1 ignoré). Dernier résultat de cette suite ciblée, le 19/12 après les finitions : `Ran 163 tests, OK (skipped=3)`.
 - Le test navigateur (`distributed/tests/ui_browser_check.js`) a gagné 11 vérifications : verdict égal au badge, relance en 1 clic, focus après action, approbation et révocation avec confirmation, 26 pages sans débordement à 390 px, recherche atteignable sur téléphone, anciennes routes, lecture seule sur 4 pages. Il a attrapé 4 défauts réels pendant le travail (événement à traiter invisible, actions en double au retour sur une page, bouton « Créer » visible en lecture seule, requête en erreur 404 après une correction).
-- Suite complète du dépôt, lancée une fois pendant le lot 6 : 615 tests, 2 erreurs. L'une était une régression du lot (corrigée, `test_exe_install` repasse). L'autre, `test_device_mode.test_describe`, échoue parce que PyTorch n'est pas installé dans ce conteneur ; elle ne concerne pas l'interface. La suite complète n'a pas été relancée après les dernières corrections.
+- Suite complète du dépôt, relancée le 19/12 sur l'état final (interface, icône, textes du serveur) : 615 tests, 12 ignorés, 1 erreur. Cette erreur, `test_device_mode.test_describe`, vient de l'absence de PyTorch dans ce conteneur ; elle existait avant la refonte et ne concerne pas l'interface.
 - L'intégration continue de GitHub ne lance pas le test navigateur (il y est ignoré) : un voyant vert là-bas ne dit rien de l'interface.
 - Parcours rejoués par script sur l'application réelle : notes de chaque lot (`06-implementation/lot*/NOTES.md`), contrôle indépendant (`07-qa/`), vérification des corrections (`07-qa/corrections1/verif.js`, 19 contrôles ; `07-qa/corrections2/verif.js`, 15 contrôles).
 
