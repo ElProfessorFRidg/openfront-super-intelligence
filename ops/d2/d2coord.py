@@ -133,7 +133,10 @@ def task_records():
                 try: d = api(f"/api/v1/tasks/{tid}")
                 except Exception: continue
                 arts = ((d.get("result") or {}).get("artifacts") or [])
-                out[tid] = {"status": d.get("status"), "worker": d.get("lease_worker"), "packet": p, "arm": arm, "suffix": suf,
+                # lease_worker est efface quand le bail expire juste avant un resultat accepte en retard
+                # (evenement late_result_accepted) : la machine est alors celle de l'evenement task_succeeded.
+                worker = d.get("lease_worker") or next((e.get("worker_id") for e in (d.get("events") or []) if e.get("type") == "task_succeeded" and e.get("worker_id")), None)
+                out[tid] = {"status": d.get("status"), "worker": worker, "packet": p, "arm": arm, "suffix": suf,
                             "artifact": next((a["sha"] for a in arts if a.get("name") == f"{tid}.json"), None), "updated": d.get("updated")}
     return out
 
