@@ -10,7 +10,7 @@ L'interface web du coordinateur a été refaite de bout en bout : structure, nav
 - **Après** : 5 sections par intention (Accueil, Tâches, Machines, Résultats, Plus), un accueil qui dit d'abord combien d'éléments demandent une décision et permet d'agir dessus, un bouton « + » central pour créer, le design « Noir carbone » choisi par Aubin (noir, citron, lueur d'ambiance, thème clair assorti).
 - **Mesure indépendante** sur l'application réelle, par deux agents qui n'ont ni conçu ni codé : 83/100 à la première passe, 86/100 à la seconde (interface d'origine : 33 ; maquette validée : 87). Aucun défaut critique à aucune des deux.
 - **Ce qui n'a pas été testé** : un vrai iPhone, Safari, l'app installée sur l'écran d'accueil, de vraies machines. Tout a été vérifié dans Chromium, en émulation de téléphone, avec des données de démonstration.
-- **Aucun déploiement** n'a été lancé par cette session. Le code est sur la branche ; c'est Aubin qui décide quand Coolify la construit.
+- **Déployé le 19/12 à 12:17 UTC**, à la demande explicite d'Aubin, sur le commit `e49f9a2b`. Coolify indique l'application en marche et en bonne santé ; la production sert bien les nouveaux fichiers. L'interface connectée en production n'a pas été vérifiée par cette session (pas de jeton de production).
 
 ## Avant et après
 
@@ -145,7 +145,7 @@ Commits de code : `7dc2d42e` (fondation), `c77ca46d` (accueil), `dda2579e` (rés
 
 ## Décisions qui restent à Aubin
 
-1. Quand déployer. La production sert encore l'ancienne interface : Coolify ne reconstruit pas à chaque poussée. Safari n'ayant pas pu être testé ici, le premier essai sur iPhone se fera sur la version déployée.
+1. Essayer la version déployée sur iPhone : c'est la première vérification sous Safari. En cas de problème bloquant, retour arrière possible par Coolify vers l'image du commit `dfb8d6ff` (interface d'origine).
 2. Garder ou non le placement par défaut « Première machine disponible » et le choix d'une seule machine.
 3. Garder ou non la ligne « tâche en cours » sous le verdict sur téléphone.
 4. Garder ou non le nom « Réglages » pour l'onglet de configuration d'une tâche (raccourci pour que les quatre onglets tiennent à l'écran).
