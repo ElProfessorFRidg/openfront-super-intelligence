@@ -27,5 +27,6 @@ Les déclencheurs de réexamen sont des jalons mesurables, jamais une simple dur
 | Professeurs spécialisés v4 (modules de mécaniques) | v4 | `benchmarks/t4prof_*.json` | neutres ou nuisibles | mise en œuvre ou maturité ? non tranché | élève capable d'utiliser les mécaniques (naval, SAM) | représentation enrichie validée (obs v4 entraînée) | — |
 | World en parties complètes | v5, PPO d3, dagger3 | 6 parties chacun | 0/18 victoires (2ᵉ place au mieux) | descriptif (n = 6) | généralisation géographique | objectif 2 (STR-122) | — |
 | Survie it4 contre it3 (secondaire D1) | it3 → it4 | 1 080 paires | +1,57 pt, IC [−2,37 ; +5,51] : NON CONFIRMÉ | puissance (secondaire) | — | D2/D3 (survie rapportée en secondaire) | — |
+| D2 : élève it4 (distillé de `sam_pression`) contre v5 | it4 contre teacher5, obs v3 | 1 080 paires appariées, bloc 83 M, NorthAmerica 20/100 bots | victoires −3,80 pts, IC95 [−7,49 ; −0,09], p = 0,0500 : NON_CONCLUANT ; **survie −23,15 pts, p_holm = 1,4e-33 : PIRE** → it4 ne bat pas v5 | déficit de survie persistant (même symptôme que it2/it3) ; plafond du professeur possible | diagnostic des morts (proposition 1, CHALLENGES 19/12) | élève suivant (it5) ou garde-fou de survie, sur bloc neuf pré-enregistré | survie encore pire de > 10 pts après une correction ciblée |
 
 À compléter à chaque nouveau verdict (D2, D3, programme géographique).

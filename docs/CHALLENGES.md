@@ -82,3 +82,21 @@ proposé (classé) :
 
 lancé : rien de nouveau. Les ressources servent d'abord à l'audit d'équivalence (en cours) puis à la mesure de débit de MSI (graines techniques hors plan). La proposition 1 demande un pré-enregistrement et un bloc de graines neuf, à écrire ensuite.
 - **Mise à jour 14:35 de la réserve 2 (audit)** : publié. 15 identiques et 5 différentes dans chaque sens (`reports/d1/machines.md`). La divergence entre machines est **confirmée**. Elle ne change pas la conclusion, puisque l'écart est le même sur cloud/cloud seul. La réserve « it3 en partie sur un autre matériel » reste donc obligatoire, et devient un fait mesuré.
+
+## 19/12 — benchmarks/d2_it4_n1080.json contre benchmarks/d2_v5_n1080.json (D2, bloc 83 M, verdict `reports/d2/verdict.json`)
+verdict : **NON_CONCLUANT sur les victoires ; survie it4 PIRE (Holm)** → selon l'amendement 1, **it4 ne bat pas v5**. Victoires 258 contre 299 sur 1 080 paires (23,9 % contre 27,7 %), −3,80 pts, IC95 [−7,49 ; −0,09], McNemar exact p = 0,0500049 (> 0,05), IC90 [−6,89 ; −0,69] : l'équivalence à ±5 pts échoue. Survie 62,2 % contre 85,4 %, −23,15 pts, IC95 [−26,7 ; −19,5], p_holm = 1,4e-33.
+contradicteur neuf sur les bruts (recalcul indépendant) : aucune objection bloquante. Appariement 1 080/1 080, specs et code identiques A/B, chiffres identiques au verdict, 0 partie à l'horizon.
+objections retenues (à publier comme limites) :
+1. Deux fins `spawn_failed` pour it4 (graines 83000578 et 83000638, 100 bots, 1 décision), non prévues par le plan, comptées défaite + mort. Sans elles, p = 0,0557 : le classement ne change pas.
+2. L'IC95 exclut 0 alors que le test exact ne rejette pas (à 5e-6 près) : NE PAS lire « it4 ≈ v5 ». Lecture honnête : it4 tend à gagner moins (écart compatible avec −7,5 à 0 pt) et survit nettement moins.
+3. Descriptif : l'écart de victoires est concentré à 20 bots (−6,11 pts, p brut 0,03) ; à 100 bots −1,48 (p = 0,62). Effet machine de même signe (MSI −5,0, n = 120 ; cloud −3,65, n = 960). Survie pire pour it4 dans toutes les strates.
+4. Moteur exécuté non attesté partie par partie (`engine_commit` nul côté workers) ; attribution à db8bf7c4 par les tests d'identité ; symétrique A/B, donc sans biais.
+5. Deux contrôles du verdict (`spec._id`, `integrite.machine`) vérifient ce que la fusion a écrit ; compensé par `graine_moteur`/`cfg_moteur` écrits par le worker.
+6. Exécution : MSI perdu ~13 h, 34 paquets relancés entiers sur le cloud (règle « machine perdue », choix sur statuts seuls) ; fusion corrigée trois fois pour des erreurs réseau (jamais une erreur ne doit passer pour une tâche absente), aucune issue lue avant le verdict.
+ce que le résultat NE dit PAS : que it4 égale v5 ; quoi que ce soit hors NorthAmerica Medium, contre `sam_pression` (D3), des humains ou des modèles publics.
+symptômes : **diplomatie / survie** (déficit de survie de 23 pts, stable depuis it2 : le même symptôme que R2 et la ligne « Élève vs v5 » de la matrice) ; **plafond du professeur** (élève distillé de `sam_pression` sous v5 en victoires aussi) ; morts précoces probables (à mesurer).
+proposé (classé) :
+1) **Diagnostic de survie hors calcul sur les bruts D2** (maintenant levés de l'aveugle) : moment et cause des 350 paires « v5 survit, it4 meurt » (phase, voisinage, attaques reçues, alliances), apparition identique ou non. Coût : analyse seule. Succès : un mécanisme qui explique ≥ 50 % de l'écart ; sinon abandon de la piste.
+2) **DAgger it5 pondéré sur les états de défaite d'it4** (catalogue : curriculum sur états de défaite + DAgger) : la collecte it5 tourne déjà ; ajouter un sur-échantillonnage des états précédant une mort. Pré-enregistrement D2bis sur bloc neuf, même protocole ; critère : survie non pire (Holm) et victoires ≥ v5 − 5 pts ; abandon si la survie reste pire de > 10 pts.
+3) **Option hiérarchique « survie »** : module défensif de v5 (troupes dynamiques) en garde-fou au-dessus de la politique it4 quand la menace dépasse un seuil ; criblage 270 paires sur bloc neuf avant toute éval complète.
+lancé : rien de nouveau tant que le diagnostic 1 (sans calcul) n'est pas fait ; la collecte DAgger it5 (keepbusy, priorité 30) continue et garde la file pleine.
