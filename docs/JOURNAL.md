@@ -2361,3 +2361,4 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 ## 19/12 19:55 UTC — it5 : manque de mémoire avec 12 graines, relancé avec 8
 - 18:45 : `pretrain.py` tué par le noyau (cgroup mémoire, 13,9 Go résidents) pendant la 1re époque, sans redémarrage du conteneur : la mémoire monte en cours d'époque au-delà du pic de chargement.
 - Sous-ensemble réduit selon la même règle (premières graines par numéro, aucune issue lue) : graines 716–723, 81 633 décisions DAgger ; agrégat 313 273 décisions, 262 159 utilisées en entraînement. Relancé à 19:43 ; 11,9 Go résidents stables après 17 min. Brouillon D2bis mis à jour (26 % de la collecte utilisée ; graines 724–745 gardées).
+- 20:57 : redémarrage du conteneur après l'époque 1 ; reprise automatique depuis `resume.pt` à l'époque 2 (aucune époque perdue). ~32 min par époque.
