@@ -21,18 +21,18 @@ RULES = [
     ("timeout", re.compile(r"(?i)deadline|lease|bail|watchdog|hung|no progress"), "machine"),
 ]
 POLICY = {   # retry, base backoff (s), exclure la machine, action humaine necessaire apres epuisement
-    "config": dict(retry=False, backoff=0, exclude=False, human=True, note="profil de la tache (env OFSI_OBS/OFSI_FRACS/OFSI_SPAWNFEAT) incompatible avec le checkpoint, ou peripherique vu par la tache contraire a son device_mode (GPU visible en mode cpu, GPU absent en mode gpu) : corriger puis relancer une copie"),
-    "oom": dict(retry=True, backoff=30, exclude=True, human=False, note="augmenter la RAM demandee (x1,5) et eviter cette machine"),
-    "gpu": dict(retry=True, backoff=60, exclude=True, human=False, note="eviter cette machine ; repli CPU seulement si la tache l'autorise"),
-    "disk": dict(retry=True, backoff=300, exclude=True, human=True, note="libere de l'espace sur la machine (action locale)"),
-    "network": dict(retry=True, backoff=20, exclude=False, human=False, note="coupure reseau : reprise automatique, pas de contournement TLS/proxy"),
-    "env": dict(retry=True, backoff=120, exclude=True, human=False, note="reparation ciblee du runtime (Updater/Setup) puis nouveau test"),
+    "config": dict(retry=False, backoff=0, exclude=False, human=True, note="profil de la tâche (env OFSI_OBS/OFSI_FRACS/OFSI_SPAWNFEAT) incompatible avec le checkpoint, ou périphérique vu par la tâche contraire à son device_mode (GPU visible en mode cpu, GPU absent en mode gpu) : corriger puis relancer une copie"),
+    "oom": dict(retry=True, backoff=30, exclude=True, human=False, note="augmenter la RAM demandée (x1,5) et éviter cette machine"),
+    "gpu": dict(retry=True, backoff=60, exclude=True, human=False, note="éviter cette machine ; repli CPU seulement si la tâche l'autorise"),
+    "disk": dict(retry=True, backoff=300, exclude=True, human=True, note="libérer de l'espace sur la machine (action locale)"),
+    "network": dict(retry=True, backoff=20, exclude=False, human=False, note="coupure réseau : reprise automatique, pas de contournement TLS/proxy"),
+    "env": dict(retry=True, backoff=120, exclude=True, human=False, note="réparation ciblée du runtime (Updater/Setup) puis nouveau test"),
     "engine": dict(retry=True, backoff=60, exclude=False, human=True, note="bug moteur commun possible : confirmer sur plusieurs machines avant correctif"),
-    "version": dict(retry=True, backoff=60, exclude=False, human=False, note="attendre/repointer vers une version compatible approuvee"),
-    "timeout": dict(retry=True, backoff=15, exclude=False, human=False, note="bail expire : reprise au dernier checkpoint confirme"),
-    "data": dict(retry=False, backoff=0, exclude=False, human=True, note="donnees ou checkpoint invalides : ne pas relancer a l'identique"),
-    "diverge": dict(retry=False, backoff=0, exclude=False, human=True, note="echec scientifique : decision requise, jamais de retry aveugle"),
-    "crash": dict(retry=True, backoff=30, exclude=False, human=False, note="crash non classe : limite de tentatives"),
+    "version": dict(retry=True, backoff=60, exclude=False, human=False, note="attendre/repointer vers une version compatible approuvée"),
+    "timeout": dict(retry=True, backoff=15, exclude=False, human=False, note="bail expiré : reprise au dernier checkpoint confirmé"),
+    "data": dict(retry=False, backoff=0, exclude=False, human=True, note="données ou checkpoint invalides : ne pas relancer à l'identique"),
+    "diverge": dict(retry=False, backoff=0, exclude=False, human=True, note="échec scientifique : décision requise, jamais de retry aveugle"),
+    "crash": dict(retry=True, backoff=30, exclude=False, human=False, note="crash non classé : limite de tentatives"),
 }
 
 

@@ -62,7 +62,7 @@ class HFBackend(Backend):
         self.repo_id, self.repo_type, self.quota = repo_id, repo_type, quota_bytes; self._token = token or os.environ.get("OFSI_HF_TOKEN", "")
         if client is None:
             try: from huggingface_hub import HfApi
-            except ImportError as e: raise PrivacyError("huggingface_hub n'est pas installe sur le coordinateur (pip install huggingface_hub==<version epinglee>)") from e
+            except ImportError as e: raise PrivacyError("huggingface_hub n'est pas installé sur le coordinateur (pip install huggingface_hub==<version épinglée>)") from e
             client = HfApi(token=self._token)
         self.api = client
     def is_private(self):
@@ -111,8 +111,8 @@ class PrivateStore:
         sha = a["sha"]; src = self.s.artifact_path(sha)
         if not src.is_file(): return self._mark(sha, "error", error="fichier absent du VPS")
         if self.b.is_private() is not True:                      # c'est LA verification qui interdit toute fuite via un depot devenu public
-            with self.s.tx() as db: self.s.event(db, "private_store_refused", "error", attention=True, backend=self.b.name, why="visibilite du depot prive non confirmee (publique ou inconnue) : AUCUN envoi")
-            return self._mark(sha, "error", error="depot non confirme prive : envoi refuse", count=False)
+            with self.s.tx() as db: self.s.event(db, "private_store_refused", "error", attention=True, backend=self.b.name, why="visibilité du dépôt privé non confirmée (publique ou inconnue) : AUCUN envoi")
+            return self._mark(sha, "error", error="dépôt non confirmé privé : envoi refusé", count=False)
         key = self.key_for(a["kind"], sha, a["name"]); man = self.manifest(a, key)
         prev = self.s.q1("SELECT state FROM private_refs WHERE sha=? AND backend='primary'", (sha,)); retry_bad = bool(prev and prev["state"] == "error")   # apres une erreur : on renvoie pour de bon
         self._mark(sha, "uploading", count=False)                # etat persistant : apres une coupure, l'artefact reste « en envoi » et sera repris (jamais compte comme sauvegarde)
@@ -125,7 +125,7 @@ class PrivateStore:
             ok = sha256_file(chk) == sha and chk.stat().st_size == a["size"]; chk.unlink(missing_ok=True)
         except Exception as e:
             return self._mark(sha, "error", error=type(e).__name__ + ": " + str(e)[:200])
-        if not ok: return self._mark(sha, "error", error="re-telechargement different de l'original (corruption)")
+        if not ok: return self._mark(sha, "error", error="re-téléchargement différent de l'original (corruption)")
         self._mark(sha, "verified", locator=loc, manifest=man)
         if a["kind"] == "report":                               # le rapport est sauvegarde : plus besoin de l'epingler
             with self.s.tx() as db: db.execute("UPDATE artifacts SET pinned=0 WHERE sha=? AND kind='report'", (a["sha"],))

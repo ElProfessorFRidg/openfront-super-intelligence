@@ -137,7 +137,7 @@ class MultiSlotModes(unittest.TestCase):
         active = self.app.store.q("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running')", (self.w,))
         self.assertEqual(sorted(a["id"] for a in active), ["C2", "C3", "L1"])             # 1 tache GPU + 2 taches CPU EN MEME TEMPS sur la meme machine
         r = self.pl.claim(self.w); self.assertIsNone(r["task"], r)                         # 4e emplacement libre, mais le GPU est occupe
-        self.assertIn("GPU deja occupe", r["reason"])
+        self.assertIn("GPU déjà occupé", r["reason"])
         finish(self.app, self.w, t1)                                                      # GPU libere -> la tache GPU passe
         t4 = self.pl.claim(self.w)["task"]; self.assertEqual((t4["id"], t4["device"], t4["gpu_index"]), ("G4", "gpu", 0))
 
@@ -146,7 +146,7 @@ class MultiSlotModes(unittest.TestCase):
         sur le GPU ne consomme pas de coeurs -> 3 taches tiennent (GPU + 4 + 4)."""
         self.sub(syn("L", device_mode="les_deux", req={"cores": 4}, priority=9), syn("C", device_mode="cpu", req={"cores": 4}, priority=8), syn("X", device_mode="cpu", req={"cores": 1}))
         self.assertEqual([self.pl.claim(self.w)["task"]["device"] for _ in range(2)], ["gpu", "cpu"])
-        r = self.pl.claim(self.w); self.assertIsNone(r["task"]); self.assertIn("9 coeurs demandes au total", r["reason"])
+        r = self.pl.claim(self.w); self.assertIsNone(r["task"]); self.assertIn("9 cœurs demandés au total", r["reason"])
         app2, tmp2 = mk(); w2 = enroll(app2); setw(app2, w2, GPU_HW, MULTI)
         try:
             app2.planner.submit({"experiment": {"id": "e"}, "tasks": [syn(f"P{i}", device_mode="gpu_puis_cpu", req={"cores": 4}, priority=9 - i) for i in range(3)]})
@@ -170,7 +170,7 @@ class MultiSlotModes(unittest.TestCase):
     def test_legacy_task_still_uses_legacy_admission(self):
         self.sub(syn("leg", req={"gpu": True}, priority=9), syn("gm", device_mode="gpu", priority=1))
         t = self.pl.claim(self.w)["task"]; self.assertEqual((t["id"], t["gpu_index"]), ("leg", 0)); self.assertNotIn("device_mode", t); self.assertNotIn("device", t)
-        r = self.pl.claim(self.w); self.assertIsNone(r["task"]); self.assertIn("GPU deja occupe", r["reason"])   # le GPU tenu par une tache historique compte aussi
+        r = self.pl.claim(self.w); self.assertIsNone(r["task"]); self.assertIn("GPU déjà occupé", r["reason"])   # le GPU tenu par une tache historique compte aussi
 
 
 class ConsoleForm(unittest.TestCase):

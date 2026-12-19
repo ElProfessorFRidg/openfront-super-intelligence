@@ -11,7 +11,7 @@ Principes (voir distributed/README.md §4) :
 - Resultats idempotents (`result_id` choisi par le worker) ; un resultat tardif est accepte s'il arrive avant toute autre fin, sinon ignore (doublon)."""
 import hashlib, json, time, secrets, math
 from ..common.protocol import TERMINAL, COMPAT_FOR, fingerprint, check_task_env, PROFILE_KEYS
-from .store import J, L
+from .store import J, L, dur_fr
 from .manual import placement
 
 ENGINE_FREE_SCRIPTS = {"distributed/worker/self_update.py"}
@@ -73,7 +73,7 @@ class Planner:
             elif ex.get("rules") is not None:
                 db.execute("UPDATE experiments SET rules=? WHERE id=?", (J(ex["rules"]), eid))
             for t in spec.get("tasks", []):
-                if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tache inconnu : {t.get('kind')}")
+                if t.get("kind") not in ("synthetic", "selftest", "ppo_train", "eval", "paired_eval", "script"): raise ValueError(f"type de tâche inconnu : {t.get('kind')}")
                 t = {**t, "env": check_task_env(t.get("env"))}
                 mode = DM.check_task(t) or DM.default_for(t)               # device_mode : valeur inconnue ou contradictoire -> ValueError (HTTP 400) ; eval script -> cpu
                 policy = self._placement(db, t.get("placement"))
@@ -113,7 +113,7 @@ class Planner:
             t = dict(t); state, reason, resolved = "ready", "", L(t["resolved"], {})
             for d in L(t["deps"], []):
                 did = d if isinstance(d, str) else d.get("task"); dt = tasks.get(did)
-                if dt is None: state, reason = "blocked", f"dependance inconnue {did}"; break
+                if dt is None: state, reason = "blocked", f"dépendance inconnue {did}"; break
                 if dt["status"] in ("failed", "cancelled"): state, reason = "blocked", f"dependance {did} : {dt['status']}"; break
                 if dt["status"] != "succeeded": state, reason = "waiting", f"attend {did} ({dt['status']})"
             init = L(t["init_from"])
@@ -125,17 +125,17 @@ class Planner:
                     resolved["init_sha"] = src["checkpoint_sha"]; resolved["init_from"] = init["task"]
                 elif src["status"] in ("failed", "cancelled") or (src["status"] == "succeeded" and not src["checkpoint_sha"]):
                     if init.get("fallback"): resolved["init_sha"] = init["fallback"]; resolved["init_from"] = "fallback"
-                    else: state, reason = "blocked", f"le modele source {init['task']} n'est pas disponible ({src['status']}) et aucun repli n'est autorise"
+                    else: state, reason = "blocked", f"le modèle source {init['task']} n'est pas disponible ({src['status']}) et aucun repli n'est autorisé"
                 else:
                     waited = time.time() - (t["waiting_since"] or time.time())
                     if init.get("fallback") and init.get("max_wait_s") is not None and waited > float(init["max_wait_s"]):
                         resolved["init_sha"] = init["fallback"]; resolved["init_from"] = "fallback_timeout"
                     else:
-                        state = "waiting"; reason = f"attend le modele de {init['task']} ({src['status']}) au lieu de partir d'une version anterieure"
+                        state = "waiting"; reason = f"attend le modèle de {init['task']} ({src['status']}) au lieu de partir d'une version antérieure"
             if state != "blocked" and init and init.get("task") in tasks:          # profil d'observation/recompense du modele source
                 mine, src_env = L(t["env"], {}), L(tasks[init["task"]]["env"], {})
                 diff = [k for k in PROFILE_KEYS if k in src_env and k in mine and src_env[k] != mine[k]]
-                if diff: state, reason = "blocked", f"profil different du modele source {init['task']} : {', '.join(f'{k}={mine[k]} contre {src_env[k]}' for k in diff)}"
+                if diff: state, reason = "blocked", f"profil différent du modèle source {init['task']} : {', '.join(f'{k}={mine[k]} contre {src_env[k]}' for k in diff)}"
                 else: resolved["env"] = {**{k: v for k, v in src_env.items() if k in PROFILE_KEYS}, **mine}
             if state != t["status"] or reason != t["reason"] or resolved != L(t["resolved"], {}):
                 db.execute("UPDATE tasks SET status=?, reason=?, resolved=?, updated=? WHERE id=?", (state, reason, J(resolved), time.time(), t["id"]))
@@ -189,13 +189,13 @@ class Planner:
             cands = [v["id"]]
         else:
             cands = [r["id"] for r in db.execute(f"SELECT id FROM versions WHERE status IN ({','.join('?' * len(allowed))}) ORDER BY created DESC", allowed)]
-            if not cands: return None, "aucune version approuvee"
+            if not cands: return None, "aucune version approuvée"
         for vid in cands:
             if not ref_compats: return vid, ""
             vc = self.s.version_compat(vid); eq = vc.get("_equiv", {})
             bad = [k for ref in ref_compats for k in need_keys if ref.get(k) != vc.get(k) and ref.get(k) not in eq.get(k, [])]
             if not bad: return vid, ""
-        return None, f"aucune version approuvee compatible avec le checkpoint d'entree (cles {need_keys})"
+        return None, f"aucune version approuvée compatible avec le checkpoint d'entrée (clés {need_keys})"
 
     # =====================================================================  attribution
     def _placement(self, db, value):
@@ -207,7 +207,7 @@ class Planner:
 
     def _candidate(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now, *, respect_placement=True):
         nb = (t.get("not_before") if isinstance(t, dict) else t["not_before"]) or 0          # un brouillon de tache (apercu de placement) n'a pas ce champ
-        if nb > now: return None, None, f"reprise differee (backoff {int(nb - now)} s, derniere erreur : {(t.get('error_class') if isinstance(t, dict) else t['error_class']) or 'inconnue'})"
+        if nb > now: return None, None, f"reprise différée (backoff {dur_fr(nb - now)}, dernière erreur : {(t.get('error_class') if isinstance(t, dict) else t['error_class']) or 'inconnue'})"
         targets = L(t["placement"], {}).get("workers", [])
         if respect_placement and targets and w["id"] not in targets:
             return None, None, "Tâche réservée à d’autres PC"
@@ -282,9 +282,9 @@ class Planner:
 
     def _fit(self, t, cap, w):
         req = L(t["req"], {})
-        if cap["kinds"] and t["kind"] not in cap["kinds"]: return False, f"type {t['kind']} refuse par la machine"
-        if w["id"] in L(t["excluded"], []): return False, "a deja echoue sur cette machine"
-        if req.get("cores", 1) > cap["cores"]: return False, f"{req.get('cores')} coeurs requis > {cap['cores']}"
+        if cap["kinds"] and t["kind"] not in cap["kinds"]: return False, f"type {t['kind']} refusé par la machine"
+        if w["id"] in L(t["excluded"], []): return False, "a déjà échoué sur cette machine"
+        if req.get("cores", 1) > cap["cores"]: return False, f"{req.get('cores')} cœurs requis > {cap['cores']}"
         if req.get("ram_gb", 0) > cap["ram"]: return False, f"{req.get('ram_gb')} Go RAM requis > {cap['ram']}"
         if req.get("disk_gb", 0) > cap["disk"]: return False, f"{req.get('disk_gb')} Go disque requis"
         mode = _mode(t)
@@ -300,12 +300,12 @@ class Planner:
         if t["kind"] in ("ppo_train", "eval", "paired_eval") and not cap["torch"]: return False, "PyTorch absent sur la machine"
         need = (1, 4) if "agent_params" in L(t["params"], {}) else (1, 0)          # agent 1.4 : parametres JSON (agent_params), moteur en chemin court
         have = tuple(int(x) if x.isdigit() else 0 for x in ((w["agent"] or "1.0").split(".") + ["0", "0"])[:2])
-        if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retelechargez le paquet worker"
+        if have < need: return False, f"agent worker {need[0]}.{need[1]} requis (cette machine : {w['agent'] or '1.0'}) : retéléchargez le paquet worker"
         if mode and have < DM.MIN_AGENT:                                          # un agent plus ancien ignorerait device_mode (GPU non masque, pas de verification)
             return False, f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour device_mode (cette machine : {w['agent'] or '1.0'})"
         if not mode and have < DM.MIN_AGENT and self._old_windows_gpu_leak(t, w):
-            return False, (f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour un calcul CPU sur ce PC Windows a GPU (cette machine : {w['agent'] or '1.0'}, "
-                           "masquage du GPU sans effet) : mise a jour de l'agent proposee automatiquement")
+            return False, (f"agent worker {DM.MIN_AGENT[0]}.{DM.MIN_AGENT[1]} requis pour un calcul CPU sur ce PC Windows à GPU (cette machine : {w['agent'] or '1.0'}, "
+                           "masquage du GPU sans effet) : mise à jour de l'agent proposée automatiquement")
         if req.get("min_agent"):                                                     # ex. auto-test canari : jamais sur un agent qui fausserait le verdict
             want = tuple(int(x) if x.isdigit() else 0 for x in (str(req["min_agent"]).split(".") + ["0", "0"])[:2])
             if have < want: return False, f"agent {req['min_agent']} requis (cette machine : {w['agent'] or '1.0'}) : relancer OFSI-Setup sur le PC"
@@ -354,23 +354,23 @@ class Planner:
         par GPU (indice attribue). Retourne (ok, raison, indice_gpu|None)."""
         req = L(t["req"], {}); reqs = [L(a["req"], {}) for a in active]
         cores = sum(float(r.get("cores", 1) or 1) for r in reqs) + float(req.get("cores", 1) or 1)
-        if cores > cap["cores"]: return False, f"admission : {cores:g} coeurs demandes au total > {cap['cores']} autorises", None
+        if cores > cap["cores"]: return False, f"admission : {cores:g} cœurs demandés au total > {cap['cores']} autorisés", None
         ram = sum(float(r.get("ram_gb", 0) or 0) for r in reqs) + float(req.get("ram_gb", 0) or 0)
-        if ram > cap["ram"]: return False, f"admission : {ram:g} Go de RAM demandes au total > {cap['ram']} autorises", None
+        if ram > cap["ram"]: return False, f"admission : {ram:g} Go de RAM demandés au total > {cap['ram']} autorisés", None
         need = self._uses_gpu(t, cap)
         if not need: return True, "", None
         # une tache sans vram_gb declaree occupe le GPU en exclusivite (comportement historique) ; des taches qui DECLARENT leur VRAM peuvent partager un GPU
         # tant que la somme des VRAM demandees reste <= la VRAM detectee de CE GPU
-        vram = float(req.get("vram_gb", 0) or 0); vrams = cap.get("vrams") or [0] * max(1, cap.get("n_gpus", 1)); why = "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)"
+        vram = float(req.get("vram_gb", 0) or 0); vrams = cap.get("vrams") or [0] * max(1, cap.get("n_gpus", 1)); why = "admission : GPU déjà occupé par une autre tâche (une seule tâche GPU par GPU)"
         for i in range(max(1, cap.get("n_gpus", 1))):
             occ = [a for a in active if L(a["resolved"], {}).get("gpu_index") == i]
             if not occ:
-                if vram and i < len(vrams) and vram > vrams[i]: why = f"admission : {vram:g} Go de VRAM demandes > {vrams[i]:g} Go du GPU {i}"; continue
+                if vram and i < len(vrams) and vram > vrams[i]: why = f"admission : {vram:g} Go de VRAM demandés > {vrams[i]:g} Go du GPU {i}"; continue
                 return True, "", i
             used = sum(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ)
             if vram and all(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ):
                 if used + vram <= (vrams[i] if i < len(vrams) else 0): return True, "", i
-                why = f"admission : VRAM demandee {used + vram:g} Go au total > {(vrams[i] if i < len(vrams) else 0):g} Go du GPU {i}"
+                why = f"admission : VRAM demandée {used + vram:g} Go au total > {(vrams[i] if i < len(vrams) else 0):g} Go du GPU {i}"
         if need == "required": return False, why, None
         return True, "", None                                                    # GPU seulement prefere : execution sur CPU (CUDA masque cote worker)
 
@@ -389,23 +389,23 @@ class Planner:
         cores_used = sum(float(L(a["req"], {}).get("cores", 1) or 1) for a in active if counts_cores(a))
         ram_used = sum(float(L(a["req"], {}).get("ram_gb", 0) or 0) for a in active)
         need_c, need_r = float(req.get("cores", 1) or 1), float(req.get("ram_gb", 0) or 0)
-        ram_ok = ram_used + need_r <= cap["ram"]; why_ram = f"admission : {ram_used + need_r:g} Go de RAM demandes au total > {cap['ram']} autorises"
-        cores_ok = cores_used + need_c <= cap["cores"]; why_cores = f"admission : {cores_used + need_c:g} coeurs demandes au total > {cap['cores']} autorises"
+        ram_ok = ram_used + need_r <= cap["ram"]; why_ram = f"admission : {ram_used + need_r:g} Go de RAM demandés au total > {cap['ram']} autorisés"
+        cores_ok = cores_used + need_c <= cap["cores"]; why_cores = f"admission : {cores_used + need_c:g} cœurs demandés au total > {cap['cores']} autorisés"
         cpu_free = ram_ok and cores_ok
         gidx, why_gpu = None, "admission : aucun GPU CUDA utilisable sur cette machine"
         if cap["cuda"] and ram_ok and (cores_ok or not DM.gpu_counts_cores(mode)):
             vram = float(req.get("vram_gb", 0) or 0); vrams = cap.get("vrams") or [0] * max(1, cap.get("n_gpus", 1))
-            why_gpu = "admission : GPU deja occupe par une autre tache (une seule tache GPU par GPU)"
+            why_gpu = "admission : GPU déjà occupé par une autre tâche (une seule tâche GPU par GPU)"
             for i in range(max(1, cap.get("n_gpus", 1))):
                 occ = [a for a in active if L(a["resolved"], {}).get("gpu_index") == i]
                 cap_i = vrams[i] if i < len(vrams) else 0
                 if not occ:
-                    if vram and vram > cap_i: why_gpu = f"admission : {vram:g} Go de VRAM demandes > {cap_i:g} Go du GPU {i}"; continue
+                    if vram and vram > cap_i: why_gpu = f"admission : {vram:g} Go de VRAM demandés > {cap_i:g} Go du GPU {i}"; continue
                     gidx = i; break
                 used = sum(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ)
                 if vram and all(float(L(a["req"], {}).get("vram_gb", 0) or 0) for a in occ):
                     if used + vram <= cap_i: gidx = i; break
-                    why_gpu = f"admission : VRAM demandee {used + vram:g} Go au total > {cap_i:g} Go du GPU {i}"
+                    why_gpu = f"admission : VRAM demandée {used + vram:g} Go au total > {cap_i:g} Go du GPU {i}"
         elif cap["cuda"]: why_gpu = why_ram if not ram_ok else why_cores
         dev = DM.choose(mode, cap["cuda"], gidx is not None, cpu_free)
         if dev == "gpu": return True, "", gidx, "gpu"
@@ -425,19 +425,19 @@ class Planner:
 
     def _score(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now):
         rate, src = self._rate(w, t, cap); hours = max(t["est_cost"] / max(rate, 1e-9) / 3600, 1 / 120)
-        if cap["max_h"] and hours > cap["max_h"]: return None, f"duree estimee {hours:.1f} h > limite {cap['max_h']} h"
-        prio = exp_prio + t["priority"]; s = (2 ** (prio / 10)) * t["value"] / hours; why = [f"prio {prio:g}", f"valeur {t['value']:g}", f"~{hours:.2f} h ({src})"]
+        if cap["max_h"] and hours > cap["max_h"]: return None, f"durée estimée {hours:.1f} h > limite {cap['max_h']} h"
+        prio = exp_prio + t["priority"]; s = (2 ** (prio / 10)) * t["value"] / hours; why = [f"prio {prio:g}", f"valeur {t['value']:g}", f"~{hours:.2f} h ({'mesuré' if src == 'mesure' else 'estimé'})"]
         req = L(t["req"], {})
         mode = _mode(t)
         if mode:                                                                     # device_mode explicite : preference GPU / CPU selon le mode
             if mode in ("gpu_puis_cpu", "les_deux") and cap["cuda"]: s *= 3; why.append(f"GPU utile ({mode}) x3")
-            if mode in ("cpu", "cpu_puis_gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
+            if mode in ("cpu", "cpu_puis_gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU réservé aux tâches GPU en attente x0,1")
         else:
             if req.get("gpu") == "prefer" and cap["cuda"]: s *= 3; why.append("GPU utile x3")
-            if not req.get("gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU reserve aux taches GPU en attente x0,1")
+            if not req.get("gpu") and cap["cuda"] and gpu_backlog: s *= 0.1; why.append("GPU réservé aux tâches GPU en attente x0,1")
         obs = [o for o in L(t["obsolete_if"], []) if o in running_ids]
         if obs: s *= 0.2; why.append(f"risque d'obsolescence ({','.join(obs)} en cours) x0,2")
-        if t["attempts"]: s *= 0.7 ** t["attempts"]; why.append(f"{t['attempts']} echec(s) x0,7^n")
+        if t["attempts"]: s *= 0.7 ** t["attempts"]; why.append(f"{t['attempts']} {'échec' if t['attempts'] == 1 else 'échecs'} x0,7^n")
         age_h = (now - t["created"]) / 3600; s *= 1 + min(age_h, 48) / 24
         closed = [e - b for b, e in L(w["sessions"], [])[:-1]]
         if len(closed) >= 3:
@@ -458,10 +458,10 @@ class Planner:
                 on = reported["mode"] in ("task", "user")
                 if want and reported["mode"] in ("error", "unsupported"):
                     self.s.event(db, "autostart_failed", "warning", worker=worker_id, attention=True, want=want, mode=reported["mode"], detail=reported["detail"],
-                                 message=f"{w['name']} : demarrage automatique {want} impossible ({reported['detail'] or reported['mode']}) - a faire sur le PC (administrateur requis ?)")
+                                 message=f"{w['name']} : démarrage automatique {want} impossible ({reported['detail'] or reported['mode']}) : à faire sur le PC (administrateur requis ?)")
                     want = ""; db.execute("UPDATE workers SET autostart_want='' WHERE id=?", (worker_id,))
                 elif want and on == (want == "on"):
-                    self.s.event(db, "autostart_changed", "info", worker=worker_id, mode=reported["mode"], message=f"{w['name']} : demarrage automatique {'active' if on else 'desactive'}")
+                    self.s.event(db, "autostart_changed", "info", worker=worker_id, mode=reported["mode"], message=f"{w['name']} : démarrage automatique {'activé' if on else 'désactivé'}")
                     want = ""; db.execute("UPDATE workers SET autostart_want='' WHERE id=?", (worker_id,))
             return want
 
@@ -473,12 +473,12 @@ class Planner:
                 cmd = w["command"]; db.execute("UPDATE workers SET command='', idle_reason=? WHERE id=?", ("redemarrage demande" if cmd == "restart" else "arret demande", worker_id)); return {"task": None, "reason": "arret demande", "command": cmd}
             if w["paused"]: db.execute("UPDATE workers SET idle_reason=? WHERE id=?", ("en pause", worker_id)); return {"task": None, "reason": "machine en pause"}
             if (w["quarantine_until"] or 0) > time.time():     # disjoncteur : la machine reste visible, mais ne recoit rien (cause affichee)
-                why = f"quarantaine temporaire ({int(w['quarantine_until'] - time.time())} s) apres echecs repetes"
+                why = f"quarantaine temporaire ({dur_fr(w['quarantine_until'] - time.time())}) après échecs répétés"
                 db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (why, worker_id)); return {"task": None, "reason": why}
             cap = self._capacity(w); slots = self._slots(w, cap)
             mine = db.execute("SELECT id,req,params,kind,resolved,device_mode FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,)).fetchall()
-            if mine and slots <= 1: return {"task": None, "reason": f"tache {mine[0]['id']} deja en cours sur cette machine"}
-            if len(mine) >= slots: return {"task": None, "reason": f"{len(mine)}/{slots} emplacements occupes sur cette machine"}
+            if mine and slots <= 1: return {"task": None, "reason": f"tâche {mine[0]['id']} déjà en cours sur cette machine"}
+            if len(mine) >= slots: return {"task": None, "reason": f"{len(mine)}/{slots} emplacements occupés sur cette machine"}
             self._refresh(db)
             ready = [dict(r) for r in db.execute("SELECT * FROM tasks WHERE status='ready'")]
             exps = {r["id"]: dict(r) for r in db.execute("SELECT id,priority,status FROM experiments")}
@@ -491,8 +491,8 @@ class Planner:
             gpu_backlog = any(L(t["req"], {}).get("gpu") is True or t.get("device_mode") == "gpu" for t in ready)
             scored, rejected = [], {}
             for t in ready:
-                if _reserved_for_other(db, t["id"], worker_id, now): rejected.setdefault("reservee a sa machine d'origine (reprise apres coupure)", []).append(t["id"]); continue
-                if exps.get(t["experiment_id"], {}).get("status") == "paused": rejected.setdefault("experience en pause", []).append(t["id"]); continue
+                if _reserved_for_other(db, t["id"], worker_id, now): rejected.setdefault("réservée à sa machine d'origine (reprise après coupure)", []).append(t["id"]); continue
+                if exps.get(t["experiment_id"], {}).get("status") == "paused": rejected.setdefault("expérience en pause", []).append(t["id"]); continue
                 priority = exps.get(t["experiment_id"], {}).get("priority", 0)
                 s, vid, swhy = self._candidate(db, t, w, cap, priority, gpu_backlog, running_ids, now)
                 if s is None: rejected.setdefault(swhy, []).append(t["id"]); continue
@@ -520,7 +520,7 @@ class Planner:
                 scored.append((s, t, vid, swhy))
             if not scored:
                 waiting = db.execute("SELECT COUNT(*) n FROM tasks WHERE status='waiting'").fetchone()["n"]
-                reason = "; ".join(f"{k} ({len(v)})" for k, v in rejected.items()) or ("aucune tache prete" + (f", {waiting} en attente de dependances" if waiting else ""))
+                reason = "; ".join(f"{k} ({len(v)})" for k, v in rejected.items()) or ("aucune tâche prête" + (f", {waiting} en attente de dépendances" if waiting else ""))
                 db.execute("UPDATE workers SET idle_reason=? WHERE id=?", (reason[:500], worker_id)); return {"task": None, "reason": reason}
             scored.sort(key=lambda x: -x[0]); s, t, vid, why = scored[0]
             lease = "l_" + secrets.token_hex(8); resolved = L(t["resolved"], {}); resolved["version"] = vid; resolved.pop("gpu_index", None)
@@ -579,7 +579,7 @@ class Planner:
             if body.get("checkpoint_sha"):
                 if self.s.artifact_confirmed(body["checkpoint_sha"]): db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (body["checkpoint_sha"], tid))
                 else: self.s.event(db, "checkpoint_unconfirmed", "warning", task=tid, worker=worker_id, experiment=t["experiment_id"], sha=str(body["checkpoint_sha"])[:64],
-                                   why="checkpoint declare mais absent/incomplet cote coordinateur : non retenu comme point de reprise")
+                                   why="checkpoint déclaré mais absent/incomplet côté coordinateur : non retenu comme point de reprise")
             if prog: self._watch(db, t, prog, worker_id)
             for row in (body.get("metrics") or [])[-200:]:
                 db.execute("INSERT INTO metrics(task_id,step,t,row) VALUES(?,?,?,?)", (tid, row.get("update", row.get("step")), time.time(), J(row)))
@@ -643,11 +643,11 @@ class Planner:
             if prev:
                 # STR-077C (B6) : l'idempotence porte sur (result_id, tache, bail, contenu) ; un result_id reutilise pour AUTRE CHOSE n'est jamais acquitte
                 if prev["task_id"] != body.get("task_id") or (prev["lease_id"] or "") != (body.get("lease_id") or "") or (prev["digest"] and prev["digest"] != dg):
-                    raise ValueError(f"result_id {rid} deja utilise pour un autre resultat (tache, bail ou contenu differents) : refuse")
+                    raise ValueError(f"result_id {rid} déjà utilisé pour un autre résultat (tâche, bail ou contenu différents) : refusé")
                 return {**L(prev["response"]), "idempotent_replay": True}
             w = dict(db.execute("SELECT * FROM workers WHERE id=?", (worker_id,)).fetchone()); self._touch(db, w)
             tid, outcome = body["task_id"], body["outcome"]; t, ok = self._lease_ok(db, tid, body.get("lease_id"), worker_id)
-            if t is None: raise ValueError("tache inconnue")
+            if t is None: raise ValueError("tâche inconnue")
             if outcome not in ("succeeded", "failed", "suspended", "cancelled"): raise ValueError(f"issue inconnue : {outcome!r}")
             body = self._validate_result(db, t, worker_id, body)
             if ok and body.get("device"): db.execute("UPDATE tasks SET device_used=? WHERE id=?", (_device_str(body["device"]), tid))
@@ -694,13 +694,13 @@ class Planner:
         """Raisons qui interdisent `succeeded` (STR-077C) : resultat tronque ou invalide (NaN/Infini, non serialisable), artefacts obligatoires
         (req.required_artifacts = [{kind, min_count}], opt-in) absents ou non confirmes par le coordinateur."""
         out = []; res = body.get("result")
-        if isinstance(res, dict) and res.get("truncated"): out.append(f"resultat tronque ({res.get('bytes')} octets > {self.MAX_RESULT_BYTES})")
-        if isinstance(res, dict) and res.get("invalid_result"): out.append("resultat non serialisable ou valeur non finie")
+        if isinstance(res, dict) and res.get("truncated"): out.append(f"résultat tronqué ({res.get('bytes')} octets > {self.MAX_RESULT_BYTES})")
+        if isinstance(res, dict) and res.get("invalid_result"): out.append("résultat non sérialisable ou valeur non finie")
         arts = [a for a in (body.get("artifacts") or []) if isinstance(a, dict)]
         for need in (L(t["req"], {}) or {}).get("required_artifacts") or []:
             kind = need.get("kind") if isinstance(need, dict) else need; k = int(need.get("min_count", 1)) if isinstance(need, dict) else 1
             have = sum(1 for a in arts if a.get("kind") == kind and a.get("confirmed"))
-            if have < k: out.append(f"artefact obligatoire {kind} : {have}/{k} confirme(s)")
+            if have < k: out.append(f"artefact obligatoire {kind} : {have}/{k} {'confirmé' if have == 1 else 'confirmés'}")
         return out
 
     def _finish_stop_or_failure(self, db, t, worker_id, body):
@@ -710,7 +710,7 @@ class Planner:
         state = "cancelled" if t["control"] == "cancel" else "suspended"; now = time.time()
         db.execute("UPDATE tasks SET status=?, control='', lease_id=NULL, lease_worker=NULL, updated=?, finished=CASE WHEN ?='cancelled' THEN ? ELSE finished END, "
                    "checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), reason=? WHERE id=?",
-                   (state, now, state, now, body.get("checkpoint_sha", ""), f"{state} (echec rapporte pendant l'arret demande : {(body.get('error') or '')[-200:]})", t["id"]))
+                   (state, now, state, now, body.get("checkpoint_sha", ""), f"{state} (échec rapporté pendant l'arrêt demandé : {(body.get('error') or '')[-200:]})", t["id"]))
         self._account(db, t, body)
         self.s.event(db, "task_cancelled" if state == "cancelled" else "task_suspended", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
                      failed_during_stop=True, error=(body.get("error") or "")[-1500:])
@@ -724,13 +724,13 @@ class Planner:
         body = dict(body); ck = body.get("checkpoint_sha")
         if ck and not self.s.artifact_confirmed(ck):
             self.s.event(db, "checkpoint_unconfirmed", "warning", task=t["id"], worker=worker_id, experiment=t["experiment_id"], sha=str(ck)[:64],
-                         why="checkpoint declare a la fin mais non confirme : conserve l'ancien point de reprise"); body["checkpoint_sha"] = ""
+                         why="checkpoint déclaré à la fin mais non confirmé : conserve l'ancien point de reprise"); body["checkpoint_sha"] = ""
         if isinstance(body.get("artifacts"), list):
             body["artifacts"] = [{**a, "confirmed": self.s.artifact_confirmed(a.get("sha"))} if isinstance(a, dict) else a for a in body["artifacts"]][:200]
         res = body.get("result")
         if res is not None:
             try: raw = json.dumps(res, allow_nan=False)
-            except (TypeError, ValueError): body["result"] = {"invalid_result": "resultat non serialisable ou contenant NaN/Infini", "summary": str(res)[:200]}; raw = ""
+            except (TypeError, ValueError): body["result"] = {"invalid_result": "résultat non sérialisable ou contenant NaN/Infini", "summary": str(res)[:200]}; raw = ""
             if len(raw) > self.MAX_RESULT_BYTES:
                 body["result"] = {"truncated": True, "bytes": len(raw), "summary": (res.get("summary", "") if isinstance(res, dict) else "")[:300]}
                 self.s.event(db, "result_truncated", "warning", task=t["id"], worker=worker_id, bytes=len(raw))
@@ -756,7 +756,7 @@ class Planner:
             perf[key] = round(r if key not in perf else 0.7 * perf[key] + 0.3 * r, 6); db.execute("UPDATE workers SET perf=? WHERE id=?", (J(perf), worker_id))
         self.s.event(db, "task_succeeded", task=tid, worker=worker_id, experiment=t["experiment_id"], summary=res.get("summary", ""), elapsed_s=body.get("elapsed_s"))
         if claimed: self.s.event(db, "champion_claim_ignored", task=tid, worker=worker_id, experiment=t["experiment_id"],
-                                                   why="un worker ne peut pas declarer de champion : promotion uniquement par /api/v1/promote (evaluation appariee)")
+                                                   why="un worker ne peut pas déclarer de champion : promotion uniquement par /api/v1/promote (évaluation appariée)")
         if res.get("discovery"): self.s.event(db, "discovery", "success", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=True, detail=res["discovery"])
         self._publish_task(db, t, worker_id, body, "succeeded")
         self._rules(db, t["experiment_id"], tid, "task_succeeded", res)
@@ -772,7 +772,7 @@ class Planner:
         retry = pol["retry"] and attempts < t["max_attempts"]
         delay = incidents.backoff_s(cls, attempts) if retry else 0.0
         db.execute("UPDATE tasks SET status=?, attempts=?, excluded=?, req=?, reason=?, lease_id=NULL, lease_worker=NULL, control='', updated=?, finished=CASE WHEN ? THEN NULL ELSE ? END, checkpoint_sha=COALESCE(NULLIF(?,''),checkpoint_sha), attention=?, not_before=?, error_class=? WHERE id=?",
-                   ("ready" if retry else "failed", attempts, J(excluded), J(req), (f"aucun PC autorise restant (tous ont echoue : {cls}) ; " if retry and stuck else "") + f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""),
+                   ("ready" if retry else "failed", attempts, J(excluded), J(req), (f"aucun PC autorisé restant (tous ont échoué : {cls}) ; " if retry and stuck else "") + f"{cls}: {err[-300:]}", time.time(), retry, time.time(), body.get("checkpoint_sha", ""),
                     0 if retry and not stuck else 1, time.time() + delay if retry else 0, cls, tid))
         self._account(db, t, body)
         self.s.event(db, "task_failed", "warning" if retry else "error", task=tid, worker=worker_id, experiment=t["experiment_id"], attention=not retry,
@@ -797,7 +797,7 @@ class Planner:
         dur = incidents.breaker_quarantine(recent, w["trips"] or 0)
         if dur:
             db.execute("UPDATE workers SET quarantine_until=?, trips=trips+1 WHERE id=?", (time.time() + dur, worker_id))
-            self.s.event(db, "worker_quarantined", "warning", worker=worker_id, attention=True, seconds=dur, recent=recent[:6], why="echecs repetes de classe machine ; la machine reste visible et se reessaie seule")
+            self.s.event(db, "worker_quarantined", "warning", worker=worker_id, attention=True, seconds=dur, recent=recent[:6], why="échecs répétés de classe machine ; la machine reste visible et se réessaie seule")
 
     def _publish_task(self, db, t, worker_id, body, outcome):
         """Resultat positif OU negatif publie sur GitHub (chemin unique : experience / tache / resultat)."""
@@ -811,7 +811,7 @@ class Planner:
                                    "machine": {"worker": worker_id, "cpu": hw.get("cpu_model"), "cores": hw.get("cores"), "ram_gb": hw.get("ram_gb"), "os": hw.get("os"),
                                                "gpu": [g.get("name") for g in hw.get("gpus", [])], "torch": hw.get("torch_version"), "device_used": body.get("device", "")}},
                "result": body.get("result"), "error": (body.get("error") or "")[-3000:] or None, "elapsed_s": body.get("elapsed_s"),
-               "checkpoint": {"sha256": body.get("checkpoint_sha") or t["checkpoint_sha"] or None, "stored_on": "coordinateur (adresse par contenu)"},
+               "checkpoint": {"sha256": body.get("checkpoint_sha") or t["checkpoint_sha"] or None, "stored_on": "coordinateur (adressé par contenu)"},
                "artifacts": body.get("artifacts", []), "metrics_tail": (body.get("metrics_tail") or [])[-20:], "published": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         self.s.enqueue_publish(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", privacy.public_view(doc))   # GitHub PUBLIC : projection allowlist
         self.s.enqueue_private(db, f"results/{t['experiment_id']}/{t['id']}/{outcome}_{body.get('result_id')}.json", doc)
@@ -847,7 +847,7 @@ class Planner:
     def control_task(self, tid, action, value=None, why=""):
         with self.s.tx() as db:
             t = db.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
-            if not t: raise ValueError("tache inconnue")
+            if not t: raise ValueError("tâche inconnue")
             if action == "placement":
                 policy = self._placement(db, value)
                 state = t["status"]
@@ -881,7 +881,7 @@ class Planner:
             elif action == "init_from": db.execute("UPDATE tasks SET init_from=?, resolved='{}' WHERE id=?", (J(value), tid))
             elif action == "unexclude": db.execute("UPDATE tasks SET excluded='[]' WHERE id=?", (tid,))
             elif action == "version":       # re-pointage apres correctif : 'latest' ou l'identifiant d'une version existante ; interdit pendant l'execution
-                if t["status"] in ("leased", "running", "suspending"): raise ValueError("tache en cours d'execution : suspendre ou attendre sa fin avant de changer sa version")
+                if t["status"] in ("leased", "running", "suspending"): raise ValueError("tâche en cours d'exécution : suspendre ou attendre sa fin avant de changer sa version")
                 if value != "latest" and not db.execute("SELECT 1 FROM versions WHERE id=?", (value,)).fetchone(): raise ValueError(f"version inconnue : {value}")
                 res = L(t["resolved"], {}); res.pop("version", None)
                 db.execute("UPDATE tasks SET version=?, resolved=? WHERE id=?", (value, J(res), tid))
@@ -911,7 +911,7 @@ class Planner:
                 t = dict(t); attempts = t["attempts"] + 1; retry = attempts < t["max_attempts"] + 2      # une coupure reseau n'est pas un bug : marge de 2
                 state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
                 db.execute("UPDATE tasks SET status=?, attempts=?, lease_id=NULL, lease_worker=NULL, control='', reason=?, attention=? WHERE id=?",
-                           (state, attempts, "bail expire (machine eteinte ou coupure reseau)", int(state == "failed"), t["id"]))
+                           (state, attempts, "bail expiré (machine éteinte ou coupure réseau)", int(state == "failed"), t["id"]))
                 if t["lease_id"]: _kv_put(db, f"lastlease.{t['id']}", {"lease_id": t["lease_id"], "worker": t["lease_worker"]})   # checkpoint local recuperable au retour
                 self.s.event(db, "lease_expired", "warning", task=t["id"], worker=t["lease_worker"], experiment=t["experiment_id"], attention=state == "failed",
                              resume_from=t["checkpoint_sha"] or "debut", retry=state == "ready")
@@ -939,14 +939,14 @@ class Planner:
                 free = n <= FREE_RESTARTS                                                         # coupure de courant / veille : pas une tentative ratee
                 attempts = t["attempts"] + (0 if free else 1); retry = attempts < t["max_attempts"] + 2          # STR-077C (B5) : meme plafond que sweep (marge de 2 pour les coupures)
                 state = {"cancel": "cancelled", "suspend": "suspended"}.get(t["control"], "ready" if retry else "failed")
-                why = "machine redemarree" if state != "failed" else "machine redemarree : limite de tentatives atteinte (la tache fait-elle redemarrer la machine ?)"
+                why = "machine redémarrée" if state != "failed" else "machine redémarrée : limite de tentatives atteinte (la tâche fait-elle redémarrer la machine ?)"
                 db.execute("UPDATE tasks SET status=?, lease_id=NULL, lease_worker=NULL, control='', attempts=?, reason=?, attention=? WHERE id=?", (state, attempts, why, int(state == "failed"), t["id"]))
                 if state == "ready": _kv_put(db, _aff_key(t["id"]), {"worker": worker_id, "until": time.time() + AFFINITY_S})   # reprise immediate sur cette machine
                 if state in ("ready", "suspended") and by_lease.get(str(t["lease_id"])):
                     db.execute("UPDATE tasks SET checkpoint_sha=? WHERE id=?", (by_lease[str(t["lease_id"])], t["id"]))
                     self.s.event(db, "checkpoint_rescued", "info", task=t["id"], worker=worker_id, experiment=t["experiment_id"], sha=by_lease[str(t["lease_id"])])
                 self.s.event(db, "task_requeued" if state != "failed" else "task_failed", "warning" if state != "failed" else "error", task=t["id"], worker=worker_id, experiment=t["experiment_id"],
-                             reason="redemarrage de la machine", resume_from=t["checkpoint_sha"] or "debut", attempt=attempts, attention=state == "failed")
+                             reason="redémarrage de la machine", resume_from=t["checkpoint_sha"] or "debut", attempt=attempts, attention=state == "failed")
             self._refresh(db)
 
 

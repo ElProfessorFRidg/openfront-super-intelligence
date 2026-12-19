@@ -1,10 +1,10 @@
 # Refonte de l'interface du coordinateur : rapport
 
-17 et 18 décembre 2026 · branche `plan/worker-manager-v2` (celle que Coolify construit) · dossier `design/reviews/2026-12-17-coordinateur/`.
+17 au 19 décembre 2026 · branche `plan/worker-manager-v2` (celle que Coolify construit) · dossier `design/reviews/2026-12-17-coordinateur/`.
 
 ## Résumé
 
-L'interface web du coordinateur a été refaite de bout en bout : structure, navigation, style, textes. Seul le dossier `distributed/coordinator/web/` et deux fichiers de test ont changé. Le serveur Python, l'API, la base et les workers n'ont pas été touchés.
+L'interface web du coordinateur a été refaite de bout en bout : structure, navigation, style, textes. Jusqu'au 18/12, seuls le dossier `distributed/coordinator/web/` et deux fichiers de test avaient changé. Le 19/12, à la demande d'Aubin (« fais tout »), le serveur a été touché sur deux points sans changer sa logique : l'icône et les couleurs de l'app installée, et les textes qu'il envoie à l'interface (accents, accords, durées). L'API, la base et les workers n'ont pas changé.
 
 - **Avant** : 19 pages à plat rangées par module technique, 13 introuvables sur iPhone, un même problème affiché à 7 endroits, des pages cassées à l'écran, 95 % des contrôles trop petits pour le doigt.
 - **Après** : 5 sections par intention (Accueil, Tâches, Machines, Résultats, Plus), un accueil qui dit d'abord combien d'éléments demandent une décision et permet d'agir dessus, un bouton « + » central pour créer, le design « Noir carbone » choisi par Aubin (noir, citron, lueur d'ambiance, thème clair assorti).
@@ -109,10 +109,10 @@ Ces dernières corrections sont vérifiées par la session principale (`07-qa/co
 
 - **Safari et iPhone réels non testés.** WebKit n'est pas disponible dans le conteneur. Les replis prévus (flou, hauteur d'écran, zones sûres) sont écrits et relus, pas vus. Le glisser de la glissière a été testé à la souris, pas au doigt.
 - **Données de démonstration** : 4 machines et une dizaine de tâches synthétiques. Non vus faute de données : installation du moteur de bout en bout, apparition d'un nouvel ordinateur, groupe « à mettre à jour », feuille de partage iOS.
-- **Textes venant du serveur** : certains messages restent sans accents ou mal accordés (Pilotage, Calcul, Suivi, Stratégie, Diagnostics). Ils sont écrits dans le code Python, hors périmètre.
-- **Icône et couleurs de l'app installée** : toujours celles de l'ancien design, définies dans `realtime.py` (fichier serveur). Question posée à Aubin.
-- **Lisibilité à reprendre** (passe 2) : trop de tailles de texte différentes (15 à l'accueil, des textes sous 12 px dans Tâches) et des champs de saisie sans bordure visible (contour à environ 1,2:1, sous le seuil d'accessibilité de 3:1). Non corrigé : cela touche tout le système visuel validé, à décider avec Aubin.
-- **Finitions restantes** (D10 à D18) : quelques cibles sous 44 px (liens dans les tableaux de Modèles et Données, lignes de Journaux), onglets rognés dans la fiche de tâche à 390 px, pages longues (Stratégie, Suivi, Journaux), quatre niveaux de navigation empilés dans Tâches sur téléphone.
+- **Textes venant du serveur** : corrigés le 19/12 (439 chaînes dans 26 fichiers Python, voir `06-implementation/textes-serveur/NOTES.md`). Restent sans accents : une dizaine de chaînes qu'un autre code compare mot pour mot (par exemple « machine en pause », lue par les workers), les valeurs d'état internes quand elles sont citées dans une phrase, et les textes de Stratégie et de Suivi qui viennent de fichiers de données partagés. Les lignes déjà enregistrées en base gardent leur ancien libellé.
+- **Icône de l'app installée** : refaite le 19/12, avec des PNG pour l'iPhone. Non vue sur un vrai écran d'accueil. Si l'app est déjà installée, iOS garde l'ancienne icône : il faut la retirer puis la réinstaller depuis Safari.
+- **Lisibilité** : échelle de tailles resserrée (rien sous 12 px hors libellés de la barre du bas) et contour des champs à 3:1 ou plus, faits le 19/12 ; vérifiés par mesure et par captures, pas par une passe indépendante.
+- **Laissé tel quel, par choix** : la carte pleine largeur d'une machine dont le moteur a un problème (elle porte l'action), les quatre niveaux de navigation de Tâches sur téléphone (structure validée), les pages Stratégie et Suivi de l'Atelier (longues, réservées au développement), la raison d'attente d'une tâche en file (elle s'affiche quand le serveur la donne).
 - La fiche d'approbation montre l'empreinte du bundle, pas « signature vérifiée » : l'API ne fournit pas cette information.
 - Les scores sont indicatifs : ils viennent d'agents de contrôle, pas d'utilisateurs.
 
@@ -138,14 +138,14 @@ Entre `dfb8d6ff` (avant la refonte) et la tête de la branche : 40 fichiers sous
 
 - `distributed/coordinator/web/` : `index.html`, `app.css` (remplacé), `css/home.css`, `tasks.css`, `machines.css`, `results.css`, `more.css` (nouveaux), `js/app.js`, `ui.js`, `util.js`, `labels.js`, `live.js`, `charts.js`, `operator.js`, `todo.js` (nouveau), `js/pages/` : `home`, `tasks`, `training`, `experiments`, `machines`, `fleet`, `compare`, `arena`, `models`, `data`, `versions`, `pilot`, `logs`, `admin`, `diag`, `campaigns`, `compute`, `governance`, `studio`, `strategy`, `shared`, et `plus`, `atelier` (nouveaux).
 - `distributed/tests/` : `ui_browser_check.js`, `test_ui_browser.py`.
-- Aucun fichier Python du serveur, aucun fichier des workers.
+- Serveur (19/12) : `realtime.py` (manifeste, icône, accords des alertes et de Diagnostics) et 26 fichiers de `distributed/coordinator/` pour les textes affichés, dont `store.py` (fonction `dur_fr`) ; 3 PNG d'icône dans `web/`. Tests adaptés mot pour mot dans 13 fichiers et une référence. Aucun fichier des workers.
 - Revue : tout ce dossier (`00-baseline` à `07-qa`, `STATUS.md`, ce rapport).
 
 Commits de code : `7dc2d42e` (fondation), `c77ca46d` (accueil), `dda2579e` (résultats), `c4f1b0c0` (tâches), `3be44a23` (plus), `3cdefdb7` (machines), `328d886d` et `9942674f` (coutures, finitions, tests), `b4297953` (corrections après la passe 1), puis le commit des corrections après la passe 2.
 
 ## Décisions qui restent à Aubin
 
-1. Mettre à jour l'icône et les deux couleurs de l'app installée dans `realtime.py` (fichier serveur).
+1. Quand déployer. La production sert encore l'ancienne interface : Coolify ne reconstruit pas à chaque poussée. Safari n'ayant pas pu être testé ici, le premier essai sur iPhone se fera sur la version déployée.
 2. Garder ou non le placement par défaut « Première machine disponible » et le choix d'une seule machine.
 3. Garder ou non la ligne « tâche en cours » sous le verdict sur téléphone.
-4. Quand déployer. Conseil : après un essai sur ton iPhone d'une version déployée, puisque Safari n'a pas pu être testé ici ; une liste de points à regarder est dans « Limites ».
+4. Garder ou non le nom « Réglages » pour l'onglet de configuration d'une tâche (raccourci pour que les quatre onglets tiennent à l'écran).

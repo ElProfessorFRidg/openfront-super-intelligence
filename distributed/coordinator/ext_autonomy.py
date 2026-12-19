@@ -18,7 +18,7 @@ from .store import J, L
 from ..common.protocol import fingerprint
 
 REPORT_EVERY_S = 24 * 3600; SCAN_EVERY_S = 600; REPORTS_MAX = 60; PROPOSALS_MAX = 100; PENDING_MAX = 10; MAX_DEPTH = 2; BUDGET_MARGIN = 1.2
-KIND_TITLE = {"extension_non_concluante": "Extension", "confirmation_manquante": "Confirmation independante"}
+KIND_TITLE = {"extension_non_concluante": "Extension", "confirmation_manquante": "Confirmation indépendante"}
 
 
 def _cfg(s): return {"every_s": int((s.kv_get("autonomy.config", {}) or {}).get("report_every_s", REPORT_EVERY_S))}
@@ -61,7 +61,7 @@ def build_report(app, now=None, persist=True):
            "decisions_superviseur": dec, "campagnes": results, "gains": [c["id"] for c in results if any(r["classe"] == "gain" for r in c["resultats"]) and c["nouveau_ou_modifie"]],
            "regressions": [c["id"] for c in results if any(r["classe"] == "regression" for r in c["resultats"]) and c["nouveau_ou_modifie"]],
            "propositions": [{"id": p["id"], "kind": p["kind"], "source": p["source"], "statut": p["status"], "cout_estime": (p["preview"] or {}).get("cost"), "valide": (p["preview"] or {}).get("ok")} for p in props],
-           "campaign_sig": sig, "note": "Rapport PRIVE. Un resultat non concluant ou negatif est rapporte tel quel. Aucune promotion, aucun lancement automatique."}
+           "campaign_sig": sig, "note": "Rapport PRIVÉ. Un résultat non concluant ou négatif est rapporté tel quel. Aucune promotion, aucun lancement automatique."}
     if persist:
         ix = (s.kv_get("autonomy.reports", []) + [rep["id"]])[-REPORTS_MAX:]; s.kv_set("autonomy.report." + rep["id"], rep); s.kv_set("autonomy.reports", ix)
         with s.tx() as db: s.event(db, "autonomy_report", "info", report=rep["id"], incidents=len(inc), proposals=len(props))
@@ -80,9 +80,9 @@ def public_summary(rep):
     doc = {"rapport": rep["id"], "periode_s": round(rep["t"] - rep["depuis"]), "taches": t, "incidents": {k: rep["incidents"][k] for k in ("n", "repares_verifies", "echecs_definitifs")},
            "campagnes": camp, "gains": rep["gains"], "regressions": rep["regressions"],
            "propositions": {"n": len(rep["propositions"]), "cout_estime": rep_cost(rep["propositions"])},
-           "note": "Resume public filtre. Resultats non concluants ou negatifs inclus ; aucune promotion automatique."}
+           "note": "Résumé public filtré. Résultats non concluants ou négatifs inclus ; aucune promotion automatique."}
     g = privacy.Gate().check("autonomy-report.json", json.dumps(doc, ensure_ascii=False))
-    if g["verdict"] != "ok": return {"rapport": rep["id"], "retenu": True, "raison": f"porte de publication : {len(g['findings'])} constat(s) ; resume non publie"}
+    if g["verdict"] != "ok": return {"rapport": rep["id"], "retenu": True, "raison": f"porte de publication : {len(g['findings'])} {'constat' if len(g['findings']) == 1 else 'constats'} ; résumé non publié"}
     return doc
 
 
@@ -111,11 +111,11 @@ def _candidate_spec(s, c, spec, kind, shards, base):
     cand = spec.get("candidate")
     if not isinstance(cand, dict):
         t = s.q1("SELECT checkpoint_sha FROM tasks WHERE id=? AND status='succeeded'", (f"{cid}.train",))
-        if not t or not t["checkpoint_sha"]: return None, "checkpoint du candidat introuvable (etape train non reussie ou sans checkpoint confirme)"
+        if not t or not t["checkpoint_sha"]: return None, "checkpoint du candidat introuvable (étape train non réussie ou sans checkpoint confirmé)"
         cand = {"sha": t["checkpoint_sha"]}
     new.update({"title": f"{KIND_TITLE[kind]} : {spec.get('title', cid)}"[:120], "candidate": cand, "stages": ["smoke", "paired"], "seeds": {"base": base, "paired": shards}, "priority": 0,
-                "hypothesis": (f"Meme comparaison que {cid} sur des graines disjointes : l'ecart observe est-il reel ? " if kind == "extension_non_concluante" else
-                               f"Confirmation independante de {cid} (criteres atteints) sur des graines disjointes. ")[:400]})
+                "hypothesis": (f"Même comparaison que {cid} sur des graines disjointes : l'écart observé est-il réel ? " if kind == "extension_non_concluante" else
+                               f"Confirmation indépendante de {cid} (critères atteints) sur des graines disjointes. ")[:400]})
     return new, ""
 
 
@@ -138,8 +138,8 @@ def scan(app, now=None):
         st = L(c["state"], {}) or {}; ag = st.get("aggregates") or {}; spec = L(c["spec"], {}) or {}; plan = L(c["plan"], {}) or {}
         if "paired" not in ag: continue
         res = classify_paired(ag["paired"], plan["promotion"]["alpha"]); n_paired = sum(1 for r in plan["seed_ranges"] if r["stage"] == "paired"); why = evidence = None
-        if res["classe"] == "non_concluant": kind = "extension_non_concluante"; shards = min(C.MAX_SHARDS, max(2, 2 * n_paired)); why = f"mesure appariee non concluante (net {res['net_wins']}, p={res['p']}, IC95 {res['ic95_part_candidat']}) : etendre sur des graines disjointes"
-        elif res["classe"] == "gain" and "confirm" not in (spec.get("stages") or []): kind = "confirmation_manquante"; shards = max(1, n_paired); why = "criteres de promotion atteints sans confirmation independante : mesurer sur des graines disjointes"
+        if res["classe"] == "non_concluant": kind = "extension_non_concluante"; shards = min(C.MAX_SHARDS, max(2, 2 * n_paired)); why = f"mesure appariée non concluante (net {res['net_wins']}, p={res['p']}, IC95 {res['ic95_part_candidat']}) : étendre sur des graines disjointes"
+        elif res["classe"] == "gain" and "confirm" not in (spec.get("stages") or []): kind = "confirmation_manquante"; shards = max(1, n_paired); why = "critères de promotion atteints sans confirmation indépendante : mesurer sur des graines disjointes"
         else: continue
         pid = "prop_" + fingerprint({"kind": kind, "source": c["id"]})[:10]
         if pid in have: continue
@@ -150,7 +150,7 @@ def scan(app, now=None):
         if new is None: prev = {"ok": False, "errors": [err], "needs_implementation": [], "warnings": [], "cost": None, "seed_ranges": []}; new = {}
         else: new, prev = _with_budget(s, new)
         p = {"id": pid, "kind": kind, "source": c["id"], "created": now, "status": "proposee", "why": why, "evidence": res, "depth": depth, "spec": new, "preview": prev,
-             "note": "PROPOSITION : aucune tache creee. Seule la validation humaine (accept) la cree, apres revalidation complete." + ("" if prev["ok"] else " Non lancable en l'etat (voir erreurs).")}
+             "note": "PROPOSITION : aucune tâche créée. Seule la validation humaine (accept) la crée, après revalidation complète." + ("" if prev["ok"] else " Non lançable en l'état (voir erreurs).")}
         added.append(p)
         with s.tx() as db: s.event(db, "autonomy_proposal", "info", proposal=pid, kind=kind, source=c["id"], valid=prev["ok"])
     if added: _save(s, docs + added)
@@ -166,10 +166,10 @@ def _find(s, pid):
 def accept(app, pid, actor="admin"):
     """Validation HUMAINE : revalide puis cree la campagne par le chemin normal (ext_campaigns.create). Refus si la proposition n'est plus valide."""
     s = app.store; p = _find(s, pid)
-    if p["status"] != "proposee": raise ValueError(f"proposition deja {p['status']}")
-    if not p["spec"]: raise ValueError("proposition non lancable : " + "; ".join(p["preview"]["errors"]))
+    if p["status"] != "proposee": raise ValueError(f"proposition déjà {p['status']}")
+    if not p["spec"]: raise ValueError("proposition non lançable : " + "; ".join(p["preview"]["errors"]))
     v = C.create(app, p["spec"])
-    if not v["ok"]: raise ValueError("refus a la revalidation : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
+    if not v["ok"]: raise ValueError("refus à la revalidation : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
     docs = [x for x in proposals(s) if x["id"] != pid]; p.update(status="lancee", campaign_id=v["id"], decided=time.time(), actor=actor); _save(s, docs + [p])
     with s.tx() as db: s.event(db, "autonomy_proposal_accepted", "warning", proposal=pid, campaign=v["id"], actor=actor)
     return {"ok": True, "campaign": v["id"]}
@@ -177,7 +177,7 @@ def accept(app, pid, actor="admin"):
 
 def reject(app, pid, actor="admin"):
     s = app.store; p = _find(s, pid)
-    if p["status"] != "proposee": raise ValueError(f"proposition deja {p['status']}")
+    if p["status"] != "proposee": raise ValueError(f"proposition déjà {p['status']}")
     docs = [x for x in proposals(s) if x["id"] != pid]; p.update(status="rejetee", decided=time.time(), actor=actor); _save(s, docs + [p]); return {"ok": True}
 
 

@@ -42,7 +42,7 @@ class Infra(unittest.TestCase):
         """PPO X doit partir du modele B : X ATTEND B (pas de depart depuis une ancienne version) ; les autres machines font des taches independantes."""
         self.c.submit({"experiment": {"id": "e_dep"}, "tasks": [syn("dep_B", steps=20, step_s=0.2, priority=5),
                        syn("dep_X", steps=5, init_from={"task": "dep_B"}, priority=100, compat_need="checkpoint")] + [syn(f"dep_I{i}", steps=6) for i in range(4)]})
-        time.sleep(1.5); x = self.c.task("dep_X"); self.assertEqual(x["status"], "waiting", x["reason"]); self.assertIn("attend le modele", x["reason"])
+        time.sleep(1.5); x = self.c.task("dep_X"); self.assertEqual(x["status"], "waiting", x["reason"]); self.assertIn("attend le modèle", x["reason"])
         self.c.wait_status(["dep_B", "dep_X"] + [f"dep_I{i}" for i in range(4)], timeout=150)
         ev = self.c.events(); seq = {(e["type"], e["task_id"]): e["seq"] for e in ev}
         self.assertLess(seq[("task_succeeded", "dep_B")], seq[("task_ready", "dep_X")], "X pret avant la fin de B")
@@ -222,7 +222,7 @@ class Infra(unittest.TestCase):
         self.c.wait_status(["env_src", "env_inherit"], timeout=90); self.c.wait_status("env_clash", statuses=("blocked",), timeout=30)
         self.assertEqual(self.c.task("env_src")["result"]["obs_profile"], "v3", "profil non transmis au processus de la tache")
         self.assertEqual(self.c.task("env_inherit")["result"]["obs_profile"], "v3", "profil non herite du modele source")
-        self.assertIn("profil different", self.c.task("env_clash")["reason"])
+        self.assertIn("profil différent", self.c.task("env_clash")["reason"])
 
     def test_12_publication_github_append_only(self):
         """Publication sur une branche dediee (depot git distant local) : ajouts seulement, aucun doublon, aucun ecrasement."""
@@ -463,7 +463,7 @@ class Promotion(unittest.TestCase):
     def test_gate_refusals_then_acceptance(self):
         prom = lambda eid: self.c.admin.post("/api/v1/promote", {"experiment": eid, "compare_key": "ck"})
         self._shards("g_small", 2, 48, 10, 2)                                   # n = 96 < 192
-        r = prom("g_small"); self.assertFalse(r["promoted"]); self.assertTrue(any("parties appariees" in x for x in r["reasons"]))
+        r = prom("g_small"); self.assertFalse(r["promoted"]); self.assertTrue(any("parties appariées" in x for x in r["reasons"]))
         self._shards("g_ns", 4, 60, 6, 6, seed=6000000)                          # pas significatif
         r = prom("g_ns"); self.assertFalse(r["promoted"]); self.assertTrue(any("McNemar" in x or "discordantes" in x for x in r["reasons"]))
         self._shards("g_gpu", 4, 60, 8, 1, device="cuda", seed=7000000)          # hors CPU
@@ -471,7 +471,7 @@ class Promotion(unittest.TestCase):
         self._shards("g_sel", 4, 60, 8, 1, role="selection", seed=8000000)       # pas des parties de confirmation
         r = prom("g_sel"); self.assertFalse(r["promoted"]); self.assertTrue(any("confirmation" in x for x in r["reasons"]))
         self._shards("g_reuse", 4, 60, 8, 1, seed=8000000)                       # memes graines que la selection ci-dessus
-        r = prom("g_reuse"); self.assertFalse(r["promoted"]); self.assertTrue(any("deja utilisees" in x for x in r["reasons"]))
+        r = prom("g_reuse"); self.assertFalse(r["promoted"]); self.assertTrue(any("déjà utilisées" in x for x in r["reasons"]))
         self._shards("g_ok", 4, 60, 8, 1, seed=9000000)
         chk = self.c.admin.get("/api/v1/promotion-check/g_ok/ck"); self.assertTrue(chk["eligible"], chk["reasons"])
         r = prom("g_ok"); self.assertTrue(r["promoted"], r["reasons"]); self.assertEqual(r["aggregate"]["n"], 240)

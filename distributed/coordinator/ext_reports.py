@@ -102,7 +102,7 @@ def bradley_terry(pairs, boot=BOOT_B, seed=BOOT_SEED, prior=0.5):
     out.sort(key=lambda r: (-r["elo"], r["agent"]))
     ncomp = len(set(comp.values()))
     return {"agents": out, "composantes": ncomp, "bootstrap": boot, "graine": seed, "prior": prior,
-            "methode": f"Bradley-Terry (MM) sur paires discordantes ; Elo = 1500 + 400*log10(force), centre par composante connexe ; IC95 = percentiles 2,5/97,5 de {boot} reechantillonnages bootstrap parametriques (graine {seed}) ; regularisation {prior} pseudo-victoire par sens et par couple.",
+            "methode": f"Bradley-Terry (MM) sur paires discordantes ; Elo = 1500 + 400*log10(force), centré par composante connexe ; IC95 = percentiles 2,5/97,5 de {boot} rééchantillonnages bootstrap paramétriques (graine {seed}) ; régularisation {prior} pseudo-victoire par sens et par couple.",
             "comparables": ncomp == 1}
 
 
@@ -142,7 +142,7 @@ def merge_strata(parts):
         rows.append({"carte": mp, "difficulte": df, **c, "ecart_b_moins_a": d["d"], "ic95": [d["lo"], d["hi"]], "p_mcnemar_exact": mcnemar_exact(c["b_only"], c["a_only"]),
                      "a_ic95": wilson(c["a_wins"], c["n"]), "b_ic95": wilson(c["b_wins"], c["n"]), "faible_effectif": c["n"] < 30})
     return {"lignes": rows, "n_apparie": n, "n_non_apparie": skipped,
-            "note": "Les strates fines ont un faible effectif : lecture descriptive, aucune correction pour comparaisons multiples (ne pas conclure sur une strate isolee)."}
+            "note": "Les strates fines ont un faible effectif : lecture descriptive, aucune correction pour comparaisons multiples (ne pas conclure sur une strate isolée)."}
 
 
 # ---------------------------------------------------------------- acces aux donnees
@@ -177,8 +177,8 @@ def league_data(app, protocol=None):
     champs = app.store.q("SELECT id,t,sha,experiment,compare_key,why,evidence FROM champions ORDER BY id")
     for c in champs: c["evidence"] = L(c["evidence"])
     return {"ligues": out, "champions": champs,
-            "limites": ["Seules les evaluations appariees reelles (paires discordantes) entrent dans le classement ; une evaluation seule ne produit aucune note.",
-                        "Les notes ne sont comparables qu'a l'interieur d'une composante connexe du graphe de comparaisons et d'un meme protocole.",
+            "limites": ["Seules les évaluations appariées réelles (paires discordantes) entrent dans le classement ; une évaluation seule ne produit aucune note.",
+                        "Les notes ne sont comparables qu'à l'intérieur d'une composante connexe du graphe de comparaisons et d'un même protocole.",
                         "Adversaires = bots du moteur, pas des humains.", "Absence de classement = indisponible (aucune comparaison), pas un classement nul."]}
 
 
@@ -205,12 +205,12 @@ def _eval_points(app, cost="total"):
 
 
 def pareto_data(app, cost="total"):
-    if cost not in ("total", "cpu", "gpu"): raise ValueError("cost doit etre total, cpu ou gpu")
+    if cost not in ("total", "cpu", "gpu"): raise ValueError("cost doit être total, cpu ou gpu")
     by = {}
     for p in _eval_points(app, cost): by.setdefault(p["protocole"], []).append(p)
     return {"cout": cost, "protocoles": [{"protocole": k, "points": pareto_front(v)} for k, v in sorted(by.items())],
-            "limites": ["cout = cpu_seconds + gpu_seconds reels de la tache d'entrainement source ET de la tache d'evaluation ; un cout inconnu ou nul rend le point « indisponible » (hors front), jamais 0.",
-                        "Le front utilise les taux observes : des IC qui se chevauchent n'etablissent pas la dominance."]}
+            "limites": ["coût = cpu_seconds + gpu_seconds réels de la tâche d'entraînement source ET de la tâche d'évaluation ; un coût inconnu ou nul rend le point « indisponible » (hors front), jamais 0.",
+                        "Le front utilise les taux observés : des IC qui se chevauchent n'établissent pas la dominance."]}
 
 
 def checkpoints_data(app):
@@ -218,7 +218,7 @@ def checkpoints_data(app):
     for p in _eval_points(app):
         if p["source_task"] and p["sha"]: by.setdefault((p["source_task"], p["protocole"]), {})[p["sha"]] = p
     groups = [{"tache": s, "protocole": pr, "checkpoints": sorted(d.values(), key=lambda x: (x["cree"] or 0, x["sha"]))} for (s, pr), d in sorted(by.items()) if len(d) >= 2]
-    return {"groupes": groups, "note": "Indisponible tant qu'une meme tache n'a pas au moins deux checkpoints distincts evalues au meme protocole. Les taux sont independants (non apparies) : comparez les IC de Wilson, ou lancez une evaluation appariee."}
+    return {"groupes": groups, "note": "Indisponible tant qu'une même tâche n'a pas au moins deux checkpoints distincts évalués au même protocole. Les taux sont indépendants (non appariés) : comparez les IC de Wilson, ou lancez une évaluation appariée."}
 
 
 def strata_data(app, experiment, compare_key):
@@ -234,7 +234,7 @@ def strata_data(app, experiment, compare_key):
             docs = [json.loads(pathlib.Path(app.store.artifact_path(files[w])).read_text(encoding="utf-8")) for w in ("agent_a", "agent_b")]
             parts.append(stratify_pairs(docs[0].get("parties", []), docs[1].get("parties", [])))
         except (KeyError, OSError, ValueError): missing.append(r["id"])
-    if not parts: return {"disponible": False, "raison": "fichiers d'evaluation par partie indisponibles sur le coordinateur", "fragments_sans_fichier": missing}
+    if not parts: return {"disponible": False, "raison": "fichiers d'évaluation par partie indisponibles sur le coordinateur", "fragments_sans_fichier": missing}
     return {"disponible": True, **merge_strata(parts), "fragments_sans_fichier": missing}
 
 
@@ -252,42 +252,42 @@ def build_report(d):
     partial = g.get("done") != g.get("shards")
     limits = ["Adversaires = bots du moteur OpenFront, pas des humains ; le taux de victoire n'est pas une force de jeu absolue.",
               f"Appariement partie par partie : seules les {b + c} paires discordantes portent l'information ({b} B seul, {c} A seul) ; n = {n} paires.",
-              "IC de Wilson 95 % par agent ; IC de l'ecart B - A = approximation normale sur les paires discordantes (peu fiable si peu de paires discordantes).",
-              "p = McNemar exact bilateral, sans correction pour comparaisons multiples (une seule comparaison pre-enregistree est interpretable)."]
-    if partial: limits.append(f"Resultat PARTIEL : {g.get('done')}/{g.get('shards')} fragments termines.")
+              "IC de Wilson 95 % par agent ; IC de l'écart B - A = approximation normale sur les paires discordantes (peu fiable si peu de paires discordantes).",
+              "p = McNemar exact bilatéral, sans correction pour comparaisons multiples (une seule comparaison préenregistrée est interprétable)."]
+    if partial: limits.append(f"Résultat PARTIEL : {g.get('done')}/{g.get('shards')} {'fragment terminé' if g.get('done') == 1 else 'fragments terminés'}.")
     if g.get("warning"): limits.append(str(g["warning"]))
     if n < 192: limits.append(f"n = {n} < 192 : puissance insuffisante pour une promotion de champion.")
     proto = d.get("protocole") or {}
-    rows = [("Experience", d["experiment"]), ("Comparaison", d["compare_key"]), ("Agent A (reference)", d["a"]), ("Agent B (candidat)", d["b"]),
-            ("Protocole", protocol_key(proto)), ("Parties appariees (n)", n), ("A : victoires", f"{A}/{n} ({_pc(A / n if n else None)}) IC95 {_pc(wa[0])} a {_pc(wa[1])}"),
-            ("B : victoires", f"{B}/{n} ({_pc(B / n if n else None)}) IC95 {_pc(wb[0])} a {_pc(wb[1])}"), ("Ecart B - A", f"{_pp(diff['d'])} (IC95 {_pp(diff['lo'])} a {_pp(diff['hi'])})"),
+    rows = [("Expérience", d["experiment"]), ("Comparaison", d["compare_key"]), ("Agent A (référence)", d["a"]), ("Agent B (candidat)", d["b"]),
+            ("Protocole", protocol_key(proto)), ("Parties appariées (n)", n), ("A : victoires", f"{A}/{n} ({_pc(A / n if n else None)}) IC95 {_pc(wa[0])} à {_pc(wa[1])}"),
+            ("B : victoires", f"{B}/{n} ({_pc(B / n if n else None)}) IC95 {_pc(wb[0])} à {_pc(wb[1])}"), ("Écart B - A", f"{_pp(diff['d'])} (IC95 {_pp(diff['lo'])} à {_pp(diff['hi'])})"),
             ("Paires discordantes", f"B seul {b}, A seul {c}"), ("p McNemar exact", _pv(p) if n else "indisponible"),
-            ("Verdict", "ecart etabli (p < 0,05)" if n and p < .05 else "ecart NON etabli"), ("Fragments", f"{g.get('done')}/{g.get('shards')}"),
+            ("Verdict", "écart établi (p < 0,05)" if n and p < .05 else "écart NON établi"), ("Fragments", f"{g.get('done')}/{g.get('shards')}"),
             ("Machines", ", ".join(g.get("machines") or []) or "indisponible"), ("Versions de code", ", ".join(g.get("versions") or []) or "indisponible")]
     pr = d.get("promotion")
-    if pr is not None: rows.append(("Promotion", "eligible" if pr.get("eligible") else "non eligible : " + " ; ".join(pr.get("reasons") or ["indisponible"])))
+    if pr is not None: rows.append(("Promotion", "éligible" if pr.get("eligible") else "non éligible : " + " ; ".join(pr.get("reasons") or ["indisponible"])))
     st = d.get("strates"); srows = []
     if st and st.get("disponible"):
         for x in st["lignes"]: srows.append([x["carte"], x["difficulte"], x["n"], f"{x['b_only']}/{x['a_only']}", _pp(x["ecart_b_moins_a"]), _pv(x["p_mcnemar_exact"]), "oui" if x["faible_effectif"] else "non"])
-    sh = ["Carte", "Difficulte", "n", "B seul/A seul", "Ecart B - A", "p exact", "faible effectif"]
-    md = [f"# {d.get('titre') or 'Rapport de comparaison'}", ""] + [f"- **{k}** : {v}" for k, v in rows] + ["", "## Stratification carte x difficulte", ""]
+    sh = ["Carte", "Difficulté", "n", "B seul/A seul", "Écart B - A", "p exact", "faible effectif"]
+    md = [f"# {d.get('titre') or 'Rapport de comparaison'}", ""] + [f"- **{k}** : {v}" for k, v in rows] + ["", "## Stratification carte x difficulté", ""]
     if srows: md += ["| " + " | ".join(sh) + " |", "|" + "---|" * len(sh)] + ["| " + " | ".join(str(x) for x in r) + " |" for r in srows] + ["", st["note"]]
-    else: md.append("Indisponible : " + str((st or {}).get("raison", "non calculee")) + ".")
+    else: md.append("Indisponible : " + str((st or {}).get("raison", "non calculée")) + ".")
     md += ["", "## Limites", ""] + [f"- {x}" for x in limits] + [""]
     e = html.escape
     page = ("<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + e(d.get("titre") or "Rapport de comparaison") + "</title>"
             "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 16px;color:#1b2430;background:#fff}table{border-collapse:collapse;width:100%;margin:12px 0}"
             "th,td{border:1px solid #c9d1dc;padding:5px 8px;text-align:left}th{background:#eef2f7}td:first-child{font-weight:600;width:30%}.warn{background:#fff4d6;border-left:4px solid #e0a100;padding:6px 10px}</style></head><body>"
-            f"<h1>{e(d.get('titre') or 'Rapport de comparaison')}</h1><table>" + "".join(f"<tr><td>{e(str(k))}</td><td>{e(str(v))}</td></tr>" for k, v in rows) + "</table><h2>Stratification carte x difficulte</h2>")
+            f"<h1>{e(d.get('titre') or 'Rapport de comparaison')}</h1><table>" + "".join(f"<tr><td>{e(str(k))}</td><td>{e(str(v))}</td></tr>" for k, v in rows) + "</table><h2>Stratification carte x difficulté</h2>")
     page += ("<table><tr>" + "".join(f"<th>{e(x)}</th>" for x in sh) + "</tr>" + "".join("<tr>" + "".join(f"<td>{e(str(x))}</td>" for x in r) + "</tr>" for r in srows) + f"</table><p>{e(st['note'])}</p>"
-             if srows else f"<p>Indisponible : {e(str((st or {}).get('raison', 'non calculee')))}.</p>")
+             if srows else f"<p>Indisponible : {e(str((st or {}).get('raison', 'non calculée')))}.</p>")
     page += "<h2>Limites</h2><ul>" + "".join(f"<li>{e(x)}</li>" for x in limits) + "</ul></body></html>"
     return "\n".join(md), page
 
 
 def comparison_report(app, experiment, compare_key):
     rows = [r for r in app.tasks({"experiment": [experiment], "limit": ["100000"]}) if r["kind"] == "paired_eval" and (r["params"].get("compare_key") or "") == compare_key]
-    if not rows: raise ValueError(f"aucune evaluation appariee '{compare_key}' dans {experiment}")
+    if not rows: raise ValueError(f"aucune évaluation appariée '{compare_key}' dans {experiment}")
     agg = app.aggregate(experiment).get(compare_key) or {}
     try:
         from .promotion import evaluate_promotion

@@ -64,6 +64,15 @@ def L(s, default=None):
     try: return json.loads(s)
     except (TypeError, ValueError): return default
 def hash_token(t): return hashlib.sha256(("ofsi-dist:" + t).encode()).hexdigest()
+def dur_fr(sec):
+    """Duree lisible pour l'affichage (texte envoye a l'interface) : 45 s, 16 min, 2 h 05, 3 j."""
+    try: n = int(round(float(sec)))
+    except (TypeError, ValueError): return "?"
+    n = max(n, 0)
+    if n < 60: return f"{n} s"
+    if n < 3600: return f"{round(n / 60)} min" if n < 3570 else "1 h"
+    if n < 86400: h, m = divmod(round(n / 60), 60); return f"{h} h {m:02d}" if m else f"{h} h"
+    return f"{n // 86400} j" + (f" {n % 86400 // 3600} h" if n % 86400 // 3600 else "")
 
 
 class Store:
@@ -311,7 +320,7 @@ class Store:
             with self.tx() as db: db.execute("DELETE FROM artifacts WHERE sha=?", (a["sha"],)); self.event(db, "artifact_gc", sha=a["sha"], size=a["size"])
             freed += a["size"]
         if held and freed < target:
-            with self.tx() as db: self.event(db, "gc_blocked_private", "warning", attention=True, held=held, why="artefacts non references conserves : pas encore verifies dans le stockage prive")
+            with self.tx() as db: self.event(db, "gc_blocked_private", "warning", attention=True, held=held, why="artefacts non référencés conservés : pas encore vérifiés dans le stockage privé")
         return freed
 
     # ---------- rapports PRIVES (version complete, non expurgee, jamais envoyee a GitHub) ----------

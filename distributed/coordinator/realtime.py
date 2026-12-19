@@ -200,8 +200,8 @@ def alerts(app, now=None):
         r = s["used_bytes"] / s["quota_bytes"]
         if r >= .85: add("storage", "error" if r >= .95 else "warning", "Stockage du coordinateur presque plein", f"{r * 100:.0f} % du quota.", *EVENT_HELP["storage_full"])
     failed = app.store.q("SELECT experiment_id, COUNT(*) n, MIN(t) t0 FROM events WHERE type='task_failed' AND t>? GROUP BY experiment_id", (now - 86400,))
-    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} tâche(s) échouée(s) (24 h)", f"Expérience {f['experiment_id'] or 'sans expérience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
-    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} tâche(s) bloquée(s)", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dépendance non satisfaite.", "Attribuez manuellement ou ajoutez une machine compatible.", count=len(st["blocked"]))
+    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} {'tâche échouée' if f['n'] == 1 else 'tâches échouées'} (24 h)", f"Expérience {f['experiment_id'] or 'sans expérience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
+    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} {'tâche bloquée' if len(st['blocked']) == 1 else 'tâches bloquées'}", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dépendance non satisfaite.", "Attribuez manuellement ou ajoutez une machine compatible.", count=len(st["blocked"]))
     pub = st.get("publish", {})
     if pub.get("failed") or pub.get("error"): add("publish", "warning", "Publication GitHub en erreur", json.dumps(pub), *EVENT_HELP["publish_error"])
     att = app.store.q("SELECT type, COUNT(*) n, MIN(t) t0 FROM events WHERE attention=1 AND acked=0 AND type NOT IN ('task_failed') GROUP BY type")
@@ -210,7 +210,7 @@ def alerts(app, now=None):
         try: d = json.loads(last[0]["data"]) if last and isinstance(last[0]["data"], str) else ((last[0]["data"] or {}) if last else {})
         except (ValueError, TypeError, KeyError): d = {}
         detail = str((d or {}).get("warning") or (d or {}).get("message") or (d or {}).get("error") or "")[:300] if isinstance(d, dict) else ""
-        add(f"attention:{a['type']}", "warning", f"{a['n']} événement(s) à traiter : {a['type']}", detail, *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
+        add(f"attention:{a['type']}", "warning", f"{a['n']} {'événement' if a['n'] == 1 else 'événements'} à traiter : {a['type']}", detail, *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
     rank = {"error": 0, "warning": 1, "info": 2}; out.sort(key=lambda a: (rank.get(a["severity"], 3), -(a["since"] or 0)))
     return {"t": now, "alerts": out, "counts": {k: sum(1 for a in out if a["severity"] == k) for k in ("error", "warning", "info")}}
 
@@ -219,17 +219,17 @@ def alerts(app, now=None):
 def diagnostics(app, broker=None, now=None):
     now = now or time.time(); items = []
     def add(name, ok, level, detail, advice=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "advice": advice})
-    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} événement(s)")
+    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} {'événement' if n == 1 else 'événements'}")
     except Exception as e: add("base_de_donnees", False, "error", f"erreur : {e}", "Vérifiez le volume de données et les droits.")
     st = app.status(); s = st["storage"]; r = s["used_bytes"] / s["quota_bytes"] if s["quota_bytes"] else 0
     add("stockage", r < .85, "warning", f"{s['used_bytes'] / 2**30:.2f} / {s['quota_bytes'] / 2**30:.1f} Go ({r * 100:.0f} %)", "Épinglez l'utile puis lancez le ménage, ou augmentez le quota.")
     on = [w for w in st["workers"] if w["online"]]; add("machines", bool(on), "warning", f"{len(on)} en ligne sur {len(st['workers'])}", "Démarrez un worker (OFSI-Worker start) ou vérifiez le réseau (OFSI-Connect).")
     stale = [w["name"] for w in on if w["last_seen"] and now - w["last_seen"] > 90]; add("fraicheur_battements", not stale, "warning", "tous récents" if not stale else "anciens : " + ", ".join(stale), "Machine surchargée ou réseau instable.")
-    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", f"{sum(1 for v in st['versions'] if v['status'] == 'approved')} version(s) approuvée(s)", "Approuvez une version pour que les workers puissent calculer.")
+    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", (lambda k: f"{k} {'version approuvée' if k == 1 else 'versions approuvées'}")(sum(1 for v in st['versions'] if v['status'] == 'approved')), "Approuvez une version pour que les workers puissent calculer.")
     add("publication_github", not (st["publish"].get("failed") or st["publish"].get("error")), "warning", json.dumps(st["publish"]) or "{}", "Vérifiez le jeton GitHub.")
     add("signature", bool(app.pubkey), "warning", "clé publique de signature configurée" if app.pubkey else "aucune clé de signature configurée", "Définissez OFSI_SIGNING_PUBKEY : sans elle, les versions non signées sont refusées par les workers.")
-    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} connexion(s) WebSocket, curseur {ws['cursor']}, dernier changement d'état il y a {ws['status_age']:.0f} s")
-    add("horloge_serveur", True, "warning", time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now)))
+    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} {'connexion' if ws['connections'] == 1 else 'connexions'} WebSocket, curseur {ws['cursor']}, dernier changement d'état il y a {ws['status_age']:.0f} s")
+    g = time.gmtime(now); add("horloge_serveur", True, "warning", f"{g.tm_mday} {('janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.')[g.tm_mon - 1]} {g.tm_year}, {g.tm_hour:02d}:{g.tm_min:02d}:{g.tm_sec:02d} UTC")
     bad = [i for i in items if not i["ok"]]
     return {"t": now, "ok": not any(i["level"] == "error" for i in bad), "items": items, "problems": len(bad)}
 

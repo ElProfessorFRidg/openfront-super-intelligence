@@ -61,9 +61,9 @@ def seen(app, worker_id, body, claim=False, now=None):
         w = app.store.q1("SELECT name FROM workers WHERE id=?", (worker_id,))
         with app.store.tx() as db:
             app.store.event(db, "duplicate_worker_session", "error", worker=worker_id, attention=True, sessions=len(alert), agents=alert,
-                            message=f"{(w or {}).get('name') or worker_id} : {len(alert)} workers tournent en meme temps avec la meme identite (agents {', '.join(alert)}) ; "
-                                    "seule la premiere session recoit des taches. Arreter les autres (OFSI-Setup stop dans chaque dossier, ou fermer les fenetres)")
-    return f"deuxieme session vivante pour cette identite (session {sid[:8]} ; une autre session tourne deja) : claim refuse" if refuse else ""
+                            message=f"{(w or {}).get('name') or worker_id} : {len(alert)} workers tournent en même temps avec la même identité (agents {', '.join(alert)}) ; "
+                                    "seule la première session reçoit des tâches. Arrêter les autres (OFSI-Setup stop dans chaque dossier, ou fermer les fenêtres)")
+    return f"deuxième session vivante pour cette identité (session {sid[:8]} ; une autre session tourne déjà) : claim refusé" if refuse else ""
 
 
 def meta(body):

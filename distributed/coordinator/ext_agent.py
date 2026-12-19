@@ -107,8 +107,8 @@ def worker_response(app, worker_id, resp):
     elif auto_paused and time.time() - auto_paused.get("t", 0) > AUTOPAUSE_MAX_S:          # toujours l'ancien agent : pas de blocage, intervention
         with s.tx() as db:
             db.execute("UPDATE workers SET paused=0 WHERE id=?", (worker_id,))
-            s.event(db, "agent_update_failed", "warning", worker=worker_id, attention=True, message=f"{w['name']} n'a pas redemarre avec le nouvel agent {auto_paused.get('to')} "
-                    f"(toujours {w['agent']}) : lance hors de son lanceur, ou retour arriere ? Machine reprise ; relancer le worker a la main pour finir la mise a jour")
+            s.event(db, "agent_update_failed", "warning", worker=worker_id, attention=True, message=f"{w['name']} n'a pas redémarré avec le nouvel agent {auto_paused.get('to')} "
+                    f"(toujours {w['agent']}) : lancé hors de son lanceur, ou retour arrière ? Machine reprise ; relancer le worker à la main pour finir la mise à jour")
         s.kv_set(f"agent.autopause.{worker_id}", None)
     if resp.get("task") or resp.get("task_id") or vkey(w["agent"]) < UPDATE_CMD_MIN: return
     if _busy(s, worker_id): return
@@ -130,7 +130,7 @@ def route_report(app, req):
     with s.tx() as db:
         s.event(db, "agent_update_failed" if bad else "agent_updated" if st == "committed" else "agent_update_report", "warning" if bad else "info", worker=wid, attention=bad,
                 status=st, agent_from=str(b.get("from", ""))[:12], agent_to=str(b.get("to", ""))[:12],
-                message=f"{w['name'] if w else wid} : mise a jour de l'agent {st}" + (f" ({msg})" if msg else ""))
+                message=f"{w['name'] if w else wid} : mise à jour de l'agent {st}" + (f" ({msg})" if msg else ""))
     if st == "committed": s.kv_set(f"agent.force.{wid}", None)
     if st == "applied": s.kv_set(f"agent.pending.{wid}", {"t": time.time(), "from": str(b.get("from", ""))[:12], "to": str(b.get("to", ""))[:12]})
     elif st in ("committed", "rolled_back", "failed"): s.kv_set(f"agent.pending.{wid}", None)
@@ -154,8 +154,8 @@ def check_stuck(app, now=None):
         if silent > STUCK_S and not p.get("alerted"):
             with s.tx() as db:
                 s.event(db, "agent_update_stuck", "error", worker=wid, attention=True, agent_from=p.get("from"), agent_to=p.get("to"), silent_min=int(silent // 60),
-                        message=f"{w['name']} : mise a jour de l'agent {p.get('from')} -> {p.get('to')} appliquee, puis plus aucune nouvelle depuis {int(silent // 60)} min "
-                                "(jamais confirmee). Verifier le PC : OFSI-Setup status, worker-data/agent_update.json ; le gardien restaure l'ancien agent apres 5 min (agent >= 3.4)")
+                        message=f"{w['name']} : mise à jour de l'agent {p.get('from')} -> {p.get('to')} appliquée, puis plus aucune nouvelle depuis {int(silent // 60)} min "
+                                "(jamais confirmée). Vérifier le PC : OFSI-Setup status, worker-data/agent_update.json ; le gardien restaure l'ancien agent après 5 min (agent >= 3.4)")
             s.kv_set(r["k"], {**p, "alerted": now}); out.append(wid)
     return out
 
@@ -171,11 +171,11 @@ def _open_task(s, wid):
 def create_update_task(app, w, vid, target, why):
     s = app.store; n = _tries(s, w["id"]).get("n", 0) + 1 if _tries(s, w["id"]).get("target") == target else 1
     tid = f"agent_update_{w['id']}_{target.replace('.', '_')}_{n}_{int(time.time())}"
-    spec = {"experiment": {"id": EXPERIMENT, "title": "Mises a jour de l'agent des workers", "hypothesis": "maintenance : aucune mesure scientifique"},
-            "tasks": [{"id": tid, "name": f"Mise a jour de l'agent ({w['agent'] or '?'} -> {target}) · {w['name']}", "kind": "script", "version": vid,
+    spec = {"experiment": {"id": EXPERIMENT, "title": "Mises à jour de l'agent des workers", "hypothesis": "maintenance : aucune mesure scientifique"},
+            "tasks": [{"id": tid, "name": f"Mise à jour de l'agent ({w['agent'] or '?'} -> {target}) · {w['name']}", "kind": "script", "version": vid,
                        "params": {"script": SCRIPT, "args": ["--machine", w["id"]], "nonce": f"{target}-{n}-{int(time.time())}"}, "req": {"cores": 1}, "priority": 1000, "value": 1, "est_cost": 60, "max_attempts": 1,
                        "placement": {"workers": [w["id"]], "best": False},
-                       "description": f"Met a jour l'agent du worker depuis la version signee {vid} (sauvegarde + retour arriere automatique) ; {why}"}]}
+                       "description": f"Met à jour l'agent du worker depuis la version signée {vid} (sauvegarde + retour arrière automatique) ; {why}"}]}
     r = app.planner.submit(spec)
     created = (r.get("created") or [None])[0]
     if not created: return None
@@ -196,7 +196,7 @@ def tick(app):
         want, forced = _wanted(app, w, target)
         if not want or _open_task(s, w["id"]) or _busy(s, w["id"]) or s.kv_get(f"agent.autopause.{w['id']}"): continue
         if not _may_try(s, w["id"], target, forced): continue
-        create_update_task(app, w, vid, target, "automatique" if not forced else "demandee depuis l'interface")
+        create_update_task(app, w, vid, target, "automatique" if not forced else "demandée depuis l'interface")
 
 
 def on_complete(app, task_id, body):
@@ -208,11 +208,11 @@ def on_complete(app, task_id, body):
         # le script a remplace l'agent et programme l'arret du worker (relance par son lanceur) : pause le temps du redemarrage
         ag = (s.q1("SELECT agent FROM workers WHERE id=?", (wid,)) or {}).get("agent", "")
         with s.tx() as db:
-            db.execute("UPDATE workers SET paused=1, idle_reason='redemarrage pour mise a jour de l agent' WHERE id=?", (wid,))
+            db.execute("UPDATE workers SET paused=1, idle_reason='redémarrage pour mise à jour de l''agent' WHERE id=?", (wid,))
             if vkey(ag) >= UPDATE_CMD_MIN: db.execute("UPDATE workers SET command='restart' WHERE id=?", (wid,))     # le script ne tue pas un agent recent
         s.kv_set(f"agent.autopause.{wid}", {"to": meta.get("target"), "from": meta.get("from"), "t": time.time()})
     elif body.get("outcome") == "failed":
-        with s.tx() as db: s.event(db, "agent_update_failed", "warning", task=task_id, worker=wid, attention=True, message=f"mise a jour de l'agent en echec : {str(body.get('error', ''))[-300:]}")
+        with s.tx() as db: s.event(db, "agent_update_failed", "warning", task=task_id, worker=wid, attention=True, message=f"mise à jour de l'agent en échec : {str(body.get('error', ''))[-300:]}")
 
 
 # ------------------------------------------------------------------ API d'administration
@@ -242,14 +242,14 @@ def _force(app, req):
     w = s.q1("SELECT id, name, agent, online FROM workers WHERE id=? AND revoked=0", (wid,))
     if not w: raise ValueError("machine inconnue")
     vid, target = best(app)
-    if not vid: raise ValueError("aucune version approuvee ne contient d'agent")
-    if vkey(w["agent"]) >= vkey(target): return 200, {"ok": True, "message": f"{w['name']} est deja a jour (agent {w['agent']})"}
+    if not vid: raise ValueError("aucune version approuvée ne contient d'agent")
+    if vkey(w["agent"]) >= vkey(target): return 200, {"ok": True, "message": f"{w['name']} est déjà à jour (agent {w['agent']})"}
     s.kv_set(f"agent.force.{wid}", True); t = _tries(s, wid); s.kv_set(f"agent.try.{wid}", {**t, "forced_at": time.time()})
     if vkey(w["agent"]) < UPDATE_CMD_MIN:
-        if _open_task(s, wid): return 200, {"ok": True, "message": "une tache de mise a jour est deja en file pour cette machine"}
-        tid = create_update_task(app, w, vid, target, "demandee depuis l'interface")
-        return 200, {"ok": True, "task": tid, "message": f"tache de mise a jour creee ({w['agent'] or '?'} -> {target}) ; elle demarre des que la machine est libre"}
-    return 200, {"ok": True, "message": f"mise a jour {w['agent']} -> {target} envoyee a la prochaine connexion de {w['name']} (sans tache en cours)"}
+        if _open_task(s, wid): return 200, {"ok": True, "message": "une tâche de mise à jour est déjà en file pour cette machine"}
+        tid = create_update_task(app, w, vid, target, "demandée depuis l'interface")
+        return 200, {"ok": True, "task": tid, "message": f"tâche de mise à jour créée ({w['agent'] or '?'} -> {target}) ; elle démarre dès que la machine est libre"}
+    return 200, {"ok": True, "message": f"mise à jour {w['agent']} -> {target} envoyée à la prochaine connexion de {w['name']} (sans tâche en cours)"}
 
 
 ROUTES = [("GET", r"/api/v1/x/agent", _status), ("POST", r"/api/v1/x/agent/settings", _settings), ("POST", r"/api/v1/x/agent/update", _force)]

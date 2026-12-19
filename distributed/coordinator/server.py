@@ -206,7 +206,7 @@ class App:
         for g in groups.values():
             g["p_mcnemar_exact"] = mcnemar_exact(g["b_only"], g["a_only"]); g["machines"] = sorted(x for x in g["machines"] if x); g["versions"] = sorted(x for x in g["versions"] if x)
             g["complete"] = g["done"] == g["shards"]
-            g["warning"] = "versions de code differentes entre fragments : comparer avec prudence" if len(g["versions"]) > 1 else ""
+            g["warning"] = "versions de code différentes entre fragments : comparer avec prudence" if len(g["versions"]) > 1 else ""
         return groups
 
 
@@ -272,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
                 if wait:
                     self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
-                return self._send(401, {"error": "non authentifie"})
+                return self._send(401, {"error": "non authentifié"})
             m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
             if m and method == "PUT":
                 if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
@@ -304,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = h.get("Origin", "")
         if origin and urlparse(origin).netloc != h.get("Host", ""): return self._send(403, {"error": "origine refusee"})
         tok = RT.token_from_protocols(RT.client_protocols(h)); role, _ = app.role({"Authorization": "Bearer " + tok}) if tok else (None, None)
-        if role is None: return self._send(401, {"error": "non authentifie"})
+        if role is None: return self._send(401, {"error": "non authentifié"})
         if role not in ("admin", "read"): return self._send(403, {"error": "interdit"})
         with app.broker.lock:
             if len(app.broker.conns) >= RT.MAX_CONN: return self._send(503, {"error": "trop de connexions temps reel"})
@@ -400,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
         Porte directement la commande de console / l'activation (ext_rcmd.wait_payload, meme verrou et meme marquage « sent » que le heartbeat :
         jamais livree deux fois) ; `wake: true` = faire un heartbeat/claim tout de suite pour le reste."""
         app = self.app; b = self._json(); wid = w["id"]
-        if not DB.enabled(): return self._send(404, {"error": "canal instantane desactive (OFSI_INSTANT_CONTROL=0)"})
+        if not DB.enabled(): return self._send(404, {"error": "canal instantané désactivé (OFSI_INSTANT_CONTROL=0)"})
         try: to = max(1.0, min(DB.WAIT_S, float(b.get("timeout") or DB.WAIT_S)))
         except (TypeError, ValueError): to = DB.WAIT_S
         from . import ext_rcmd
@@ -409,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
             r.update(wake=True, gen=app.bell.mark(wid)); return self._send(200, r)
         if not b.get("since"): return self._send(200, {**r, "gen": app.bell.mark(wid), "wake": False})     # poignee de main : marque courante, sans attendre
         st, gen = app.bell.wait(wid, b.get("since"), to, app.stop)
-        if st == "busy": return self._send(503, {"error": "trop de PC en attente sur le canal instantane : heartbeat seul", "retry_s": 60})
+        if st == "busy": return self._send(503, {"error": "trop de PC en attente sur le canal instantané : heartbeat seul", "retry_s": 60})
         r["gen"] = gen; r["wake"] = st == "wake"
         if st == "superseded": r["superseded"] = True
         if st == "wake": ext_rcmd.wait_payload(app, wid, r)
@@ -439,10 +439,10 @@ class Handler(BaseHTTPRequestHandler):
             elif t["status"] == "failed" and (t["error_class"] or "") in ("oom", "gpu", "disk", "network", "env", "timeout"):
                 # probleme de LA machine (reseau, disque, runtime...) : il ne dit rien du code ; la version reste en canari, le proprietaire est alerte
                 app.store.event(db, "version_selftest_inconclusive", "warning", version=vid, attention=True, error_class=t["error_class"],
-                                why="auto-test en echec pour une raison propre a la machine : version laissee en canari (ni approuvee ni revoquee)")
+                                why="auto-test en échec pour une raison propre à la machine : version laissée en canari (ni approuvée ni révoquée)")
             elif t["status"] == "failed" or (t["status"] == "succeeded" and not res.get("ok")):
                 db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
-                app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
+                app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en échec", detail=res)
 
     def _admin(self, method, p, qs, role="admin"):
         app = self.app; s = app.store
@@ -471,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
             if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
             if p == "/api/v1/private-store":
-                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
+                if not app.private: return self._send(200, {"configured": False, "note": "stockage privé non configuré (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
                 return self._send(200, {"configured": True, **app.private.quota_state(int(qs.get("planned", ["0"])[0])),
                                         "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")},
                                         "uploads": app.private.upload_status(), "retention": s.retention_report()})
@@ -532,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act in ("pause", "resume"): db.execute("UPDATE experiments SET status=? WHERE id=?", ("paused" if act == "pause" else "active", eid))
                 elif act == "priority": db.execute("UPDATE experiments SET priority=? WHERE id=?", (float(b["value"]), eid))
                 elif act == "cancel":
-                    for t in db.execute("SELECT id FROM tasks WHERE experiment_id=?", (eid,)).fetchall(): app.planner._cancel(db, t["id"], b.get("why", "experience annulee"))
+                    for t in db.execute("SELECT id FROM tasks WHERE experiment_id=?", (eid,)).fetchall(): app.planner._cancel(db, t["id"], b.get("why", "expérience annulée"))
                     db.execute("UPDATE experiments SET status='cancelled' WHERE id=?", (eid,))
                 else: raise ValueError("action inconnue")
                 s.event(db, "experiment_control", experiment=eid, action=act, value=b.get("value"), why=b.get("why", ""))
@@ -577,7 +577,7 @@ class Handler(BaseHTTPRequestHandler):
             v = s.q1("SELECT * FROM versions WHERE id=?", (m.group(1),))
             if not v: return self._send(404, {"error": "enregistrer le manifeste d'abord"})
             n = int(self.headers.get("Content-Length", 0)); data = self.rfile.read(n); import hashlib
-            if hashlib.sha256(data).hexdigest() != v["bundle_sha"]: return self._send(400, {"error": "SHA-256 du bundle different du manifeste"})
+            if hashlib.sha256(data).hexdigest() != v["bundle_sha"]: return self._send(400, {"error": "SHA-256 du bundle différent du manifeste"})
             path = s.dir / "bundles" / f"{m.group(1)}.tar.gz"; tmp = path.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, path)
             auto = qs.get("auto_approve", ["1"])[0] == "1"; direct = qs.get("status", [""])[0]
             with s.tx() as db:
@@ -601,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
                 else: raise ValueError("action inconnue")
                 s.event(db, "version_control", "warning" if act == "revoke" else "info", version=vid, action=act, value=b.get("value"), why=b.get("why", ""))
                 if act == "revoke":        # l'auto-test canari d'une version revoquee ne pourra jamais s'executer : annule
-                    app.planner._cancel(db, f"selftest_{vid}", "version revoquee")
+                    app.planner._cancel(db, f"selftest_{vid}", "version révoquée")
             app.planner.refresh(); return self._send(200, {"ok": True})
         if p == "/api/v1/events/ack" and method == "POST":
             with s.tx() as db:
@@ -621,12 +621,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/v1/pilot/decisions/(\d+)/undo", p)
         if m and method == "POST": return self._send(200, pilot.undo(app, int(m.group(1))))
         if p == "/api/v1/private-store/sync" and method == "POST":
-            return self._send(200, app.private.sync() if app.private else {"error": "stockage prive non configure"})
+            return self._send(200, app.private.sync() if app.private else {"error": "stockage privé non configuré"})
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
         if p == "/api/v1/publish/audit" and method == "POST":
-            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configuree"})
+            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configurée"})
         if p == "/api/v1/publish/flush" and method == "POST":
-            return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
+            return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configurée"})
         return self._send(404, {"error": "introuvable"})
 
 

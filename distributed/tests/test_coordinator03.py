@@ -68,7 +68,7 @@ class Guards(unittest.TestCase):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1")]}); t = claim_one(self.app, self.w, "t1")
         finish(self.app, self.w, t, result={"summary": "gros", "blob": "x" * 700000})
         row = self.app.store.q1("SELECT status, reason FROM tasks WHERE id='t1'")      # STR-077C : tronque -> jamais un succes
-        self.assertEqual(row["status"], "failed"); self.assertIn("tronque", row["reason"])
+        self.assertEqual(row["status"], "failed"); self.assertIn("tronqué", row["reason"])
         self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM events WHERE type='result_truncated'")["n"], 1)
 
 
@@ -230,7 +230,7 @@ class PrivateStoreTests(unittest.TestCase):
         class Bad(LocalDirBackend):
             def get(self, locator, dest): super().get(locator, dest); open(dest, "ab").write(b"x")
         ps = PrivateStore(self.app.store, Bad(self.priv)); a = put_art(self.app, os.urandom(3000)); ps.sync()
-        self.assertFalse(ps.releasable(a)); self.assertIn("different", self.app.store.q1("SELECT error FROM private_refs WHERE sha=?", (a,))["error"])
+        self.assertFalse(ps.releasable(a)); self.assertIn("différent", self.app.store.q1("SELECT error FROM private_refs WHERE sha=?", (a,))["error"])
 
     def test_public_or_unknown_backend_refuses_every_upload(self):
         a = put_art(self.app, os.urandom(2000))

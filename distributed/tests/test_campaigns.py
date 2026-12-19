@@ -52,29 +52,29 @@ class Validation(Base):
     def test_required_fields(self):
         v = C.validate(self.app.store, {"title": "x", "stages": ["collect"]}); e = " | ".join(v["errors"])
         self.assertFalse(v["ok"])
-        for word in ("hypothese", "reference (baseline)", "seeds.base", "criteres d'arret", "criteres de promotion", "smoke test"): self.assertIn(word, e)
+        for word in ("hypothèse", "référence (baseline)", "seeds.base", "critères d'arrêt", "critères de promotion", "smoke test"): self.assertIn(word, e)
 
     def test_unsupported_stage_is_implementation_need(self):
         code, r = post(self.app, "/api/v1/x/campaigns", spec(self.init, stages=["smoke", "bc", "collect", "dagger"]))
         self.assertEqual(code, 400); self.assertEqual({n["stage"] for n in r["needs_implementation"]}, {"bc", "dagger"})
-        self.assertIn("besoin d'implementation", r["error"]); self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM tasks")["n"], 0)
+        self.assertIn("besoin d'implémentation", r["error"]); self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM tasks")["n"], 0)
 
     def test_no_approved_version(self):
         app, tmp = mk(approved=False)
         try:
-            sha = art(app, b"z" * 300); self.assertIn("aucune version approuvee disponible", C.validate(app.store, spec(sha))["errors"])
+            sha = art(app, b"z" * 300); self.assertIn("aucune version approuvée disponible", C.validate(app.store, spec(sha))["errors"])
         finally: app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
 
     def test_budget_bounded(self):
         v = C.validate(self.app.store, spec(self.init, budget={"games": 5, "decisions": 10000, "seconds": 600}))
-        self.assertTrue(any("budget declare" in e for e in v["errors"])); self.assertTrue(v["plan"]["cost"]["games"] > 5)
+        self.assertTrue(any("budget déclaré" in e for e in v["errors"])); self.assertTrue(v["plan"]["cost"]["games"] > 5)
         v = C.validate(self.app.store, spec(self.init, budget={"games": 10**9, "decisions": 10000, "seconds": 600}))
         self.assertTrue(any("plafond global" in e for e in v["errors"]))
 
     def test_missing_checkpoint_and_incompatible(self):
         self.assertTrue(any("absent du coordinateur" in e for e in C.validate(self.app.store, spec("f" * 64))["errors"]))
         self.app.store.db.execute("UPDATE artifacts SET compat=? WHERE sha=?", ('{"model":"autre","actions":"a","obs":"o"}', self.init))
-        self.assertTrue(any("aucune version approuvee compatible" in e for e in C.validate(self.app.store, spec(self.init))["errors"]))
+        self.assertTrue(any("aucune version approuvée compatible" in e for e in C.validate(self.app.store, spec(self.init))["errors"]))
 
     def test_preview_is_dry_run(self):
         code, r = post(self.app, "/api/v1/x/campaigns/preview", spec(self.init)); self.assertEqual(code, 200); self.assertTrue(r["ok"], r)
@@ -98,7 +98,7 @@ class Dag(Base):
         self.assertEqual(rows[f"{cid}.confirm.00"]["status"], "held")
         code, r2 = post(self.app, "/api/v1/x/campaigns", spec(self.init, title="autre titre")); self.assertEqual(code, 409); self.assertEqual(r2["duplicate"], cid)
         code, r3 = post(self.app, "/api/v1/x/campaigns", spec(self.init, promotion={"alpha": 0.05, "min_net_wins": 2}))
-        self.assertEqual(code, 400); self.assertIn("deja utilisees", r3["error"])                   # memes graines : refus, extension sur nouvelles graines seulement
+        self.assertEqual(code, 400); self.assertIn("déjà utilisées", r3["error"])                   # memes graines : refus, extension sur nouvelles graines seulement
         nb = C.next_free_seed(self.app.store); self.assertGreater(nb, rg[-1][1])
         code, r4 = post(self.app, "/api/v1/x/campaigns", spec(self.init, promotion={"alpha": 0.05, "min_net_wins": 2}, seeds={"base": nb, "collect": 1, "paired": 1}))
         self.assertEqual(code, 200, r4)
@@ -125,7 +125,7 @@ class Dag(Base):
         d = C.detail(self.app.store, cid); st = d["state"]
         self.assertEqual(d["status"], "terminee"); self.assertEqual(st["gate"], "ouverte")
         self.assertEqual(st["aggregates"]["collect"]["n"], 2 * gps); self.assertEqual(st["aggregates"]["paired"]["net_wins"], 8)
-        self.assertIn("confirmee", st["verdict"]); self.assertIn("/api/v1/promote", st["verdict"])
+        self.assertIn("confirmée", st["verdict"]); self.assertIn("/api/v1/promote", st["verdict"])
         self.assertEqual(self.app.store.q1("SELECT COUNT(*) n FROM champions")["n"], 0)          # aucune promotion automatique
         # le pilote a fini avant que l'entrainement ne demarre (jamais deux optimisations concurrentes)
         self.assertLessEqual(task(self.app, f"{cid}.pilot")["finished"], task(self.app, f"{cid}.train")["started"] or time.time())

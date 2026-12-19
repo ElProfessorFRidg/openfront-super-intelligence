@@ -224,7 +224,7 @@ class NoFalseSuccess(Base):
         jid = self.install(requested="cu132", variant="cu132", cuda=True); self.assertEqual(self.view()["job"]["status"], "done")
         X.tick(self.app); self.assertEqual(self.view()["job"]["status"], "done")                                   # encore dans le delai
         j = self.app.store.kv_get("rt.job." + jid); j["finished"] -= X.RETURN_S + 1; self.app.store.kv_set("rt.job." + jid, j)
-        X.tick(self.app); j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("reconnecte", j["warning"]); self.assertIn("stop --force", j["warning"])
+        X.tick(self.app); j = self.view()["job"]; self.assertEqual(j["status"], "degraded"); self.assertIn("reconnecté", j["warning"]); self.assertIn("stop --force", j["warning"])
         self.assertEqual(len(self.events("runtime_install_degraded")), 1); X.tick(self.app); self.assertEqual(len(self.events("runtime_install_degraded")), 1)   # une seule alerte
         self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.2", "system": self.sysb("cu132", True)})
         j = self.view()["job"]; self.assertTrue(j["returned"]); self.assertIn("revenu", j["note"]); self.assertEqual(self.app.store.kv_get("rt.await", {}), {})

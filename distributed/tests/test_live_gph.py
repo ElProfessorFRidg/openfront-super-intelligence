@@ -249,7 +249,7 @@ class Misc(unittest.TestCase):
         self.assertEqual(INST.seen(app, "w_a", {"session": b, "prev_session": a, "agent": "3.4"}, claim=True, now=110), "", "redemarrage du MEME dossier : relais, pas un doublon")
         self.assertEqual(app.store.q1("SELECT COUNT(*) n FROM events WHERE type='duplicate_worker_session'")["n"], 0)
         r = INST.seen(app, "w_a", {"session": c, "agent": "3.3"}, claim=True, now=120)
-        self.assertIn("deuxieme session vivante", r, "autre dossier, meme identite : claim refuse")
+        self.assertIn("deuxième session vivante", r, "autre dossier, meme identite : claim refuse")
         self.assertEqual(INST.seen(app, "w_a", {"session": b}, claim=True, now=121), "", "la premiere session garde la main")
         ev = app.store.q("SELECT attention FROM events WHERE type='duplicate_worker_session'"); self.assertEqual([e["attention"] for e in ev], [1])
         self.assertEqual(INST.seen(app, "w_a", {"session": c}, claim=True, now=121 + INST.WINDOW_S + 1), "", "premiere session disparue : la seconde peut travailler")
@@ -365,7 +365,7 @@ class DuplicateSessions(unittest.TestCase):
         os.environ["OFSI_INSTANCE_LOCK_DIR"] = str(c.tmp / "autre_compte")
         try: c.spawn("DUPB")
         finally: os.environ.pop("OFSI_INSTANCE_LOCK_DIR", None)
-        c.wait(lambda: "deuxieme session vivante" in (wb / "worker.log").read_text(errors="replace"), 60, what="claim refuse a la deuxieme session")
+        c.wait(lambda: "deuxième session vivante" in (wb / "worker.log").read_text(errors="replace"), 60, what="claim refuse a la deuxieme session")
         c.wait(lambda: any(e["type"] == "duplicate_worker_session" for e in c.events()), 30, what="incident")
         wid = c.wid("DUPA")
         c.submit({"experiment": {"id": "dup"}, "tasks": [{"id": f"s{i}", "name": f"s{i}", "kind": "synthetic", "params": {"steps": 2 + i, "step_s": 0.1}, "est_cost": 1, "unit": "seconds",

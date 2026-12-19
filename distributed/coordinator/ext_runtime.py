@@ -69,7 +69,7 @@ def _finish(s, j, status, error="", attention=None):
         if ok:
             try:
                 import distributed.coordinator.planner as _P
-                _P.clear_exclusions_db(db, j["worker"], "runtime installe/repare depuis le tableau de bord")
+                _P.clear_exclusions_db(db, j["worker"], "runtime installé/réparé depuis le tableau de bord")
             except Exception: pass
         s.event(db, {"done": "runtime_install_ok", "degraded": "runtime_install_degraded"}.get(status, "runtime_install_failed"), "info" if status == "done" else "warning",
                 worker=j["worker"], attention=att, correlation_id=j["jid"], status=status, variant=j.get("variant") or (j.get("result") or {}).get("variant", ""),
@@ -89,10 +89,10 @@ _CHOICE_RX = re.compile(r"variante choisie : (\w+) \((.*)\)\s*$")
 
 def _driver_advice(reason, gpus):
     r = (reason or "").lower()
-    if "pilote" in r and ("ancien" in r or "exige" in r): return "mettez a jour le pilote NVIDIA (version recente) puis relancez « Installer le moteur » en variante automatique"
-    if "publiee" in r or "publiees" in r: return "aucune roue PyTorch CUDA pour ce Python/ce pilote : mettez a jour le pilote NVIDIA, sinon signalez-le (verrou torch a revoir)"
-    if "hors ligne" in r or "proxy" in r: return "la disponibilite des roues CUDA n'a pas pu etre verifiee (reseau/proxy) : relancez l'installation une fois le reseau OK"
-    return "mettez a jour le pilote NVIDIA puis relancez « Installer le moteur » en variante automatique"
+    if "pilote" in r and ("ancien" in r or "exige" in r): return "mettez à jour le pilote NVIDIA (version récente) puis relancez « Installer le moteur » en variante automatique"
+    if "publiee" in r or "publiees" in r: return "aucune roue PyTorch CUDA pour ce Python/ce pilote : mettez à jour le pilote NVIDIA, sinon signalez-le (verrou torch à revoir)"
+    if "hors ligne" in r or "proxy" in r: return "la disponibilité des roues CUDA n'a pas pu être vérifiée (réseau/proxy) : relancez l'installation une fois le réseau OK"
+    return "mettez à jour le pilote NVIDIA puis relancez « Installer le moteur » en variante automatique"
 
 
 def _cpu_fallback_warning(j, res, sysb, log):
@@ -106,7 +106,7 @@ def _cpu_fallback_warning(j, res, sysb, log):
             m = _CHOICE_RX.search(l)
             if m and m.group(1) == "cpu": reason = m.group(2); break
     g = gpus[0]
-    return (f"GPU {g['name']}" + (f" (pilote {g['driver']})" if g.get("driver") else "") + " present mais PyTorch installe en CPU"
+    return (f"GPU {g['name']}" + (f" (pilote {g['driver']})" if g.get("driver") else "") + " présent mais PyTorch installé en CPU"
             + (f" : {reason}" if reason else "") + f". Le PC calcule SANS GPU -> {_driver_advice(reason, gpus)}.")
 
 
@@ -119,14 +119,14 @@ def active_job(s, wid):
 
 def request(app, wid, variant=None, repair=False, actor="admin"):
     s = app.store; w = _w(s, wid)
-    if not w or w["revoked"]: raise ValueError("machine inconnue ou revoquee")
+    if not w or w["revoked"]: raise ValueError("machine inconnue ou révoquée")
     variant = (variant or "").strip().lower() or None
     if variant in ("auto",): variant = None
     if variant is not None and variant not in VARIANTS: raise ValueError("variante inconnue : " + ", ".join(VARIANTS) + " (ou vide = choix automatique selon le pilote NVIDIA)")
-    if active_job(s, wid): raise ValueError("une installation est deja en cours ou en attente pour cette machine")
+    if active_job(s, wid): raise ValueError("une installation est déjà en cours ou en attente pour cette machine")
     j = {"jid": "rt_" + secrets.token_hex(6), "worker": wid, "variant": variant, "requested": variant or "auto", "repair": bool(repair), "status": "pending", "created": time.time(), "sent_t": 0, "sends": 0,
          "actor": actor, "step": "", "log": [], "lines_total": 0, "result": None, "error": "",
-         "note": "" if w["online"] else "machine hors ligne : la demande attend son retour (expire apres 15 min)"}
+         "note": "" if w["online"] else "machine hors ligne : la demande attend son retour (expire après 15 min)"}
     _save(s, j)
     with s.tx() as db: s.event(db, "runtime_install_requested", "info", worker=wid, correlation_id=j["jid"], variant=variant or "auto", repair=bool(repair), actor=actor)
     return j
@@ -134,8 +134,8 @@ def request(app, wid, variant=None, repair=False, actor="admin"):
 
 def cancel(app, wid):
     s = app.store; j = active_job(s, wid)
-    if not j or j["status"] not in ("pending", "sent"): raise ValueError("rien a annuler : aucune demande en attente (une installation commencee se termine sur la machine)")
-    _finish(s, j, "cancelled", "annulee par l'administrateur", attention=False); return _compact(j)
+    if not j or j["status"] not in ("pending", "sent"): raise ValueError("rien à annuler : aucune demande en attente (une installation commencée se termine sur la machine)")
+    _finish(s, j, "cancelled", "annulée par l'administrateur", attention=False); return _compact(j)
 
 
 # ---------------------------------------------------------------- hooks worker
@@ -148,7 +148,7 @@ def worker_response(app, worker_id, resp):
         j = _job(s, mine[-1])
         if not j or j["status"] not in ("pending", "sent"): return
         if j["status"] == "sent" and now - j["sent_t"] < REDELIVER_S: return
-        if j["sends"] >= MAX_SENDS: _finish(s, j, "expired", "aucune reponse de la machine apres 3 livraisons (agent trop ancien ?)"); return
+        if j["sends"] >= MAX_SENDS: _finish(s, j, "expired", "aucune réponse de la machine après 3 livraisons (agent trop ancien ?)"); return
         j["status"] = "sent"; j["sent_t"] = now; j["sends"] += 1; _save(s, j)
     resp["runtime_install"] = {"job": j["jid"], "variant": j["variant"], "repair": j["repair"]}
 
@@ -198,7 +198,7 @@ def worker_hello(app, worker_id, body):
     if isinstance(body.get("system"), dict): _store_system(s, worker_id, body["system"])
     j = active_job(s, worker_id)
     if j and j["status"] == "running" and time.time() - j.get("updated", 0) > 5:      # le worker a redemarre sans transmettre de resultat : installation interrompue
-        _finish(s, j, "failed", "le worker a redemarre pendant l'installation (arret, plantage ou coupure) : relancer « Réparer »")
+        _finish(s, j, "failed", "le worker a redémarré pendant l'installation (arrêt, plantage ou coupure) : relancer « Réparer »")
     _check_return(s, worker_id, body.get("system") if isinstance(body.get("system"), dict) else None)
 
 
@@ -213,11 +213,11 @@ def _check_return(s, wid, sysb, now=None):
             rt = ((sysb or {}).get("runtime") or {}) if sysb else {}
             want = (j.get("result") or {}).get("variant") or j.get("variant") or ""
             got = str(rt.get("variant") or "")
-            if late: j["note"] = f"worker revenu {int((now - j.get('finished', now)) // 60)} min apres le redemarrage"
+            if late: j["note"] = f"worker revenu {int((now - j.get('finished', now)) // 60)} min après le redémarrage"
             if sysb and want and got and got != want:
-                _degrade(s, j, f"apres redemarrage le worker utilise le runtime « {got} » et non « {want} » installe (worker.json non relu ? runtime_root modifie a la main ?) : relancer « Réparer »")
+                _degrade(s, j, f"après redémarrage le worker utilise le runtime « {got} » et non « {want} » installé (worker.json non relu ? runtime_root modifié à la main ?) : relancer « Réparer »")
             elif sysb and want and want != "cpu" and rt.get("cuda") is False:
-                _degrade(s, j, f"runtime {want} installe mais PyTorch ne voit pas le GPU apres le redemarrage (GPU desactive, en veille ou mode graphique integre ?)")
+                _degrade(s, j, f"runtime {want} installé mais PyTorch ne voit pas le GPU après le redémarrage (GPU désactivé, en veille ou mode graphique intégré ?)")
             else: _save(s, j)
 
 
@@ -230,7 +230,7 @@ def r_progress(app, req):
         if j["status"] not in ACTIVE: return 200, {"ok": True, "ignored": j["status"]}
         st = b.get("state")
         if st == "refused":
-            j["result"] = None; _finish(s, j, "refused", str(b.get("reason") or "refusee par la machine"), attention=False); return 200, {"ok": True}
+            j["result"] = None; _finish(s, j, "refused", str(b.get("reason") or "refusée par la machine"), attention=False); return 200, {"ok": True}
         lines = [_red(l) for l in (b.get("lines") or [])[:BATCH_MAX] if isinstance(l, str)]
         for l in lines:
             m = _STEP_RX.match(l)
@@ -243,7 +243,7 @@ def r_progress(app, req):
 
 def r_result(app, req):
     s = app.store; b = req["body"] or {}
-    if len(json.dumps(b)) > BODY_MAX: return 413, {"error": "resultat trop volumineux"}
+    if len(json.dumps(b)) > BODY_MAX: return 413, {"error": "résultat trop volumineux"}
     with LOCK:
         j = _job(s, str(b.get("job") or ""))
         if not j or j["worker"] != req["worker"]: return 404, {"error": "demande inconnue pour cette machine"}
@@ -264,7 +264,7 @@ def r_result(app, req):
             aw = s.kv_get("rt.await", {}) or {}; aw[j["jid"]] = j["worker"]; s.kv_set("rt.await", aw)
         if res["ok"] and warn: j["warning"] = warn; _finish(s, j, "degraded")
         elif res["ok"]: _finish(s, j, "done")
-        else: _finish(s, j, "failed", res["error"] or "echec du test reel (voir le detail)")
+        else: _finish(s, j, "failed", res["error"] or "échec du test réel (voir le détail)")
     if isinstance(b.get("system"), dict): _store_system(s, req["worker"], b["system"])
     return 200, {"ok": True}
 
@@ -321,7 +321,7 @@ def tick(app):
             j = _job(s, jid)
             if not j or j["status"] not in ACTIVE:
                 op = s.kv_get("rt.open", {}) or {}; op.pop(jid, None); s.kv_set("rt.open", op); continue
-            if j["status"] in ("pending", "sent") and now - j["created"] > EXPIRE_S: _finish(s, j, "expired", "aucune reponse de la machine dans le delai (hors ligne ?) : intervention distante impossible")
+            if j["status"] in ("pending", "sent") and now - j["created"] > EXPIRE_S: _finish(s, j, "expired", "aucune réponse de la machine dans le délai (hors ligne ?) : intervention distante impossible")
             elif j["status"] == "running" and now - j.get("updated", j["created"]) > STALE_S: _finish(s, j, "failed", f"machine muette depuis {STALE_S // 60} min pendant l'installation")
     for jid, wid in list((s.kv_get("rt.await", {}) or {}).items()):         # installation reussie puis redemarrage : le worker doit revenir
         with LOCK:
@@ -330,5 +330,5 @@ def tick(app):
                 aw = s.kv_get("rt.await", {}) or {}; aw.pop(jid, None); s.kv_set("rt.await", aw); continue
             if j.get("return_lost") or now - j.get("finished", now) < RETURN_S: continue
             j["return_lost"] = now
-            _degrade(s, j, f"le worker ne s'est pas reconnecte {RETURN_S // 60} min apres le redemarrage qui suit l'installation : sur le PC, `OFSI-Setup status` "
-                           "(« worker PID None » = worker bloque ou plante) puis `OFSI-Setup stop --force` et `OFSI-Setup start` ; journaux : `OFSI-Setup journaux on`")
+            _degrade(s, j, f"le worker ne s'est pas reconnecté {RETURN_S // 60} min après le redémarrage qui suit l'installation : sur le PC, `OFSI-Setup status` "
+                           "(« worker PID None » = worker bloqué ou planté) puis `OFSI-Setup stop --force` et `OFSI-Setup start` ; journaux : `OFSI-Setup journaux on`")

@@ -173,7 +173,7 @@ class ImportPublished(unittest.TestCase):
         r = self.run_import(files_dir=str(self.files))
         self.assertEqual(r["counts"]["imported"], 0); self.assertFalse(r["ok"]); self.assertEqual(r["counts"]["refused"], 6)
         why = " ".join(x for f in r["refused"] for x in f["problems"])
-        for frag in ("ne correspond pas au SHA-256", "result_id incoherent", "checkpoint.sha256 invalide", "JSON invalide", "code_commit invalide", "chemin non conforme"): self.assertIn(frag, why)
+        for frag in ("ne correspond pas au SHA-256", "result_id incohérent", "checkpoint.sha256 invalide", "JSON invalide", "code_commit invalide", "chemin non conforme"): self.assertIn(frag, why)
         self.assertEqual(call(self.app, "GET", "/api/v1/x/registry")[1]["n"], 0)
         self.assertTrue(all(x["verdict"] == "refuse" for x in self.s.q("SELECT verdict FROM reg_imports")))
 

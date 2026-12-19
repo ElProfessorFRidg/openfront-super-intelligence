@@ -43,12 +43,12 @@ class PlannerSlots(unittest.TestCase):
         setw(self.app, self.w, {})
         self.sub(syn("a"), syn("b")); r = self.pl.claim(self.w)
         self.assertNotIn("slots", r["task"]); self.assertNotIn("gpu_index", r["task"])          # reponse identique a l'historique
-        r2 = self.pl.claim(self.w); self.assertIsNone(r2["task"]); self.assertEqual(r2["reason"], f"tache {r['task']['id']} deja en cours sur cette machine")
+        r2 = self.pl.claim(self.w); self.assertIsNone(r2["task"]); self.assertEqual(r2["reason"], f"tâche {r['task']['id']} déjà en cours sur cette machine")
         self.assertNotIn("gpu_index", L(self.app.store.q1("SELECT resolved FROM tasks WHERE id=?", (r["task"]["id"],))["resolved"]))
 
     def test_old_agent_ignores_slots(self):
         setw(self.app, self.w, {"slots": 2}, agent="1.5"); self.sub(syn("a"), syn("b"))
-        self.assertTrue(self.pl.claim(self.w)["task"]); self.assertIn("deja en cours", self.pl.claim(self.w)["reason"])
+        self.assertTrue(self.pl.claim(self.w)["task"]); self.assertIn("déjà en cours", self.pl.claim(self.w)["reason"])
 
     def test_two_slots_then_full(self):
         setw(self.app, self.w, {"slots": 2}); self.sub(syn("a"), syn("b"), syn("c"))
@@ -64,8 +64,8 @@ class PlannerSlots(unittest.TestCase):
         self.assertEqual(self.pl.claim(self.w)["task"]["id"], "big")
         r = self.pl.claim(self.w); self.assertEqual(r["task"]["id"], "small", r)                # mid (6+4>8) et ram (4+14>16) refusees
         why = [e for e in self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")][0]
-        ne = json.dumps(L(why["data"], {}).get("not_eligible", {}))
-        self.assertIn("coeurs demandes au total", ne); self.assertIn("Go de RAM demandes au total", ne)
+        ne = json.dumps(L(why["data"], {}).get("not_eligible", {}), ensure_ascii=False)
+        self.assertIn("cœurs demandés au total", ne); self.assertIn("Go de RAM demandés au total", ne)
 
     def test_single_gpu_task_per_gpu(self):
         gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
@@ -73,8 +73,8 @@ class PlannerSlots(unittest.TestCase):
         self.sub(syn("g1", req={"gpu": True}, priority=9), syn("g2", req={"gpu": True}, priority=8), syn("cpu"))
         t1 = self.pl.claim(self.w)["task"]; self.assertEqual((t1["id"], t1["gpu_index"]), ("g1", 0))
         r = self.pl.claim(self.w); self.assertEqual(r["task"]["id"], "cpu", r); self.assertIsNone(r["task"]["gpu_index"])
-        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}))
-        self.assertIn("une seule tache GPU par GPU", ne)
+        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}), ensure_ascii=False)
+        self.assertIn("une seule tâche GPU par GPU", ne)
         finish(self.app, self.w, t1)                                                            # GPU libere -> g2 peut le prendre
         t3 = self.pl.claim(self.w)["task"]; self.assertEqual((t3["id"], t3["gpu_index"]), ("g2", 0))
 
@@ -136,8 +136,8 @@ class PlannerSlots(unittest.TestCase):
         self.sub(g("a", 5, 9), g("b", 5, 8), g("huge", 10, 7), g("c", 3, 6))
         t1 = self.pl.claim(self.w)["task"]; self.assertEqual((t1["id"], t1["gpu_index"]), ("a", 0))
         r = self.pl.claim(self.w); self.assertEqual((r["task"]["id"], r["task"]["gpu_index"]), ("c", 0), r)       # 5+3 <= 8 : partage du GPU ; b (5+5) refusee
-        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}))
-        self.assertIn("VRAM demandee 10 Go au total > 8 Go du GPU 0", ne); self.assertIn("10 Go VRAM requis", ne)   # huge : jamais eligible (depasse le GPU)
+        ne = json.dumps(L(self.app.store.q("SELECT data FROM events WHERE type='decision' ORDER BY seq DESC LIMIT 1")[0]["data"], {}), ensure_ascii=False)
+        self.assertIn("VRAM demandée 10 Go au total > 8 Go du GPU 0", ne); self.assertIn("10 Go VRAM requis", ne)   # huge : jamais eligible (depasse le GPU)
 
     def test_vram_undeclared_stays_exclusive(self):
         gpu = {"cores": 8, "ram_gb": 32, "os": "linux", "cuda": True, "gpus": [{"name": "G0", "vram_gb": 8}]}
@@ -153,11 +153,11 @@ class PlannerSlots(unittest.TestCase):
         st = lambda: pilot.inspect(self.app.store, now)["workers"][0]
         self.assertEqual((st()["state"], st()["slots"], st()["free_slots"], free()), ("free", 2, 2, 2))
         self.pl.claim(self.w)
-        w = st(); self.assertEqual((w["state"], w["free_slots"], free()), ("partial", 1, 1)); self.assertIn("1/2 emplacements occupes, 1 libre", w["why"])
+        w = st(); self.assertEqual((w["state"], w["free_slots"], free()), ("partial", 1, 1)); self.assertIn("1/2 emplacements occupés, 1 libre", w["why"])
         snap = pilot.inspect(self.app.store, now); self.assertEqual(snap["eta"]["slots"], {"total": 2, "free": 1, "multi_slot_machines": 1})
         with self.app.store.tx() as db: db.execute("UPDATE workers SET idle_reason='aucune tache compatible' WHERE id=?", (self.w,))
         obs = [o for o in pilot.observe(self.app.store, pilot.inspect(self.app.store, now), now) if o["kind"] == "idle_with_backlog"]
-        self.assertEqual(len(obs), 1); self.assertIn("1 emplacement(s) libre(s)", obs[0]["reason"])        # capacite restante signalee, pas « occupee »
+        self.assertEqual(len(obs), 1); self.assertIn("1 emplacement libre", obs[0]["reason"])        # capacite restante signalee, pas « occupee »
         self.pl.claim(self.w); w = st(); self.assertEqual((w["state"], w["free_slots"], free()), ("busy", 0, 0))
 
     def test_single_slot_machine_stays_busy(self):

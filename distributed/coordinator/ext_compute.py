@@ -7,7 +7,7 @@ from .store import J, L
 PAGE = {"key": "calcul", "label": "Calcul", "icon": "pulse", "module": "pages/compute.js"}
 BENCH_KEEP = 5; BENCH_MAX_BYTES = 200_000; BENCH_STALE_S = 30 * 86400; EFF_KNEE = 0.95; GPU_GAIN_MIN = 1.5; SAMPLES_N = 200
 BENCH_TASK = {"kind": "script", "params": {"script": "distributed/worker/bench.py", "args": ["--out", "runs/bench_result.json"], "outputs": ["runs/bench_result.json"], "output_kind": "dataset"},
-              "note": "tache `script` existante (liste blanche) ; le resultat JSON est ensuite transmis a POST /api/v1/x/compute/bench (ou python -m distributed.worker.bench sur la machine)"}
+              "note": "tâche `script` existante (liste blanche) ; le résultat JSON est ensuite transmis à POST /api/v1/x/compute/bench (ou python -m distributed.worker.bench sur la machine)"}
 
 
 def _bench_get(s, wid): return s.kv_get(f"compute.bench.{wid}", []) or []
@@ -37,7 +37,7 @@ def rate_band(perf, key, smp):
     c = (perf or {}).get(key)
     if not c: return None
     v = (smp or {}).get(key) or []
-    if len(v) >= 2: return c, min(min(v), c), max(max(v), c), len(v), f"{len(v)} taches mesurees"
+    if len(v) >= 2: return c, min(min(v), c), max(max(v), c), len(v), f"{len(v)} tâches mesurées"
     return c, c, c, len(v), "1 mesure : incertitude non estimable"
 
 
@@ -47,26 +47,26 @@ def recommend(hw, limits, bench_hist, perf, smp, now=None):
     b = bench_hist[0] if bench_hist else None
     if not b: return {"recs": [], "missing": ["aucun benchmark : lancer distributed/worker/bench.py sur cette machine (voir `bench_task`)"], "bench_age_s": None, "bench_stale": None}
     age = now - float(b.get("t", 0)); stale = age > BENCH_STALE_S
-    if (b.get("host") or {}).get("cores") not in (None, hw.get("cores")): stale = True; missing.append("le nombre de coeurs a change depuis le benchmark : relancer")
+    if (b.get("host") or {}).get("cores") not in (None, hw.get("cores")): stale = True; missing.append("le nombre de cœurs a changé depuis le benchmark : relancer")
     sc = (b.get("cpu") or {}).get("scaling") or []
     if sc:
         best = max(sc, key=lambda o: o["total_mips"]["median"]); top = best["total_mips"]["median"]
         pick = next(o for o in sorted(sc, key=lambda o: o["procs"]) if o["total_mips"]["median"] >= EFF_KNEE * top)
         spread = pick["total_mips"]; recs.append({"id": "threads", "setting": "limits.max_cores", "value": pick["procs"],
-            "evidence": f"debit total {spread['median']} Mit/s a {pick['procs']} processus (min {spread['min']}, max {spread['max']}, n={spread['n']}) contre {top} au maximum mesure ({best['procs']} processus) ; efficacite par processus {pick['efficiency']}",
-            "caveat": "microbenchmark CPU pur : valider sur la charge reelle (ticks/s moteur) avant/apres a workload identique"})
+            "evidence": f"débit total {spread['median']} Mit/s à {pick['procs']} processus (min {spread['min']}, max {spread['max']}, n={spread['n']}) contre {top} au maximum mesuré ({best['procs']} processus) ; efficacité par processus {pick['efficiency']}",
+            "caveat": "microbenchmark CPU pur : valider sur la charge réelle (ticks/s moteur) avant/après à workload identique"})
     g = b.get("gpu") or {}
     if g.get("available") and g.get("gflops") and g.get("cpu_gflops_same_op"):
         ratio = g["gflops"]["median"] / max(1e-9, g["cpu_gflops_same_op"])
         recs.append({"id": "gpu", "setting": "limits.use_gpu", "value": ratio >= GPU_GAIN_MIN, "evidence": f"matmul : GPU {g['gflops']['median']} GFLOP/s contre CPU {g['cpu_gflops_same_op']} GFLOP/s (x{ratio:.1f}) ; {g.get('device')}",
-                     "caveat": "ne mesure pas le PPO complet ; AMP/compile non recommandes sans validation scientifique"})
-    elif g and not g.get("available"): missing.append(f"GPU : {g.get('reason', 'non mesure')}")
+                     "caveat": "ne mesure pas le PPO complet ; AMP/compile non recommandés sans validation scientifique"})
+    elif g and not g.get("available"): missing.append(f"GPU : {g.get('reason', 'non mesuré')}")
     e = b.get("engine") or {}
     if e.get("available") and e.get("ticks_per_s"):
-        recs.append({"id": "envs", "setting": "nombre d'environnements moteur", "value": None, "evidence": f"1 partie : {e['ticks_per_s']} ticks/s (une seule mesure, pas d'etendue)",
-                     "caveat": "le nombre d'envs optimal n'est PAS mesure : lancer perf/scaling_probe.py (liste blanche) puis comparer le debit total ; aucune valeur recommandee sans cette courbe"})
-    else: missing.append("moteur : non mesure sur cette machine (envs non recommandables)")
-    missing.append("batch : aucun benchmark de taille de lot sur la charge reelle (non recommande)")
+        recs.append({"id": "envs", "setting": "nombre d'environnements moteur", "value": None, "evidence": f"1 partie : {e['ticks_per_s']} ticks/s (une seule mesure, pas d'étendue)",
+                     "caveat": "le nombre d'envs optimal n'est PAS mesuré : lancer perf/scaling_probe.py (liste blanche) puis comparer le débit total ; aucune valeur recommandée sans cette courbe"})
+    else: missing.append("moteur : non mesuré sur cette machine (envs non recommandables)")
+    missing.append("batch : aucun benchmark de taille de lot sur la charge réelle (non recommandé)")
     return {"recs": recs, "missing": missing, "bench_age_s": int(age), "bench_stale": stale}
 
 
@@ -91,13 +91,13 @@ def simulate(tasks, workers, exclude=None):
         mid, unp, placed = run(ws, "mid"); lo = run(ws, "fast")[0]; hi = run(ws, "slow")[0]
         n_unc = sum(1 for w in ws for b in w["bands"].values() if b[3] < 2)
         return {"label": label, "machines": [w["name"] for w in ws], "eta_s": round(mid), "range_s": [round(lo), round(hi)], "unplaceable_cost": round(unp, 1), "placed": len(placed),
-                "uncertainty": "incertitude estimee depuis des taches reelles" if ws and n_unc == 0 else "au moins une machine n'a qu'une mesure : fourchette sous-estimee"}
+                "uncertainty": "incertitude estimée depuis des tâches réelles" if ws and n_unc == 0 else "au moins une machine n'a qu'une mesure : fourchette sous-estimée"}
     if not tasks: return {"scenarios": [], "note": "file vide"}
-    ws = [w for w in workers if w["id"] != exclude] if exclude else list(workers); sc = [scenario("Toutes les machines mesurees", ws)] if ws else []
+    ws = [w for w in workers if w["id"] != exclude] if exclude else list(workers); sc = [scenario("Toutes les machines mesurées", ws)] if ws else []
     for w in ws:
         if len(ws) > 1: sc.append(scenario(f"Sans {w['name']}", [x for x in ws if x["id"] != w["id"]]))
     for w in ws: sc.append(scenario(f"{w['name']} seule", [w]))
-    return {"scenarios": sc, "note": "ordonnancement glouton (plus longue tache d'abord) ; un slot par machine ; temps de transfert/attente et pannes non modelises ; machines sans mesure du genre exclues"}
+    return {"scenarios": sc, "note": "ordonnancement glouton (plus longue tâche d'abord) ; un slot par machine ; temps de transfert/attente et pannes non modélisés ; machines sans mesure du genre exclues"}
 
 
 def _queue_tasks(s):
@@ -119,7 +119,7 @@ def snapshot(app, exclude=None):
                          "perf": {k: {"rate": v, "samples": len(smp.get(w["id"], {}).get(k, []))} for k, v in perf.items()}, "bench": hist[0] if hist else None, "bench_history": len(hist),
                          "autotune": recommend(hw, lim, hist, perf, smp.get(w["id"], {}), now)})
     return {"t": now, "machines": machines, "bench_task": BENCH_TASK, "simulation": simulate(_queue_tasks(s), _workers(s, smp), exclude),
-            "multi_slots": {"implemented": True, "opt_in": True, "how": "limits.json du PC : \"slots\": N (eco = 1 ; au-dela de 2 seulement en extreme avec extreme_optin) ; plafonne par coeurs, RAM (2 Go/emplacement) et VRAM ; un GPU par tache sauf vram_gb declaree ; modifiable sans redemarrer le worker.", "limits": "gain de debit non mesure sur vrais ppo_train/eval ; isolation des ports/caches du moteur non verifiee ; aucun essai sur un vrai PC (voir roadmap 04)."}}
+            "multi_slots": {"implemented": True, "opt_in": True, "how": "limits.json du PC : \"slots\": N (eco = 1 ; au-dela de 2 seulement en extreme avec extreme_optin) ; plafonné par cœurs, RAM (2 Go/emplacement) et VRAM ; un GPU par tâche sauf vram_gb déclarée ; modifiable sans redémarrer le worker.", "limits": "gain de débit non mesuré sur vrais ppo_train/eval ; isolation des ports/caches du moteur non vérifiée ; aucun essai sur un vrai PC (voir roadmap 04)."}}
 
 
 def _get(app, req): return 200, snapshot(app, ((req["qs"] or {}).get("exclude") or [None])[0])

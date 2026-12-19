@@ -41,7 +41,7 @@ def validate(b):
             a, _, c = v.partition("-")
             if not (a.isdigit() and c.isdigit() and 0 <= int(a) < 24 and 0 <= int(c) < 24): raise ValueError("plage de nuit : HH-HH (ex. 22-7)")
         out[k] = v
-    if not out: raise ValueError("aucun reglage")
+    if not out: raise ValueError("aucun réglage")
     return out
 
 
@@ -64,7 +64,7 @@ def view(app, wid):
 
 def request(app, wid, body):
     s = app.store; w = _w(s, wid)
-    if not w or w["revoked"]: raise LookupError("PC inconnu ou revoque")
+    if not w or w["revoked"]: raise LookupError("PC inconnu ou révoqué")
     want = validate(body or {})
     s.kv_set("perf.want." + wid, {**want, "_t": time.time()})
     with s.tx() as db: s.event(db, "perf_requested", "info", worker=wid, want=want)
@@ -89,7 +89,7 @@ def r_get(app, req):
 
 
 def r_set(app, req):
-    try: return 200, {**request(app, req["match"].group(1), req["body"]), "message": "Reglage envoye : applique au prochain contact du PC (~20 s s'il est en ligne)."}
+    try: return 200, {**request(app, req["match"].group(1), req["body"]), "message": "Réglage envoyé : appliqué au prochain contact du PC (~20 s s'il est en ligne)."}
     except LookupError as e: return 404, {"error": str(e)}
     except (ValueError, TypeError) as e: return 400, {"error": str(e)}
 

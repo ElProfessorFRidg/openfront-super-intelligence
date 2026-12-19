@@ -62,9 +62,9 @@ def fleet(app, days=RECENT_DAYS, now=None):
              "exe_version": (d or {}).get("exe_version"), "channel": (d or {}).get("channel"), "mode": (d or {}).get("mode"), "last_update": (d or {}).get("last_update"),
              "rolled_back": bool((d or {}).get("rolled_back"))}
         machines.append(m)
-        versions[m["exe_version"] or "non rapportee"] = versions.get(m["exe_version"] or "non rapportee", 0) + 1
-        channels[m["channel"] or "non rapporte"] = channels.get(m["channel"] or "non rapporte", 0) + 1
-        modes[m["mode"] or "non rapporte"] = modes.get(m["mode"] or "non rapporte", 0) + 1
+        versions[m["exe_version"] or "non rapportée"] = versions.get(m["exe_version"] or "non rapportée", 0) + 1
+        channels[m["channel"] or "non rapporté"] = channels.get(m["channel"] or "non rapporté", 0) + 1
+        modes[m["mode"] or "non rapporté"] = modes.get(m["mode"] or "non rapporté", 0) + 1
     known = [(vkey(m["exe_version"]), m["exe_version"]) for m in machines if m["exe_version"] and vkey(m["exe_version"])]
     newest = max(known)[1] if known else None
     behind = [{"id": m["id"], "name": m["name"], "online": m["online"], "exe_version": m["exe_version"], "channel": m["channel"]} for m in machines
@@ -77,7 +77,7 @@ def fleet(app, days=RECENT_DAYS, now=None):
     recent.sort(key=lambda x: x.get("time") or "", reverse=True)
     return {"n": len(machines), "reported": sum(1 for m in machines if m["reported"]), "newest": newest, "versions": versions, "channels": channels, "modes": modes,
             "rollbacks": recent, "behind": behind, "machines": machines, "window_days": days,
-            "note": "Les machines sans telemetrie (anciens workers) sont comptees « non rapportee » ; « en retard » = version rapportee inferieure a la plus recente rapportee."}
+            "note": "Les machines sans télémétrie (anciens workers) sont comptées « non rapportée » ; « en retard » = version rapportée inférieure à la plus récente rapportée."}
 
 
 def _get(app, req):

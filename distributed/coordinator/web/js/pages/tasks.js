@@ -26,7 +26,7 @@ const nameOfTask = id => (state.tasks || []).find(x => x.id === id)?.name;
 export function plainReason(r) {
   return String(r || '').replace(/\bt_[0-9a-f]{6,}\b/g, id => nameOfTask(id) || 'une autre tâche')
     .replace(/\((running|ready|waiting|blocked|failed|cancelled|succeeded|held|suspended|leased|suspending)\)/g, (m, s) => '(' + (STATUS[s]?.[0] || s).toLowerCase() + ')')
-    .replace(/^dependance/i, 'Dépendance');
+    .replace(/^d[ée]pendance/i, 'Dépendance');
 }
 export const prioWord = p => { const v = Number(p) || 0; return v === 0 ? 'Normale' : v > 0 ? 'Haute' : 'Basse' };
 const machineName = id => id ? ((state.status?.workers || []).find(w => w.id === id)?.name || '') : '';

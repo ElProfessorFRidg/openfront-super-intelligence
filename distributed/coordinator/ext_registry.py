@@ -45,16 +45,16 @@ def task_row(s, tid):
 # ------------------------------------------------------------------ remplissage depuis artifacts/tasks
 def _entry_core(s, a):
     t = task_row(s, a["task_id"]) if a["task_id"] else None
-    parents, state = [], "racine (aucun parent declare)"
-    if not t: state = "inconnu : tache productrice introuvable"
+    parents, state = [], "racine (aucun parent déclaré)"
+    if not t: state = "inconnu : tâche productrice introuvable"
     elif a["kind"] == "checkpoint":
         res = t["resolved"] or {}
         if res.get("init_sha"): parents = [res["init_sha"]]; state = "parent connu (init_from=%s)" % res.get("init_from", "sha")
-        elif t["init_from"]: state = "inconnu : init_from declare mais non resolu"
+        elif t["init_from"]: state = "inconnu : init_from déclaré mais non résolu"
         else: state = "racine (initialisation sans checkpoint)"
     else:
         parents = [i.get("sha") for i in (t["inputs"] or []) if isinstance(i, dict) and i.get("sha")]
-        state = "parents connus (entrees de la tache)" if parents else "racine (aucune entree declaree)"
+        state = "parents connus (entrées de la tâche)" if parents else "racine (aucune entrée déclarée)"
     worker = s.q1("SELECT id,name,hw FROM workers WHERE id=?", (t["lease_worker"] if t and t.get("lease_worker") else a["worker"],)) if (t or a["worker"]) else None
     resolved = (t or {}).get("resolved") or {}
     ver = resolved.get("version"); vm = s.version_compat(ver) if ver else None
@@ -81,7 +81,7 @@ def sync(app):
 
 def _status(s, sha):
     r = s.q1("SELECT status,why,t FROM reg_status WHERE sha=? ORDER BY seq DESC LIMIT 1", (sha,))
-    return r or {"status": "candidat", "why": "statut initial (aucune decision enregistree)", "t": None}
+    return r or {"status": "candidat", "why": "statut initial (aucune décision enregistrée)", "t": None}
 
 
 def _entry(s, e, full=False):
@@ -117,9 +117,9 @@ def exposure(s, sha):
         if t and t["kind"] == "ppo_train":
             p = t["params"] or {}
             chain.append({"sha": x, "task": t["id"], "curriculum_stage0": p.get("stage0", UNKNOWN), "updates": p.get("updates", UNKNOWN), "seed": p.get("seed", UNKNOWN),
-                          "cartes": p.get("maps", UNKNOWN + " (curriculum officiel, non journalise par tache)"), "bots": p.get("bots", UNKNOWN), "difficultes": p.get("difficulties", UNKNOWN),
+                          "cartes": p.get("maps", UNKNOWN + " (curriculum officiel, non journalisé par tâche)"), "bots": p.get("bots", UNKNOWN), "difficultes": p.get("difficulties", UNKNOWN),
                           "professeur": p.get("teacher") or ("ancrage KL sur le checkpoint source (kl_ref=%s)" % p.get("kl_ref") if t.get("init_from") else UNKNOWN),
-                          "obs": (t["env"] or {}).get("OFSI_OBS", "v2 (defaut)")})
+                          "obs": (t["env"] or {}).get("OFSI_OBS", "v2 (défaut)")})
         cur += L(e["parents"], [])
     evs = []
     for t in _eval_rows(s):
@@ -190,14 +190,14 @@ def _copy(t, **over):
 
 def _check_compat(s, sha):
     """Refus si aucune version approuvee n'est compatible avec le checkpoint (memes cles que le planificateur)."""
-    if not s.artifact_confirmed(sha): raise ValueError(f"Checkpoint {sha[:12]} non confirme sur le coordinateur (fichier absent) : action refusee.")
+    if not s.artifact_confirmed(sha): raise ValueError(f"Checkpoint {sha[:12]} non confirmé sur le coordinateur (fichier absent) : action refusée.")
     ref = L((s.q1("SELECT compat FROM artifacts WHERE sha=?", (sha,)) or {}).get("compat"), {})
     keys = COMPAT_FOR.get("checkpoint", [])
-    if not ref: return "compatibilite du checkpoint inconnue : la version sera choisie au moment du bail"
+    if not ref: return "compatibilité du checkpoint inconnue : la version sera choisie au moment du bail"
     for v in s.q("SELECT id FROM versions WHERE status='approved'"):
         vc = s.version_compat(v["id"]); eq = vc.get("_equiv", {})
         if not [k for k in keys if ref.get(k) != vc.get(k) and ref.get(k) not in eq.get(k, [])]: return ""
-    raise ValueError("Aucune version approuvee n'est compatible avec ce checkpoint : action refusee.")
+    raise ValueError("Aucune version approuvée n'est compatible avec ce checkpoint : action refusée.")
 
 
 def act(app, body):
@@ -205,30 +205,30 @@ def act(app, body):
     action = body.get("action"); tid = body.get("task")
     if action not in ("retry", "reproduction", "prolongation", "warm_start", "eval_extension"): raise ValueError("Action inconnue (retry, reproduction, prolongation, warm_start, eval_extension).")
     t = task_row(s, tid) if isinstance(tid, str) else None
-    if not t: raise ValueError("Tache source introuvable.")
-    if t["status"] not in TERMINAL: raise ValueError("Attendez la fin de la tache source.")
+    if not t: raise ValueError("Tâche source introuvable.")
+    if t["status"] not in TERMINAL: raise ValueError("Attendez la fin de la tâche source.")
     kind, p, note, submit_over, extra = t["kind"], t["params"] or {}, "", {}, {}
     exp = {"id": t["experiment_id"]}
     if action == "retry":
-        if t["status"] == "succeeded": raise ValueError("Cette tache a reussi : un retry n'a pas de sens. Utilisez la reproduction (nouvelles graines) ou l'extension d'evaluation.")
+        if t["status"] == "succeeded": raise ValueError("Cette tâche a réussi : un retry n'a pas de sens. Utilisez la reproduction (nouvelles graines) ou l'extension d'évaluation.")
         spec = _copy(t, replica="retry_" + hashlib.sha256(f"{tid}{time.time()}".encode()).hexdigest()[:10], name=t["name"] + " · retry")
     elif action == "reproduction":
-        if t["status"] != "succeeded": raise ValueError("Reproduire suppose une tache reussie (sinon : retry).")
+        if t["status"] != "succeeded": raise ValueError("Reproduire suppose une tâche réussie (sinon : retry).")
         if kind == "ppo_train":
             seed = body.get("seed", max(int((x["params"] or {}).get("seed", 0)) for x in (task_row(s, r["id"]) for r in s.q("SELECT id FROM tasks WHERE kind='ppo_train' AND experiment_id=?", (t["experiment_id"],)))) + 1)
             if type(seed) is not int or not 0 <= seed <= 4294967295: raise ValueError("Graine invalide.")
-            if seed == p.get("seed"): raise ValueError("Une reproduction exige une graine differente.")
+            if seed == p.get("seed"): raise ValueError("Une reproduction exige une graine différente.")
             spec = _copy(t, name=t["name"] + " · reproduction"); spec["params"]["seed"] = seed; extra["seed"] = seed
         elif kind in ("eval", "paired_eval"):
             spec = _copy(t, name=t["name"] + " · reproduction"); spec["params"]["seed0"] = body.get("seed0", fresh_seed0(s, spec["params"])); extra["seed0"] = spec["params"]["seed0"]
-            if seed_conflicts(s, spec["params"]): raise ValueError("Ces graines ont deja servi a ces agents avec cette configuration.")
-        else: raise ValueError("Ce type de tache n'a pas de graine : reproduction impossible.")
+            if seed_conflicts(s, spec["params"]): raise ValueError("Ces graines ont déjà servi à ces agents avec cette configuration.")
+        else: raise ValueError("Ce type de tâche n'a pas de graine : reproduction impossible.")
         if kind == "ppo_train": spec["init_from"] = t["init_from"]
         extra["compare_with"] = tid
     elif action == "prolongation":
-        if kind != "ppo_train" or t["status"] != "succeeded" or not t["checkpoint_sha"]: raise ValueError("Prolonger exige un entrainement PPO reussi qui a produit un checkpoint.")
+        if kind != "ppo_train" or t["status"] != "succeeded" or not t["checkpoint_sha"]: raise ValueError("Prolonger exige un entraînement PPO réussi qui a produit un checkpoint.")
         more = body.get("updates")
-        if type(more) is not int or not 1 <= more <= 100000: raise ValueError("Indiquez le nombre de mises a jour supplementaires (1 a 100000).")
+        if type(more) is not int or not 1 <= more <= 100000: raise ValueError("Indiquez le nombre de mises à jour supplémentaires (1 à 100000).")
         note = _check_compat(s, t["checkpoint_sha"])
         spec = _copy(t, name=t["name"] + f" · +{more} MAJ", init_from={"sha": t["checkpoint_sha"]}, compat_need="checkpoint", replica="prolong_" + t["checkpoint_sha"][:10])
         spec["params"]["updates"] = more; spec["params"]["value_warmup"] = 0; spec["env"] = t["env"] or {}; extra.update(init_sha=t["checkpoint_sha"], updates=more)
@@ -242,11 +242,11 @@ def act(app, body):
                 "obs": (task_row(s, t["id"])["env"] or {}).get("OFSI_OBS", "v2") if kind == "ppo_train" else body.get("obs", "v2"), "params": {**params, "init": sha}}
         built = manual.task_from_form(form, s); spec = built["tasks"][0]; spec["replica"] = "warm_" + hashlib.sha256(canon(spec["params"]).encode()).hexdigest()[:10]; extra.update(init_sha=sha)
     else:  # eval_extension
-        if kind not in ("eval", "paired_eval") or t["status"] != "succeeded": raise ValueError("L'extension d'evaluation part d'une evaluation reussie.")
+        if kind not in ("eval", "paired_eval") or t["status"] != "succeeded": raise ValueError("L'extension d'évaluation part d'une évaluation réussie.")
         spec = _copy(t, name=t["name"] + " · extension"); spec["params"]["seed0"] = body.get("seed0", fresh_seed0(s, spec["params"]))
         conf = seed_conflicts(s, spec["params"])
-        if conf: raise ValueError(f"Paires deja jouees (graines deja utilisees par {conf[:3]}) : seules de nouvelles graines sont autorisees.")
-        extra.update(seed0=spec["params"]["seed0"], pairs_dedup="aucune graine deja jouee pour ces agents et cette configuration")
+        if conf: raise ValueError(f"Paires déjà jouées (graines déjà utilisées par {conf[:3]}) : seules de nouvelles graines sont autorisées.")
+        extra.update(seed0=spec["params"]["seed0"], pairs_dedup="aucune graine déjà jouée pour ces agents et cette configuration")
     prov = {"action": action, "source_task": tid, "source_sha": t["checkpoint_sha"] or None, "by": "registre", "note": note, **extra, "t": time.time()}
     spec["description"] = f"[{action} de {tid}] " + (spec.get("description") or "")
     out = app.planner.submit({"experiment": exp, "tasks": [spec]}, check_placement=False)
@@ -259,38 +259,38 @@ def act(app, body):
 
 def compare(s, a, b):
     ta, tb = task_row(s, a), task_row(s, b)
-    if not ta or not tb: raise ValueError("Tache introuvable.")
+    if not ta or not tb: raise ValueError("Tâche introuvable.")
     ra, rb = ta["result"] if isinstance(ta["result"], dict) else {}, tb["result"] if isinstance(tb["result"], dict) else {}
     diff = {k: {"a": ta["params"].get(k), "b": tb["params"].get(k)} for k in sorted(set(ta["params"]) | set(tb["params"])) if ta["params"].get(k) != tb["params"].get(k)}
     num = {k: {"a": ra[k], "b": rb[k], "delta": rb[k] - ra[k]} for k in sorted(set(ra) & set(rb)) if type(ra[k]) in (int, float) and type(rb[k]) in (int, float)}
     return {"a": {"task": a, "status": ta["status"]}, "b": {"task": b, "status": tb["status"]}, "params_diff": diff, "results": num,
-            "note": "Une seule execution par cote : un ecart n'est pas une preuve (cf. promotion appariee) ; les parametres differents ci-dessus sont les seuls changements."}
+            "note": "Une seule exécution par côté : un écart n'est pas une preuve (cf. promotion appariée) ; les paramètres différents ci-dessus sont les seuls changements."}
 
 
 # ------------------------------------------------------------------ Data Lab
 def quality(app, sha, teacher_min=0.2):
     s = _db(app); sync(app); e = s.q1("SELECT * FROM reg_entries WHERE sha=?", (sha,))
-    if not e: raise ValueError("Entree introuvable.")
+    if not e: raise ValueError("Entrée introuvable.")
     d = L(e["data"], {}); t = d.get("task") if isinstance(d.get("task"), dict) else None; checks = []
     def add(key, ok, detail): checks.append({"check": key, "state": "ok" if ok is True else ("inconnu" if ok is None else "alerte"), "detail": detail})
-    add("provenance", None if not t else True, f"produit par la tache {t['id']} ({t['kind']})" if t else "tache productrice inconnue")
+    add("provenance", None if not t else True, f"produit par la tâche {t['id']} ({t['kind']})" if t else "tâche productrice inconnue")
     path = s.artifact_path(sha)
     if path.is_file():
         h = hashlib.sha256(); n = 0
         with open(path, "rb") as f:
             for c in iter(lambda: f.read(1 << 20), b""): h.update(c); n += len(c)
-        add("hash", h.hexdigest() == sha and n == d.get("size"), f"SHA-256 recalcule {'identique' if h.hexdigest() == sha else 'DIFFERENT'} ; taille {n} octets")
-    else: add("hash", None, "fichier absent du coordinateur (nettoye ou stocke en prive) : verification impossible")
+        add("hash", h.hexdigest() == sha and n == d.get("size"), f"SHA-256 recalculé {'identique' if h.hexdigest() == sha else 'DIFFÉRENT'} ; taille {n} octets")
+    else: add("hash", None, "fichier absent du coordinateur (nettoyé ou stocké en privé) : vérification impossible")
     meta = d.get("artifact_meta") or {}; sp = meta.get("splits")
     if isinstance(sp, dict) and sp: add("splits", True, {k: len(v) if isinstance(v, list) else v for k, v in sp.items()})
-    else: add("splits", None, "aucun split declare dans les metadonnees de l'artefact")
+    else: add("splits", None, "aucun split déclaré dans les métadonnées de l'artefact")
     # fuite train/test : (1) intersection de hashes de parties declares, (2) recouvrement des graines dataset <-> evaluations de modeles entraines dessus
     leaks = []
     if isinstance(sp, dict) and isinstance(sp.get("train"), list) and isinstance(sp.get("test"), list):
         both = set(map(str, sp["train"])) & set(map(str, sp["test"]))
         if both: leaks.append({"type": "hash_de_parties", "n": len(both), "exemples": sorted(both)[:5]})
-        add("fuite_hash_splits", not both, f"{len(both)} partie(s) a la fois en train et en test")
-    else: add("fuite_hash_splits", None, "hashes de parties train/test non declares")
+        add("fuite_hash_splits", not both, f"{len(both)} {'partie' if len(both) == 1 else 'parties'} à la fois en train et en test")
+    else: add("fuite_hash_splits", None, "hashes de parties train/test non déclarés")
     seeds = None
     if t and (t["params"] or {}).get("seed0") is not None: seeds = _range({**t["params"], "maps": t["params"].get("maps", "heldout")}) ; seeds = (int(t["params"]["seed0"]), int(t["params"]["seed0"]) + _span({**t["params"], "maps": t["params"].get("maps", "train")}))
     if seeds:
@@ -298,21 +298,21 @@ def quality(app, sha, teacher_min=0.2):
         for et in _eval_rows(s):
             if any(u in {_agent_sha(s, (et["params"] or {}).get(k)) for k in ("agent", "agent_a", "agent_b")} for u in users) and (et["params"] or {}).get("seed0") is not None and _overlap(seeds, _range(et["params"])):
                 leaks.append({"type": "graines", "eval": et["id"], "dataset_seeds": list(seeds), "eval_seeds": list(_range(et["params"]))})
-        add("fuite_graines", not [l for l in leaks if l["type"] == "graines"], f"graines de collecte {seeds[0]}..{seeds[1]} ; {len([l for l in leaks if l['type'] == 'graines'])} recouvrement(s) avec des evaluations de modeles entraines dessus")
-    else: add("fuite_graines", None, "graines de collecte non declarees (seed0 absent des parametres de la tache)")
+        add("fuite_graines", not [l for l in leaks if l["type"] == "graines"], f"graines de collecte {seeds[0]}..{seeds[1]} ; {len([l for l in leaks if l['type'] == 'graines'])} {'recouvrement' if len([l for l in leaks if l['type'] == 'graines']) == 1 else 'recouvrements'} avec des évaluations de modèles entraînés dessus")
+    else: add("fuite_graines", None, "graines de collecte non déclarées (seed0 absent des paramètres de la tâche)")
     p = (t or {}).get("params") or {}
     maps, diffs = p.get("maps"), p.get("difficulties")
-    add("couverture_cartes", None if not maps else True, f"groupes de cartes : {maps} ({MAP_GROUPS.get(maps, '?')} cartes)" if maps else "cartes non declarees dans les parametres")
+    add("couverture_cartes", None if not maps else True, f"groupes de cartes : {maps} ({MAP_GROUPS.get(maps, '?')} cartes)" if maps else "cartes non déclarées dans les paramètres")
     if diffs:
         got = [d_ for d_ in str(diffs).split(",") if d_]; miss = [d_ for d_ in ALL_DIFFS if d_ not in got]
         add("couverture_difficultes", not miss, f"couvertes : {got} ; absentes : {miss}")
-    else: add("couverture_difficultes", None, "difficultes non declarees")
+    else: add("couverture_difficultes", None, "difficultés non déclarées")
     tw = [(task_row(s, r["id"])) for r in s.q("SELECT id FROM tasks WHERE kind='eval' AND status='succeeded'")]
     tw = [x for x in tw if (x["params"] or {}).get("agent") == "teacher" and isinstance(x["result"], dict) and x["result"].get("n")]
     if tw:
         n = sum(x["result"]["n"] for x in tw); w = sum(x["result"].get("wins", 0) for x in tw); rate = w / n
-        add("mauvais_professeur", rate >= teacher_min, f"professeur mesure : {w}/{n} victoires ({rate:.0%}) ; seuil d'alerte {teacher_min:.0%}. Un professeur faible produit un dataset faible.")
-    else: add("mauvais_professeur", None, "aucune evaluation du professeur disponible : detecteur inactif")
+        add("mauvais_professeur", rate >= teacher_min, f"professeur mesuré : {w}/{n} victoires ({rate:.0%}) ; seuil d'alerte {teacher_min:.0%}. Un professeur faible produit un dataset faible.")
+    else: add("mauvais_professeur", None, "aucune évaluation du professeur disponible : détecteur inactif")
     return {"sha": sha, "entry": e["name"], "checks": checks, "leaks": leaks, "alertes": sum(c["state"] == "alerte" for c in checks), "inconnus": sum(c["state"] == "inconnu" for c in checks),
             "lineage_transforms": s.q("SELECT t,output_sha,transform,params FROM reg_transforms WHERE source_sha=?", (sha,))}
 
@@ -321,7 +321,7 @@ def transform(app, body):
     s = _db(app); sync(app); sha = body.get("sha"); tr = body.get("transform", "subsample_lines"); prm = body.get("params") or {}
     e = s.q1("SELECT * FROM reg_entries WHERE sha=?", (sha,)) if isinstance(sha, str) else None
     if not e or e["kind"] != "dataset": raise ValueError("Dataset source introuvable.")
-    if tr != "subsample_lines": raise ValueError("Transformation inconnue (disponible : subsample_lines = 1 ligne sur k, ou N premieres lignes, pour les datasets en lignes de texte).")
+    if tr != "subsample_lines": raise ValueError("Transformation inconnue (disponible : subsample_lines = 1 ligne sur k, ou N premières lignes, pour les datasets en lignes de texte).")
     every, first = prm.get("every"), prm.get("first")
     if (every is None) == (first is None) or (every is not None and (type(every) is not int or every < 1)) or (first is not None and (type(first) is not int or first < 1)):
         raise ValueError("Indiquez soit every (entier >= 1), soit first (entier >= 1).")
@@ -329,7 +329,7 @@ def transform(app, body):
     if not path.is_file(): raise ValueError("Fichier source absent du coordinateur.")
     if path.stat().st_size > MAX_TRANSFORM_BYTES: raise ValueError("Dataset trop gros pour une transformation sur le coordinateur.")
     try: lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)
-    except UnicodeDecodeError: raise ValueError("Le dataset n'est pas un fichier texte en lignes : transformation refusee.")
+    except UnicodeDecodeError: raise ValueError("Le dataset n'est pas un fichier texte en lignes : transformation refusée.")
     keep = lines[::every] if every else lines[:first]
     data = "".join(keep).encode(); out_sha = hashlib.sha256(data).hexdigest()
     if out_sha == sha: raise ValueError("La transformation ne change rien : aucun nouvel artefact.")
@@ -347,7 +347,7 @@ def transform(app, body):
 # ------------------------------------------------------------------ export / import
 def export_manifest(app, sha):
     s = _db(app); sync(app); e = s.q1("SELECT * FROM reg_entries WHERE sha=?", (sha,))
-    if not e: raise ValueError("Entree introuvable.")
+    if not e: raise ValueError("Entrée introuvable.")
     chain, seen, cur = [], set(), [sha]
     while cur:
         x = cur.pop(0)
@@ -359,7 +359,7 @@ def export_manifest(app, sha):
     steps = [{"order": i, "task": c["frozen"]["task"], "code": c["frozen"].get("code"), "produces": c["sha"]} for i, c in enumerate(reversed(chain)) if c.get("frozen") and isinstance(c["frozen"].get("task"), dict)]
     m = {"format": "ofsi-registry-manifest/1", "model": {"sha": sha, "kind": e["kind"], "name": e["name"], "size": L(e["data"], {}).get("size")}, "lineage": chain,
          "recreate": {"steps": steps, "unknown": [c["sha"] for c in chain if c.get("absent")] + [c["sha"] for c in chain if c.get("frozen") and c["frozen"].get("code") == UNKNOWN],
-                      "how": "Rejouer chaque etape (parametres, graines, env, version de code) dans l'ordre ; chaque sortie doit avoir le SHA-256 indique."},
+                      "how": "Rejouer chaque étape (paramètres, graines, env, version de code) dans l'ordre ; chaque sortie doit avoir le SHA-256 indiqué."},
          "exposure": exposure(s, sha), "evaluations": exposure(s, sha)["evaluations"], "exported": time.time()}
     m["manifest_hash"] = hsha({k: v for k, v in m.items() if k not in ("manifest_hash", "exported")}); return m
 
@@ -368,8 +368,8 @@ def import_manifest(app, body):
     s = _db(app); sync(app); m = body.get("manifest")
     if not isinstance(m, dict) or m.get("format") != "ofsi-registry-manifest/1": raise ValueError("Manifeste invalide.")
     sha = (m.get("model") or {}).get("sha"); problems = []
-    if hsha({k: v for k, v in m.items() if k not in ("manifest_hash", "exported")}) != m.get("manifest_hash"): problems.append("manifest_hash incorrect : manifeste modifie ou corrompu")
-    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha): problems.append("SHA du modele invalide"); sha = sha if isinstance(sha, str) else ""
+    if hsha({k: v for k, v in m.items() if k not in ("manifest_hash", "exported")}) != m.get("manifest_hash"): problems.append("manifest_hash incorrect : manifeste modifié ou corrompu")
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha): problems.append("SHA du modèle invalide"); sha = sha if isinstance(sha, str) else ""
     b64 = body.get("file_b64")
     if b64 and sha and not problems:
         try: raw = base64.b64decode(b64, validate=True)
@@ -380,18 +380,18 @@ def import_manifest(app, body):
                 code, msg = s.put_artifact(sha, io.BytesIO(raw), len(raw), m["model"].get("kind", "checkpoint"), m["model"].get("name", "importe"), "import", None, meta={"imported": True})
                 if code not in (200, 201): problems.append(msg)
     if sha and not problems:
-        if not s.artifact_confirmed(sha): problems.append("fichier du modele absent du coordinateur (fournir file_b64)")
+        if not s.artifact_confirmed(sha): problems.append("fichier du modèle absent du coordinateur (fournir file_b64)")
         else:
             h = hashlib.sha256()
             with open(s.artifact_path(sha), "rb") as f:
                 for c in iter(lambda: f.read(1 << 20), b""): h.update(c)
-            if h.hexdigest() != sha: problems.append("le fichier stocke ne correspond pas au SHA-256")
+            if h.hexdigest() != sha: problems.append("le fichier stocké ne correspond pas au SHA-256")
     verdict = "verifie" if not problems else "refuse"
     if not problems and not s.q1("SELECT 1 FROM reg_entries WHERE sha=?", (sha,)):
         a = s.q1("SELECT * FROM artifacts WHERE sha=?", (sha,))
         with s.tx() as db:
             db.execute("INSERT OR IGNORE INTO reg_entries(sha,kind,name,parents,parent_state,task_id,created,data) VALUES(?,?,?,?,?,?,?,?)",
-                       (sha, a["kind"], a["name"], J((m["lineage"][0] if m.get("lineage") else {}).get("parents", [])), "importe (lignage declare par le manifeste, non verifie)", None, time.time(),
+                       (sha, a["kind"], a["name"], J((m["lineage"][0] if m.get("lineage") else {}).get("parents", [])), "importé (lignage déclaré par le manifeste, non vérifié)", None, time.time(),
                         J({"sha": sha, "kind": a["kind"], "size": a["size"], "name": a["name"], "imported_manifest": m["manifest_hash"], "task": UNKNOWN, "code": UNKNOWN, "hardware": UNKNOWN, "artifact_meta": {}})))
     with s.tx() as db: db.execute("INSERT INTO reg_imports(t,manifest_hash,sha,verdict,detail) VALUES(?,?,?,?,?)", (time.time(), m.get("manifest_hash"), sha, verdict, J(problems)))
     return {"ok": not problems, "verdict": verdict, "problems": problems, "sha": sha}
@@ -402,7 +402,7 @@ PUB_PATH = re.compile(r"results/([A-Za-z0-9._-]{1,120})/([A-Za-z0-9._-]{1,120})/
 HEX64, HEX40 = re.compile(r"[a-f0-9]{64}"), re.compile(r"[a-f0-9]{40}")
 MAX_PUB_FILE = 2 << 20
 MAX_PUB_FILES = 5000
-PARTIAL = "importe, provenance partielle"
+PARTIAL = "importé, provenance partielle"
 
 
 def _check_published(rel, raw):
@@ -415,8 +415,8 @@ def _check_published(rel, raw):
     if not isinstance(doc, dict): return None, ["le document n'est pas un objet JSON"]
     exp, task, outcome, rid = m.groups()
     for k, v in (("experiment", exp), ("task", task), ("outcome", outcome)):
-        if doc.get(k) != v: pr.append(f"champ {k} incoherent avec le chemin")
-    if str(doc.get("result_id")) != rid: pr.append("result_id incoherent avec le nom du fichier")
+        if doc.get(k) != v: pr.append(f"champ {k} incohérent avec le chemin")
+    if str(doc.get("result_id")) != rid: pr.append("result_id incohérent avec le nom du fichier")
     ck = (doc.get("checkpoint") or {}).get("sha256") if isinstance(doc.get("checkpoint"), dict) else None
     if ck not in (None, "") and not (isinstance(ck, str) and HEX64.fullmatch(ck)): pr.append("checkpoint.sha256 invalide")
     rep = doc.get("reproducibility")
@@ -435,7 +435,7 @@ def import_published(app, body):
     declares par le fichier public, non verifiables). Les fichiers non conformes sont refuses, jamais corriges. `dry_run` : rien n'est ecrit."""
     s = _db(app); sync(app)
     root = pathlib.Path(str(body.get("dir") or "")).expanduser()
-    if not body.get("dir") or not (root / "results").is_dir(): raise ValueError("`dir` doit etre un dossier contenant results/ (clone de la branche des resultats).")
+    if not body.get("dir") or not (root / "results").is_dir(): raise ValueError("`dir` doit être un dossier contenant results/ (clone de la branche des résultats).")
     fdir = pathlib.Path(str(body["files_dir"])).expanduser() if body.get("files_dir") else None
     if fdir is not None and not fdir.is_dir(): raise ValueError("`files_dir` n'est pas un dossier.")
     dry = bool(body.get("dry_run")); out = {"imported": [], "refused": [], "already": [], "skipped": []}
@@ -448,13 +448,13 @@ def import_published(app, body):
         fsha = hashlib.sha256(raw).hexdigest(); doc, pr = _check_published(rel, raw); ck = ""
         if doc is not None:
             ck = ((doc.get("checkpoint") or {}).get("sha256") or "") if isinstance(doc.get("checkpoint"), dict) else ""
-            if doc.get("outcome") != "succeeded" or not ck: out["skipped"].append({"path": rel, "why": "aucun checkpoint a enregistrer (issue non reussie ou sans checkpoint)"}); continue
+            if doc.get("outcome") != "succeeded" or not ck: out["skipped"].append({"path": rel, "why": "aucun checkpoint à enregistrer (issue non réussie ou sans checkpoint)"}); continue
             cand = [p for p in fdir.iterdir() if p.is_file() and not p.is_symlink() and (p.name == ck or p.name.startswith(ck + "."))] if fdir else []
             if cand:
                 h = hashlib.sha256()
                 with open(cand[0], "rb") as fh:
                     for c in iter(lambda: fh.read(1 << 20), b""): h.update(c)
-                if h.hexdigest() != ck: pr.append("le fichier du checkpoint ne correspond pas au SHA-256 publie")
+                if h.hexdigest() != ck: pr.append("le fichier du checkpoint ne correspond pas au SHA-256 publié")
         if pr:
             out["refused"].append({"path": rel, "problems": pr})
             if not dry:
@@ -469,7 +469,7 @@ def import_published(app, body):
                 "code": ({"version": rep.get("version"), "commit": rep.get("code_commit"), "bundle_sha": UNKNOWN, "compat": rep.get("compat") or UNKNOWN} if rep.get("code_commit") or rep.get("version") else UNKNOWN),
                 "hardware": ({"worker": UNKNOWN, "id": mach.get("worker") or UNKNOWN, "hw": {k: mach.get(k) for k in ("cpu", "cores", "ram_gb", "os", "gpu", "torch")}} if mach else UNKNOWN)}
         parents = [rep["init_checkpoint_sha256"]] if rep.get("init_checkpoint_sha256") else []
-        state = f"{PARTIAL} : parent declare par le fichier public, non verifie" if parents else f"{PARTIAL} : aucun parent declare"
+        state = f"{PARTIAL} : parent déclaré par le fichier public, non vérifié" if parents else f"{PARTIAL} : aucun parent déclaré"
         if not dry:
             with s.tx() as db:
                 db.execute("INSERT OR IGNORE INTO reg_entries(sha,kind,name,parents,parent_state,task_id,created,data) VALUES(?,?,?,?,?,?,?,?)",
@@ -477,7 +477,7 @@ def import_published(app, body):
                 db.execute("INSERT INTO reg_imports(t,manifest_hash,sha,verdict,detail) VALUES(?,?,?,?,?)", (time.time(), fsha, ck, "importe_partiel", J({"source": rel, "checkpoint_file_verified": verified})))
         out["imported"].append({"path": rel, "sha": ck, "checkpoint_file_verified": verified})
     return {"ok": not out["refused"], "dry_run": dry, "counts": {k: len(v) for k, v in out.items()}, **out,
-            "note": "Les entrees importees portent « " + PARTIAL + " » : lignage, code et materiel sont ceux DECLARES par le fichier public, sans fichier de checkpoint le contenu n'est pas verifie."}
+            "note": "Les entrées importées portent « " + PARTIAL + " » : lignage, code et matériel sont ceux DÉCLARÉS par le fichier public, sans fichier de checkpoint le contenu n'est pas vérifié."}
 
 
 # ------------------------------------------------------------------ presets de pipeline (reutilisent ext_campaigns : apercu valide, puis soumission validee)
@@ -507,7 +507,7 @@ def preset_spec(s, body):
     shards, confirm = num("shards", 2, 1, 16), num("confirm_shards", 1, 1, 8); per = num("per", 2, 1, 50)
     seeds = {"base": num("seed_base", C.next_free_seed(s), 0, 99_000_000), "paired": shards, "confirm": confirm}
     base = body.get("baseline", "teacher" if name == "reproduire_nouvelles_seeds" else {"sha": sha})
-    spec = {"title": f"{p['label']} · {e['name'] or sha[:12]}"[:120], "hypothesis": f"Preenregistre ({name}) : le checkpoint {sha[:12]} depasse la reference sur des graines neuves ; sinon l'ecart n'est pas etabli.",
+    spec = {"title": f"{p['label']} · {e['name'] or sha[:12]}"[:120], "hypothesis": f"Préenregistré ({name}) : le checkpoint {sha[:12]} dépasse la référence sur des graines neuves ; sinon l'écart n'est pas établi.",
             "baseline": base, "stages": p["stages"], "eval": {"maps": "heldout", "difficulties": "Medium", "per": per, "bots": "12", "envs": 2}, "seeds": seeds,
             "stop": {"max_failed_shards": 1, "max_hours": 48}, "promotion": {"alpha": 0.05, "min_net_wins": num("min_net_wins", 3, 1, 1000)}, "max_parallel": 4}
     if "train" in p["stages"]: spec["train"] = {"init": {"sha": sha}, "updates": num("updates", 20, 1, 100000), "envs": 2, "T": 64, "pilot_updates": 1}
@@ -527,13 +527,13 @@ def preset_preview(app, body):
         probe = C.validate(s, {**spec, "budget": dict(C.CAPS)}); nodes = (probe.get("plan") or {}).get("nodes", [])
     return {"preset": body.get("preset"), "source": e, "ok": v["ok"], "errors": v["errors"], "warnings": v["warnings"], "needs_implementation": v["needs_implementation"],
             "duplicate": v.get("duplicate"), "budget": spec["budget"], "cost": plan["cost"] if plan else None, "margin": BUDGET_MARGIN, "seed_ranges": plan["seed_ranges"] if plan else [],
-            "nodes": nodes, "spec": spec, "estimation": "Couts = ESTIMATIONS declaratives du planificateur (jeux, decisions, secondes), jamais des mesures ; budget = estimation x " + str(BUDGET_MARGIN) + "."}
+            "nodes": nodes, "spec": spec, "estimation": "Coûts = ESTIMATIONS déclaratives du planificateur (jeux, décisions, secondes), jamais des mesures ; budget = estimation x " + str(BUDGET_MARGIN) + "."}
 
 
 def preset_submit(app, body):
     from . import ext_campaigns as C
     s = _db(app); sync(app); spec, e = preset_spec(s, body); v = C.create(app, spec)
-    if not v["ok"]: raise ValueError("campagne refusee : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
+    if not v["ok"]: raise ValueError("campagne refusée : " + "; ".join(v["errors"] + [n["why"] for n in v["needs_implementation"]]))
     with s.tx() as db:
         db.execute("INSERT INTO reg_actions(t,action,source_task,source_sha,created_tasks,provenance) VALUES(?,?,?,?,?,?)",
                    (time.time(), "preset:" + body["preset"], e and (s.q1("SELECT task_id FROM reg_entries WHERE sha=?", (e["sha"],)) or {}).get("task_id") or "", e["sha"], J(v["created"]), J({"campaign": v["id"], "preset": body["preset"], "budget": spec["budget"], "seeds": spec["seeds"]})))
@@ -546,7 +546,7 @@ def _list(app, req):
     s = _db(app); sync(app); kind = _q(req, "kind"); needle = _q(req, "q").lower()
     rows = [_entry(s, e) for e in s.q("SELECT * FROM reg_entries ORDER BY seq DESC LIMIT 1000") if (not kind or e["kind"] == kind)]
     rows = [r for r in rows if not needle or needle in (r["sha"] + (r["name"] or "") + (r["task_id"] or "")).lower()]
-    return 200, {"entries": rows, "n": len(rows), "immutable": True, "note": "Registre en ajout seul : le noyau d'une entree ne change jamais ; statuts en journal ; inconnu = jamais devine."}
+    return 200, {"entries": rows, "n": len(rows), "immutable": True, "note": "Registre en ajout seul : le noyau d'une entrée ne change jamais ; statuts en journal ; inconnu = jamais deviné."}
 def _one(app, req):
     s = _db(app); sync(app); e = s.q1("SELECT * FROM reg_entries WHERE sha=?", (_q(req, "sha"),))
     return (200, _entry(s, e, True)) if e else (404, {"error": "inconnu"})
@@ -554,7 +554,7 @@ def _lineage(app, req): s = _db(app); sync(app); return 200, lineage(s, _q(req, 
 def _actions(app, req): s = _db(app); return 200, {"actions": [{**a, "created_tasks": L(a["created_tasks"], []), "provenance": L(a["provenance"], {})} for a in s.q("SELECT * FROM reg_actions ORDER BY seq DESC LIMIT 200")]}
 def _status_set(app, req):
     s = _db(app); sync(app); b = req["body"]; sha, st, why = b.get("sha"), b.get("status"), str(b.get("why", ""))[:500]
-    if st not in STATUSES or not s.q1("SELECT 1 FROM reg_entries WHERE sha=?", (sha,)): raise ValueError("Statut ou entree invalide.")
+    if st not in STATUSES or not s.q1("SELECT 1 FROM reg_entries WHERE sha=?", (sha,)): raise ValueError("Statut ou entrée invalide.")
     if not why.strip(): raise ValueError("Une raison est obligatoire.")
     with s.tx() as db: db.execute("INSERT INTO reg_status(sha,status,why,t) VALUES(?,?,?,?)", (sha, st, why, time.time()))
     return 200, {"ok": True, "status": _status(s, sha)}

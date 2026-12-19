@@ -28,12 +28,12 @@ def _row(r): return {"seq": r["seq"], "t": r["t"], "kind": r["kind"], "ref": r["
 def _insert(s, kind, ref, text, corrige=None, data=None):
     """Ecrit une note apres scan de confidentialite ; leve ValueError (rien d'ecrit) sur secret, chemin local ou adresse privee."""
     if kind not in KINDS: raise ValueError("type de note inconnu : " + ", ".join(KINDS))
-    if not isinstance(ref, str) or not 1 <= len(ref.strip()) <= 200: raise ValueError("reference obligatoire (1 a 200 caracteres)")
+    if not isinstance(ref, str) or not 1 <= len(ref.strip()) <= 200: raise ValueError("référence obligatoire (1 à 200 caractères)")
     if not isinstance(text, str) or not text.strip(): raise ValueError("texte obligatoire")
-    if len(text) > MAX_TEXT: raise ValueError(f"texte trop long (max {MAX_TEXT} caracteres)")
+    if len(text) > MAX_TEXT: raise ValueError(f"texte trop long (max {MAX_TEXT} caractères)")
     f = privacy.scan({"ref": ref, "text": text, "data": data})
-    if f: raise ValueError("note refusee (donnee sensible detectee : " + ", ".join(sorted({x["rule"] for x in f})) + ") : rien n'a ete enregistre")
-    if corrige is not None and not s.q1("SELECT 1 FROM nb_notes WHERE seq=?", (corrige,)): raise ValueError("note corrigee introuvable")
+    if f: raise ValueError("note refusée (donnée sensible détectée : " + ", ".join(sorted({x["rule"] for x in f})) + ") : rien n'a été enregistré")
+    if corrige is not None and not s.q1("SELECT 1 FROM nb_notes WHERE seq=?", (corrige,)): raise ValueError("note corrigée introuvable")
     t = time.time()
     with s.tx() as db:
         cur = db.execute("INSERT INTO nb_notes(t,kind,ref,text,text_sha,corrige,data) VALUES(?,?,?,?,?,?,?)",
@@ -44,7 +44,7 @@ def _insert(s, kind, ref, text, corrige=None, data=None):
 
 def add(app, body):
     s = _db(app); body = body or {}
-    if body.get("kind") == "protocole": raise ValueError("les protocoles se preenregistrent par /api/v1/x/sequential/preregister")
+    if body.get("kind") == "protocole": raise ValueError("les protocoles se préenregistrent par /api/v1/x/sequential/preregister")
     return {"ok": True, **_insert(s, body.get("kind", "general"), body.get("ref") or "general", body.get("text"), body.get("corrige"))}
 
 
@@ -59,12 +59,12 @@ def listing(s, kind="", ref="", q=""):
 def preregister(app, body):
     """Preenregistre le protocole sequentiel d'une comparaison (experience + groupe). Refus si un protocole existe deja : il ne se change jamais."""
     s = _db(app); body = body or {}; eid, key = str(body.get("experiment", "")), str(body.get("group", ""))
-    if not eid or not key: raise ValueError("experience et groupe de comparaison obligatoires")
+    if not eid or not key: raise ValueError("expérience et groupe de comparaison obligatoires")
     proto = sequential.canonical(body.get("alpha"), body.get("beta"), body.get("p1"), body.get("max_discordant"))
     ref = f"{eid}|{key}"
-    if s.q1("SELECT 1 FROM nb_notes WHERE kind='protocole' AND ref=?", (ref,)): raise ValueError("un protocole est deja preenregistre pour cette comparaison : il ne peut pas etre remplace")
+    if s.q1("SELECT 1 FROM nb_notes WHERE kind='protocole' AND ref=?", (ref,)): raise ValueError("un protocole est déjà préenregistré pour cette comparaison : il ne peut pas être remplacé")
     sha = sequential.protocol_sha(proto)
-    r = _insert(s, "protocole", ref, f"Protocole sequentiel SPRT preenregistre (sha {sha[:12]}) : alpha={proto['alpha']}, beta={proto['beta']}, p1={proto['p1']}, max_discordant={proto['max_discordant']}.",
+    r = _insert(s, "protocole", ref, f"Protocole séquentiel SPRT préenregistré (sha {sha[:12]}) : alpha={proto['alpha']}, beta={proto['beta']}, p1={proto['p1']}, max_discordant={proto['max_discordant']}.",
                 data={"protocole": proto, "sha": sha})
     return {"ok": True, "protocol": proto, "sha": sha, **r}
 
@@ -76,9 +76,9 @@ def protocols(s, ref=""):
 def evaluate(app, qs):
     """Decision sequentielle pour b, c donnes, selon le protocole PREENREGISTRE de la comparaison ; sans protocole : aucun arret anticipe autorise."""
     s = _db(app); ref = f"{qs['experiment']}|{qs['group']}"; ps = protocols(s, ref)
-    if not ps: return {"autorise": False, "raison": "aucun protocole preenregistre : aucun arret anticipe n'est autorise (test a effectif fixe seulement)"}
+    if not ps: return {"autorise": False, "raison": "aucun protocole préenregistré : aucun arrêt anticipé n'est autorisé (test à effectif fixe seulement)"}
     p = ps[-1]; b, c = int(qs["b"]), int(qs["c"])
-    if b < 0 or c < 0: raise ValueError("b et c doivent etre positifs")
+    if b < 0 or c < 0: raise ValueError("b et c doivent être positifs")
     pr = p["protocole"]; return {"autorise": True, "protocole": pr, "sha": p["sha"], "preenregistre_le": p["t"], **sequential.sprt(b, c, pr["alpha"], pr["beta"], pr["p1"], pr["max_discordant"])}
 
 
@@ -90,7 +90,7 @@ def _eval(app, req):
 
 
 ROUTES = [("GET", r"/api/v1/x/notebook", lambda app, req: (200, {"notes": listing(_db(app), _q(req, "kind"), _q(req, "ref"), _q(req, "q")), "kinds": list(KINDS),
-                                                               "note": "Carnet en ajout seul : une correction est une nouvelle note. Aucun secret n'est accepte."})),
+                                                               "note": "Carnet en ajout seul : une correction est une nouvelle note. Aucun secret n'est accepté."})),
           ("POST", r"/api/v1/x/notebook", lambda app, req: (200, add(app, req["body"]))),
           ("GET", r"/api/v1/x/sequential/protocols", lambda app, req: (200, {"protocols": protocols(_db(app), _q(req, "ref"))})),
           ("POST", r"/api/v1/x/sequential/preregister", lambda app, req: (200, preregister(app, req["body"]))),

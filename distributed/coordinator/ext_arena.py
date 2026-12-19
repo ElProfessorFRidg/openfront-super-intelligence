@@ -80,7 +80,7 @@ def create(app, req):
             if agent_key(a) not in keys: keys.append(agent_key(a))
     if len(keys) != len(agents): raise ValueError("Agents en double.")
     eid = "arena_" + __import__("secrets").token_hex(4)
-    res = app.planner.submit({"experiment": {"id": eid, "title": name, "hypothesis": f"Tournoi round-robin ({len(keys)} agents, {len(tasks)} duels) depuis {b['base_task']}",
+    res = app.planner.submit({"experiment": {"id": eid, "title": name, "hypothesis": f"Tournoi round-robin ({len(keys)} agents, {len(tasks)} {'duel' if len(tasks) == 1 else 'duels'}) depuis {b['base_task']}",
                                              "meta": {"arena": {"agents": keys, "base_task": b["base_task"], "params": params}}}, "tasks": tasks})
     return 201, {"id": eid, "created": res["created"], "duplicates": res["duplicates"], "duels": len(tasks)}
 

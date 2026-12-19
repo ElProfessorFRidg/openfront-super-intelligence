@@ -44,7 +44,7 @@ def remote_enable_available():
 
 def _pin_ok(app, pin):
     s = app.store; now = time.time(); fails = [t for t in (s.kv_get("rcmd.pinfails") or []) if now - t < PIN_WINDOW_S]
-    if len(fails) >= PIN_FAILS_MAX: return False, "trop de codes faux : activation bloquee 15 min"
+    if len(fails) >= PIN_FAILS_MAX: return False, "trop de codes faux : activation bloquée 15 min"
     if hmac.compare_digest(str(pin or "").encode(), os.environ.get("OFSI_RCMD_PIN", "").encode()): s.kv_set("rcmd.pinfails", []); return True, ""
     s.kv_set("rcmd.pinfails", fails + [now]); return False, f"code faux ({len(fails) + 1}/{PIN_FAILS_MAX})"
 
@@ -53,18 +53,18 @@ def r_enable(app, req):
     """Active/desactive la console d'un PC DEPUIS L'INTERFACE. Desactiver : toujours permis. Activer : interrupteur de prod + code secret."""
     s = app.store; wid = req["match"].group(1); b = req["body"] or {}; on = bool(b.get("on"))
     w = s.q1("SELECT id,agent FROM workers WHERE id=? AND revoked=0", (wid,))
-    if not w: return 404, {"error": "PC inconnu ou revoque"}
+    if not w: return 404, {"error": "PC inconnu ou révoqué"}
     if on:
-        if not remote_enable_available(): return 403, {"error": "activation a distance interdite par le serveur (OFSI_RCMD_ENABLE / OFSI_RCMD_PIN absents de la configuration Coolify)"}
+        if not remote_enable_available(): return 403, {"error": "activation à distance interdite par le serveur (OFSI_RCMD_ENABLE / OFSI_RCMD_PIN absents de la configuration Coolify)"}
         ok, why = _pin_ok(app, b.get("pin"))
         if not ok:
             with s.tx() as db: s.event(db, "remote_command_enable_denied", "warning", worker=wid, attention=True, why=why)
             return 403, {"error": why}
-        if _vk(w["agent"]) < MIN_AGENT_ENABLE: return 409, {"error": f"agent {w['agent'] or '?'} : l'activation a distance demande l'agent 2.8"}
+        if _vk(w["agent"]) < MIN_AGENT_ENABLE: return 409, {"error": f"agent {w['agent'] or '?'} : l'activation à distance demande l'agent 2.8"}
     s.kv_set("rcmd.want." + wid, {"on": on, "t": time.time()})
     with s.tx() as db: s.event(db, "remote_command_enable", "warning" if on else "info", worker=wid, attention=on, on=on)
     _ring(app, wid)
-    return 200, {**view(app, wid), "message": ("Activation" if on else "Desactivation") + " envoyee : appliquee en ~1 s (agent >= 3.3), sinon au prochain contact du PC (~20 s)."}
+    return 200, {**view(app, wid), "message": ("Activation" if on else "Désactivation") + " envoyée : appliquée en ~1 s (agent >= 3.3), sinon au prochain contact du PC (~20 s)."}
 
 
 def view(app, wid):
@@ -78,18 +78,18 @@ def view(app, wid):
 
 def r_send(app, req):
     s = app.store; wid = req["match"].group(1); b = req["body"] or {}
-    if not s.q1("SELECT id FROM workers WHERE id=? AND revoked=0", (wid,)): return 404, {"error": "PC inconnu ou revoque"}
+    if not s.q1("SELECT id FROM workers WHERE id=? AND revoked=0", (wid,)): return 404, {"error": "PC inconnu ou révoqué"}
     kind = b.get("kind"); code = str(b.get("code") or "")
     if kind not in KINDS: return 400, {"error": "type : " + ", ".join(KINDS)}
     if not code.strip() or len(code) > MAX_CODE: return 400, {"error": f"commande vide ou trop longue (max {MAX_CODE} car.)"}
     try: to = max(1, min(900, int(b.get("timeout") or 120)))
-    except (TypeError, ValueError): return 400, {"error": "duree invalide"}
+    except (TypeError, ValueError): return 400, {"error": "durée invalide"}
     cid = "rc_" + secrets.token_hex(6)
     with _LOCK:
         h = _hist(s, wid); h.append({"id": cid, "kind": kind, "code": code, "timeout": to, "status": "pending", "t": time.time(), "output": "", "sends": 0}); _save(s, wid, h)
     with s.tx() as db: s.event(db, "remote_command_sent", "warning", worker=wid, attention=False, id=cid, kind=kind, code=code[:2000], sha=hashlib.sha256(code.encode()).hexdigest()[:16])
     _ring(app, wid)
-    return 200, {**view(app, wid), "message": "Commande envoyee : recue en ~1 s par un agent >= 3.3, sinon au prochain contact du PC (~20 s)."}
+    return 200, {**view(app, wid), "message": "Commande envoyée : reçue en ~1 s par un agent >= 3.3, sinon au prochain contact du PC (~20 s)."}
 
 
 def r_get(app, req):
