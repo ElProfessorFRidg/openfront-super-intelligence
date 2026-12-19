@@ -1,0 +1,36 @@
+// Contraste dans les tiroirs, feuilles, menus ouverts. node contr.js <thème> <largeur>
+const { chromium, sleep, fresh, Sess } = require('./lib'); const THEME = process.argv[2] || 'dark', W = +(process.argv[3] || 390), H = W < 700 ? 844 : 800, PORT = 8794;
+const lum = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]) };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) };
+async function measure(p, name, acc) {
+  const items = await p.evaluate(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode; if (!t.textContent.trim()) continue; const el = t.parentElement; if (!el || el.closest('script,style,svg,[aria-disabled="true"],:disabled')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t); const bb = rg.getBoundingClientRect(); if (bb.width < 3 || bb.bottom <= 0 || bb.top >= innerHeight || bb.right > innerWidth) continue;
+      const hit = document.elementFromPoint(bb.left + bb.width / 2, bb.top + bb.height / 2); if (!hit || !(hit === el || el.contains(hit) || hit.contains(el))) continue;
+      const cs = getComputedStyle(el); if (+cs.opacity === 0 || cs.visibility === 'hidden') continue; let op = 1; for (let e = el; e; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+      const c = cs.color.match(/[\d.]+/g).map(Number); out.push({ t: t.textContent.trim().slice(0, 28), x: bb.left, y: bb.top, w: bb.width, h: bb.height, c, op, fs: parseFloat(cs.fontSize), fw: +cs.fontWeight }) } return out });
+  const png = await p.screenshot({ path: `shots/ctr-${THEME}-${W}-${name}.png` });
+  const res = await p.evaluate(async ({ src, items, vw }) => { const im = new Image(); im.src = src; await im.decode(); const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const sc = im.width / vw;
+    const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
+    return items.map(it => { const cnt = new Map(); let best = null, bn = 0;
+      for (let yy = Math.max(0, Math.floor(it.y * sc)); yy < Math.min(im.height, (it.y + it.h) * sc); yy++) for (let xx = Math.max(0, Math.floor(it.x * sc)); xx < Math.min(im.width, (it.x + it.w) * sc); xx++) { const i = (yy * im.width + xx) * 4;
+        if (Math.abs(d[i] - it.c[0]) + Math.abs(d[i + 1] - it.c[1]) + Math.abs(d[i + 2] - it.c[2]) < 40) continue; const k = (d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3); const v = (cnt.get(k) || 0) + 1; cnt.set(k, v); if (v > bn) { bn = v; best = [d[i], d[i + 1], d[i + 2]] } }
+      return { ...it, bg: best } }) }, { src: 'data:image/png;base64,' + png.toString('base64'), items, vw: W });
+  let n = 0, min = 99, minAt = ''; const bad = [];
+  for (const r of res) { if (!r.bg) continue; const a = (r.c.length > 3 ? r.c[3] : 1) * r.op; const fg = r.c.slice(0, 3).map((v, i) => v * a + r.bg[i] * (1 - a)); const cr = ratio(fg, r.bg); n++; if (cr < min) { min = cr; minAt = r.t }
+    const large = r.fs >= 24 || (r.fs >= 18.66 && r.fw >= 700); if (cr < (large ? 3 : 4.5)) bad.push(`« ${r.t} » ${cr.toFixed(2)}:1 (${r.fs}px)`) }
+  console.log(`${THEME} ${W} ${name.padEnd(22)} ${String(n).padStart(3)} textes, min ${min.toFixed(2)}:1 « ${minAt} »${bad.length ? ' SOUS SEUIL: ' + bad.slice(0, 5).join(' ; ') : ''}`); }
+(async () => { const b = await chromium.launch(); await fresh(PORT); const S = new Sess(b, PORT); const p = await S.open({ w: W, h: H, theme: THEME });
+  await measure(p, 'accueil');
+  const fid = (await S.api('/api/v1/tasks?status=failed'))[0].id, run = (await S.api('/api/v1/tasks?status=running'))[0].id, ok = (await S.api('/api/v1/tasks?status=succeeded'))[0].id, que = (await S.api('/api/v1/tasks?status=ready')).concat(await S.api('/api/v1/tasks?status=queued'))[0];
+  for (const [nm, id] of [['fiche-echouee', fid], ['fiche-encours', run], ['fiche-reussie', ok]].concat(que ? [['fiche-enfile', que.id]] : [])) { await S.go('#/taches/' + id, 1500); await measure(p, nm); for (const tab of ['Métriques', 'Journal', 'Configuration']) { const t = p.locator(`.drawer [role=tab]:has-text("${tab}")`); if (await t.count()) { await t.first().click(); await sleep(900); await measure(p, nm + '-' + tab) } } await p.keyboard.press('Escape'); await sleep(500) }
+  await S.go('#/machines', 1200); for (const nm of ['PC salon', 'MSI']) { await p.locator('#view [data-machine]').filter({ hasText: nm }).first().click(); await p.waitForSelector('.drawer'); await sleep(900); await measure(p, 'fiche-' + nm.replace(' ', '')); for (const tab of ['Performances', 'Journal', 'Mises à jour']) { const t = p.locator(`.drawer [role=tab]:has-text("${tab}")`); if (await t.count()) { await t.first().click(); await sleep(1200); await measure(p, 'fiche-' + nm.replace(' ', '') + '-' + tab) } } await p.keyboard.press('Escape'); await sleep(500) }
+  await S.go('#/machines', 800); await p.locator('text=Ajouter un ordinateur').first().click(); await p.waitForSelector('.dlg'); await sleep(600); await measure(p, 'ajout-ordi'); await p.keyboard.press('Escape'); await sleep(400);
+  await S.go('#/taches', 800); await p.locator('#nt').click(); await p.waitForSelector('.dlg,.drawer'); await sleep(700); await measure(p, 'creation-tache'); await p.keyboard.press('Escape'); await sleep(400);
+  await S.go('#/accueil', 1000); await p.locator('.todo [data-slide] .slide-k').scrollIntoViewIfNeeded(); await p.locator('.todo [data-slide] .slide-k').click(); await p.waitForSelector('.dlg [data-yes]'); await sleep(500); await measure(p, 'confirm-approbation'); await p.keyboard.press('Escape'); await sleep(400);
+  await p.evaluate(() => scrollTo(0, 0)); await p.click('.todo[data-key^="task:"] [data-do=more]'); await sleep(400); await measure(p, 'menu-carte'); await p.click('.menu >> text=Relancer ailleurs'); await p.waitForSelector('.dlg button[type=submit]'); await sleep(600); await measure(p, 'relancer-ailleurs'); await p.keyboard.press('Escape'); await sleep(400);
+  const busy = (await S.api('/api/v1/status')).workers.find(w => w.task).id; await S.go('#/machines', 1000); await p.locator(`[data-machine="${busy}"] [data-act=pc-sw]`).click(); await p.waitForSelector('.dlg'); await sleep(500); await measure(p, 'confirm-pause'); await p.keyboard.press('Escape'); await sleep(400);
+  await S.go('#/versions', 1000); await p.locator('button:has-text("Révoquer")').first().click(); await p.waitForSelector('.dlg'); await sleep(500); await measure(p, 'confirm-revocation'); await p.keyboard.press('Escape'); await sleep(400);
+  await S.go('#/accueil', 800); if (W < 700) await p.locator('#pal').tap(); else await p.keyboard.press('Control+k'); await p.waitForSelector('.pal #pq'); await sleep(800); await measure(p, 'recherche'); await p.fill('#pq', 'it5'); await sleep(400); await measure(p, 'recherche-it5'); await p.keyboard.press('Escape'); await sleep(300);
+  if (W < 700) { await p.locator('#fab').tap(); await p.waitForSelector('.dlg'); await sleep(500); await measure(p, 'feuille-plus'); await p.keyboard.press('Escape') }
+  console.log('errs', JSON.stringify([S.errs, S.fails])); await b.close(); })().catch(e => { console.log('FATAL', e.message); process.exit(1) });

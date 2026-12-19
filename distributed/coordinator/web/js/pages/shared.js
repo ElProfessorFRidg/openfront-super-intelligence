@@ -1,48 +1,114 @@
 /* Briques partagees entre pages : badges d'etat, progression de tache, carte machine. */
-import { esc, h, raw, icon, num, ago, dur } from '../util.js';
-import { STATUS, KINDS, PC_STATES, pcState, ACTIVE } from '../labels.js';
+import { esc, h, raw, icon, glyph, num, ago, dur, plural, taskTitle } from '../util.js';
+import { STATUS, STATUS_GLYPH, KINDS, PC_STATES, PC_GLYPH, pcState, pcWord, ACTIVE } from '../labels.js';
 import { gauge } from '../charts.js';
 import { loadOf } from '../api.js';
 import { star } from '../util.js';
 
-export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${esc(label || t)}</span>`) };
+/* pastille d'etat : forme (glyphe) + mot, couleur en renfort seulement */
+export const badge = (s, label) => { const [t, k] = STATUS[s] || [s, '']; return raw(`<span class="badge ${k}">${glyph(STATUS_GLYPH[s] || (k === 'err' ? 'failed' : k === 'warn' ? 'warn' : 'pending')).s}${esc(label || t)}</span>`) };
 export function progressOf(t) {
-  const p = t.progress || {};
-  if (t.kind === 'ppo_train' && t.params?.max_decisions > 0 && typeof p.env_steps === 'number')      // cible en decisions (max_decisions) : avancement = env_steps
-    return { step: p.env_steps, total: t.params.max_decisions, frac: Math.min(1, p.env_steps / t.params.max_decisions), unit: 'décisions' };
+  const p = t.progress || {}, md = t.kind === 'ppo_train' ? Number(t.params?.max_decisions || 0) : 0;
+  if (md > 0 && typeof p.env_steps === 'number') return { step: p.env_steps, total: md, frac: Math.min(1, p.env_steps / md), unit: 'décisions' };   // budget en decisions : vraie progression
   const step = p.update ?? p.step;
   const total = p.total ?? p.total_steps ?? p.limit ?? (t.kind === 'ppo_train' ? t.params?.updates : t.kind === 'synthetic' ? t.params?.steps : undefined);
   return { step: typeof step === 'number' ? step : null, total: typeof total === 'number' && total > 0 ? total : null, frac: typeof step === 'number' && typeof total === 'number' && total > 0 ? Math.min(1, step / total) : null };
 }
 export function progressBar(t, compact = false) {
-  if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i style="width:100%"></i></div>`);
+  if (t.status === 'succeeded') return raw(`<div class="bar ok" title="Terminée"><i class="u-full"></i></div>`);
   const p = progressOf(t);
-  if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : '—'}</span>`);
-  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(num(p.step))} / ${esc(num(p.total))}${p.unit ? ' ' + p.unit : ''} · ${Math.round(p.frac * 100)} %</span></div>`);
+  if (p.frac == null) return raw(`<span class="dim">${p.step != null ? 'Étape ' + esc(p.step) : 'Sans avancement'}</span>`);
+  const n = v => Number(v).toLocaleString('fr-FR');
+  return raw(`<div style="display:grid;gap:3px;min-width:${compact ? 90 : 130}px"><div class="bar"><i style="width:${(p.frac * 100).toFixed(1)}%"></i></div><span class="sub">${esc(n(p.step))} / ${esc(n(p.total))}${p.unit ? ' ' + esc(p.unit) : ''} · ${Math.round(p.frac * 100)} %</span></div>`);
 }
-export const taskLabel = t => t.name || t.id;
+export const taskLabel = t => taskTitle(t);
 export const kindLabel = k => KINDS[k] || k;
-const stDot = s => ({ free: 'ok live', busy: 'ok live', partial: 'ok live', paused: 'warn', stopping: 'warn', offline: '' }[s]);
-export function machineCard(w, { full = false, write = false } = {}) {
+/* Etat du moteur (runtime) et du demarrage automatique tels que la machine les RAPPORTE (ext_runtime) ; « inconnu » si l'agent ne les envoie pas. */
+export const RT_ACTIVE = ['pending', 'sent', 'running'];
+export function runtimeState(w) {
+  const j = w.runtime_job, s = w.system, r = s?.runtime;
+  if (j && RT_ACTIVE.includes(j.status)) return { k: 'warn', label: j.status === 'running' ? (w.online === false ? `installation interrompue${j.step ? ' à l’étape ' + j.step : ''} (machine hors ligne)` : `installation en cours${j.step ? ' (étape ' + j.step + ')' : ''}`) : 'installation demandée (en attente de la machine)', detail: j.last || '', active: true };
+  if (j && ['failed', 'expired', 'refused'].includes(j.status) && (!s || j.updated >= (s.t || 0) - 5)) return { k: 'err', label: j.status === 'refused' ? 'installation refusée' : j.status === 'expired' ? 'installation expirée' : 'échec de l’installation', detail: j.error || '' };
+  if (j && j.status === 'degraded' && j.warning) return { k: 'warn', label: 'installé avec réserve' + (r?.variant ? ' (' + r.variant + (r.torch ? ', torch ' + r.torch : '') + ')' : ''), detail: j.warning };
+  if (r && r.present && !r.cuda && (s.gpus || []).length && w.limits?.use_gpu !== false) return { k: 'warn', label: `installé en CPU (${[r.variant || 'cpu', r.torch ? 'torch ' + r.torch : ''].filter(Boolean).join(', ')}) · GPU NVIDIA inutilisé`, detail: (s.gpus[0].name || 'GPU') + (s.gpus[0].driver ? ' · pilote ' + s.gpus[0].driver : '') + ' : mettez à jour le pilote NVIDIA puis « Installer le moteur » (variante automatique).' };
+  if (!r) return { k: '', label: w.hw?.torch_version ? 'PyTorch ' + w.hw.torch_version + (w.hw.engine ? ' · moteur détecté' : ' · moteur absent') + ' (statut détaillé inconnu : agent ancien)' : 'inconnu (agent trop ancien : mettez à jour le worker)', detail: '' };
+  if (!r.present) return { k: 'err', label: 'absent', detail: s.engine?.error || '' };
+  const test = r.smoke_ok === true ? 'test OK' : r.smoke_ok === false ? 'test en échec' : 'non testé';
+  return { k: r.smoke_ok === false || !s.engine?.ok ? 'warn' : 'ok', label: `installé (${[r.variant || (r.cuda ? 'CUDA' : 'cpu'), r.torch ? 'torch ' + r.torch : '', test].filter(Boolean).join(', ')})${s.engine?.ok ? '' : ' · moteur OpenFront absent'}`, detail: s.engine?.ok ? '' : (s.engine?.error || '') };
+}
+const AS_SHORT = { task: 'activé (tous utilisateurs)', user: 'activé (ce compte)', none: 'désactivé' };
+export function autostartShort(w) { const a = (w.autostart && w.autostart.mode ? w.autostart : w.system?.autostart) || {}, m = a.mode, d = a.detail ? ' : ' + String(a.detail).slice(0, 80) : ''; return AS_SHORT[m] ? AS_SHORT[m] + d : (m === 'unsupported' ? 'non pris en charge' + (d || ' (hors Windows)') : m === 'error' ? 'erreur' + d : 'inconnu') }
+/* debit de parties (ext_gph) : parties terminees sur 60 min (gph), sur 15 min x 4, depuis minuit (Paris), en parallele maintenant */
+const fr1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('fr-FR');
+export function gamesLine(w) {
+  if (w.gph == null) return '';
+  if (!w.gph && !w.today && !w.running) return h`<div class="sub" data-gph="${w.id}">Parties : aucune terminée aujourd’hui</div>`;
+  return h`<div class="sub" data-gph="${w.id}" title="Parties terminées : 60 dernières minutes ; 15 dernières minutes × 4 ; depuis minuit (heure de Paris) ; jouées en parallèle maintenant">Parties : <b>${fr1(w.gph)}/h</b> · 15 min : ${fr1(w.gph15)}/h · aujourd’hui ${w.today}${w.running ? ' · ' + w.running + ' en parallèle' : ''}${w.last_game ? ' · dernière ' + ago(w.last_game) : ''}</div>`;
+}
+const stFam = st => st === 'offline' ? '' : st === 'paused' || st === 'stopping' ? 'w-warn' : st === 'busy' || st === 'partial' ? '' : 'w-ac';
+/* Tuile machine : etat (forme + mot), interrupteur de pause, nom, raison, jauges, tache en cours. Le « … » ouvre le menu (data-act=pc-menu), l'interrupteur appelle workerControl via app.js (data-act=pc-sw). */
+export function machineCard(w, { write = false } = {}) {
   const st = pcState(w), hw = w.hw || {}, lv = w.live || {}, gpu = hw.gpus?.[0], ramTot = hw.ram_gb, ramUsed = ramTot && lv.ram_avail_gb != null ? 1 - lv.ram_avail_gb / ramTot : null;
   const gu = Array.isArray(lv.gpu_util) ? lv.gpu_util[0] : null, vf = Array.isArray(lv.vram_free_gb) ? lv.vram_free_gb[0] : null, vt = gpu?.vram_gb;
-  const online = w.online;
+  const online = w.online, on = online && !w.paused && !w.stopping;
   const g = online ? [
-    gauge('Processeur', lv.load1 == null ? null : loadOf(w), lv.load1 == null ? 'n/d' : Math.round(loadOf(w) * 100) + ' %', { title: 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
-    gauge('Mémoire', ramUsed, ramUsed == null ? 'n/d' : num(ramTot * ramUsed) + ' / ' + num(ramTot) + ' Go'),
-    gpu ? gauge('GPU', gu == null ? null : gu / 100, gu == null ? 'n/d' : Math.round(gu) + ' %') : '',
-    gpu && vt ? gauge('VRAM', vf == null ? null : 1 - vf / vt, vf == null ? 'n/d' : num(vt - vf) + ' / ' + num(vt) + ' Go') : '',
+    gauge('Processeur', lv.cpu_pct != null ? lv.cpu_pct / 100 : lv.load1 == null ? null : loadOf(w), lv.cpu_pct != null ? Math.round(lv.cpu_pct) + ' %' : lv.load1 == null ? '' : Math.round(loadOf(w) * 100) + ' %', { title: lv.cpu_pct != null ? 'Utilisation du processeur mesurée par le PC' : 'Charge moyenne sur 1 min ÷ cœurs logiques' }),
+    gauge('Mémoire', ramUsed, ramUsed == null ? '' : num(ramTot * ramUsed) + ' / ' + num(ramTot) + ' Go'),
+    gpu ? gauge('GPU', gu == null ? null : gu / 100, gu == null ? '' : Math.round(gu) + ' %') : '',
+    gpu && vt ? gauge('VRAM', vf == null ? null : 1 - vf / vt, vf == null ? '' : num(vt - vf) + ' / ' + num(vt) + ' Go') : '',
     lv.disk_free_gb != null ? gauge('Disque', lv.disk_free_gb < 5 ? .95 : .3, num(lv.disk_free_gb) + ' Go libres', { warn: .9, err: .94 }) : '',
   ].join('') : '';
-  const t = w.task;
-  return h`<article class="card pc" data-machine="${w.id}">
-    <h3><span class="dot ${stDot(st)}"></span><span class="nm" style="overflow-wrap:anywhere">${w.name}</span> <span class="badge ${st === 'free' || st === 'partial' ? 'ok' : st === 'busy' ? 'info' : st === 'offline' ? '' : 'warn'}">${PC_STATES[st]}${st === 'partial' ? ' · ' + (w.slots - w.free_slots) + '/' + w.slots : ''}</span>
-      <span style="margin-left:auto"></span>${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></h3>
-    <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores ?? '—'} cœurs · ${ramTot ?? '—'} Go de RAM${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
-    <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? raw('<span class="badge ok">moteur</span>') : raw('<span class="badge err">moteur absent</span>')}${w.canary ? raw('<span class="badge info">canari</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
+  const t = w.task, reason = t ? '' : online ? (w.paused ? '' : (w.idle_reason || 'aucune tâche compatible')) : (w.last_seen ? 'vue ' + ago(w.last_seen) : 'jamais vue');
+  return h`<article class="card pc" data-machine="${w.id}" data-state="${st}">
+    <div class="pc-top"><span class="stw ${stFam(st)}">${glyph(PC_GLYPH[st])}${pcWord(w)}</span>
+      ${online ? h`<button class="sw admin-only ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="pc-sw" data-id="${w.id}" data-on="${on ? 1 : 0}" data-k="sw-${w.id}" aria-label="Recevoir des tâches : ${w.name}" ${w.stopping ? raw('disabled') : ''}><span class="sw-k"></span></button>` : ''}</div>
+    <h3><span class="nm">${w.name}</span><span class="row u-tight">${star("machines", w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${w.id}" data-k="m-${w.id}" aria-label="Actions pour ${w.name}" aria-haspopup="menu">${icon('more')}</button></span></h3>
+    ${reason ? h`<div class="why">${reason}</div>` : ''}
+    <div class="meta">${hw.cpu_model || 'Processeur non détecté'} · ${hw.cores != null ? hw.cores + ' cœurs' : 'Cœurs inconnus'} · ${ramTot != null ? ramTot + ' Go de RAM' : 'RAM inconnue'}${gpu ? raw(' · ' + esc(gpu.name) + (gpu.vram_gb ? ' ' + esc(gpu.vram_gb) + ' Go' : '')) : ''}</div>
+    <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? '' : raw('<span class="badge err">Moteur absent</span>')}${w.canary ? raw('<span class="badge info">Versions en essai</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
-    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row" style="justify-content:space-between"><span class="nm">${t.name || t.id}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : h`<div class="sub">${online ? (w.paused ? 'En pause — ne prend pas de nouvelle tâche.' : (w.idle_reason || 'Disponible : aucune tâche attribuée.')) : 'Hors ligne depuis ' + ago(w.last_seen).replace('il y a ', '') + '.'}</div>`}
-    ${full ? h`<div class="sub">Vu ${ago(w.last_seen)}${w.enroll_label ? ' · jeton « ' + w.enroll_label + ' »' : ''} · <span class="mono">${w.id}</span></div>` : ''}
+    ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row u-between"><span class="nm">${taskTitle(t)}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
+    ${gamesLine(w)}
   </article>`;
 }
-export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);
+export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);   // un seul message court, jamais de paragraphe d'aide
+
+const PERF_SHORT = { eco: 'Éco', balanced: 'Équilibré', high: 'Élevé', extreme: 'Extrême', night: 'Nuit/jour', custom: 'Personnalisé', legacy: 'par défaut' };
+export function perfLine(w) {
+  const e = w.system?.profile || {}; if (!e.profile) return '';
+  return h`<div class="sub">Mode : ${PERF_SHORT[e.profile] || e.profile}${e.requested && e.requested !== e.profile ? ' (demandé : ' + (PERF_SHORT[e.requested] || e.requested) + ')' : ''} · ${e.cores ?? '?'} cœurs · GPU ${e.use_gpu ? 'oui' : 'non'} · ${plural(e.slots ?? 1, 'emplacement')}${e.reduced ? h` · <span class="warn">réduit : ${(e.reasons || []).join(', ')}</span>` : ''}</div>`;
+}
+
+/* ---------- explication en clair d'une tache : but, reglages, etat EN CE MOMENT interprete, evolution ---------- */
+// [libelle, explication, format] ; format : pct (0..1 -> %), num, int, dur (s), score
+export const METRIC_FR = {
+  recent200_winrate: ['Taux de victoire (200 dernières parties)', '', 'pct'],
+  recent200_mean_return: ['Score moyen de récompense', '', 'score'],
+  recent200_progress: ['Avancée moyenne dans la partie', '', 'pct'],
+  env_steps: ['Décisions jouées', '', 'int'], decisions_per_s: ['Vitesse (décisions/s)', '', 'num'],
+  episodes_finished: ['Parties terminées (dernier lot)', '', 'int'], wins: ['Victoires (dernier lot)', '', 'int'],
+  entropy: ['Exploration (entropie)', '', 'num'],
+  pg_loss: ['Perte de la politique', '', 'num'], v_loss: ['Erreur de prédiction du score', '', 'num'],
+  approx_kl: ['Ampleur des changements', '', 'num'], clipfrac: ['Mises à jour bridées', '', 'pct'],
+  grad_norm: ['Norme du gradient', '', 'num'], invalid_exec_frac: ['Actions refusées par le jeu', '', 'pct'],
+  stage: ['Niveau du programme d’entraînement', '', 'stage'],
+  wall_s: ['Durée écoulée', '', 'dur'], elapsed_s: ['Durée écoulée', '', 'dur'], cpu_pct: ['Processeur', '', 'pctraw'], load1: ['Charge du PC', '', 'num'], ram_avail_gb: ['RAM libre (Go)', '', 'num'], gpu_util_0: ['GPU', '', 'pctraw'],
+  winrate: ['Taux de victoire', '', 'pct'], update: ['Mise à jour', '', 'int'], loss: ['Perte', '', 'num'], ticks_per_s: ['Vitesse du moteur (ticks/s)', '', 'num'],
+};
+/* Libellé français d'une métrique : le tableau METRIC_FR, sinon la clé lisible (« ticks_per_s » → « Ticks per s »), jamais un nom technique brut avec des soulignés. */
+export const metricLabel = k => METRIC_FR[k]?.[0] || (String(k).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()));
+const STAGE_BOTS = ['20 à 50', '50 à 100', '100 à 200', '200 à 400', '400'];
+export function fmtMetric(k, v) {
+  if (typeof v !== 'number') return v == null ? 'Inconnu' : String(v);
+  const f = METRIC_FR[k]?.[2] || 'num', n = (x, d = 2) => Number(x).toLocaleString('fr-FR', { maximumFractionDigits: d });
+  if (f === 'pct') return n(v * 100, 1) + ' %'; if (f === 'pctraw') return n(v, 0) + ' %'; if (f === 'int') return n(v, 0);
+  if (f === 'dur') return v < 90 ? n(v, 0) + ' s' : v < 5400 ? n(v / 60, 0) + ' min' : n(v / 3600, 1) + ' h';
+  if (f === 'stage') return 'niveau ' + v + (STAGE_BOTS[v] ? ' (' + STAGE_BOTS[v] + ' bots)' : '');
+  return n(v, Math.abs(v) < 10 ? 3 : 1);
+}
+/* evolution depuis le debut (premier point des metriques) : rempli par le tiroir de la tache */
+export function trendText(k, first, last) {
+  if (typeof first !== 'number' || typeof last !== 'number') return '';
+  const d = last - first, f = METRIC_FR[k]?.[2]; if (Math.abs(d) < 1e-9) return 'stable depuis le début';
+  return (d > 0 ? '↑ ' : '↓ ') + (f === 'pct' ? (Math.abs(d) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' points' : fmtMetric(k, Math.abs(d)).replace(' %', '')) + ' depuis le début';
+}

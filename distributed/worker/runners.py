@@ -5,6 +5,9 @@ Contrat commun (celui de ofsi/rl2/ppo2.py) : dossier de run <version>/runs/dist_
 STOP = sauvegarde puis arret propre ; PAUSE = attente. La reprise sur une autre machine part du dernier checkpoint remonte au coordinateur."""
 import json, math, os, pathlib, re, signal, subprocess, sys, threading, time, glob
 
+try: from . import games as _G                           # comptage des parties terminees (sortie de la tache) ; absent = pas de comptage
+except ImportError: _G = None
+
 SAFE = re.compile(r"^[\w.,:+=@/ -]{0,200}$")
 
 
@@ -73,7 +76,23 @@ class Run:
         dst = self.rd / name; shutil.copyfile(src, dst); (self.rd / (name + ".sha256")).write_text(sha); return dst
 
     def start(self):
-        self.proc = None; self.si = 0; self._next()
+        self.proc = None; self.si = 0
+        self._games = _G.Counter(self.t) if _G and _G.script_name(self.t) else None
+        try: self._games_pos = os.path.getsize(self.log_path)              # seulement la sortie de CETTE tentative (journal en ajout)
+        except OSError: self._games_pos = 0
+        self._games_tail = None
+        self._next()
+
+    def games(self):
+        """Parties TERMINEES par cette tache {done, total, running, t_last_game}, ou None si elle n'en joue pas. Lit seulement la sortie deja produite
+        (lignes « [k/N] » d'eval_big, lignes de duel de league) ; jamais l'issue d'une partie. Aucun effet sur la tache."""
+        c = getattr(self, "_games", None)
+        if c is None: return None
+        if c.name in ("eval_big", "league"):
+            if self._games_tail is None: self._games_tail = _G.LogTail(self.log_path, self._games_pos)
+            from ..common.protocol import open_shared
+            c.feed(self._games_tail.read(open_shared))
+        return c.snapshot(alive=self.proc is not None and self.proc.returncode is None)
 
     def _next(self):
         cmd = self.steps[self.si]; self.log = open(self.log_path, "a", encoding="utf-8")
@@ -222,12 +241,42 @@ EVAL_ALLOWED = {"per": "--per", "difficulties": "--difficulties", "maps": "--map
                 "only": "--only", "envs": "--envs", "agent_params": "--agent-params", "trace": "--trace", "nations": "--nations"}
 
 
+EVAL_MAX_STEPS = 6000          # plafond de SECURITE haut (STR-120) : eval2 coupait a 1500 decisions par defaut ; sur D1, une coupe a 1500 changeait
+                               # l'ecart mesure (16 victoires it3 perdues) et une coupe a 600 l'effacait (p = 0,21). Applique si la tache ne fixe pas max_steps.
+OUTCOMES = ("win", "loss_winner_other", "dead", "timeout")
+
+
 def _summ(out):
     d = json.loads(pathlib.Path(out).read_text()); parties = d.get("parties", [])
     return d, {p["cfg"]["_id"]: bool(p["win"]) for p in parties}
 
 
+def _issue(p):
+    """Issue d'une partie d'eval2 (ofsi/rl2/vecenv2.py) : win | loss_winner_other | dead | timeout (partie COUPEE par max_steps) | autre."""
+    if p.get("win"): return "win"
+    e = p.get("end")
+    return e if e in OUTCOMES else "autre"                                     # engine_error, spawn_failed...
+
+
+def _ends(d): return {p["cfg"]["_id"]: _issue(p) for p in d.get("parties", [])}
+
+
+def _count(ends, ids=None):
+    c = {k: 0 for k in OUTCOMES}
+    for i, e in ends.items():
+        if ids is None or i in ids: c[e] = c.get(e, 0) + 1
+    return c
+
+
 class Eval(Run):
+    def poll(self):
+        """Comme Run.poll ; a la fin REUSSIE de chaque etape, compte les parties de son JSON de sortie (longueur de `parties`, aucun champ lu)."""
+        si = self.si; rc = super().poll(); c = getattr(self, "_games", None)
+        if c is not None and (self.si != si or rc == 0) and si not in getattr(self, "_counted", set()) and si < len(getattr(self, "outs", [])):
+            self.__dict__.setdefault("_counted", set()).add(si); c.add(_G.count_parties(self.outs[si][1]))
+        if rc is not None and c is not None: c.finished = True
+        return rc
+
     def _agent(self, which, paths):
         a = self.t["params"].get(which, "teacher")
         if isinstance(a, dict): return str(paths[which].relative_to(self.vdir))
@@ -239,18 +288,29 @@ class Eval(Run):
         for which in (["agent_a", "agent_b"] if self.t["kind"] == "paired_eval" else ["agent"]):
             # Strategy Studio : parametres PROPRES a chaque agent (`agent_a_params`/`agent_b_params`, JSON plat) ; absents = `agent_params` commun (comportement historique)
             own = p.get(which + "_params") if which != "agent" else None
-            base = _args({**p, "agent_params": own} if own else p, EVAL_ALLOWED, [("sample", "--sample")])
+            q = {**p, "agent_params": own} if own else dict(p)
+            if not int(q.get("trace") or 0): q.pop("trace", None)            # --trace 0 = defaut : jamais passe (versions de code anterieures a l'option)
+            base = _args(q, EVAL_ALLOWED, [("sample", "--sample")])
             out = f"runs/{self.name}/eval_{which}.json"; self.outs.append((which, self.vdir / out)); tout = f"runs/{self.name}/trace_{which}.json"
             if int(p.get("trace") or 0) > 0: self.traces.append((which, self.vdir / tout))
+            if q.get("max_steps") in (None, ""): base += ["--max-steps", str(EVAL_MAX_STEPS)]      # jamais le defaut d'eval2 (1500) : parties coupees
             self.steps.append([self.py, "-u", "ofsi/rl2/eval2.py", "--agent", self._agent(which, agent_paths or {}), "--out", out] + base + (["--trace-out", tout, "--live-dir", f"runs/{self.name}"] if int(p.get("trace") or 0) > 0 else []))
 
     def result(self):
         if self.t["kind"] == "eval":
-            d, wins = _summ(self.outs[0][1]); k = sum(wins.values())
-            return {"summary": f"{k}/{len(wins)} victoires", "n": len(wins), "wins": k, "by_difficulty": d.get("resume"), "units_done": len(wins), "seconds": d.get("secondes")}
+            d, wins = _summ(self.outs[0][1]); k = sum(wins.values()); oc = _count(_ends(d))
+            warn = f" ; ATTENTION : {oc['timeout']} partie(s) COUPEE(S) (timeout, max_steps) comptee(s) comme non-victoire" if oc["timeout"] else ""
+            return {"summary": f"{k}/{len(wins)} victoires" + warn, "n": len(wins), "wins": k, "outcomes": oc, "by_difficulty": d.get("resume"), "units_done": len(wins), "seconds": d.get("secondes")}
         (_, fa), (_, fb) = self.outs; da, A = _summ(fa); db, B = _summ(fb); ids = sorted(set(A) & set(B))
         b = sum(1 for i in ids if B[i] and not A[i]); c = sum(1 for i in ids if A[i] and not B[i])
-        return {"summary": f"A {sum(A[i] for i in ids)}/{len(ids)} vs B {sum(B[i] for i in ids)}/{len(ids)} (B seul {b}, A seul {c}, p={mcnemar_exact(b, c):.3g})",
+        EA, EB = _ends(da), _ends(db); oa, ob = _count(EA, set(ids)), _count(EB, set(ids))
+        cut = [i for i in ids if EA.get(i) == "timeout" or EB.get(i) == "timeout"]      # paires dont au moins un bras a ete COUPE
+        keep = [i for i in ids if i not in cut]; b2 = sum(1 for i in keep if B[i] and not A[i]); c2 = sum(1 for i in keep if A[i] and not B[i])
+        warn = (f" ; ATTENTION : parties COUPEES (timeout) A {oa['timeout']}, B {ob['timeout']} ({len(cut)} paire(s)) : comptees comme non-victoires dans ce McNemar ; "
+                f"sans ces paires : B seul {b2}, A seul {c2}, p={mcnemar_exact(b2, c2):.3g}") if cut else ""
+        return {"summary": f"A {sum(A[i] for i in ids)}/{len(ids)} vs B {sum(B[i] for i in ids)}/{len(ids)} (B seul {b}, A seul {c}, p={mcnemar_exact(b, c):.3g})" + warn,
+                "outcomes": {"A": oa, "B": ob}, "paired": {"pairs_with_timeout": len(cut), "n_without_timeout": len(keep), "b_only_without_timeout": b2, "a_only_without_timeout": c2,
+                                                           "p_without_timeout": mcnemar_exact(b2, c2)},
                 "n": len(ids), "a_wins": sum(A[i] for i in ids), "b_wins": sum(B[i] for i in ids), "b_only": b, "a_only": c, "p": mcnemar_exact(b, c),
                 "game_ids_hash": __import__("hashlib").sha256(",".join(map(str, ids)).encode()).hexdigest()[:16], "units_done": 2 * len(ids),
                 "by_difficulty": {"A": da.get("resume"), "B": db.get("resume")},

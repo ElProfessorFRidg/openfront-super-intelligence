@@ -30,7 +30,7 @@ def inspect(home, a, cfg):
     else: plan["components"]["exes"] = {"action": "missing", "detail": "aucun EXE local et aucune URL de release (--url / OFSI_RELEASE_URL / lite.json)"}
     from distributed.exe import runtime
     bundle = pathlib.Path(a.bundle).resolve() if a.bundle else (src / "bundle")
-    variant = a.variant or runtime.choose_variant()["variant"]; plan["variant"] = variant
+    variant = a.variant or runtime.choose_variant(log=lambda m: print(m, flush=True))["variant"]; plan["variant"] = variant
     ins = runtime.Installer(home, variant, cfg, str(bundle) if (bundle / "bundle.json").exists() else None, allow_unsigned=a.allow_unsigned, public_key=pk)
     if (ins.p.meta).exists() and ins.verify()["ok"]: plan["components"]["runtime"] = {"action": "local", "detail": f"runtime {variant} sain : {ins.p.root}"}
     elif ins.bundle: plan["components"]["runtime"] = {"action": "local-source", "detail": f"installation hors ligne depuis {ins.bundle}"}
@@ -94,7 +94,10 @@ def _main(argv=None):
     ap.add_argument("--variant"); ap.add_argument("--components", help="exes,runtime (defaut : les deux)"); ap.add_argument("--allow-unsigned", action="store_true")
     ap.add_argument("--check", action="store_true"); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--yes", action="store_true"); ap.add_argument("--json", action="store_true")
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv and sys.stdin and sys.stdin.isatty():                      # double-clic : assistant guide (questions + installation + demarrage)
+    if not argv and sys.stdin and sys.stdin.isatty():                      # double-clic : deja installe -> etat + demarrage ; sinon assistant guide
+        from distributed.exe import cli
+        home0 = core.Home(core.default_home())
+        if cli._configured(home0): return cli._already_installed(home0)
         from distributed.exe import wizard
         return wizard.main([])
     if argv[:1] == ["wizard"]:

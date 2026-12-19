@@ -220,9 +220,26 @@ class SupervisorTests(TmpHome):
 
     def test_crashloop_gives_up(self):
         supervisor.Backoff.__init__.__defaults__ = (0.01, 0.02, None)
-        try: self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("crash"), grace=5), 4)
+        try: self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("crash"), grace=5, crashloop_cooldown=None), 4)
         finally: supervisor.Backoff.__init__.__defaults__ = (supervisor.BACKOFF_MIN, supervisor.BACKOFF_MAX, None)
         self.assertEqual(supervisor.read_state(self.home)["state"], "crashloop"); self.assertEqual(len((self.home.data / "runs.txt").read_text()), supervisor.CRASHLOOP_N)
+
+    def test_crashloop_cools_down_then_retries(self):
+        """Par defaut une boucle de plantages n'abandonne plus : pause puis nouvel essai (machine pas hors ligne des jours)."""
+        supervisor.Backoff.__init__.__defaults__ = (0.01, 0.02, None)
+        try: rc = supervisor.run_supervisor(self.home, cmd=self.cmd("crash"), grace=5, crashloop_cooldown=0.05, max_runs=supervisor.CRASHLOOP_N + 2)
+        finally: supervisor.Backoff.__init__.__defaults__ = (supervisor.BACKOFF_MIN, supervisor.BACKOFF_MAX, None)
+        self.assertEqual(rc, 0); self.assertGreater(len((self.home.data / "runs.txt").read_text()), supervisor.CRASHLOOP_N)
+
+    def test_watchdog_respects_manual_stop_and_fatal(self):
+        supervisor.mark_manual_stop(self.home, True)
+        self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("ok"), watchdog=True), 0); self.assertFalse((self.home.data / "runs.txt").exists())
+        supervisor.mark_manual_stop(self.home, False)
+        self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("fatal")), 2)
+        self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("ok"), watchdog=True), 0); self.assertEqual((self.home.data / "runs.txt").read_text(), "x")
+        supervisor.write_state(self.home, state="crashed")
+        self.assertEqual(supervisor.run_supervisor(self.home, cmd=self.cmd("ok"), watchdog=True), 0); self.assertEqual((self.home.data / "runs.txt").read_text(), "xx")   # mort sans arret voulu : relance
+        self.assertTrue(supervisor.request_stop(self.home, 1)["ok"]); self.assertTrue(supervisor.manual_stop_path(self.home).exists())
 
     def test_pause_resume_and_missing_config(self):
         self.assertTrue(supervisor.set_pause(self.home, True)["paused"]); self.assertTrue((self.home.data / "PAUSE").exists()); supervisor.set_pause(self.home, False); self.assertFalse((self.home.data / "PAUSE").exists())
@@ -255,7 +272,9 @@ class AutostartTests(TmpHome):
             u = autostart.systemd_unit(self.home, False); self.assertIn("ExecStart=", u); self.assertIn("WantedBy=default.target", u); self.assertNotIn("User=", u)
             self.assertIn("multi-user.target", autostart.systemd_unit(self.home, True))
         else:
+            self.assertIn("MINUTE", autostart.plan(self.home, "login")[1]["run"]); self.assertIn(autostart.WATCH_TASK, autostart.plan(self.home, "off")[1]["run"])
             self.assertIn("ONLOGON", autostart.plan(self.home, "login")[0]["run"]); self.assertIn("SYSTEM", autostart.plan(self.home, "boot")[0]["run"])
+        self.assertIn("watchdog", autostart.self_command(self.home, "watchdog"))
 
 
 def make_release(tmp, version, sk, entry_ok=True, platform_tag=None, files=None):

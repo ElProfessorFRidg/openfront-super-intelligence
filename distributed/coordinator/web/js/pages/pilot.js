@@ -1,56 +1,64 @@
-/* Pilotage : ce que le superviseur déterministe voit, pourquoi une machine est inactive, ce qu'il propose, ce qu'il a fait (mode, budget, annulation),
-   incidents avec diagnostic, stockage privé (quota, vérification), publication. Aucune commande fictive : tout vient de /api/v1/pilot, /incidents, /private-store. */
+/* Pilotage automatique : mode (Arrêté, Propose seulement, Automatique), pause, observation, propositions, décisions enregistrées (annulables),
+   pourquoi chaque machine est (in)active, reste à calculer, incidents, attributions récentes. Tout vient de /api/v1/pilot, /incidents et des événements « decision ». */
 import { api, state, session } from '../api.js';
-import { h, raw, esc, icon, ago, dur, bytes, toast, paint } from '../util.js';
+import { h, raw, esc, icon, glyph, ago, dur, toast, paint, plural, taskTitle } from '../util.js';
 import { confirmDialog } from '../ui.js';
-import { empty } from './shared.js';
+import { empty, kindLabel } from './shared.js';
 
-const ST = { free: ['Libre', 'ok'], busy: ['Occupée', 'info'], partial: ['Partiellement libre', 'ok'], paused: ['En pause', 'warn'], stale: ['Télémétrie périmée', 'warn'], offline: ['Hors ligne', 'err'], quarantined: ['Quarantaine', 'err'], stopping: ['Arrêt demandé', 'warn'] };
+const ST = { free: ['Libre', 'free', ''], busy: ['Occupée', 'busy', ''], partial: ['Partiellement libre', 'free', ''], paused: ['En pause', 'paused', 'w-warn'], stale: ['Télémétrie périmée', 'pending', 'w-warn'], offline: ['Hors ligne', 'offline', ''], quarantined: ['Quarantaine', 'failed', 'w-fail'], stopping: ['Arrêt demandé', 'paused', 'w-warn'] };
 const KIND = { idle_with_backlog: 'Machine libre malgré du travail prêt', stale_telemetry: 'Télémétrie périmée', quarantine: 'Machine en quarantaine', stuck_ready: 'Tâche prête sans machine', retarget_version: 'Version révoquée à re-pointer', retry_transient: 'Panne transitoire à relancer', human_needed: 'Intervention humaine', failed: 'Échec', publish_backlog: 'File de publication', publish_quarantined: 'Publication mise en quarantaine', publish_conflict: 'Conflit de publication', private_store_errors: 'Stockage privé en erreur' };
-const MODE = { off: 'Désactivé', dry: 'Observer seulement (dry-run)', auto: 'Automatique borné' };
-const pill = (k, l) => `<span class="badge ${k}">${esc(l)}</span>`;
+const MODE = { off: 'Arrêté', dry: 'Propose seulement', auto: 'Automatique' };
+const UNIT = { games: 'parties', seconds: 'secondes', steps: 'étapes', updates: 'mises à jour', tasks: 'tâches' };
+const INC = { 'repare verifie': ['Réparé', 'w-ac'], 'echec definitif': ['Échec définitif', 'w-fail'] };
 
 export function mount(root) {
-  root.innerHTML = `<div class="grid g4 kpis" id="pk"></div>
-  <section class="card"><div class="card-h"><h2>Pilotage automatique</h2><span class="sub">superviseur déterministe : aucun modèle de langage dans la boucle des baux</span></div><div class="row" style="gap:12px;flex-wrap:wrap;align-items:center" id="pc"></div></section>
-  <div class="grid g2"><section class="card"><div class="card-h"><h2>Pourquoi chaque machine est (in)active</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Machine</th><th>État</th><th>Raison</th></tr></thead><tbody id="pw"></tbody></table></div></section>
-  <section class="card"><div class="card-h"><h2>Reste à calculer</h2><span class="sub">fourchettes issues de débits mesurés</span></div><div id="pe"></div></section></div>
-  <section class="card"><div class="card-h"><h2>Propositions du superviseur</h2></div><div id="pp"></div></section>
-  <section class="card"><div class="card-h"><h2>Décisions enregistrées</h2><span class="sub">chaque décision garde sa raison, avant/après et son auteur</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Quand</th><th>Genre</th><th>Sujet</th><th>Raison</th><th>Statut</th><th></th></tr></thead><tbody id="pd"></tbody></table></div></section>
-  <div class="grid g2"><section class="card"><div class="card-h"><h2>Incidents</h2></div><div id="pi"></div></section><section class="card"><div class="card-h"><h2>Stockage privé et publication</h2></div><div id="ps"></div></section></div>`;
-  const q = s => root.querySelector(s); let P = null, I = null, S = null;
+  root.innerHTML = `<div class="mo-w"><h2 class="mo-sec mo-first">Mode</h2><div class="card radios" id="pmodes" role="radiogroup" aria-label="Mode du pilotage"></div><select id="pmode" class="sr" tabindex="-1" aria-hidden="true"></select>
+  <div class="tools mo-tools"><button class="btn admin-only" type="button" id="ppause"></button><button class="btn admin-only" type="button" id="ptick">${icon('search').s}Observer maintenant</button></div>
+  <div class="kpis mo-kpis" id="pk"></div>
+  <div class="mo-sech"><h2 class="mo-sec">Propositions</h2><span class="mo-n" id="pn"></span></div><div class="card cr-list" id="pp"></div>
+  <h2 class="mo-sec">Décisions enregistrées</h2><div class="card" id="pdw"><div id="pd"></div></div>
+  <h2 class="mo-sec">Pourquoi chaque machine est libre ou non</h2><table class="mo-tab card mo-ptab" aria-label="Machines"><tbody id="pw"></tbody></table>
+  <h2 class="mo-sec">Reste à calculer</h2><div class="card" id="pe"></div>
+  <h2 class="mo-sec">Incidents</h2><div class="card" id="pi"></div>
+  <h2 class="mo-sec">Attributions récentes</h2><div class="card" id="pa"></div></div>`;
+  const q = s => root.querySelector(s); let P = null, I = null, A = [], names = {};
   async function load() {
-    try { [P, I, S] = await Promise.all([api('/api/v1/pilot'), api('/api/v1/incidents').catch(() => null), api('/api/v1/private-store').catch(() => null)]) }
-    catch (e) { q('#pc').innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
+    try { [P, I, A] = await Promise.all([api('/api/v1/pilot'), api('/api/v1/incidents').catch(() => null), api('/api/v1/events?type=decision&latest=1&limit=12').catch(() => [])]) }
+    catch (e) { q('#pk').innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
+    if (!Object.keys(names).length) api('/api/v1/tasks?limit=500').then(t => { for (const x of t) names[x.id] = taskTitle(x); draw() }).catch(() => { });
     draw();
   }
+  const tn = id => names[id] || 'tâche', wn = id => (state.status?.workers || []).find(w => w.id === id)?.name || 'machine';
   function draw() {
-    if (!P) return; const c = P.config, s = P.state, ws = s.workers, free = ws.filter(w => w.state === 'free' || w.state === 'partial').length, tk = s.tasks;
-    paint(q('#pk'), `<div class="card kpi"><span class="l">Machines libres</span><span class="v ${free ? 'ok' : ''}">${free}<small>/${ws.length}</small></span><span class="s">télémétrie fraîche seulement</span></div>
-      <div class="card kpi"><span class="l">Tâches prêtes</span><span class="v">${s.ready}</span><span class="s">${(s.stuck || []).length} sans machine depuis &gt; 10 min</span></div>
-      <div class="card kpi"><span class="l">Propositions</span><span class="v ${P.proposals.length ? 'warn' : ''}">${P.proposals.length}</span><span class="s">mode : ${esc(MODE[c.mode])}${c.paused ? ' · en pause' : ''}</span></div>
-      <div class="card kpi"><span class="l">Publication</span><span class="v">${s.publish.pending || 0}</span><span class="s">en attente · ${s.publish.quarantined || 0} en quarantaine</span></div>`);
-    paint(q('#pc'), `<label class="sub">Mode <select id="pmode" ${session.write ? '' : 'disabled'}>${Object.entries(MODE).map(([k, l]) => `<option value="${k}" ${k === c.mode ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <button class="btn sm admin-only" id="ppause">${c.paused ? 'Reprendre l’automatisme' : 'Mettre l’automatisme en pause'}</button>
-      <button class="btn sm admin-only" id="ptick">Observer maintenant</button>
-      <span class="sub">Budget : ${c.budget_per_h} action(s)/h · actions possibles seulement : re-pointer une tâche dont la version est révoquée, relancer une fois une panne réseau. Contrôle local et pauses toujours respectés.</span>`);
-    paint(q('#pw'), ws.length ? ws.map(w => { const [l, k] = ST[w.state] || [w.state, '']; return h`<tr><td><div class="nm">${w.name}</div><div class="sub">${w.last_seen_s == null ? '—' : 'vue il y a ' + dur(w.last_seen_s)}</div></td><td>${raw(pill(k, l))}</td><td class="sub">${w.why}</td></tr>` }).join('') : `<tr><td colspan="3">${empty('Aucune machine enrôlée.', 'server')}</td></tr>`);
-    const e = s.eta; paint(q('#pe'), e.items.length ? h`<div>${e.items.map(i => h`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${i.kind}</b> <span class="sub">${Math.round(i.remaining)} ${i.unit}</span></span><span>${i.range_s ? (i.range_s[0] === i.range_s[1] ? '≈ ' + dur(i.range_s[0]) : dur(i.range_s[0]) + ' – ' + dur(i.range_s[1])) : h`<span class="sub">inconnu</span>`}</span></div>`)}<p class="sub">${e.total_range_s ? 'Total : ' + dur(e.total_range_s[0]) + ' – ' + dur(e.total_range_s[1]) + '. ' : ''}${e.note}</p></div>`.s : String(empty('Plus rien à calculer.', 'check')));
-    paint(q('#pp'), P.proposals.length ? P.proposals.map(p => h`<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="ev-i warn">${icon('info')}</span><div style="flex:1"><div class="nm" style="font-size:13.5px">${KIND[p.kind] || p.kind}</div><div class="sub">${p.reason}</div></div><span class="sub mono">${p.subject}</span></div>`).join('') : String(empty('Rien à signaler : le superviseur ne propose aucune action.', 'check')));
-    const D = P.decisions; paint(q('#pd'), D.length ? D.map(d => h`<tr><td class="sub">${ago(d.t)}</td><td>${KIND[d.kind] || d.kind}</td><td class="mono sub">${d.subject}</td><td class="sub" style="max-width:360px">${d.reason}</td><td>${raw(d.undone ? pill('', 'annulée') : d.applied ? pill('ok', 'appliquée') : pill('info', 'proposée'))}</td><td>${d.applied && !d.undone && d.kind === 'retarget_version' ? h`<button class="btn sm admin-only" data-undo="${d.id}">Annuler</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="6">${empty('Aucune décision enregistrée.', 'logs')}</td></tr>`);
-    const L = I?.incidents || []; paint(q('#pi'), L.length ? h`<div>${L.slice(0, 12).map(i => h`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row" style="justify-content:space-between"><span class="nm" style="font-size:13.5px">${i.task} · <span class="mono">${i.class}</span></span>${raw(pill(i.state === 'repare verifie' ? 'ok' : i.state === 'echec definitif' ? 'err' : 'warn', i.state))}</div><div class="sub">${i.advice || ''}${i.retry_in_s ? ' · reprise dans ' + dur(i.retry_in_s) : ''}${i.human_needed ? ' · intervention humaine nécessaire' : ''}</div></div>`)}<p class="sub">${I.stats.repares_verifies}/${I.stats.total} réparé(s) vérifié(s). ${I.stats.note}</p></div>`.s : String(empty('Aucun incident.', 'check')));
-    let st = '';
-    if (!S || !S.configured) st += `<p class="sub">Stockage privé <b>non configuré</b> : les artefacts restent sur le VPS seulement. Configurez <span class="mono">OFSI_PRIVATE_BACKEND</span> (Hugging Face privé) côté serveur.</p>`;
-    else st += `<div class="row" style="justify-content:space-between"><span>${esc(S.backend)} · ${S.private_confirmed === true ? pill('ok', 'privé confirmé') : pill('err', 'visibilité non confirmée')}</span><span class="sub">${bytes(S.used_bytes)} / ${bytes(S.quota_bytes)} · ${pill(S.level === 'normal' ? 'ok' : S.level === 'attention' ? 'warn' : 'err', S.level)}</span></div><div class="sub" style="padding:6px 0">En attente d’envoi : ${bytes(S.pending_bytes)} · ${Object.entries(S.refs || {}).map(([k, n]) => n + ' ' + k).join(', ') || 'rien'}${S.allow_new_uploads ? '' : ' · <b>envois suspendus (quota)</b>'}</div>`;
-    st += `<div class="sub" style="padding:6px 0">GitHub (public) : ${Object.entries(s.publish).filter(([k]) => k !== 'oldest_pending_s').map(([k, n]) => n + ' ' + k).join(', ') || 'rien'}. Seul un identifiant opaque (SHA-256) y référence un artefact privé.</div>`;
-    paint(q('#ps'), st);
-    if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
+    if (!P) return; const c = P.config, s = P.state, ws = s.workers, free = ws.filter(w => w.state === 'free' || w.state === 'partial').length, w = session.write;
+    paint(q('#pmodes'), String(h`${Object.entries(MODE).map(([k, l]) => h`<button class="radio" type="button" role="radio" aria-checked="${k === c.mode}" data-mode="${k}" data-k="pm-${k}" ${w ? '' : raw('disabled')}><span class="r-dot"></span><span class="mr-t"><b>${l}</b></span></button>`)}`));
+    paint(q('#pmode'), Object.entries(MODE).map(([k, l]) => `<option value="${k}" ${k === c.mode ? 'selected' : ''}>${esc(l)}</option>`).join('')); q('#pmode').value = c.mode; q('#pmode').disabled = !w;
+    q('#ppause').innerHTML = (c.paused ? icon('play') : icon('pause')).s + (c.paused ? 'Reprendre' : 'Mettre en pause');
+    paint(q('#pk'), String(h`<div class="kpi"><span class="l">Machines libres</span><span class="v ${free ? 'ok' : ''}">${free}<small> sur ${ws.length}</small></span></div>
+      <div class="kpi"><span class="l">Tâches prêtes</span><span class="v">${s.ready}</span>${(s.stuck || []).length ? h`<span class="s">${plural(s.stuck.length, 'tâche')} sans machine depuis plus de 10 min</span>` : ''}</div>
+      <div class="kpi"><span class="l">Budget</span><span class="v">${c.budget_per_h}<small> actions par heure</small></span></div>
+      <div class="kpi"><span class="l">Publication</span><span class="v">${s.publish.pending || 0}<small> en attente${s.publish.quarantined ? ' · ' + s.publish.quarantined + ' à l’écart' : ''}</small></span></div>`));
+    q('#pn').textContent = P.proposals.length || '';
+    paint(q('#pp'), P.proposals.length ? String(h`${P.proposals.map(p => h`<div class="cr-row mo-prop"><span class="mo-pst warn">${glyph('warn')}</span><span class="mr-t"><b>${KIND[p.kind] || p.kind}</b><span>${p.reason}</span></span></div>`)}`) : String(empty('Rien à signaler', 'check')));
+    const D = P.decisions; paint(q('#pd'), D.length ? String(h`${D.map(d => h`<div class="mo-line mo-dec"><span class="mo-dt"><b>${KIND[d.kind] || d.kind}</b><span class="sub">${d.reason}</span><span class="sub">${ago(d.t)} · <span class="stw ${d.undone ? '' : d.applied ? 'w-ac' : ''}">${glyph(d.undone ? 'offline' : d.applied ? 'done' : 'pending')}${d.undone ? 'Annulée' : d.applied ? 'Appliquée' : 'Proposée'}</span></span></span>${d.applied && !d.undone && d.kind === 'retarget_version' ? h`<button class="btn sm admin-only" type="button" data-undo="${d.id}">Annuler</button>` : ''}</div>`)}`) : String(empty('Aucune décision enregistrée', 'logs')));
+    paint(q('#pw'), ws.length ? String(h`${ws.map(x => { const [l, g, cl] = ST[x.state] || [x.state, 'pending', '']; return h`<tr><td><div class="mo-ml"><span class="mr-t"><b class="nm">${x.name}</b><span class="sub">${x.why}${x.last_seen_s != null && x.state !== 'free' ? ' · vue ' + ago(Date.now() / 1000 - x.last_seen_s) : ''}</span></span><span class="stw ${cl}">${glyph(g)}${l}</span></div></td></tr>` })}`) : `<tr><td>${empty('Aucune machine enrôlée', 'server')}</td></tr>`);
+    const e = s.eta; paint(q('#pe'), e.items.length ? String(h`<dl class="facts mo-kv">${e.items.map(i => h`<dt>${kindLabel(i.kind)}</dt><dd>${Math.round(i.remaining)} ${UNIT[i.unit] || i.unit}${i.range_s ? h`<br><span class="sub">${i.range_s[0] === i.range_s[1] ? '≈ ' + dur(i.range_s[0]) : dur(i.range_s[0]) + ' à ' + dur(i.range_s[1])}</span>` : ''}</dd>`)}${e.total_range_s ? h`<dt>Total</dt><dd>${dur(e.total_range_s[0])} à ${dur(e.total_range_s[1])}</dd>` : ''}</dl>`) : String(empty('Plus rien à calculer', 'check')));
+    const L = I?.incidents || []; paint(q('#pi'), L.length ? String(h`${L.slice(0, 12).map(i => { const [l, cl] = INC[i.state] || [i.state, 'w-warn']; return h`<div class="mo-line mo-inc"><span class="mo-dt"><b>${tn(i.task)}</b><span class="sub">${i.advice || ''}${i.retry_in_s ? ' · reprise dans ' + dur(i.retry_in_s) : ''}${i.human_needed ? ' · intervention humaine nécessaire' : ''}</span></span><span class="stw ${cl}">${l}</span></div>` })}<p class="sub mo-tot">${I.stats.repares_verifies} sur ${I.stats.total} réparés et vérifiés</p>`) : String(empty('Aucun incident', 'check')));
+    paint(q('#pa'), A.length ? String(h`${A.map(x => h`<div class="mo-line"><span class="mo-dt"><b>${tn(x.task_id)} → ${(state.status?.workers || []).find(m => m.id === x.worker_id)?.name || wn(x.worker_id)}</b><span class="sub">${x.data.why || ''}${x.data.alternatives?.length ? ' · écartées : ' + x.data.alternatives.map(a => tn(a.task) + (a.why ? ' (' + a.why + ')' : '')).join(', ') : ''}</span></span><span class="sub">${ago(x.t)}</span></div>`)}`) : String(empty('Aucune attribution enregistrée', 'tasks')));
+    if (!w) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
   }
-  async function ctl(body) { try { await api('/api/v1/pilot/control', body); toast('Réglage enregistré.', 'ok'); load() } catch (e) { toast(e.message, 'err') } }
-  root.addEventListener('change', async e => { if (e.target.id !== 'pmode') return; const m = e.target.value; if (m === 'auto' && !await confirmDialog({ title: 'Activer le mode automatique ?', text: 'Le superviseur appliquera seul une liste fermée d’actions bornées (budget horaire, annulables). Les pauses et contrôles locaux restent prioritaires.', ok: 'Activer' })) { e.target.value = P.config.mode; return } ctl({ mode: m }) });
+  async function ctl(body) { try { await api('/api/v1/pilot/control', body); toast('Réglage enregistré.', 'ok'); load() } catch (e) { toast(e.message, 'err'); load() } }
+  async function setMode(m) {
+    if (!P || m === P.config.mode) return;
+    if (m === 'auto' && !await confirmDialog({ title: 'Passer en automatique', text: `Le pilotage attribuera et relancera les tâches seul, dans la limite de ${P.config.budget_per_h} actions par heure. Les pauses et les contrôles locaux restent prioritaires.`, ok: 'Passer en automatique' })) { q('#pmode').value = P.config.mode; return }
+    ctl({ mode: m });
+  }
+  root.addEventListener('change', e => { if (e.target.id === 'pmode') setMode(e.target.value) });
   root.addEventListener('click', async e => {
-    if (e.target.closest('#ppause')) ctl({ paused: !P.config.paused });
-    else if (e.target.closest('#ptick')) { try { const r = await api('/api/v1/pilot/tick', {}); toast(`${r.observations} observation(s), ${r.applied || 0} appliquée(s).`, 'ok'); load() } catch (x) { toast(x.message, 'err') } }
+    const m = e.target.closest('[data-mode]');
+    if (m) setMode(m.dataset.mode);
+    else if (e.target.closest('#ppause')) ctl({ paused: !P.config.paused });
+    else if (e.target.closest('#ptick')) { try { const r = await api('/api/v1/pilot/tick', {}); toast(`${plural(r.observations, 'observation')}, ${r.applied || 0} appliquée${(r.applied || 0) > 1 ? 's' : ''}.`, 'ok'); load() } catch (x) { toast(x.message, 'err') } }
     else { const u = e.target.closest('[data-undo]'); if (u) { try { await api(`/api/v1/pilot/decisions/${u.dataset.undo}/undo`, {}); toast('Décision annulée.', 'ok'); load() } catch (x) { toast(x.message, 'err') } } }
   });
   load(); let t = null; return { update(w) { if (['refresh'].includes(w)) { clearTimeout(t); t = setTimeout(load, 1200) } }, destroy() { clearTimeout(t) } };

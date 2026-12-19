@@ -10,13 +10,16 @@ import argparse, base64, hashlib, hmac, json, os, re, select, ssl, sys, threadin
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from .store import Store, J, L, hash_token
-from .planner import Planner
+from .planner import Planner, _device_str as _dev
 from .manual import PRESETS, REQUIREMENTS, task_from_form
-from ..common import bundle as B, slots as SL
-from . import realtime as RT, pilot, extensions as EXT
+from ..common import bundle as B, slots as SL, device_mode as DM
+from . import realtime as RT, pilot, extensions as EXT, doorbell as DB, ext_gph as GPH, instances as INST
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
+
+
+CANARY_MIN_AGENT = "1.9"     # auto-test canari : agents < 1.9 cassent le moteur sous Windows (liens npm), le verdict revoquerait une bonne version (2026-12-02)
 
 
 class Throttle:
@@ -93,6 +96,8 @@ class App:
             with self.store.tx() as db: self.store.event(db, "schema_migrated", "warning", attention=True, **self.store.migration_snapshot, rollback="restaurer ce fichier avec l'ancienne version du coordinateur")
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
         self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.throttle = Throttle(int(os.environ.get('OFSI_AUTH_FAIL_LIMIT', '10')), 60.0); self.stop = threading.Event(); self.broker = RT.Broker(self)
+        self.bell = DB.Doorbell(); DB.install_triggers(self.store, self.bell)        # canal de controle instantane (POST /api/v1/worker/wait)
+        self.public_live = GPH.PublicLive(); self.instances = INST.Sessions()      # debit public (cache + limites) ; sessions simultanees d'une meme identite
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -115,6 +120,8 @@ class App:
                 try: pilot.tick(self)
                 except Exception: traceback.print_exc()
                 EXT.tick(self)
+                try: INST.tick(self)
+                except Exception: traceback.print_exc()
                 if self.private: 
                     try: self.private.sync()
                     except Exception: traceback.print_exc()
@@ -144,6 +151,7 @@ class App:
                        **({"tasks": [{"id": x["id"], "name": x["name"], "kind": x["kind"], "status": x["status"], "progress": L(x["progress"], {})} for x in rs]} if len(rs) > 1 else {}),
                        "slots": SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), "free_slots": SL.free_slots(SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"]), len(rs)),
                        "idle_reason": w["idle_reason"] if w["online"] and (not r or len(rs) < SL.worker_slots(L(w["hw"], {}), L(w["limits"], {}), w["agent"])) else ""})
+        EXT.decorate_workers(self, ws)                     # extensions : statut systeme rapporte, installation du runtime (ext_runtime)
         counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
         att = q("SELECT COUNT(*) n FROM events WHERE attention=1 AND acked=0")[0]["n"]
         idle = [w for w in ws if w["online"] and not w["task"] and not w["paused"]]
@@ -151,6 +159,7 @@ class App:
                  "SUM(t.cpu_seconds) cpu_s, SUM(t.gpu_seconds) gpu_s FROM experiments e LEFT JOIN tasks t ON t.experiment_id=e.id GROUP BY e.id ORDER BY e.created DESC")
         pub = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM publish GROUP BY status")}
         return {"t": time.time(), "workers": ws, "revoked_workers": revoked, "tasks": counts, "attention": att, "idle_workers": [{"id": w["id"], "name": w["name"], "why": w["idle_reason"]} for w in idle],
+                "games": {**GPH.total(self), "online": sum(1 for w in ws if w["online"]), "busy": sum(1 for w in ws if w["task"])},
                 "experiments": exps, "storage": {"used_bytes": s.used_bytes(), "quota_bytes": s.quota},
                 "versions": q("SELECT id,commit_sha,status,created,notes FROM versions ORDER BY created DESC LIMIT 20"), "publish": pub,
                 "blocked": q("SELECT id,name,reason FROM tasks WHERE status='blocked'"), "champion": (q("SELECT sha,experiment,compare_key,t FROM champions ORDER BY id DESC LIMIT 1") or [None])[0], "waiting": q("SELECT id,name,reason FROM tasks WHERE status='waiting' LIMIT 50")}
@@ -164,6 +173,8 @@ class App:
         for r in rows:
             for k in ("params", "req", "deps", "init_from", "inputs", "watch", "obsolete_if", "progress", "best", "resolved", "result", "excluded", "placement", "env"): r[k] = L(r[k])
             r.pop("fingerprint", None)
+            # device_mode : '' = historique ; device_mode_effective = mode declare, ou EQUIVALENT derive de req.gpu / params.device (affichage seulement)
+            r["device_mode_effective"] = r.get("device_mode") or DM.legacy_mode(r["kind"], r["req"], r["params"])
         return rows
 
     def events(self, qs):
@@ -195,7 +206,7 @@ class App:
         for g in groups.values():
             g["p_mcnemar_exact"] = mcnemar_exact(g["b_only"], g["a_only"]); g["machines"] = sorted(x for x in g["machines"] if x); g["versions"] = sorted(x for x in g["versions"] if x)
             g["complete"] = g["done"] == g["shards"]
-            g["warning"] = "versions de code differentes entre fragments : comparer avec prudence" if len(g["versions"]) > 1 else ""
+            g["warning"] = "versions de code différentes entre fragments : comparer avec prudence" if len(g["versions"]) > 1 else ""
         return groups
 
 
@@ -248,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Service-Worker-Allowed", "/"); self.send_header("Cache-Control", "no-cache"); self.end_headers(); return self.wfile.write(b)
             if p == "/api/v1/stream" and method == "GET": return self._stream()
             ck = client_key(self)
+            if p == "/api/v1/public/live" and method == "GET": return self._public_live(ck)
             if p == "/api/v1/enroll" and method == "POST":
                 wait = app.throttle.blocked("enroll:" + ck)
                 if wait: self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d essais"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
@@ -260,13 +272,13 @@ class Handler(BaseHTTPRequestHandler):
                 if wait:
                     self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
-                return self._send(401, {"error": "non authentifie"})
+                return self._send(401, {"error": "non authentifié"})
             m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
             if m and method == "PUT":
                 if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 code, msg = app.store.put_artifact(m.group(1), self.rfile, n, qs.get("kind", ["file"])[0][:32], qs.get("name", [""])[0][:200],
-                                                   w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role})
+                                                   w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role, **({"device": _dev(qs["device"][0])} if qs.get("device") else {})})
                 return self._send(code, {"status": code, "message": msg})
             if m and method == "GET":
                 a = app.store.q1("SELECT * FROM artifacts WHERE sha=?", (m.group(1),)); path = app.store.artifact_path(m.group(1))
@@ -292,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = h.get("Origin", "")
         if origin and urlparse(origin).netloc != h.get("Host", ""): return self._send(403, {"error": "origine refusee"})
         tok = RT.token_from_protocols(RT.client_protocols(h)); role, _ = app.role({"Authorization": "Bearer " + tok}) if tok else (None, None)
-        if role is None: return self._send(401, {"error": "non authentifie"})
+        if role is None: return self._send(401, {"error": "non authentifié"})
         if role not in ("admin", "read"): return self._send(403, {"error": "interdit"})
         with app.broker.lock:
             if len(app.broker.conns) >= RT.MAX_CONN: return self._send(503, {"error": "trop de connexions temps reel"})
@@ -325,12 +337,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _worker(self, method, p, w):
         app = self.app
+        if p == "/api/v1/worker/wait" and method == "POST": return self._wait(w)
         if p == "/api/v1/worker/hello" and method == "POST":
-            b = self._json()
+            b = self._json(); INST.seen(app, w["id"], b)
             with app.store.tx() as db:
+                if (b.get("agent") or "")[:40] != (w["agent"] or ""):         # nouvel agent : les echecs passes sur cette machine ne disent plus rien
+                    app.planner.clear_exclusions(db, w["id"], f"agent {w['agent'] or '?'} -> {(b.get('agent') or '?')[:12]}")
                 db.execute("UPDATE workers SET hw=?, agent=?, last_seen=?,idle_reason='' WHERE id=?", (J(b.get("hw", {})), b.get("agent", "")[:40], time.time(), w["id"]))
                 if b.get("limits") is not None: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
-            if b.get("restarted"): app.planner.worker_restarted(w["id"])
+            if b.get("restarted"):
+                rescued = [r for r in (b.get("rescued") or [])[:16] if isinstance(r, dict) and app.store.artifact_confirmed(str(r.get("checkpoint_sha", ""))[:64])]
+                app.planner.worker_restarted(w["id"], rescued)
             EXT.worker_hello(app, w["id"], b)
             w2 = app.store.q1("SELECT paused, limits FROM workers WHERE id=?", (w["id"],))
             return self._send(200, {"worker_id": w["id"], "paused": bool(w2["paused"]), "limits": L(w2["limits"], {}), "poll_s": 10,
@@ -339,41 +356,103 @@ class Handler(BaseHTTPRequestHandler):
             b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
             if isinstance(b.get("limits"), dict):                      # limites locales modifiees sans redemarrage (ex. `slots`) : appliquees avant l'attribution
                 with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            dup = INST.seen(app, w["id"], b, claim=True)
+            if dup: return self._send(200, {"task": None, "reason": dup, "duplicate_session": True})      # deuxieme session vivante de cette identite (STR-121)
             r = app.planner.claim(w["id"], b.get("live"))
+            INST.record_claim(app, w["id"], b, r)                          # bail <- agent, session (ou « session inconnue »), PID, installation
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/heartbeat" and method == "POST":
-            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart")); r = app.planner.heartbeat(w["id"], b)
+            b = self._json(); want = app.planner.autostart_sync(w["id"], b.get("autostart"))
+            if isinstance(b.get("limits"), dict):                      # mode modifie pendant une tache (tableau de bord) : limites a jour sans attendre un claim
+                with app.store.tx() as db: db.execute("UPDATE workers SET limits=? WHERE id=?", (J(b["limits"]), w["id"]))
+            INST.seen(app, w["id"], b)
+            GPH.ingest_body(app, w["id"], b)                           # agent >= 3.4 : parties terminees (compte cumulatif par bail, jamais d'issue)
+            r = app.planner.heartbeat(w["id"], b)
             if want: r["autostart_want"] = want
             EXT.worker_response(app, w["id"], r); return self._send(200, r)
         if p == "/api/v1/worker/complete" and method == "POST":
-            b = self._json(); r = app.planner.complete(w["id"], b); self._post_complete(b)
+            b = self._json(); GPH.ingest_body(app, w["id"], b); r = app.planner.complete(w["id"], b); self._post_complete(b)
             if r.get("accepted") and not r.get("idempotent_replay"): EXT.on_complete(app, b.get("task_id"), b)     # un resultat tardif REJETE ne declenche rien (audit)
+            if r.get("accepted") and not r.get("idempotent_replay"):
+                GPH.legacy_complete(app, w["id"], b)                       # agent ancien : parties d'une eval comptees a la fin
+                INST.record_result(app, w["id"], b)                        # resultat <- agent, session, PID, installation, calcul (device, dtype)
             return self._send(200, r)
         r = EXT.worker_dispatch(app, method, p, self._json() if method == "POST" else {}, w["id"])      # routes d'extension ouvertes aux workers (ex. resultat de diagnostic)
         if r is not None: return self._send(r[0], r[1])
         return self._send(404, {"error": "introuvable"})
 
+    def _public_live(self, ck):
+        """GET /api/v1/public/live : debit de parties public, SANS jeton. 404 sans OFSI_PUBLIC_LIVE=1 ; cache 10 s ; 429 au-dela des limites (IP, global).
+        Liste blanche stricte verifiee avant envoi (ext_gph.whitelist_violations)."""
+        app = self.app; pl = app.public_live
+        if not pl.enabled(): return self._send(404, {"error": "introuvable"})
+        if not pl.allow(ck):
+            self.send_response(429); b = b'{"error":"trop de requetes"}'; self.send_header("Retry-After", "60"); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+        body = pl.body(app)
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=10"); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers(); self.wfile.write(body)
+
+    def _wait(self, w):
+        """Long-polling du canal de controle (doorbell.py). Rend la main des qu'un ordre concerne ce PC (au plus `timeout` <= 25 s).
+        Porte directement la commande de console / l'activation (ext_rcmd.wait_payload, meme verrou et meme marquage « sent » que le heartbeat :
+        jamais livree deux fois) ; `wake: true` = faire un heartbeat/claim tout de suite pour le reste."""
+        app = self.app; b = self._json(); wid = w["id"]
+        if not DB.enabled(): return self._send(404, {"error": "canal instantané désactivé (OFSI_INSTANT_CONTROL=0)"})
+        try: to = max(1.0, min(DB.WAIT_S, float(b.get("timeout") or DB.WAIT_S)))
+        except (TypeError, ValueError): to = DB.WAIT_S
+        from . import ext_rcmd
+        r = {"wait_s": DB.WAIT_S}; ext_rcmd.wait_payload(app, wid, r)
+        if "remote_cmd" in r or "rcmd_enable" in r:
+            r.update(wake=True, gen=app.bell.mark(wid)); return self._send(200, r)
+        if not b.get("since"): return self._send(200, {**r, "gen": app.bell.mark(wid), "wake": False})     # poignee de main : marque courante, sans attendre
+        st, gen = app.bell.wait(wid, b.get("since"), to, app.stop)
+        if st == "busy": return self._send(503, {"error": "trop de PC en attente sur le canal instantané : heartbeat seul", "retry_s": 60})
+        r["gen"] = gen; r["wake"] = st == "wake"
+        if st == "superseded": r["superseded"] = True
+        if st == "wake": ext_rcmd.wait_payload(app, wid, r)
+        try: return self._send(200, r)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):           # PC parti (arret, proxy qui coupe) pendant l'attente : rien a journaliser
+            self.close_connection = True                                       # une commande deja marquee « sent » est renvoyee par le heartbeat apres 60 s
+
+    def _ring_targets(self, p, b):
+        ids = [x for x in p.split("/") if x]
+        if isinstance(b, dict):
+            for k in ("worker", "worker_id", "workers", "machine"):
+                v = b.get(k); ids += v if isinstance(v, list) else [v]
+        self.app.bell.ring_known([x for x in ids if isinstance(x, str)][:64])
+
     def _post_complete(self, b):
         """Selftest d'une version canari : succes -> version approuvee (deploiement progressif) ; echec definitif -> revoquee (rollback automatique)."""
-        app = self.app; t = app.store.q1("SELECT kind,status,resolved,result FROM tasks WHERE id=?", (b.get("task_id"),))
+        app = self.app; t = app.store.q1("SELECT id,kind,status,resolved,result,error_class FROM tasks WHERE id=?", (b.get("task_id"),))
         if not t or t["kind"] != "selftest": return
-        vid = L(t["resolved"], {}).get("version"); v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
+        vid = L(t["resolved"], {}).get("version")
+        if t["id"] != f"selftest_{vid}": return          # SEUL l'auto-test canari de CETTE version decide (pas « Verifier le moteur d'un PC », ni une campagne)
+        v = app.store.q1("SELECT status, notes FROM versions WHERE id=?", (vid,))
         if not v or v["status"] != "canary": return
         res = L(t["result"], {}) or {}
         with app.store.tx() as db:
             if t["status"] == "succeeded" and res.get("ok") and "auto_approve" in (v["notes"] or ""):
                 db.execute("UPDATE versions SET status='approved' WHERE id=?", (vid,)); app.store.event(db, "version_approved", "success", version=vid, by="selftest canari")
+            elif t["status"] == "failed" and (t["error_class"] or "") in ("oom", "gpu", "disk", "network", "env", "timeout"):
+                # probleme de LA machine (reseau, disque, runtime...) : il ne dit rien du code ; la version reste en canari, le proprietaire est alerte
+                app.store.event(db, "version_selftest_inconclusive", "warning", version=vid, attention=True, error_class=t["error_class"],
+                                why="auto-test en échec pour une raison propre à la machine : version laissée en canari (ni approuvée ni révoquée)")
             elif t["status"] == "failed" or (t["status"] == "succeeded" and not res.get("ok")):
                 db.execute("UPDATE versions SET status='revoked' WHERE id=?", (vid,))
-                app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en echec", detail=res)
+                app.store.event(db, "version_revoked", "error", version=vid, attention=True, by="selftest canari en échec", detail=res)
 
     def _admin(self, method, p, qs, role="admin"):
         app = self.app; s = app.store
         if p == "/api/v1/extensions" and method == "GET": return self._send(200, {"pages": EXT.pages()})
         if p.startswith("/api/v1/x/"):                              # routes des extensions (ext_*.py)
-            r = EXT.dispatch(app, method, p, qs, self._json() if method == "POST" else {}, role)
-            if r is not None: return self._send(r[0], r[1])
+            b = self._json() if method == "POST" else {}
+            r = EXT.dispatch(app, method, p, qs, b, role)
+            if r is not None:
+                if method == "POST" and r[0] < 400: self._ring_targets(p, b)       # console, performances, installation, diagnostic... : le PC vise est prevenu tout de suite
+                return self._send(r[0], r[1])
         if method == "GET":
             if p == "/api/v1/console":
                 checkpoints = s.q("SELECT sha,name,task_id FROM artifacts WHERE kind='checkpoint' ORDER BY created DESC LIMIT 50")
@@ -388,10 +467,11 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._send(200, app.planner.placement_options(m.group(1), retry=qs.get("retry") == ["1"], copy=qs.get("copy") == ["1"]))
             if p == "/api/v1/status": return self._send(200, app.status())
+            if p == "/api/v1/x/sessions": return self._send(200, INST.list_sessions(app, qs))
             if p == "/api/v1/pilot": return self._send(200, pilot.snapshot(app))
             if p == "/api/v1/incidents": return self._send(200, pilot.incident_list(s, int(qs.get("limit", ["50"])[0])))
             if p == "/api/v1/private-store":
-                if not app.private: return self._send(200, {"configured": False, "note": "stockage prive non configure (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
+                if not app.private: return self._send(200, {"configured": False, "note": "stockage privé non configuré (OFSI_PRIVATE_BACKEND) : les artefacts restent sur le VPS uniquement", "retention": s.retention_report()})
                 return self._send(200, {"configured": True, **app.private.quota_state(int(qs.get("planned", ["0"])[0])),
                                         "refs": {r["state"]: r["n"] for r in s.q("SELECT state, COUNT(*) n FROM private_refs GROUP BY state")},
                                         "uploads": app.private.upload_status(), "retention": s.retention_report()})
@@ -452,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act in ("pause", "resume"): db.execute("UPDATE experiments SET status=? WHERE id=?", ("paused" if act == "pause" else "active", eid))
                 elif act == "priority": db.execute("UPDATE experiments SET priority=? WHERE id=?", (float(b["value"]), eid))
                 elif act == "cancel":
-                    for t in db.execute("SELECT id FROM tasks WHERE experiment_id=?", (eid,)).fetchall(): app.planner._cancel(db, t["id"], b.get("why", "experience annulee"))
+                    for t in db.execute("SELECT id FROM tasks WHERE experiment_id=?", (eid,)).fetchall(): app.planner._cancel(db, t["id"], b.get("why", "expérience annulée"))
                     db.execute("UPDATE experiments SET status='cancelled' WHERE id=?", (eid,))
                 else: raise ValueError("action inconnue")
                 s.event(db, "experiment_control", experiment=eid, action=act, value=b.get("value"), why=b.get("why", ""))
@@ -479,6 +559,7 @@ class Handler(BaseHTTPRequestHandler):
                 else: raise ValueError("action inconnue")
                 s.event(db, "worker_control", worker=wid, action=act, value=b.get("value"))
             if act == "revoke": app.planner.worker_restarted(wid)
+            app.bell.ring_known([wid])                                 # limites, demarrage auto... : appliques au prochain heartbeat, provoque tout de suite
             return self._send(200, {"ok": True})
         if p == "/api/v1/enroll-tokens" and method == "POST":
             return self._send(200, {"enroll_token": s.create_enroll(b.get("label", ""), float(b.get("ttl_h", 0)), int(b.get("uses", 0)), bool(b.get("canary")))})
@@ -496,7 +577,7 @@ class Handler(BaseHTTPRequestHandler):
             v = s.q1("SELECT * FROM versions WHERE id=?", (m.group(1),))
             if not v: return self._send(404, {"error": "enregistrer le manifeste d'abord"})
             n = int(self.headers.get("Content-Length", 0)); data = self.rfile.read(n); import hashlib
-            if hashlib.sha256(data).hexdigest() != v["bundle_sha"]: return self._send(400, {"error": "SHA-256 du bundle different du manifeste"})
+            if hashlib.sha256(data).hexdigest() != v["bundle_sha"]: return self._send(400, {"error": "SHA-256 du bundle différent du manifeste"})
             path = s.dir / "bundles" / f"{m.group(1)}.tar.gz"; tmp = path.with_suffix(".part"); tmp.write_bytes(data); os.replace(tmp, path)
             auto = qs.get("auto_approve", ["1"])[0] == "1"; direct = qs.get("status", [""])[0]
             with s.tx() as db:
@@ -506,7 +587,7 @@ class Handler(BaseHTTPRequestHandler):
             if st == "canary":   # deploiement progressif : un auto-test sur une machine avant toute generalisation
                 app.planner.submit({"experiment": {"id": "versions", "title": "Validation des versions (canari)", "priority": 50},
                                     "tasks": [{"id": f"selftest_{m.group(1)}", "name": f"auto-test {m.group(1)}", "kind": "selftest", "version": m.group(1), "est_cost": 120, "max_attempts": 2,
-                                               "req": {"cores": 1, "ram_gb": 1}}]})
+                                               "req": {"cores": 1, "ram_gb": 1, "min_agent": CANARY_MIN_AGENT}}]})
             return self._send(200, {"ok": True, "status": st})
         m = re.fullmatch(r"/api/v1/versions/([0-9a-f]{7,40})/control", p)
         if m:
@@ -520,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
                 else: raise ValueError("action inconnue")
                 s.event(db, "version_control", "warning" if act == "revoke" else "info", version=vid, action=act, value=b.get("value"), why=b.get("why", ""))
                 if act == "revoke":        # l'auto-test canari d'une version revoquee ne pourra jamais s'executer : annule
-                    app.planner._cancel(db, f"selftest_{vid}", "version revoquee")
+                    app.planner._cancel(db, f"selftest_{vid}", "version révoquée")
             app.planner.refresh(); return self._send(200, {"ok": True})
         if p == "/api/v1/events/ack" and method == "POST":
             with s.tx() as db:
@@ -540,12 +621,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/v1/pilot/decisions/(\d+)/undo", p)
         if m and method == "POST": return self._send(200, pilot.undo(app, int(m.group(1))))
         if p == "/api/v1/private-store/sync" and method == "POST":
-            return self._send(200, app.private.sync() if app.private else {"error": "stockage prive non configure"})
+            return self._send(200, app.private.sync() if app.private else {"error": "stockage privé non configuré"})
         if p == "/api/v1/gc" and method == "POST": return self._send(200, {"freed": s.gc()})
         if p == "/api/v1/publish/audit" and method == "POST":
-            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configuree"})
+            return self._send(200, app.publisher.audit_published() if app.publisher else {"error": "publication GitHub non configurée"})
         if p == "/api/v1/publish/flush" and method == "POST":
-            return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configuree"})
+            return self._send(200, app.publisher.flush() if app.publisher else {"error": "publication GitHub non configurée"})
         return self._send(404, {"error": "introuvable"})
 
 

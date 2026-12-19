@@ -11,7 +11,7 @@ compatibilite EGALES, preuve = manifestes ; sans preuve : proposition seulement 
 de ext_diag sur un incident de classe machine, puis sa reparation bornee ; jamais deux chaines sur une meme machine). Tout le reste = proposition ou intervention humaine.
 Le controle local et le retrait de consentement priment toujours : une machine en pause ou en quarantaine n'est jamais forcee."""
 import json, time, traceback
-from .store import J, L
+from .store import J, L, dur_fr
 from . import incidents
 from ..common.protocol import COMPAT_FOR
 from ..common import slots as SL
@@ -62,14 +62,14 @@ def retarget_proof(s, from_vid, need=""):
 
 def worker_state(w, running, now):
     """offline | stale | paused | quarantined | stopping | busy | free | incompatible. Une telemetrie perimee n'est JAMAIS « libre »."""
-    if w["command"] in ("stop", "restart"): return "stopping", "arret ou redemarrage demande"
-    if not w["online"]: return "offline", "pas de nouvelles depuis " + (f"{int(now - (w['last_seen'] or now))} s" if w["last_seen"] else "toujours")
-    if (w["last_seen"] or 0) < now - STALE_S: return "stale", f"telemetrie perimee ({int(now - w['last_seen'])} s) : capacite libre inconnue"
-    if (w["quarantine_until"] or 0) > now: return "quarantined", f"disjoncteur : encore {int(w['quarantine_until'] - now)} s"
-    if w["paused"]: return "paused", "pause locale ou distante (respectee)"
+    if w["command"] in ("stop", "restart"): return "stopping", "arrêt ou redémarrage demandé"
+    if not w["online"]: return "offline", "pas de nouvelles depuis " + (dur_fr(now - (w['last_seen'] or now)) if w["last_seen"] else "toujours")
+    if (w["last_seen"] or 0) < now - STALE_S: return "stale", f"télémétrie périmée ({dur_fr(now - w['last_seen'])}) : capacité libre inconnue"
+    if (w["quarantine_until"] or 0) > now: return "quarantined", f"disjoncteur : encore {dur_fr(w['quarantine_until'] - now)}"
+    if w["paused"]: return "paused", "pause locale ou distante (respectée)"
     act = running.get(w["id"]); act = [] if not act else ([act] if isinstance(act, str) else list(act)); n = machine_slots(w)
-    if act and len(act) >= n: return "busy", f"tache {act[0]}" if n <= 1 else f"{len(act)}/{n} emplacements occupes ({', '.join(act[:3])})"
-    if act: return "partial", f"{len(act)}/{n} emplacements occupes, {SL.free_slots(n, len(act))} libre(s) : " + (w["idle_reason"] or "capacite restante disponible")   # jamais « occupee » tant qu'un emplacement est libre
+    if act and len(act) >= n: return "busy", f"tache {act[0]}" if n <= 1 else f"{len(act)}/{n} emplacements occupés ({', '.join(act[:3])})"
+    if act: return "partial", f"{len(act)}/{n} emplacements occupés, {SL.free_slots(n, len(act))} {'libre' if SL.free_slots(n, len(act)) == 1 else 'libres'} : " + (w["idle_reason"] or "capacité restante disponible")   # jamais « occupee » tant qu'un emplacement est libre
     return "free", w["idle_reason"] or "libre"
 
 
@@ -111,12 +111,12 @@ def eta(s, ws, now):
     sl = [w for w in ws if w["state"] in ("free", "partial", "busy")]
     for (kind, unit), cost in by.items():
         rates = perf.get(f"{kind}:{unit}") or []
-        if not rates or cost <= 0: out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": None, "basis": "inconnu : aucune mesure de debit"}); known = known and cost <= 0; continue
+        if not rates or cost <= 0: out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": None, "basis": "inconnu : aucune mesure de débit"}); known = known and cost <= 0; continue
         lo, hi = cost / sum(rates), cost / max(1e-9, min(rates)); total_lo += lo; total_hi += hi
-        out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": round((lo + hi) / 2), "range_s": [round(lo), round(hi)], "basis": f"{len(rates)} machine(s) mesuree(s)"})
+        out.append({"kind": kind, "unit": unit, "remaining": cost, "eta_s": round((lo + hi) / 2), "range_s": [round(lo), round(hi)], "basis": f"{len(rates)} {'machine mesurée' if len(rates) == 1 else 'machines mesurées'}"})
     return {"items": out, "total_range_s": [round(total_lo), round(total_hi)] if known and out else None,
             "slots": {"total": sum(w["slots"] for w in sl), "free": sum(w["free_slots"] for w in sl), "multi_slot_machines": sum(1 for w in sl if w["slots"] > 1)},
-            "note": "fourchette = toutes les machines mesurees en parallele (borne basse) / la plus lente seule (borne haute) ; le debit mesure est celui d'UNE tache : les emplacements supplementaires ne sont PAS comptes comme gain de debit tant qu'il n'est pas mesure"}
+            "note": "fourchette = toutes les machines mesurées en parallèle (borne basse) / la plus lente seule (borne haute) ; le débit mesuré est celui d'UNE tâche : les emplacements supplémentaires ne sont PAS comptés comme gain de débit tant qu'il n'est pas mesuré"}
 
 
 def observe(s, snap=None, now=None):
@@ -125,35 +125,35 @@ def observe(s, snap=None, now=None):
     free = [w for w in snap["workers"] if w["state"] in ("free", "partial")]
     for w in free:
         if snap["ready"] and w["why"] not in ("libre", ""):         # une machine qui vient de s'annoncer n'est pas « en echec » : on attend sa raison d'inactivite reelle
-            out.append({"kind": "idle_with_backlog", "subject": w["id"], "reason": f"{w['name']} {'est libre' if w['state'] == 'free' else 'a ' + str(w['free_slots']) + ' emplacement(s) libre(s)'} alors que {snap['ready']} tache(s) sont pretes : {w['why']}", "detail": {"idle_reason": w["why"]}, "action": None})
+            out.append({"kind": "idle_with_backlog", "subject": w["id"], "reason": f"{w['name']} {'est libre' if w['state'] == 'free' else 'a ' + str(w['free_slots']) + (' emplacement libre' if w['free_slots'] == 1 else ' emplacements libres')} alors que {snap['ready']} {'tâche est prête' if snap['ready'] == 1 else 'tâches sont prêtes'} : {w['why']}", "detail": {"idle_reason": w["why"]}, "action": None})
     for w in snap["workers"]:
         if w["state"] == "stale": out.append({"kind": "stale_telemetry", "subject": w["id"], "reason": f"{w['name']} : {w['why']}", "detail": {}, "action": None})
         if w["state"] == "quarantined": out.append({"kind": "quarantine", "subject": w["id"], "reason": f"{w['name']} en quarantaine : {w['why']}", "detail": {"trips": w["trips"]}, "action": None})
-    for t in snap["stuck"]: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prete depuis {t['since_s']} s sans machine eligible", "detail": t, "action": None})
+    for t in snap["stuck"]: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prête depuis {dur_fr(t['since_s'])} sans machine éligible", "detail": t, "action": None})
     # versions revoquees referencees par des taches non terminees -> re-pointage vers une version approuvee de compatibilite EGALE prouvee (jamais pendant une execution)
     for t in s.q("SELECT t.id, t.name, t.version, t.status, t.compat_need FROM tasks t JOIN versions v ON v.id=t.version WHERE v.status='revoked' AND t.status IN ('ready','waiting','suspended','blocked')"):
         pr = retarget_proof(s, t["version"], t["compat_need"] or "")
-        if pr: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']} : {pr['to']} a des cles de compatibilite egales (preuve : manifestes)",
+        if pr: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version révoquée {t['version']} : {pr['to']} a des clés de compatibilité égales (preuve : manifestes)",
                            "detail": {"from": t["version"], "to": pr["to"], "proof": pr["keys"]}, "action": {"type": "retarget_version", "task": t["id"], "value": pr["to"], "from": t["version"], "proof": pr["keys"]}})
-        else: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version revoquee {t['version']} : aucune version approuvee de compatibilite egale prouvee (decision humaine)",
+        else: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version révoquée {t['version']} : aucune version approuvée de compatibilité égale prouvée (décision humaine)",
                           "detail": {"from": t["version"], "to": None}, "action": None})
     for t in s.q("SELECT id, name, error_class, attempts, reason FROM tasks WHERE status='failed' AND error_class IN ('network','timeout')"):
         done = s.q1("SELECT 1 FROM decisions WHERE kind='retry_transient' AND subject=? AND applied=1", (t["id"],))
-        if not done: out.append({"kind": "retry_transient", "subject": t["id"], "reason": f"{t['name']} a echoue pour cause {t['error_class']} (transitoire)", "detail": {"attempts": t["attempts"]},
+        if not done: out.append({"kind": "retry_transient", "subject": t["id"], "reason": f"{t['name']} a échoué pour cause {t['error_class']} (transitoire)", "detail": {"attempts": t["attempts"]},
                                  "action": {"type": "retry_transient", "task": t["id"]}})
     for t in s.q("SELECT id, name, error_class, reason FROM tasks WHERE status='failed' AND attention=1 AND error_class NOT IN ('network','timeout','')"):
         pol = incidents.POLICY.get(t["error_class"], {})
-        out.append({"kind": "human_needed" if pol.get("human") else "failed", "subject": t["id"], "reason": f"{t['name']} : {t['error_class']} — {pol.get('note', '')}", "detail": {"reason": t["reason"][:200]}, "action": None})
+        out.append({"kind": "human_needed" if pol.get("human") else "failed", "subject": t["id"], "reason": f"{t['name']} : {t['error_class']} : {pol.get('note', '')}", "detail": {"reason": t["reason"][:200]}, "action": None})
     try:                                                       # CTRL-07 : chaines de diagnostic/reparation sur incidents de classe machine (lecture seule ici)
         from . import ext_diag
         out += ext_diag.observe_chains(s, now)
     except Exception: traceback.print_exc()
     p = snap["publish"]
     if p.get("pending", 0) >= BACKLOG_PUBLISH_N or p.get("oldest_pending_s", 0) >= BACKLOG_PUBLISH_AGE_S:
-        out.append({"kind": "publish_backlog", "subject": "publish", "reason": f"{p.get('pending', 0)} publication(s) en attente (la plus ancienne : {p.get('oldest_pending_s', 0)} s)", "detail": p, "action": None})
+        out.append({"kind": "publish_backlog", "subject": "publish", "reason": f"{p.get('pending', 0)} {'publication en attente' if p.get('pending', 0) == 1 else 'publications en attente'} (la plus ancienne : {dur_fr(p.get('oldest_pending_s', 0))})", "detail": p, "action": None})
     for k in ("quarantined", "conflict", "unverified", "failed"):
-        if p.get(k): out.append({"kind": "publish_" + k, "subject": "publish", "reason": f"{p[k]} publication(s) en {k} : verification humaine requise", "detail": {}, "action": None})
-    if snap["private"].get("error"): out.append({"kind": "private_store_errors", "subject": "private", "reason": f"{snap['private']['error']} artefact(s) non confirme(s) dans le stockage prive", "detail": snap["private"], "action": None})
+        if p.get(k): out.append({"kind": "publish_" + k, "subject": "publish", "reason": f"{p[k]} {'publication' if p[k] == 1 else 'publications'} en {k} : vérification humaine requise", "detail": {}, "action": None})
+    if snap["private"].get("error"): out.append({"kind": "private_store_errors", "subject": "private", "reason": f"{snap['private']['error']} {'artefact non confirmé' if snap['private']['error'] == 1 else 'artefacts non confirmés'} dans le stockage privé", "detail": snap["private"], "action": None})
     return out
 
 
@@ -179,38 +179,38 @@ def tick(app, now=None):
             try:
                 if act["type"] == "retarget_version":
                     t = s.q1("SELECT version FROM tasks WHERE id=?", (act["task"],)); before = {"version": t["version"]}
-                    if t["version"] != act.get("from", t["version"]): raise ValueError("la version de la tache a change depuis l'observation")
-                    planner.control_task(act["task"], "version", act["value"], why=f"superviseur : version revoquee {t['version']} -> {act['value']} (cles de compatibilite egales : {', '.join(sorted(act.get('proof', {})))})")
+                    if t["version"] != act.get("from", t["version"]): raise ValueError("la version de la tâche a changé depuis l'observation")
+                    planner.control_task(act["task"], "version", act["value"], why=f"superviseur : version révoquée {t['version']} -> {act['value']} (clés de compatibilité égales : {', '.join(sorted(act.get('proof', {})))})")
                     after = {"version": act["value"], "proof": act.get("proof")}; did = True
                 elif act["type"] in ("diag_chain", "diag_repair"):
                     from . import ext_diag
                     v = ext_diag.chain_start(app, act["seq"], actor="superviseur") if act["type"] == "diag_chain" else ext_diag.chain_repair(app, act["seq"], actor="superviseur")
                     after = {"seq": act["seq"], "state": v["state"], "requests": [r["cid"] for r in v["requests"]]}; did = True
                 elif act["type"] == "retry_transient":
-                    planner.control_task(act["task"], "resume", why="superviseur : relance unique apres panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
+                    planner.control_task(act["task"], "resume", why="superviseur : relance unique après panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
             except Exception as e: o["detail"] = {**o["detail"], "auto_error": str(e)[:200]}
             if did: budget -= 1; applied += 1
         mode = "auto" if did else cfg["mode"]
-        _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non applique]" if cfg["mode"] != "auto" else " [auto en pause/budget epuise]")), o["detail"], did, before, after)
+        _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non appliqué]" if cfg["mode"] != "auto" else " [auto en pause/budget épuisé]")), o["detail"], did, before, after)
         recorded += 1
     return {"mode": cfg["mode"], "paused": cfg["paused"], "observations": len(obs), "recorded": recorded, "applied": applied}
 
 
 def undo(app, decision_id, actor="admin"):
     s = app.store; d = s.q1("SELECT * FROM decisions WHERE id=?", (decision_id,))
-    if not d: raise ValueError("decision inconnue")
-    if not d["applied"] or d["undone"]: raise ValueError("decision non appliquee ou deja annulee")
+    if not d: raise ValueError("décision inconnue")
+    if not d["applied"] or d["undone"]: raise ValueError("décision non appliquée ou déjà annulée")
     before = L(d["before"], None)
     if d["kind"] == "retarget_version" and before:
         t = s.q1("SELECT status FROM tasks WHERE id=?", (d["subject"],))
-        if t and t["status"] in ("leased", "running", "suspending"): raise ValueError("tache deja en execution : impossible de restaurer l'ancienne version")
-        app.planner.control_task(d["subject"], "version", before["version"], why=f"annulation de la decision #{decision_id}")
+        if t and t["status"] in ("leased", "running", "suspending"): raise ValueError("tâche déjà en exécution : impossible de restaurer l'ancienne version")
+        app.planner.control_task(d["subject"], "version", before["version"], why=f"annulation de la décision #{decision_id}")
     elif d["kind"] in ("diag_chain", "diag_repair"):
         from . import ext_diag
         ext_diag.cancel(app, (L(d["after"], {}) or {}).get("seq"), "repair" if d["kind"] == "diag_repair" else "all", actor=actor)
     elif d["kind"] == "retry_transient":
-        raise ValueError("une relance deja effectuee ne s'annule pas : annulez la tache depuis l'interface")
-    else: raise ValueError("cette decision n'est pas annulable")
+        raise ValueError("une relance déjà effectuée ne s'annule pas : annulez la tâche depuis l'interface")
+    else: raise ValueError("cette décision n'est pas annulable")
     with s.tx() as db:
         db.execute("UPDATE decisions SET undone=1 WHERE id=?", (decision_id,)); s.event(db, "pilot_undo", "warning", actor=actor, decision=decision_id, kind=d["kind"])
     return {"ok": True}
@@ -229,7 +229,7 @@ def incident_list(s, limit=50, now=None):
                     "task_status": t["status"] if t else None, "state": "repare verifie" if fixed else ("echec definitif" if t and t["status"] == "failed" else "en cours de reprise" if d.get("retry") else "ouvert")})
     n = len(out); ok = sum(1 for i in out if i["state"] == "repare verifie")
     return {"incidents": out, "stats": {"total": n, "repares_verifies": ok, "echecs_definitifs": sum(1 for i in out if i["state"] == "echec definitif"),
-                                        "note": "« repare verifie » = une tache de meme genre a reussi ensuite sur la meme machine ; jamais deduit d'un simple redemarrage"}}
+                                        "note": "« réparé vérifié » = une tâche de même genre a réussi ensuite sur la même machine ; jamais déduit d'un simple redémarrage"}}
 
 
 def snapshot(app, now=None):

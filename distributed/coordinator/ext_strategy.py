@@ -17,8 +17,8 @@ PAGE = {"key": "strategie", "label": "Stratégie", "icon": "flask", "module": "p
 FIXTURE = pathlib.Path(__file__).resolve().parents[1] / "tests/fixtures/strategy_real_eval.json"
 DEFAULT_SEEDS = {"dev": 3_000_000, "confirmation": 5_000_000, "oubli": 7_000_000}
 MAX_CELLS, MAX_TASKS = 12, 40
-CRITERE = ("McNemar exact bilateral alpha=0.05 sur les parties appariees (memes cartes/graines/bots/difficultes). Un bras retenu en developpement doit etre "
-           "CONFIRME sur des graines independantes, sans regression significative sur le protocole de base (controle d'oubli). Sinon : hypothese non confirmee.")
+CRITERE = ("McNemar exact bilatéral alpha=0.05 sur les parties appariées (mêmes cartes/graines/bots/difficultés). Un bras retenu en développement doit être "
+           "CONFIRMÉ sur des graines indépendantes, sans régression significative sur le protocole de base (contrôle d'oubli). Sinon : hypothèse non confirmée.")
 
 
 def _variant(vid):
@@ -36,11 +36,11 @@ def _n_games(p):
 
 
 def _cells(base, factors):
-    if not isinstance(factors, dict) or not 1 <= len(factors) <= 3: raise ValueError("facteurs : 1 a 3 parametres")
+    if not isinstance(factors, dict) or not 1 <= len(factors) <= 3: raise ValueError("facteurs : 1 à 3 paramètres")
     names = sorted(factors)
     for k in names:
         lv = factors[k]
-        if not isinstance(lv, list) or not 2 <= len(lv) <= 4 or len({json.dumps(x) for x in lv}) != len(lv): raise ValueError(f"facteur {k} : 2 a 4 niveaux distincts")
+        if not isinstance(lv, list) or not 2 <= len(lv) <= 4 or len({json.dumps(x) for x in lv}) != len(lv): raise ValueError(f"facteur {k} : 2 à 4 niveaux distincts")
     combos = list(itertools.product(*[factors[k] for k in names]))
     if len(combos) > MAX_CELLS: raise ValueError(f"{len(combos)} cellules > {MAX_CELLS}")
     out = []
@@ -67,12 +67,12 @@ def _check_seeds(seeds, sizes):
         rng.append((s + 1, s + sizes[ph], ph))
     rng.sort()
     for (a0, a1, pa), (b0, b1, pb) in zip(rng, rng[1:]):
-        if b0 <= a1: raise ValueError(f"graines {pa} et {pb} se chevauchent : validation non independante")
+        if b0 <= a1: raise ValueError(f"graines {pa} et {pb} se chevauchent : validation non indépendante")
 
 
 def _scenario(body):
     if body.get("scenario"): return SD.validate_scenario(body["scenario"])
-    return {"params": dict(SD.BASE_PROTOCOL), "agent_extra": {}, "artificiel": [], "avertissements": ["protocole de base eval2 (8/12 bots, petites cartes) : non representatif d'un lobby public"]}
+    return {"params": dict(SD.BASE_PROTOCOL), "agent_extra": {}, "artificiel": [], "avertissements": ["protocole de base eval2 (8/12 bots, petites cartes) : non représentatif d'un lobby public"]}
 
 
 def _common(body):
@@ -89,7 +89,7 @@ def _common(body):
 def _arm_tasks(base_v, arm, lab, sc, seeds, envs, prio, phases):
     """Taches appariees A = base, B = bras, pour chaque phase. Le handicap du scenario s'applique aux DEUX agents, jamais au controle d'oubli (protocole de base)."""
     extra = sc["agent_extra"]
-    if set(extra) & set(arm): raise ValueError(f"conflit : le bras et le handicap du scenario fixent tous deux {sorted(set(extra) & set(arm))}")
+    if set(extra) & set(arm): raise ValueError(f"conflit : le bras et le handicap du scénario fixent tous deux {sorted(set(extra) & set(arm))}")
     A = {**_clean(base_v["regles"]), "variant": base_v["id"], "variant_version": base_v["version"]}
     B = {**_clean(arm), **{k: v for k, v in lab.items() if k in ("variant", "variant_version")}}
     out = []
@@ -103,19 +103,19 @@ def _arm_tasks(base_v, arm, lab, sc, seeds, envs, prio, phases):
 def _power(n):
     try:
         from ofsi.power import power
-        return {"n_dev": n, "delta": 0.10, "desaccord_suppose": 0.30, "puissance": round(power(n, 0.10, 0.30), 3), "note": "ESTIME : taux de desaccord suppose, pas mesure"}
+        return {"n_dev": n, "delta": 0.10, "desaccord_suppose": 0.30, "puissance": round(power(n, 0.10, 0.30), 3), "note": "ESTIMÉ : taux de désaccord supposé, pas mesuré"}
     except Exception as e: return {"n_dev": n, "erreur": str(e)[:120]}
 
 
 def _finish(body, base_v, sc, seeds, arms, tasks, phases, title, sizes, confirm_todo):
-    if len(tasks) > MAX_TASKS: raise ValueError(f"{len(tasks)} taches > {MAX_TASKS}")
+    if len(tasks) > MAX_TASKS: raise ValueError(f"{len(tasks)} {'tâche' if len(tasks) == 1 else 'tâches'} > {MAX_TASKS}")
     for t in tasks:
         for side in ("agent_a_params", "agent_b_params"):
-            if any(isinstance(x, str) and len(x) > 80 for x in t["params"][side].values()) or len(t["params"][side]) > 30: raise ValueError("parametres non transportables vers un worker")
+            if any(isinstance(x, str) and len(x) > 80 for x in t["params"][side].values()) or len(t["params"][side]) > 30: raise ValueError("paramètres non transportables vers un worker")
     meta = {"strategy": {"design": body.get("design"), "base": f"{base_v['id']}@{base_v['version']}", "base_hash": base_v["hash"], "arms": arms, "phases": phases,
                          "seeds": seeds, "protocol": sc["params"], "scenario": body.get("scenario"), "artificiel": sc["artificiel"], "avertissements": sc["avertissements"],
                          "critere": CRITERE, "statut": "hypothese", "confirmation_a_faire": confirm_todo}}
-    hyp = body.get("hypothesis") or "Hypothese : le(s) bras differe(nt) de la base en taux de victoire apparie. Aucun gain revendique avant confirmation independante."
+    hyp = body.get("hypothesis") or "Hypothèse : les bras diffèrent de la base en taux de victoire apparié. Aucun gain revendiqué avant confirmation indépendante."
     return {"experiment": {"title": title[:120], "hypothesis": str(hyp)[:2000], "meta": meta}, "tasks": tasks,
             "resume": {"taches": len(tasks), "parties_totales": sum(t["est_cost"] for t in tasks), "bras": len(arms), "phases": phases, "artificiel": sc["artificiel"],
                        "avertissements": sc["avertissements"], "puissance": _power(sizes[phases[0]])}}
@@ -130,13 +130,13 @@ def plan(body):
     base_v, sc, seeds, envs, prio, sizes = _common(body)
     if design == "ab":
         v = _variant(body.get("variant", ""))
-        if v["id"] == base_v["id"]: raise ValueError("choisissez une variante differente de la base")
+        if v["id"] == base_v["id"]: raise ValueError("choisissez une variante différente de la base")
         arms = [({"variant": v["id"], "variant_version": v["version"]}, SD.validate_params(_clean(v["regles"])))]
         title = body.get("title") or f"A/B {v['id']}@{v['version']} vs {base_v['id']}"
     else:
         ref = SD.validate_params(_clean(base_v["regles"]))
         arms = [(lab, p) for lab, p in _cells(_clean(base_v["regles"]), body.get("factors")) if p != ref]
-        if not arms: raise ValueError("aucune cellule differente de la base")
+        if not arms: raise ValueError("aucune cellule différente de la base")
         title = body.get("title") or f"Factorielle {'×'.join(sorted(body['factors']))} sur {base_v['id']}"
     tasks = [t for lab, arm in arms for t in _arm_tasks(base_v, arm, lab, sc, seeds, envs, prio, phases)]
     return _finish(body, base_v, sc, seeds, [lab for lab, _ in arms], tasks, phases, title, sizes, design == "factorial")
@@ -146,7 +146,7 @@ def confirm(body):
     """Bras retenu (parametres complets) -> confirmation sur graines independantes + controle d'oubli. Les graines dev ne sont jamais reutilisees."""
     phases = ["confirmation", "oubli"]; base_v, sc, seeds, envs, prio, sizes = _common(body)
     arm = SD.validate_params({k: v for k, v in _clean(body.get("arm") or {}).items() if sc["agent_extra"].get(k) != v})     # le handicap du scenario n'appartient pas au bras
-    if arm == SD.validate_params(_clean(base_v["regles"])): raise ValueError("le bras retenu est identique a la base")
+    if arm == SD.validate_params(_clean(base_v["regles"])): raise ValueError("le bras retenu est identique à la base")
     lab = {k: v for k, v in arm.items() if base_v["regles"].get(k) != v}
     tasks = _arm_tasks(base_v, arm, lab, sc, seeds, envs, prio, phases)
     return _finish(body, base_v, sc, seeds, [lab], tasks, phases, "Confirmation · " + " ".join(f"{k}={v}" for k, v in lab.items()), sizes, False)
@@ -157,10 +157,10 @@ EVAL_HELDOUT_MAPS = ("Africa", "Oceania", "MississippiRiver", "AmazonRiver")    
 MICRO_SEEDS = {"cible": 9_000_000, "oubli": 11_000_000}
 MICRO_TRAIN = {"updates": (1, 200, 10), "envs": (1, 16, 2), "T": (8, 256, 32), "seed": (0, 2 ** 31 - 1, 0), "value_warmup": (0, 199, 0)}
 MICRO_FLOAT = {"lr": (1e-6, 1e-2, 3e-5), "kl_ref": (0.0, 10.0, 1.0), "ent": (0.0, 0.1, 0.005)}
-MICRO_CRITERE = ("Micro-entrainement = HYPOTHESE. B (checkpoint micro-entraine) contre A (checkpoint source EXACT) en paired_eval CPU, McNemar exact bilateral alpha=0.05 : "
-                 "(1) scenario cible, graines 'cible' ; (2) controle d'oubli sur le protocole de base, graines 'oubli' disjointes. Graines d'entrainement 't...' "
-                 "disjointes par construction des graines d'evaluation 'e...'. Gain cible non retenu si l'oubli montre une regression significative. "
-                 "JAMAIS de promotion automatique : les taches portent role='micro' (refusees par la promotion, qui exige role='confirmation' sur graines inedites).")
+MICRO_CRITERE = ("Micro-entraînement = HYPOTHÈSE. B (checkpoint micro-entraîné) contre A (checkpoint source EXACT) en paired_eval CPU, McNemar exact bilatéral alpha=0.05 : "
+                 "(1) scénario cible, graines 'cible' ; (2) contrôle d'oubli sur le protocole de base, graines 'oubli' disjointes. Graines d'entraînement 't...' "
+                 "disjointes par construction des graines d'évaluation 'e...'. Gain cible non retenu si l'oubli montre une régression significative. "
+                 "JAMAIS de promotion automatique : les tâches portent role='micro' (refusées par la promotion, qui exige role='confirmation' sur graines inédites).")
 
 
 def _num(src, specs, cast):
@@ -176,14 +176,14 @@ def micro(body):
     """Micro-entrainement cible : ppo_train COURT depuis un checkpoint EXACT (init_from sha) sur la distribution du scenario, puis paired_eval
     source (A) contre micro-entraine (B) sur le scenario cible ET sur le protocole de base (controle d'oubli), graines disjointes. Fonction pure."""
     init = body.get("init")
-    if not (isinstance(init, str) and re.fullmatch(r"[a-f0-9]{64}", init)): raise ValueError("init : SHA-256 (64 hexadecimaux) d'un checkpoint du coordinateur (depart EXACT obligatoire)")
-    if not body.get("scenario"): raise ValueError("scenario obligatoire pour un micro-entrainement cible")
+    if not (isinstance(init, str) and re.fullmatch(r"[a-f0-9]{64}", init)): raise ValueError("init : SHA-256 (64 hexadécimaux) d'un checkpoint du coordinateur (départ EXACT obligatoire)")
+    if not body.get("scenario"): raise ValueError("scénario obligatoire pour un micro-entraînement ciblé")
     sc = SD.validate_scenario(body["scenario"])
-    if sc["agent_extra"]: raise ValueError("handicap de spawn : regle du PROFESSEUR, sans effet sur un agent neuronal -> refuse pour un micro-entrainement")
+    if sc["agent_extra"]: raise ValueError("handicap de spawn : règle du PROFESSEUR, sans effet sur un agent neuronal -> refusé pour un micro-entraînement")
     tr = body.get("train") or {}
-    if not isinstance(tr, dict) or set(tr) - set(MICRO_TRAIN) - set(MICRO_FLOAT) - {"device", "max_decisions"}: raise ValueError(f"train : cles permises {sorted(set(MICRO_TRAIN) | set(MICRO_FLOAT) | {'device', 'max_decisions'})}")
+    if not isinstance(tr, dict) or set(tr) - set(MICRO_TRAIN) - set(MICRO_FLOAT) - {"device", "max_decisions"}: raise ValueError(f"train : clés permises {sorted(set(MICRO_TRAIN) | set(MICRO_FLOAT) | {'device', 'max_decisions'})}")
     tp = {**_num(tr, MICRO_TRAIN, int), **_num(tr, MICRO_FLOAT, float)}
-    if tp["value_warmup"] >= tp["updates"]: raise ValueError("train.value_warmup doit etre < train.updates")
+    if tp["value_warmup"] >= tp["updates"]: raise ValueError("train.value_warmup doit être < train.updates")
     dev = tr.get("device", "cpu")
     if dev not in ("cpu", "cuda", "prefer"): raise ValueError("train.device : cpu, cuda ou prefer")
     budget = tp["updates"] * tp["envs"] * tp["T"]; md = tr.get("max_decisions", 0)
@@ -206,22 +206,22 @@ def micro(body):
     if dev != "prefer": trp["device"] = dev
     tid = "micro_" + SD.canon_hash({"init": init, "train": trp, "seeds": seeds, "env": env, "envs": envs})
     train = {"id": tid + ".train", "kind": "ppo_train", "name": f"Micro-entrainement · {sp['maps']} · {init[:12]}"[:120], "params": trp, "init_from": {"sha": init}, "compat_need": "checkpoint",
-             "description": "Strategy Studio · micro-entrainement cible (ppo_train court, depart EXACT)", "req": {"ram_gb": int(3 + 0.45 * tp["envs"]), "gpu": {"cpu": False, "cuda": True, "prefer": "prefer"}[dev]},
+             "description": "Strategy Studio · micro-entraînement ciblé (ppo_train court, départ EXACT)", "req": {"ram_gb": int(3 + 0.45 * tp["envs"]), "gpu": {"cpu": False, "cuda": True, "prefer": "prefer"}[dev]},
              "unit": "decisions", "est_cost": md or budget, "priority": prio, "env": env}
     tasks = [train]
     for ph, pr in (("cible", sp), ("oubli", SD.BASE_PROTOCOL)):
         n = _n_games(pr)
-        tasks.append({"id": f"{tid}.{ph}", "kind": "paired_eval", "name": f"Micro {ph} · {init[:12]}", "description": f"Strategy Studio · micro-entrainement · {'scenario cible' if ph == 'cible' else 'controle d oubli (protocole de base)'}",
+        tasks.append({"id": f"{tid}.{ph}", "kind": "paired_eval", "name": f"Micro {ph} · {init[:12]}", "description": "Strategy Studio · micro-entraînement · " + ("scénario cible" if ph == "cible" else "contrôle d'oubli (protocole de base)"),
                       "params": {"agent_a": {"sha": init}, "agent_b": {"from_task": train["id"]}, "seed0": seeds[ph], "envs": envs, "sample": True, "role": "micro", "compare_key": f"micro_{ph}", **pr},
                       "req": {"ram_gb": int(3 + 0.45 * envs), "gpu": False}, "unit": "games", "est_cost": 2 * n, "priority": prio, "compat_need": "checkpoint", "env": env, "deps": [train["id"]]})
     warn = list(sc["avertissements"])
     leak = sorted(set(sp["maps"].split(",")) & set(EVAL_HELDOUT_MAPS))
-    if leak: warn.append(f"cartes {leak} entrainees ici mais JAMAIS VUES du protocole de base : le controle d'oubli n'est plus « hors distribution » sur ces cartes")
-    warn.append(f"micro-entrainement de {md or budget} decisions : effet attendu faible, puissance non estimee (non concluant par defaut)")
+    if leak: warn.append(f"cartes {leak} entraînées ici mais JAMAIS VUES du protocole de base : le contrôle d'oubli n'est plus « hors distribution » sur ces cartes")
+    warn.append(f"micro-entraînement de {md or budget} décisions : effet attendu faible, puissance non estimée (non concluant par défaut)")
     meta = {"strategy": {"design": "micro", "init_sha": init, "train": trp, "scenario": body.get("scenario"), "protocol": sp, "seeds": seeds, "phases": ["train", "cible", "oubli"],
                          "artificiel": sc["artificiel"], "avertissements": warn, "critere": MICRO_CRITERE, "statut": "hypothese", "promotion": "jamais automatique", "env": env}}
-    hyp = body.get("hypothesis") or "Hypothese : un micro-entrainement cible ameliore le taux de victoire apparie sur le scenario sans regression sur le protocole de base. Aucun gain revendique."
-    title = body.get("title") or f"Micro-entrainement {sp['maps']} depuis {init[:12]}"
+    hyp = body.get("hypothesis") or "Hypothèse : un micro-entraînement ciblé améliore le taux de victoire apparié sur le scénario sans régression sur le protocole de base. Aucun gain revendiqué."
+    title = body.get("title") or f"Micro-entraînement {sp['maps']} depuis {init[:12]}"
     return {"experiment": {"title": str(title)[:120], "hypothesis": str(hyp)[:2000], "meta": meta}, "tasks": tasks,
             "resume": {"taches": len(tasks), "decisions_entrainement": md or budget, "parties_totales": sum(t["est_cost"] for t in tasks[1:]), "phases": ["train", "cible", "oubli"],
                        "artificiel": sc["artificiel"], "avertissements": warn, "puissance": _power(sizes["cible"])}}
@@ -252,7 +252,7 @@ def _validate(app, req):
     if "variant" in b: return 200, {"ok": True, "variant": SD.validate_variant(b["variant"])}
     if "params" in b: p = SD.validate_params(b["params"]); return 200, {"ok": True, "params": p, "artificiel": SD.artificial(p)}
     if "scenario" in b: return 200, {"ok": True, **SD.validate_scenario(b["scenario"])}
-    raise ValueError("fournir variant, params ou scenario")
+    raise ValueError("fournir variant, params ou scénario")
 
 
 def _micro_checks(app, b):

@@ -51,7 +51,7 @@ class Sequential(unittest.TestCase):
             with self.assertRaises(ValueError): Q.canonical(*bad)
 
     def test_no_early_stop_without_preregistered_protocol_and_protocol_is_final(self):
-        r = self.ev(20, 0); self.assertFalse(r["autorise"]); self.assertIn("aucun arret anticipe", r["raison"])
+        r = self.ev(20, 0); self.assertFalse(r["autorise"]); self.assertIn("aucun arrêt anticipé", r["raison"])
         a = call(self.app, "POST", "/api/v1/x/sequential/preregister", self.P)[1]; self.assertEqual(len(a["sha"]), 64); self.assertEqual(a["protocol"]["p1"], 0.7)
         with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/sequential/preregister", {**self.P, "alpha": 0.1})               # jamais remplace
         with self.assertRaises(ValueError): call(self.app, "POST", "/api/v1/x/sequential/preregister", {**self.P, "group": "g2", "p1": 0.4})

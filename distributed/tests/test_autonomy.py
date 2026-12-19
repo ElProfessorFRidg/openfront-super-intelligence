@@ -36,7 +36,7 @@ class Retarget(unittest.TestCase):
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_dif"), syn("t2", version="v_nom")]})
         pilot.set_config(self.s, mode="auto"); r = pilot.tick(self.app); self.assertEqual(r["applied"], 0)
         self.assertEqual({x["id"]: x["version"] for x in self.s.q("SELECT id,version FROM tasks")}, {"t1": "v_dif", "t2": "v_nom"})
-        self.assertTrue(all("compatibilite egale prouvee" in d["reason"] for d in self.s.q("SELECT reason FROM decisions WHERE kind='retarget_version'")))
+        self.assertTrue(all("compatibilité égale prouvée" in d["reason"] for d in self.s.q("SELECT reason FROM decisions WHERE kind='retarget_version'")))
         # tache deja en execution sur une version egale : jamais touchee
         add_version(self.app, "v_eq", "revoked", dict(VER["compat"]), 0)
         self.app.planner.submit({"experiment": {"id": "e2"}, "tasks": [syn("t3", version="v_eq")]}); self.app.planner.claim(self.w); self.app.planner.claim(self.w)

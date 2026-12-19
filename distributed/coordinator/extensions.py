@@ -7,7 +7,8 @@
 
 Les routes POST exigent le role admin (verifie par le serveur avant l'appel) ; GET est accessible au role lecture. Une extension qui leve ValueError renvoie 400.
 Hooks cote WORKER (strict minimum, appeles par server._worker) : `WORKER_ROUTES = [("POST", r"/api/v1/worker/<regex>", fn)]` avec fn(app, req) ou req
-ajoute `worker` (id de la machine authentifiee) ; `def worker_hello(app, worker_id, body)` recoit le hello (champs optionnels) ; `def worker_response(app, worker_id, resp)` complete les reponses claim/heartbeat (ex. commande `diagnose`).
+ajoute `worker` (id de la machine authentifiee) ; `def worker_hello(app, worker_id, body)` recoit le hello (champs optionnels) ; `def worker_response(app, worker_id, resp)` complete les reponses claim/heartbeat (ex. commande `diagnose`) ;
+`def decorate_workers(app, ws)` complete les lignes machines de /status.
 Ainsi plusieurs fonctions peuvent etre developpees en parallele sans modifier server.py."""
 import importlib, pathlib, re, traceback
 
@@ -65,6 +66,14 @@ def worker_hello(app, worker_id, body):
     for m in modules():
         if hasattr(m, "worker_hello"):
             try: m.worker_hello(app, worker_id, body)
+            except Exception: traceback.print_exc()
+
+
+def decorate_workers(app, ws):
+    """Hook facultatif `decorate_workers(app, ws)` : complete les lignes machines de /status (ex. statut systeme rapporte, installation du runtime)."""
+    for m in modules():
+        if hasattr(m, "decorate_workers"):
+            try: m.decorate_workers(app, ws)
             except Exception: traceback.print_exc()
 
 

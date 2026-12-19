@@ -100,6 +100,9 @@ class Conn:
 
 # ------------------------------------------------------------------ aide a la lecture des evenements
 EVENT_HELP = {
+    "runtime_install_degraded": ("Le moteur a été installé et testé, mais pas comme attendu (repli CPU malgré un GPU, worker non revenu après le redémarrage, autre runtime utilisé).",
+                                 "Ouvrez Machines → Moteur : la réserve indique la cause et quoi faire (ex. mettre à jour le pilote NVIDIA puis réinstaller en variante automatique)."),
+    "runtime_install_failed": ("L'installation ou la réparation du moteur a échoué sur la machine.", "Ouvrez Machines → Moteur pour l'erreur et le journal ; corrigez puis relancez « Réparer »."),
     "task_failed": ("La tâche a échoué sur la machine.", "Ouvrez la tâche puis ses journaux ; relancez (même configuration, nouvelle tentative) après correction."),
     "lease_expired": ("La machine n'a plus donné signe de vie pendant la tâche (coupure réseau, veille, arrêt).", "Vérifiez la machine ; la tâche repart d'un checkpoint sur un autre PC."),
     "worker_offline": ("Le coordinateur ne reçoit plus de battement de cœur de cette machine.", "Vérifiez réseau, veille et alimentation du PC ; OFSI-Connect permet de diagnostiquer."),
@@ -184,6 +187,12 @@ def alerts(app, now=None):
         if not w["online"] and w["last_seen"] and now - w["last_seen"] < 86400:
             add(f"worker_offline:{w['id']}", "warning" if now - w["last_seen"] < 3600 else "info", f"{w['name']} hors ligne", f"Dernier signe il y a {int((now - w['last_seen']) // 60)} min.", *EVENT_HELP["worker_offline"], since=w["last_seen"])
         lv = w.get("live") or {}
+        hw = w.get("hw") or {}; lim = w.get("limits") or {}
+        if w["online"] and hw.get("gpus") and hw.get("torch") and hw.get("cuda") is False and lim.get("use_gpu") is not False:     # GPU present mais calcul en CPU
+            g = hw["gpus"][0]
+            add(f"gpu_unused:{w['id']}", "warning", f"GPU inutilisé sur {w['name']}", f"{g.get('name', 'GPU NVIDIA')}" + (f" (pilote {g['driver']})" if g.get("driver") else "") + f" présent, mais PyTorch {hw.get('torch_version', '?')} tourne en CPU.",
+                "Runtime installé en variante CPU (pilote NVIDIA trop ancien pour les roues CUDA publiées, GPU éteint au démarrage, ou installation CPU forcée).",
+                "Mettez à jour le pilote NVIDIA puis Machines → Moteur → Installer (variante automatique). Le CUDA Toolkit seul ne suffit pas : seul le pilote compte.")
         if w["online"] and lv.get("disk_free_gb") is not None and lv["disk_free_gb"] < 5: add(f"disk:{w['id']}", "error" if lv["disk_free_gb"] < 2 else "warning", f"Disque presque plein sur {w['name']}", f"{lv['disk_free_gb']} Go libres.", *EVENT_HELP["disk_low"])
         if w["online"] and lv.get("ram_avail_gb") is not None and lv["ram_avail_gb"] < 1: add(f"ram:{w['id']}", "warning", f"Mémoire faible sur {w['name']}", f"{lv['ram_avail_gb']} Go disponibles.", "Trop de programmes ou de moteurs en parallèle.", "Fermez des applications ou réduisez les limites locales.")
     s = st["storage"]
@@ -191,12 +200,17 @@ def alerts(app, now=None):
         r = s["used_bytes"] / s["quota_bytes"]
         if r >= .85: add("storage", "error" if r >= .95 else "warning", "Stockage du coordinateur presque plein", f"{r * 100:.0f} % du quota.", *EVENT_HELP["storage_full"])
     failed = app.store.q("SELECT experiment_id, COUNT(*) n, MIN(t) t0 FROM events WHERE type='task_failed' AND t>? GROUP BY experiment_id", (now - 86400,))
-    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} tâche(s) échouée(s) (24 h)", f"Expérience {f['experiment_id'] or 'sans expérience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
-    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} tâche(s) bloquée(s)", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dépendance non satisfaite.", "Attribuez manuellement ou ajoutez une machine compatible.", count=len(st["blocked"]))
+    for f in failed: add(f"failed:{f['experiment_id'] or '-'}", "error", f"{f['n']} {'tâche échouée' if f['n'] == 1 else 'tâches échouées'} (24 h)", f"Expérience {f['experiment_id'] or 'sans expérience'}.", *EVENT_HELP["task_failed"], since=f["t0"], count=f["n"])
+    if st["blocked"]: add("blocked", "warning", f"{len(st['blocked'])} {'tâche bloquée' if len(st['blocked']) == 1 else 'tâches bloquées'}", "; ".join(b["reason"] or b["id"] for b in st["blocked"][:3]), "Aucune machine compatible ou dépendance non satisfaite.", "Attribuez manuellement ou ajoutez une machine compatible.", count=len(st["blocked"]))
     pub = st.get("publish", {})
     if pub.get("failed") or pub.get("error"): add("publish", "warning", "Publication GitHub en erreur", json.dumps(pub), *EVENT_HELP["publish_error"])
     att = app.store.q("SELECT type, COUNT(*) n, MIN(t) t0 FROM events WHERE attention=1 AND acked=0 AND type NOT IN ('task_failed') GROUP BY type")
-    for a in att: add(f"attention:{a['type']}", "warning", f"{a['n']} événement(s) à traiter : {a['type']}", "", *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
+    for a in att:
+        last = app.store.q("SELECT data FROM events WHERE attention=1 AND acked=0 AND type=? ORDER BY seq DESC LIMIT 1", (a["type"],))
+        try: d = json.loads(last[0]["data"]) if last and isinstance(last[0]["data"], str) else ((last[0]["data"] or {}) if last else {})
+        except (ValueError, TypeError, KeyError): d = {}
+        detail = str((d or {}).get("warning") or (d or {}).get("message") or (d or {}).get("error") or "")[:300] if isinstance(d, dict) else ""
+        add(f"attention:{a['type']}", "warning", f"{a['n']} {'événement' if a['n'] == 1 else 'événements'} à traiter : {a['type']}", detail, *EVENT_HELP.get(a["type"], ("", "")), since=a["t0"], count=a["n"])
     rank = {"error": 0, "warning": 1, "info": 2}; out.sort(key=lambda a: (rank.get(a["severity"], 3), -(a["since"] or 0)))
     return {"t": now, "alerts": out, "counts": {k: sum(1 for a in out if a["severity"] == k) for k in ("error", "warning", "info")}}
 
@@ -205,17 +219,17 @@ def alerts(app, now=None):
 def diagnostics(app, broker=None, now=None):
     now = now or time.time(); items = []
     def add(name, ok, level, detail, advice=""): items.append({"name": name, "ok": bool(ok), "level": "ok" if ok else level, "detail": detail, "advice": advice})
-    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} événement(s)")
+    try: n = app.store.q("SELECT COUNT(*) n FROM events")[0]["n"]; add("base_de_donnees", True, "error", f"SQLite accessible, {n} {'événement' if n == 1 else 'événements'}")
     except Exception as e: add("base_de_donnees", False, "error", f"erreur : {e}", "Vérifiez le volume de données et les droits.")
     st = app.status(); s = st["storage"]; r = s["used_bytes"] / s["quota_bytes"] if s["quota_bytes"] else 0
     add("stockage", r < .85, "warning", f"{s['used_bytes'] / 2**30:.2f} / {s['quota_bytes'] / 2**30:.1f} Go ({r * 100:.0f} %)", "Épinglez l'utile puis lancez le ménage, ou augmentez le quota.")
     on = [w for w in st["workers"] if w["online"]]; add("machines", bool(on), "warning", f"{len(on)} en ligne sur {len(st['workers'])}", "Démarrez un worker (OFSI-Worker start) ou vérifiez le réseau (OFSI-Connect).")
     stale = [w["name"] for w in on if w["last_seen"] and now - w["last_seen"] > 90]; add("fraicheur_battements", not stale, "warning", "tous récents" if not stale else "anciens : " + ", ".join(stale), "Machine surchargée ou réseau instable.")
-    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", f"{sum(1 for v in st['versions'] if v['status'] == 'approved')} version(s) approuvée(s)", "Approuvez une version pour que les workers puissent calculer.")
+    add("versions", any(v["status"] == "approved" for v in st["versions"]), "warning", (lambda k: f"{k} {'version approuvée' if k == 1 else 'versions approuvées'}")(sum(1 for v in st['versions'] if v['status'] == 'approved')), "Approuvez une version pour que les workers puissent calculer.")
     add("publication_github", not (st["publish"].get("failed") or st["publish"].get("error")), "warning", json.dumps(st["publish"]) or "{}", "Vérifiez le jeton GitHub.")
     add("signature", bool(app.pubkey), "warning", "clé publique de signature configurée" if app.pubkey else "aucune clé de signature configurée", "Définissez OFSI_SIGNING_PUBKEY : sans elle, les versions non signées sont refusées par les workers.")
-    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} connexion(s) WebSocket, curseur {ws['cursor']}, dernier changement d'état il y a {ws['status_age']:.0f} s")
-    add("horloge_serveur", True, "warning", time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now)))
+    if broker: ws = broker.stats(); add("temps_reel", True, "warning", f"{ws['connections']} {'connexion' if ws['connections'] == 1 else 'connexions'} WebSocket, curseur {ws['cursor']}, dernier changement d'état il y a {ws['status_age']:.0f} s")
+    g = time.gmtime(now); add("horloge_serveur", True, "warning", f"{g.tm_mday} {('janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.')[g.tm_mon - 1]} {g.tm_year}, {g.tm_hour:02d}:{g.tm_min:02d}:{g.tm_sec:02d} UTC")
     bad = [i for i in items if not i["ok"]]
     return {"t": now, "ok": not any(i["level"] == "error" for i in bad), "items": items, "problems": len(bad)}
 
@@ -289,10 +303,12 @@ class Broker:
 
 
 # ------------------------------------------------------------------ PWA
-MANIFEST = {"name": "OpenFront SI - Console", "short_name": "OFSI", "start_url": "/#/accueil", "scope": "/", "display": "standalone", "background_color": "#10151d", "theme_color": "#10151d",
-            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, tâches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
-ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="26" fill="#10151d"/><circle cx="64" cy="64" r="34" fill="none" stroke="#75e1bf" stroke-width="10"/>'
-            '<path d="M44 66l14 14 28-32" fill="none" stroke="#a2ceff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+MANIFEST = {"name": "OpenFront SI - Console", "short_name": "OFSI", "start_url": "/#/accueil", "scope": "/", "display": "standalone", "background_color": "#0A0A0A", "theme_color": "#0A0A0A",
+            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, tâches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+                      {"src": "/web/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"}, {"src": "/web/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
+# Icone accordee a l'interface (noir carbone, citron) : meme marque que le logo de la console. Les PNG de web/ (icon-180/192/512.png) en sont le rendu, pour iOS et l'installation.
+ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#0A0A0A"/><rect x="31" y="31" width="66" height="66" rx="21" fill="#F4F4F0"/>'
+            '<rect x="46" y="46" width="36" height="36" rx="9" fill="#C6F432"/></svg>')
 SW_TEMPLATE = """// Service worker OFSI : met en cache la COQUILLE de l'application (fichiers statiques) ; JAMAIS l'API ni les jetons. Hors ligne : coquille + dernier etat memorise par la page.
 const V='ofsi-shell-@VERSION@';const SHELL=@SHELL@.concat(['/icon.svg','/manifest.webmanifest']);
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});

@@ -66,12 +66,12 @@ class Publisher:
         r = self._git("ls-remote", "origin", f"refs/heads/{self.branch}", check=False)
         head = r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else None
         if not head: return False, "branche absente du distant (ou distant injoignable)"
-        if self._git("fetch", "--depth=200", "origin", self.branch, check=False).returncode != 0: return False, "fetch de controle impossible"
+        if self._git("fetch", "--depth=200", "origin", self.branch, check=False).returncode != 0: return False, "fetch de contrôle impossible"
         if head != sha and self._git("merge-base", "--is-ancestor", sha, "FETCH_HEAD", check=False).returncode != 0: return False, f"commit {sha[:12]} absent du distant"
         for r in rows:
             g = self._git("show", f"FETCH_HEAD:{r['path']}", check=False)
             if g.returncode != 0: return False, f"fichier illisible sur le distant : {r['path']}"
-            if g.stdout != r["content"]: return False, f"contenu different sur le distant : {r['path']}"
+            if g.stdout != r["content"]: return False, f"contenu différent sur le distant : {r['path']}"
         return True, ""
 
     def _remote_branch_missing(self):
@@ -80,19 +80,19 @@ class Publisher:
     def flush(self):
         with self.s.tx() as db:       # essais epuises : etat final visible, plus de nouvelle tentative automatique
             for r in db.execute("SELECT id,path FROM publish WHERE status IN ('unverified','pushed') AND attempts>=?", (MAX_VERIFY_ATTEMPTS,)).fetchall():
-                db.execute("UPDATE publish SET status='failed' WHERE id=?", (r["id"],)); self.s.event(db, "publish_failed", "error", attention=True, path=r["path"], why="verification distante impossible apres essais bornes")
+                db.execute("UPDATE publish SET status='failed' WHERE id=?", (r["id"],)); self.s.event(db, "publish_failed", "error", attention=True, path=r["path"], why="vérification distante impossible après essais bornés")
         rows = self.s.q("SELECT id,path,content FROM publish WHERE status IN ('pending','unverified','pushed') ORDER BY id LIMIT 500")
         if not rows: return {"published": 0}
         vis = self.check_visibility()
         if vis == "unknown":
-            with self.s.tx() as db: self.s.event(db, "publish_blocked", "error", attention=True, why="visibilite du depot GitHub inconnue : aucune publication (aucune hypothese favorable)")
+            with self.s.tx() as db: self.s.event(db, "publish_blocked", "error", attention=True, why="visibilité du dépôt GitHub inconnue : aucune publication (aucune hypothèse favorable)")
             return {"blocked": "visibilite inconnue"}
         clean = []
         for r in rows:       # porte de publication : tout ce qui ressemble a un secret / chemin local / adresse privee est mis en QUARANTAINE, jamais pousse
             g = self.gate.check(r["path"], r["content"])
             if g["verdict"] == "ok": clean.append(r); continue
             with self.s.tx() as db:
-                db.execute("UPDATE publish SET status='quarantined', verdict=?, error=? WHERE id=?", (json.dumps(g["findings"], ensure_ascii=False), "contenu sensible detecte : non publie", r["id"]))
+                db.execute("UPDATE publish SET status='quarantined', verdict=?, error=? WHERE id=?", (json.dumps(g["findings"], ensure_ascii=False), "contenu sensible détecté : non publié", r["id"]))
                 self.s.event(db, "publish_quarantined", "error", attention=True, path=r["path"], rules=sorted({f["rule"] for f in g["findings"]}), where=[f["where"] for f in g["findings"]][:5])
         rows = clean
         if not rows: return {"published": 0, "quarantined": True}
@@ -103,7 +103,7 @@ class Publisher:
                 if ".." in pathlib.PurePosixPath(r["path"]).parts: conflicts.append((r, "chemin interdit")); continue
                 if p.exists():
                     if p.read_text(encoding="utf-8") == r["content"]: written.append(r); continue
-                    conflicts.append((r, "fichier existant avec un contenu different (jamais ecrase)")); continue
+                    conflicts.append((r, "fichier existant avec un contenu différent (jamais écrasé)")); continue
                 p.parent.mkdir(parents=True, exist_ok=True); p.write_text(r["content"], encoding="utf-8"); written.append(r)
             for r, why in conflicts:
                 with self.s.tx() as db:
@@ -121,13 +121,13 @@ class Publisher:
                     tree = self._git("rev-parse", "HEAD^{tree}").stdout.strip()
                     root = self._git("commit-tree", tree, "-m", "Reconstitution de la branche des resultats (branche absente du distant)").stdout.strip()
                     self._git("checkout", "-q", "-B", self.branch, root)
-                    with self.s.tx() as db: self.s.event(db, "publish_branch_recreated", "warning", attention=True, why="branche distante absente : recree depuis l'etat local")
+                    with self.s.tx() as db: self.s.event(db, "publish_branch_recreated", "warning", attention=True, why="branche distante absente : recréée depuis l'état local")
                     continue
                 self._git("fetch", "--depth=50", "origin", self.branch, check=False)
                 if self._git("rebase", "FETCH_HEAD", check=False).returncode != 0:
                     self._git("rebase", "--abort", check=False); raise RuntimeError("rebase impossible : " + r.stderr[-300:])
                 time.sleep(2 ** attempt)
-            else: raise RuntimeError("push refuse apres 4 essais")
+            else: raise RuntimeError("push refusé après 4 essais")
             sha = self._git("rev-parse", "HEAD").stdout.strip()
             with self.s.tx() as db: db.executemany("UPDATE publish SET status='pushed', commit_sha=? WHERE id=?", [(sha, r["id"]) for r in written])
             ok, why = self.verify_remote(sha, written)
@@ -153,7 +153,7 @@ class Publisher:
         (supprimer le fichier de Git n'efface pas les clones). Les archives/binaires ne sont pas analysables ici : signales comme `non_scanne`."""
         try:
             self._ensure_repo()
-            if self._git("fetch", "--depth=1", "origin", self.branch, check=False).returncode != 0: return {"scanned": 0, "findings": [], "note": "branche distante absente : rien a auditer"}
+            if self._git("fetch", "--depth=1", "origin", self.branch, check=False).returncode != 0: return {"scanned": 0, "findings": [], "note": "branche distante absente : rien à auditer"}
             names = [n for n in self._git("ls-tree", "-r", "--name-only", "FETCH_HEAD").stdout.split("\n") if n]
             findings, scanned, unscanned = [], 0, []
             for n in names:
@@ -163,7 +163,7 @@ class Publisher:
                 scanned += 1; v = self.gate.check(n, g.stdout)
                 if v["verdict"] != "ok": findings.append({"path": n, "rules": sorted({f["rule"] for f in v["findings"]}), "where": [f["where"] for f in v["findings"]][:5]})
             rep = {"branch": self.branch, "files": len(names), "scanned": scanned, "findings": findings, "unscanned": unscanned,
-                   "advice": "aucun nettoyage automatique ; revoquer tout secret expose, puis decision du proprietaire sur l'historique" if findings else "aucun constat"}
+                   "advice": "aucun nettoyage automatique ; révoquer tout secret exposé, puis décision du propriétaire sur l'historique" if findings else "aucun constat"}
             with self.s.tx() as db: self.s.event(db, "publish_audit", "error" if findings else "success", attention=bool(findings or unscanned), files=len(names), findings=len(findings), unscanned=len(unscanned), paths=[f["path"] for f in findings][:10])
             return rep
         except Exception as e: return {"error": str(e)[:500]}

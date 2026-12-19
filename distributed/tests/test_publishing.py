@@ -45,7 +45,7 @@ class RemoteAck(Base):
     def test_content_mismatch_on_remote_is_unverified(self):
         self.enq("results/e/t/a.json", {"a": 1}); orig = self.pub.verify_remote
         self.pub.verify_remote = lambda sha, rows: orig(sha, [{**rows[0], "content": rows[0]["content"] + " "}])      # contenu attendu different de celui du distant
-        r = self.pub.flush(); self.assertEqual(r["published"], 0); self.assertIn("contenu different", r["why"]); self.assertEqual(self.st()["results/e/t/a.json"], "unverified")
+        r = self.pub.flush(); self.assertEqual(r["published"], 0); self.assertIn("contenu différent", r["why"]); self.assertEqual(self.st()["results/e/t/a.json"], "unverified")
 
     def test_crash_between_push_and_verify_leaves_pushed_then_verified(self):
         self.enq("results/e/t/a.json", {"a": 1})
@@ -63,7 +63,7 @@ class Audit(Base):
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
         for c in (["add", "-A"], ["commit", "-q", "-m", "ancien"], ["push", "-q", "origin", BR]): subprocess.run(["git", "-C", str(w), *c], check=True, env=env)
         before = self.rgit("rev-parse", BR); rep = self.pub.audit_published()
-        self.assertEqual([f["path"] for f in rep["findings"]], ["old/leak.json"]); self.assertIn("old/m.zip", rep["unscanned"]); self.assertIn("revoquer", rep["advice"])
+        self.assertEqual([f["path"] for f in rep["findings"]], ["old/leak.json"]); self.assertIn("old/m.zip", rep["unscanned"]); self.assertIn("révoquer", rep["advice"])
         self.assertNotIn("ghp_", json.dumps(rep)); self.assertIn("results/e/t/ok.json", self.remote_ls()); self.assertIn("old/leak.json", self.remote_ls())          # rien supprime
         self.assertEqual(self.rgit("rev-parse", BR), before)                                                                                              # historique intact
         ev = self.s.q1("SELECT severity,attention FROM events WHERE type='publish_audit'"); self.assertEqual((ev["severity"], ev["attention"]), ("error", 1))

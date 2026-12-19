@@ -12,7 +12,7 @@ export function start() {
 }
 export function stop() { alive = false; clearTimeout(timer); clearInterval(poll); clearInterval(start.safety); if (ws) { const w = ws; ws = null; try { w.close() } catch { } } state.fresh.live = false; state.fresh.mode = 'off'; emit('fresh') }
 async function fallback() {
-  if (!session.tok) return;
+  if (!session.tok || !navigator.onLine) return;   // hors ligne : aucune requete vouee a l'echec (pas de bruit dans la console)
   try { setStatus(await api('/api/v1/status')); state.fresh.lastMsg = state.fresh.live ? state.fresh.lastMsg : Date.now(); if (!state.fresh.live) { state.fresh.mode = 'poll'; emit('fresh') } } catch { }
 }
 function connect() {
@@ -38,13 +38,15 @@ function handle(m) {
   } else if (m.type === 'pong' && m.n === pingN) { state.fresh.rtt = Date.now() - rttAt; emit('fresh') }
 }
 export async function loadAlerts() {
-  if (!session.tok) return;
+  if (!session.tok || !navigator.onLine) return;
   try { state.alerts = await api('/api/v1/alerts'); emit('alerts'); notifyAlerts() } catch { }
 }
 /* ---------- alertes : report + notifications ---------- */
-export const ackMap = () => LS.get('ofsi-ack', {});
-export function snooze(key, sec) { const a = ackMap(); a[key] = Date.now() / 1000 + sec; LS.set('ofsi-ack', a); emit('alerts') }
-export const visibleAlerts = () => { const a = ackMap(), n = Date.now() / 1000; return state.alerts.alerts.filter(x => !(a[x.key] && a[x.key] > n)) };
+/* `ofsi-ack` : schéma v2 { v: 2, items: { clé: { t, début } } } écrit par todo.js ; l'ancien format (clé -> date de fin) reste lu. */
+export const ackMap = () => { const a = LS.get('ofsi-ack', {}) || {}; return a.v === 2 ? (a.items || {}) : a };
+const ackOn = (e, n) => e != null && (typeof e === 'number' ? e > n : (e.t === 0 || e.t > n));
+export function snooze(key, sec) { const items = { ...ackMap() }; delete items.v; delete items.items; for (const k in items) if (typeof items[k] === 'number') items[k] = { t: items[k], début: null }; items[key] = { t: Date.now() / 1000 + sec, début: null }; LS.set('ofsi-ack', { v: 2, items }); emit('alerts') }
+export const visibleAlerts = () => { const a = ackMap(), n = Date.now() / 1000; return state.alerts.alerts.filter(x => !ackOn(a[x.key], n)) };
 const COOLDOWN = 1800;
 export const notifOn = () => 'Notification' in window && Notification.permission === 'granted' && LS.get('ofsi-notif', false);
 function push(title, body, tag) {

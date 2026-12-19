@@ -16,7 +16,7 @@ def canonical(alpha, beta, p1, max_discordant):
     alpha, beta, p1 = num(alpha, "alpha"), num(beta, "beta"), num(p1, "p1")
     if not 0 < alpha <= 0.2: raise ValueError("alpha : dans ]0 ; 0,2]")
     if not 0 < beta <= 0.5: raise ValueError("beta : dans ]0 ; 0,5]")
-    if not 0.5 < p1 < 1: raise ValueError("p1 : dans ]0,5 ; 1[ (probabilite que B gagne parmi les paires discordantes sous H1)")
+    if not 0.5 < p1 < 1: raise ValueError("p1 : dans ]0,5 ; 1[ (probabilité que B gagne parmi les paires discordantes sous H1)")
     if type(max_discordant) is not int or not 5 <= max_discordant <= 100000: raise ValueError("max_discordant : entier entre 5 et 100000")
     return {"test": "sprt@1", "alpha": alpha, "beta": beta, "p1": p1, "max_discordant": max_discordant}
 

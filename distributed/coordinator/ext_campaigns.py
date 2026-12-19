@@ -17,8 +17,8 @@ from .manual import PPO, EVAL, number
 
 SUPPORTED_STAGES = ("smoke", "pilot", "collect", "train", "paired", "confirm")
 STAGE_KIND = {"smoke": "selftest", "pilot": "ppo_train", "collect": "eval", "train": "ppo_train", "paired": "paired_eval", "confirm": "paired_eval"}
-NEEDS_IMPL = {"bc": "clonage comportemental (BC)", "dagger": "DAgger", "ablation": "ablation", "scenario": "scenarios", "trace": "traces ciblees",
-              "benchmark": "benchmark moteur", "aggregate": "agregation par worker (l'agregation est faite par le coordinateur)", "publish": "publication (deja automatique par tache)"}
+NEEDS_IMPL = {"bc": "clonage comportemental (BC)", "dagger": "DAgger", "ablation": "ablation", "scenario": "scénarios", "trace": "traces ciblées",
+              "benchmark": "benchmark moteur", "aggregate": "agrégation par worker (l'agrégation est faite par le coordinateur)", "publish": "publication (déjà automatique par tâche)"}
 CAPS = {"games": 50000, "decisions": 2_000_000_000, "seconds": 7200}      # plafonds globaux par campagne (budget preautorise maximal)
 MAX_SHARDS = 64; MAX_SHARD_RETRIES = 2; MAX_PARALLEL = 16; EVAL_PRIORITY_BONUS = 5; AGING_MAX = 10; SEED_MAX = 99_999_999
 MAPS_N = {"train": 8, "heldout": 4, "train+heldout": 12}
@@ -56,52 +56,52 @@ def _agent(s, v, label, errors, artifacts):
 def validate(s, spec, *, now=None):
     """Retourne {ok, errors, needs_implementation, warnings, plan}. Refuse tout ce qui n'est pas executable tel quel."""
     _ensure(s); errors, needs, warns = [], [], []
-    if not isinstance(spec, dict): raise ValueError("modele de campagne invalide")
+    if not isinstance(spec, dict): raise ValueError("modèle de campagne invalide")
     # deduplication d'abord : meme modele (titre/priorite exclus) ou meme identifiant -> la campagne existante est designee
     fp = fingerprint({k: v for k, v in spec.items() if k not in ("title", "id", "priority", "max_parallel")})
     cid = spec.get("id") or f"camp_{fp[:10]}"
     if not isinstance(cid, str) or not re.fullmatch(r"[\w-]{3,40}", cid): return {"ok": False, "errors": ["identifiant de campagne invalide"], "needs_implementation": [], "warnings": [], "plan": None}
     dup = s.q1("SELECT id, status FROM campaigns WHERE fingerprint=? OR id=?", (fp, cid))
-    if dup: return {"ok": False, "errors": [f"campagne identique ou meme identifiant deja enregistree : {dup['id']} ({dup['status']})"], "duplicate": dup["id"], "needs_implementation": [], "warnings": [], "plan": None}
+    if dup: return {"ok": False, "errors": [f"campagne identique ou même identifiant déjà enregistrée : {dup['id']} ({dup['status']})"], "duplicate": dup["id"], "needs_implementation": [], "warnings": [], "plan": None}
     title = spec.get("title"); hyp = spec.get("hypothesis")
-    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120: errors.append("titre obligatoire (1 a 120 caracteres)")
-    if not isinstance(hyp, str) or len(hyp.strip()) < 10: errors.append("hypothese obligatoire (au moins 10 caracteres, preenregistree)")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120: errors.append("titre obligatoire (1 à 120 caractères)")
+    if not isinstance(hyp, str) or len(hyp.strip()) < 10: errors.append("hypothèse obligatoire (au moins 10 caractères, préenregistrée)")
     stages = spec.get("stages") or []
-    if not isinstance(stages, list) or not stages: errors.append("etapes obligatoires"); stages = []
+    if not isinstance(stages, list) or not stages: errors.append("étapes obligatoires"); stages = []
     for st in stages:
         if st not in SUPPORTED_STAGES:
-            needs.append({"stage": st, "why": f"besoin d'implementation : aucun runner worker pour « {NEEDS_IMPL.get(st, st)} »"})
+            needs.append({"stage": st, "why": f"besoin d'implémentation : aucun runner worker pour « {NEEDS_IMPL.get(st, st)} »"})
     stages = [x for x in SUPPORTED_STAGES if x in stages]
     kinds = _kinds()
     for st in stages:
         if STAGE_KIND[st] not in kinds: needs.append({"stage": st, "why": f"runner {STAGE_KIND[st]} absent du worker"})
     if "paired" in stages and not ("train" in stages or isinstance(spec.get("candidate"), dict)):
-        errors.append("evaluation appariee : etape « train » ou candidat {sha} requis")
-    if "confirm" in stages and "paired" not in stages: errors.append("confirmation independante : etape « paired » requise")
-    if "pilot" in stages and "train" not in stages: errors.append("pilote : etape « train » requise")
+        errors.append("évaluation appariée : étape « train » ou candidat {sha} requis")
+    if "confirm" in stages and "paired" not in stages: errors.append("confirmation indépendante : étape « paired » requise")
+    if "pilot" in stages and "train" not in stages: errors.append("pilote : étape « train » requise")
     if "smoke" not in stages: errors.append("smoke test moteur obligatoire avant toute campagne")
-    if not any(x in stages for x in ("collect", "paired")): errors.append("au moins une etape de mesure (collect ou paired) requise")
+    if not any(x in stages for x in ("collect", "paired")): errors.append("au moins une étape de mesure (collect ou paired) requise")
     # --- versions : au moins une approuvee ; version imposee = approuvee
     approved = [r["id"] for r in s.q("SELECT id FROM versions WHERE status='approved' ORDER BY created DESC")]
     version = spec.get("version", "latest")
-    if not approved: errors.append("aucune version approuvee disponible")
-    elif version != "latest" and version not in approved: errors.append(f"version {version} non approuvee")
+    if not approved: errors.append("aucune version approuvée disponible")
+    elif version != "latest" and version not in approved: errors.append(f"version {version} non approuvée")
     # --- references (baseline, init exacte, candidat) + compatibilite checkpoint
-    arts = []; baseline = _agent(s, spec.get("baseline"), "reference (baseline)", errors, arts) if spec.get("baseline") is not None else errors.append("reference (baseline) obligatoire")
+    arts = []; baseline = _agent(s, spec.get("baseline"), "référence (baseline)", errors, arts) if spec.get("baseline") is not None else errors.append("référence (baseline) obligatoire")
     candidate = _agent(s, spec["candidate"], "candidat", errors, arts) if isinstance(spec.get("candidate"), dict) else None
     tr = spec.get("train") or {}; init = None
     if not isinstance(tr, dict): errors.append("train : objet attendu"); tr = {}
     if tr.get("init") is not None:
-        init = _agent(s, tr["init"], "entree exacte de l'entrainement (init)", errors, arts)
-        if init in ("teacher", "random"): errors.append("init : un checkpoint {sha} est requis (entree exacte)"); init = None
+        init = _agent(s, tr["init"], "entrée exacte de l'entraînement (init)", errors, arts)
+        if init in ("teacher", "random"): errors.append("init : un checkpoint {sha} est requis (entrée exacte)"); init = None
     keys = COMPAT_FOR["checkpoint"]; cands = approved if version == "latest" else [version]
     for label, sha, compat in arts:
-        if not compat: warns.append(f"{label} : compatibilite du checkpoint {sha[:12]} inconnue (verifiee a l'attribution)"); continue
+        if not compat: warns.append(f"{label} : compatibilité du checkpoint {sha[:12]} inconnue (vérifiée à l'attribution)"); continue
         ok = False
         for vid in cands:
             vc = s.version_compat(vid) or {}; eq = vc.get("_equiv", {})
             if all(compat.get(k) == vc.get(k) or compat.get(k) in eq.get(k, []) for k in keys): ok = True; break
-        if not ok: errors.append(f"{label} : aucune version approuvee compatible (cles {keys})")
+        if not ok: errors.append(f"{label} : aucune version approuvée compatible (clés {keys})")
     # --- parametres d'evaluation et d'entrainement (bornes de la console)
     ev = spec.get("eval") or {}; evp = {}
     if not isinstance(ev, dict): ev = {}; errors.append("eval : objet attendu")
@@ -113,7 +113,7 @@ def validate(s, spec, *, now=None):
             if "options" in f:
                 if v not in f["options"]: raise ValueError(f"{f['label']} : option inconnue")
             elif f.get("type") == "bots":
-                if not isinstance(v, str) or not re.fullmatch(r"[0-9]{1,3}(?: *, *[0-9]{1,3}){0,7}", v): raise ValueError("bots : 1 a 8 valeurs")
+                if not isinstance(v, str) or not re.fullmatch(r"[0-9]{1,3}(?: *, *[0-9]{1,3}){0,7}", v): raise ValueError("bots : 1 à 8 valeurs")
                 v = ",".join(str(int(x)) for x in v.split(","))
             else: v = number(v, f)
             evp[k] = v
@@ -140,21 +140,21 @@ def validate(s, spec, *, now=None):
     for st in ("collect", "paired", "confirm"):
         for i in range(shards.get(st, 0)):
             ranges.append({"stage": st, "shard": i, "seed0": cur, "lo": cur + 1, "hi": cur + games_per_shard}); cur += games_per_shard
-    if ranges and ranges[-1]["hi"] > SEED_MAX: errors.append(f"graines au-dela de {SEED_MAX}")
+    if ranges and ranges[-1]["hi"] > SEED_MAX: errors.append(f"graines au-delà de {SEED_MAX}")
     for c in s.q("SELECT id, plan FROM campaigns WHERE status NOT IN ('annulee')"):
         for r in (L(c["plan"], {}) or {}).get("seed_ranges", []):
             if any(r["lo"] <= x["hi"] and x["lo"] <= r["hi"] for x in ranges):
-                errors.append(f"graines {r['lo']}-{r['hi']} deja utilisees par la campagne {c['id']} : reutilisez ses resultats ou etendez sur de nouvelles graines"); break
+                errors.append(f"graines {r['lo']}-{r['hi']} déjà utilisées par la campagne {c['id']} : réutilisez ses résultats ou étendez sur de nouvelles graines"); break
     # --- criteres preenregistres
     stop = spec.get("stop"); promo = spec.get("promotion")
     if not isinstance(stop, dict) or type(stop.get("max_failed_shards")) is not int or stop["max_failed_shards"] < 0 or not isinstance(stop.get("max_hours"), (int, float)) or stop["max_hours"] <= 0:
-        errors.append("criteres d'arret obligatoires : stop = {max_failed_shards: entier >= 0, max_hours: > 0}")
+        errors.append("critères d'arrêt obligatoires : stop = {max_failed_shards: entier >= 0, max_hours: > 0}")
     if not isinstance(promo, dict) or not isinstance(promo.get("alpha"), (int, float)) or not 0 < promo["alpha"] <= 0.2 or type(promo.get("min_net_wins")) is not int or promo["min_net_wins"] < 1:
-        errors.append("criteres de promotion obligatoires : promotion = {alpha: ]0 ; 0,2], min_net_wins: entier >= 1}")
+        errors.append("critères de promotion obligatoires : promotion = {alpha: ]0 ; 0,2], min_net_wins: entier >= 1}")
     par = spec.get("max_parallel", 4)
     if type(par) is not int or not 1 <= par <= MAX_PARALLEL: errors.append(f"max_parallel entre 1 et {MAX_PARALLEL}"); par = 4
     prio = spec.get("priority", 0)
-    if not isinstance(prio, (int, float)) or not -20 <= prio <= 50: errors.append("priorite entre -20 et 50"); prio = 0
+    if not isinstance(prio, (int, float)) or not -20 <= prio <= 50: errors.append("priorité entre -20 et 50"); prio = 0
     if errors or needs: return {"ok": False, "errors": errors, "needs_implementation": needs, "warnings": warns, "plan": None}
     # --- plan (DAG) + cout
     env = {"OFSI_OBS": obs}; ram = lambda envs: math.ceil(2 + 0.45 * envs)
@@ -183,19 +183,19 @@ def validate(s, spec, *, now=None):
     cost = {}
     for t in tasks: cost[t["unit"]] = cost.get(t["unit"], 0) + t["est_cost"]
     budget = spec.get("budget")
-    if not isinstance(budget, dict): errors.append("budget obligatoire : {games, decisions, seconds} (unites estimees)")
+    if not isinstance(budget, dict): errors.append("budget obligatoire : {games, decisions, seconds} (unités estimées)")
     else:
         for u, c in cost.items():
             b = budget.get(u)
-            if not isinstance(b, (int, float)) or b <= 0: errors.append(f"budget.{u} manquant (cout estime {c:g})")
-            elif c > b: errors.append(f"cout estime {c:g} {u} > budget declare {b:g}")
+            if not isinstance(b, (int, float)) or b <= 0: errors.append(f"budget.{u} manquant (coût estimé {c:g})")
+            elif c > b: errors.append(f"coût estimé {c:g} {u} > budget déclaré {b:g}")
             elif b > CAPS[u]: errors.append(f"budget.{u} {b:g} > plafond global {CAPS[u]:g}")
     # verrou PPO : une optimisation deja en cours sur le meme checkpoint d'entree (informatif ici, applique au tick)
     if init:
         busy = [r["id"] for r in s.q("SELECT id, init_from FROM tasks WHERE kind='ppo_train' AND status NOT IN ('succeeded','failed','cancelled','held')") if (L(r["init_from"], {}) or {}).get("sha") == init["sha"]]
-        if busy: warns.append(f"optimisation PPO deja active sur ce checkpoint ({', '.join(busy[:3])}) : l'entrainement attendra sa fin")
+        if busy: warns.append(f"optimisation PPO déjà active sur ce checkpoint ({', '.join(busy[:3])}) : l'entraînement attendra sa fin")
     online = s.q1("SELECT COUNT(*) n FROM workers WHERE revoked=0 AND online=1")["n"]
-    if not online: warns.append("aucune machine en ligne : la campagne attendra l'arrivee d'un PC")
+    if not online: warns.append("aucune machine en ligne : la campagne attendra l'arrivée d'un PC")
     nodes = [{"id": t["id"], "stage": t["stage"], "kind": t["kind"], "deps": t["deps"] + ([t["init_from"] and "sha:" + t["init_from"]["sha"][:12]] if t.get("init_from") else []), "unit": t["unit"], "est_cost": t["est_cost"]} for t in tasks]
     aggs = [{"id": f"{cid}.aggregate.{st}", "stage": "aggregate", "kind": "coordinateur", "deps": [r["task"] for r in ranges if r["stage"] == st]} for st in ("collect", "paired", "confirm") if st in shards]
     plan = {"id": cid, "fingerprint": fp, "tasks": tasks, "nodes": nodes + aggs, "cost": cost, "seed_ranges": ranges, "games_per_shard": games_per_shard,
@@ -232,14 +232,14 @@ def wilson(k, n, z=1.96):
 def aggregate(plan, rows, stage):
     """Agregation VERIFIEE : tous les shards reussis, nombre de parties attendu, graines disjointes. Sinon None + raison."""
     rs = [r for r in plan["seed_ranges"] if r["stage"] == stage]; got = {t["id"]: t for t in rows}
-    if any(got.get(r["task"], {}).get("status") != "succeeded" for r in rs): return None, "shards non tous reussis"
+    if any(got.get(r["task"], {}).get("status") != "succeeded" for r in rs): return None, "shards non tous réussis"
     seen = set()
     for r in rs:
         key = (r["lo"], r["hi"])
-        if key in seen: return None, "graines dupliquees"
+        if key in seen: return None, "graines dupliquées"
         seen.add(key)
     res = [L(got[r["task"]]["result"], {}) or {} for r in rs]
-    if any(x.get("n") != plan["games_per_shard"] for x in res): return None, "nombre de parties different de l'attendu (shard incomplet)"
+    if any(x.get("n") != plan["games_per_shard"] for x in res): return None, "nombre de parties différent de l'attendu (shard incomplet)"
     if stage == "collect":
         n = sum(x["n"] for x in res); k = sum(x.get("wins", 0) for x in res)
         return {"n": n, "wins": k, "winrate": round(k / n, 4) if n else None, "ci95": wilson(k, n), "shards": len(rs)}, ""
@@ -285,15 +285,15 @@ def tick_one(app, cid, now=None):
     shard_failed = [t for t in R if stage(t["id"]) in ("collect", "paired", "confirm") and t["status"] == "failed" and st["retries"].get(t["id"], 0) >= MAX_SHARD_RETRIES]
     core_failed = [t for t in R if stage(t["id"]) in ("smoke", "pilot", "train") and t["status"] in ("failed", "cancelled")]
     why = None
-    if len(shard_failed) > plan["stop"]["max_failed_shards"]: why = f"{len(shard_failed)} shard(s) en echec definitif > {plan['stop']['max_failed_shards']}"
-    elif now - c["created"] > plan["stop"]["max_hours"] * 3600: why = f"duree maximale {plan['stop']['max_hours']} h depassee"
-    elif core_failed: why = f"etape {stage(core_failed[0]['id'])} en echec ({core_failed[0]['status']}) : intervention requise"
+    if len(shard_failed) > plan["stop"]["max_failed_shards"]: why = f"{len(shard_failed)} {'shard' if len(shard_failed) == 1 else 'shards'} en échec définitif > {plan['stop']['max_failed_shards']}"
+    elif now - c["created"] > plan["stop"]["max_hours"] * 3600: why = f"durée maximale {plan['stop']['max_hours']} h dépassée"
+    elif core_failed: why = f"étape {stage(core_failed[0]['id'])} en échec ({core_failed[0]['status']}) : intervention requise"
     if why:
-        _cancel_rest(app, R, f"campagne arretee : {why}"); st["stopped"] = why; _set(s, cid, "arretee", st, "campaign_stopped", why=why); return {"id": cid, "stopped": why}
+        _cancel_rest(app, R, f"campagne arrêtée : {why}"); st["stopped"] = why; _set(s, cid, "arretee", st, "campaign_stopped", why=why); return {"id": cid, "stopped": why}
     # 2. shard echoue : nouvelle tentative, MEME tache donc MEME graine (plafonnee)
     for t in R:
         if stage(t["id"]) in ("collect", "paired", "confirm") and t["status"] == "failed" and st["retries"].get(t["id"], 0) < MAX_SHARD_RETRIES:
-            pl.control_task(t["id"], "resume", why="campagne : nouvelle tentative du shard (meme graine)"); st["retries"][t["id"]] = st["retries"].get(t["id"], 0) + 1; acts.append(("retry", t["id"]))
+            pl.control_task(t["id"], "resume", why="campagne : nouvelle tentative du shard (même graine)"); st["retries"][t["id"]] = st["retries"].get(t["id"], 0) + 1; acts.append(("retry", t["id"]))
     R = rows(); by = {t["id"]: t for t in R}
     # 3. verrou PPO : une seule optimisation non terminee par checkpoint d'entree (toutes campagnes et taches manuelles confondues)
     for name in ("pilot", "train"):
@@ -303,7 +303,7 @@ def tick_one(app, cid, now=None):
         key = (L(t["init_from"], {}) or {}).get("sha")
         if key and any((L(o["init_from"], {}) or {}).get("sha") == key for o in s.q("SELECT id, init_from FROM tasks WHERE kind='ppo_train' AND id<>? AND status NOT IN ('succeeded','failed','cancelled','held')", (tid,))):
             acts.append(("ppo_lock_wait", tid)); continue
-        pl.control_task(tid, "resume", why="campagne : optimisation PPO liberee (aucune autre sur ce checkpoint)"); acts.append(("release", tid)); break
+        pl.control_task(tid, "resume", why="campagne : optimisation PPO libérée (aucune autre sur ce checkpoint)"); acts.append(("release", tid)); break
     # 4. agregations verifiees + porte de confirmation (criteres preenregistres)
     R = rows(); by = {t["id"]: t for t in R}
     for sg in ("collect", "paired", "confirm"):
@@ -314,7 +314,7 @@ def tick_one(app, cid, now=None):
     if "paired" in st["aggregates"] and "gate" not in st:
         st["gate"] = "ouverte" if _passes(st["aggregates"]["paired"], plan["promotion"]) else "fermee"
         if st["gate"] == "fermee":
-            _cancel_rest(app, [t for t in R if stage(t["id"]) == "confirm"], "criteres de promotion non atteints")
+            _cancel_rest(app, [t for t in R if stage(t["id"]) == "confirm"], "critères de promotion non atteints")
     # 5. shards : liberation bornee par les PC libres (arrivee d'un PC -> plus de shards) et max_parallel
     active = sum(1 for t in R if stage(t["id"]) in ("collect", "paired", "confirm") and t["status"] in ("waiting", "ready", "leased", "running", "suspending"))
     cap = min(plan["max_parallel"], max(1, _free_workers(s, now) + active))
@@ -325,7 +325,7 @@ def tick_one(app, cid, now=None):
         if not t or t["status"] != "held": continue
         if r["stage"] in ("paired", "confirm") and not trained: continue
         if r["stage"] == "confirm" and st.get("gate") != "ouverte": continue
-        pl.control_task(r["task"], "resume", why=f"campagne : shard libere ({active + 1}/{cap})"); active += 1; acts.append(("release", r["task"]))
+        pl.control_task(r["task"], "resume", why=f"campagne : shard libéré ({active + 1}/{cap})"); active += 1; acts.append(("release", r["task"]))
     # 6. anti-famine bornee : +1 de priorite par heure d'attente en file prete, plafonne
     for t in s.q("SELECT id, kind, updated, priority FROM tasks WHERE experiment_id=? AND status='ready'", (cid,)):
         base = plan["base_priority"] + (EVAL_PRIORITY_BONUS if t["kind"] in ("eval", "paired_eval") else 0)
@@ -335,11 +335,11 @@ def tick_one(app, cid, now=None):
     R = rows(); status = None
     if all(t["status"] in TERMINAL for t in R):
         if has_conf and st.get("gate") == "ouverte":
-            st["verdict"] = "confirmation incomplete (shards manquants) : non promouvable"
-            if "confirm" in st["aggregates"]: st["verdict"] = "confirmee : candidate a la promotion manuelle (/api/v1/promote)" if _passes(st["aggregates"]["confirm"], plan["promotion"]) else "non confirmee sur graines independantes"
-        elif st.get("gate") == "fermee": st["verdict"] = "criteres de promotion non atteints (resultat negatif conserve)"
-        elif "paired" in st["aggregates"]: st["verdict"] = "criteres atteints, sans confirmation independante prevue : non promouvable en l'etat"
-        else: st["verdict"] = "mesures terminees" if st["aggregates"] else "terminee sans agregation valide"
+            st["verdict"] = "confirmation incomplète (shards manquants) : non promouvable"
+            if "confirm" in st["aggregates"]: st["verdict"] = "confirmée : candidate à la promotion manuelle (/api/v1/promote)" if _passes(st["aggregates"]["confirm"], plan["promotion"]) else "non confirmée sur graines indépendantes"
+        elif st.get("gate") == "fermee": st["verdict"] = "critères de promotion non atteints (résultat négatif conservé)"
+        elif "paired" in st["aggregates"]: st["verdict"] = "critères atteints, sans confirmation indépendante prévue : non promouvable en l'état"
+        else: st["verdict"] = "mesures terminées" if st["aggregates"] else "terminée sans agrégation valide"
         status = "terminee"
     st["last_tick"] = now; st["last_actions"] = acts[-20:]
     _set(s, cid, status, st, "campaign_finished" if status else None, verdict=st.get("verdict"))
@@ -405,7 +405,7 @@ def _r_create(app, req):
 def _r_cancel(app, req):
     cid = req["match"].group(1); c = app.store.q1("SELECT status FROM campaigns WHERE id=?", (cid,))
     if not c: raise ValueError("campagne inconnue")
-    _cancel_rest(app, app.store.q("SELECT id,status FROM tasks WHERE experiment_id=?", (cid,)), "campagne annulee")
+    _cancel_rest(app, app.store.q("SELECT id,status FROM tasks WHERE experiment_id=?", (cid,)), "campagne annulée")
     _set(app.store, cid, "annulee", None, "campaign_cancelled"); return 200, {"ok": True}
 def _r_tick(app, req): return 200, {"campaigns": tick(app)}
 

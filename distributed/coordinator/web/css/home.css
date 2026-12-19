@@ -1,0 +1,169 @@
+/* Accueil : verdict, À traiter, En cours (tâche vedette), Machines. Chargé après app.css ; n'utilise que ses jetons (les jetons « vedette » sont définis ici, par thème). */
+
+/* ---------- jetons de la tâche vedette ---------- */
+:root, :root[data-theme="dark"], :root[data-theme="system"] {
+  --hero-a: #1D2410; --hero-b: #121608; --hero-tx: #F3F6E8; --hero-mu: #B3BA9E; --hero-line: rgba(198, 244, 50, .14);
+  --ring: #C6F432; --hero-track: rgba(0, 0, 0, .45); --band: rgba(0, 0, 0, .28);
+  --band-sh: inset 0 1px 3px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(198, 244, 50, .07);
+  --head: #F4FFD0; --area: #C6F432; --orb: rgba(255, 255, 255, .07); --orb-brd: rgba(255, 255, 255, .1);
+  --hero-sh: inset 0 1px 0 rgba(230, 255, 160, .10), inset 0 0 0 1px var(--hero-line), 0 1px 2px rgba(0, 0, 0, .4), 0 14px 30px -12px rgba(0, 0, 0, .55), 0 34px 64px -26px rgba(40, 60, 0, .45);
+  --ring-groove: rgba(255, 255, 255, .06); --fs-verdict: clamp(36px, 11.6vw, 46px);
+}
+:root[data-theme="light"] {
+  --hero-a: #F5F9E6; --hero-b: #E8F0CF; --hero-tx: #121409; --hero-mu: #4C5236; --hero-line: rgba(79, 107, 0, .22);
+  --ring: #4F6B00; --hero-track: rgba(40, 52, 0, .10); --band: rgba(255, 255, 255, .62);
+  --band-sh: inset 0 1px 2px rgba(40, 52, 0, .10), inset 0 0 0 1px rgba(79, 107, 0, .12);
+  --head: #FFFFFF; --area: #8DB400; --orb: rgba(255, 255, 255, .7); --orb-brd: rgba(79, 107, 0, .16);
+  --hero-sh: inset 0 1px 0 #fff, inset 0 0 0 1px var(--hero-line), 0 1px 2px rgba(60, 70, 20, .08), 0 12px 28px -12px rgba(70, 85, 10, .25), 0 30px 60px -26px rgba(70, 85, 10, .22);
+  --ring-groove: rgba(40, 52, 0, .08);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --hero-a: #F5F9E6; --hero-b: #E8F0CF; --hero-tx: #121409; --hero-mu: #4C5236; --hero-line: rgba(79, 107, 0, .22);
+    --ring: #4F6B00; --hero-track: rgba(40, 52, 0, .10); --band: rgba(255, 255, 255, .62);
+    --band-sh: inset 0 1px 2px rgba(40, 52, 0, .10), inset 0 0 0 1px rgba(79, 107, 0, .12);
+    --head: #FFFFFF; --area: #8DB400; --orb: rgba(255, 255, 255, .7); --orb-brd: rgba(79, 107, 0, .16);
+    --hero-sh: inset 0 1px 0 #fff, inset 0 0 0 1px var(--hero-line), 0 1px 2px rgba(60, 70, 20, .08), 0 12px 28px -12px rgba(70, 85, 10, .25), 0 30px 60px -26px rgba(70, 85, 10, .22);
+    --ring-groove: rgba(40, 52, 0, .08);
+  }
+}
+
+/* ---------- mise en page ---------- */
+/* le verdict remplace le titre de page de la coque */
+.main.on-home > .pg-h, .main:has(.home) > .pg-h { display: none; }   /* classe posée par app.js ; :has() en renfort */
+.home { display: grid; gap: 0; align-content: start; min-width: 0; margin-top: 2px; }
+.home > section, .home > div { min-width: 0; }
+.hm-todo { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.hm-todo:empty { display: none; }
+.hm-run { display: flex; flex-direction: column; gap: 12px; }
+.hm-run:empty { display: none; }
+.home .sec-h { display: flex; align-items: baseline; gap: 10px; margin: var(--s-6) 4px 0; }
+.home .sec-h h2 { font-size: var(--fs-sec); font-weight: 750; letter-spacing: -.03em; margin-right: auto; }
+.home .sec-m { font-size: 15px; font-weight: 600; color: var(--mu); }
+.home .sec-h .btn { align-self: center; margin-right: -10px; }
+.hm-mach .sec-h { margin-bottom: 12px; }
+@media (min-width: 900px) {
+  .home { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: 20px; grid-template-areas: "head run" "todo run" "todo mach"; grid-template-rows: auto auto 1fr; }
+  .hm-head { grid-area: head; } .hm-todo { grid-area: todo; align-content: start; } .hm-run { grid-area: run; } .hm-mach { grid-area: mach; }
+  .home .sec-h { margin-top: 20px; } .hm-run .sec-h:first-child { margin-top: 12px; }
+}
+
+/* ---------- verdict ---------- */
+.fresh { display: flex; align-items: center; gap: 7px; margin: 18px 4px 0; font-size: var(--fs-meta); font-weight: 600; color: var(--mu); }
+.fresh .glyph { width: 13px; height: 13px; color: var(--ac-tx); }
+.fresh.old .glyph { color: var(--warn); }
+.hm-vrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.verdict { margin: 2px 2px 0; font-size: var(--fs-verdict); font-weight: 800; letter-spacing: -.045em; line-height: 1.05; overflow-wrap: anywhere; }
+.verdict .n { color: var(--ac-tx); font-variant-numeric: tabular-nums; }
+:root[data-theme="light"] .verdict .n { background: var(--ac); border-radius: 12px; padding: 0 8px; margin-right: 2px; color: var(--on-ac); box-shadow: var(--hi), 0 6px 14px -8px rgba(90, 120, 0, .6); }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] .verdict .n { background: var(--ac); border-radius: 12px; padding: 0 8px; margin-right: 2px; color: var(--on-ac); box-shadow: var(--hi), 0 6px 14px -8px rgba(90, 120, 0, .6); } }
+.hm-sum { margin: 8px 4px 0; color: var(--mu); font-size: var(--fs-body); }
+.hm-rbtn { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 0; padding: 0; background: var(--glass); color: var(--tx); box-shadow: var(--hi), inset 0 0 0 1px var(--glass-brd); }
+.hm-rbtn .ico { width: 22px; height: 22px; }
+.sk-l { height: 14px; width: 46%; border-radius: 7px; margin: 22px 4px 0; }
+.sk-t { height: 52px; width: 70%; border-radius: 14px; margin: 8px 2px 0; }
+.sk-c { min-height: 200px; border-radius: var(--r-l); }
+
+/* ---------- cartes À traiter ---------- */
+.todo { padding: 16px; scroll-margin: 90px; }
+.c-head { display: flex; gap: 12px; align-items: center; }
+.c-ht { flex: 1; min-width: 0; }
+.c-tr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.c-title { position: relative; border: 0; background: none; padding: 0; text-align: left; font-size: var(--fs-card); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; min-height: 24px; overflow-wrap: anywhere; }
+.c-title::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: var(--tap); transform: translateY(-50%); }
+.c-time { font-family: var(--mono); font-size: var(--fs-mono); letter-spacing: -.03em; color: var(--mu); white-space: nowrap; }
+.c-st { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: var(--fs-meta); color: var(--mu); min-width: 0; }
+.c-st > span:not(.stw) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pst { width: 42px; height: 42px; border-radius: var(--r-pst); display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), inset 0 0 0 1px var(--line); }
+.pst .glyph { width: 16px; height: 16px; }
+.p-fail { background: var(--alert-tint); color: var(--alert); } .p-warn { background: var(--warn-tint); color: var(--warn); }
+.p-neutral { background: var(--well); color: var(--tx); } .p-ac { background: var(--ac-tint); color: var(--ac-tx); }
+.cause { margin-top: 12px; padding: 11px 14px; border-radius: var(--r-s); background: var(--well); font-size: 15px; line-height: 1.35; box-shadow: var(--well-sh); overflow-wrap: anywhere; }
+.cause-fail { background: var(--alert-well); font-family: var(--mono); font-size: 14px; letter-spacing: -.02em; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .2), inset 0 0 0 1px color-mix(in srgb, var(--alert) 18%, transparent); }
+.hm-err { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--alert); font-size: var(--fs-meta); font-weight: 600; }
+.todo .acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.todo .acts > .btn, .todo .acts > .hm-slide { flex: 1; min-width: 0; height: 56px; font-size: var(--fs-field); font-weight: 650; }
+.todo .acts > .btn.pri { box-shadow: var(--ac-sh); }
+.hm-slide { display: flex; }
+.hm-slide .slide { flex: 1; }
+.hm-more-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 0 18px; border: 0; text-align: left; font-size: var(--fs-body); }
+.hm-more-row b { flex: 1; font-weight: 650; }
+.hm-more-row .chev { width: 18px; height: 18px; color: var(--mu); }
+.hm-fold { align-self: center; border: 0; background: none; color: var(--mu); font-weight: 600; min-height: var(--tap); padding: 0 16px; }
+
+/* ---------- tâche vedette ---------- */
+.hero { position: relative; border-radius: var(--r-xl); padding: 18px; color: var(--hero-tx); background: linear-gradient(180deg, var(--hero-a), var(--hero-b)); box-shadow: var(--hero-sh); cursor: pointer; }
+.hero .k { color: var(--hero-mu); font-family: var(--mono); font-size: var(--fs-mono); letter-spacing: -.02em; }
+.h-top { display: flex; gap: 16px; align-items: center; }
+.h-r { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.h-r .k { margin-top: 10px; }
+.h-t { font-size: 19px; font-weight: 750; letter-spacing: -.025em; line-height: 1.15; }
+.h-open { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; overflow-wrap: anywhere; position: relative; }
+.h-open::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: var(--tap); transform: translateY(-50%); }
+.h-st { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--hero-mu); }
+.h-st .glyph { width: 12px; height: 12px; color: var(--ring); }
+.h-end { font-size: 46px; font-weight: 800; letter-spacing: -.065em; line-height: .95; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.h-band { margin-top: 14px; padding: 10px 14px; border-radius: var(--r-m); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--band); box-shadow: var(--band-sh); }
+.h-band b { display: block; font-size: 24px; font-weight: 750; letter-spacing: -.045em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.h-band .hb-l, .h-band .hb-r { min-width: 0; }
+.h-band .hb-r { text-align: right; }
+.h-band .k { display: block; }
+.h-band .curve { height: 56px; flex: 1; min-width: 40px; max-width: 160px; }
+.h-acts { display: flex; justify-content: space-between; margin-top: 14px; }
+.qa { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 76px; border: 0; background: none; padding: 0; color: inherit; }
+.orb { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--orb); color: var(--hero-tx); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 1px var(--orb-brd), 0 6px 14px -8px rgba(0, 0, 0, .35); transition: transform .16s var(--ease); }
+.qa:active .orb { transform: scale(.92); }
+.qa-l { font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--hero-tx); }
+.qa:disabled { opacity: .45; }
+.ring { position: relative; flex: none; }
+.ring svg { display: block; overflow: visible; }
+.r-ticks line { stroke: var(--hero-mu); stroke-opacity: .35; stroke-width: 1; }
+.r-track { fill: none; stroke: var(--hero-track); }
+.r-groove { fill: none; stroke: var(--ring-groove); stroke-width: 1; }
+.r-val { fill: none; stroke: var(--ring); stroke-linecap: round; }
+.r-head { fill: var(--head); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
+.ring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-n { font-size: 38px; font-weight: 800; letter-spacing: -.07em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ring-n.sm { font-size: 28px; }
+.ring-n small { font-size: 15px; letter-spacing: 0; font-weight: 650; }
+.ring-s { margin-top: 3px; font-size: 12px; color: var(--hero-mu); letter-spacing: -.03em; }
+.curve { display: block; overflow: visible; }
+.c-line { fill: none; stroke: var(--ring); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.c-dot { fill: var(--hero-b); stroke: var(--ring); stroke-width: 2.5; }
+.c-a0 { stop-color: var(--area); stop-opacity: .22; } .c-a1 { stop-color: var(--area); stop-opacity: 0; }
+
+/* ---------- téléphone : la tâche en cours en une ligne sous le verdict (quand les cartes à traiter repoussent le bloc « En cours ») ---------- */
+.hm-now:empty { display: none; }
+.hm-nowb { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin: 8px 0 12px; padding: 8px 12px 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card-bg); box-shadow: var(--hi); color: inherit; text-align: left; font: inherit; }
+.hm-nowb > svg:first-child { width: 16px; height: 16px; flex: none; color: var(--ring); }
+.hm-nowb b { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.hm-nowb span { flex: 1 0 auto; color: var(--mu); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hm-nowb .chev { width: 18px; height: 18px; flex: none; color: var(--mu); }
+@media (min-width: 900px) { .hm-now { display: none; } }
+
+/* ---------- autres tâches, file ---------- */
+.hm-row, .hm-q { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 12px; min-height: 66px; width: 100%; border: 0; text-align: left; color: inherit; text-decoration: none; }
+.hm-row .pst, .hm-q .pst { width: 38px; height: 38px; border-radius: 12px; }
+.hm-row .chev, .hm-q .chev { width: 18px; height: 18px; color: var(--mu); flex: none; }
+.hm-q .mr-t > span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---------- machines : tuiles compactes (la fiche complète vit dans Machines) ---------- */
+.hm-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hm-tiles .pc { gap: 0; padding: 12px 8px 14px 14px; border-radius: var(--r-tile); min-height: 132px; align-content: start; }
+.hm-tiles .pc-top { min-height: var(--tap); gap: 4px; flex-wrap: wrap; font-size: 14px; }
+.hm-tiles .pc h3 { margin-top: 4px; align-items: flex-start; }
+.hm-tiles .pc h3 .nm { padding-top: 10px; line-height: 1.15; }
+.hm-tiles .pc h3 .row { display: none; }   /* favori et menu : sur la page Machines */
+.hm-tiles .pc .why { margin-top: 2px; font-size: var(--fs-meta); padding-right: 6px; }
+.hm-tiles .pc .meta, .hm-tiles .pc .tags, .hm-tiles .pc .gauge, .hm-tiles .pc [data-gph] { display: none; }
+.hm-tiles .pc .task-line { padding: 0 6px 0 0; background: none; box-shadow: none; border-radius: 0; font-size: var(--fs-meta); color: var(--mu); min-height: 0; }
+.hm-tiles .pc .task-line > * > :not(.nm), .hm-tiles .pc .task-line > :not(:first-child) { display: none; }
+.hm-tiles .pc .task-line .nm { font-weight: 500; }
+.hm-none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px; text-align: center; color: var(--mu); }
+.hm-none .ico { width: 30px; height: 30px; opacity: .6; }
+@media (min-width: 1200px) { .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Réparer le moteur depuis une carte d'échec ou la ligne « en file » : bouton secondaire pleine largeur, cible ≥ 44 px */
+.hm-fix { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 10px; }
+.hm-fix .ico, .hm-fix svg { width: 18px; height: 18px; }
+.hm-q + .hm-fix { margin: -4px 0 12px; }

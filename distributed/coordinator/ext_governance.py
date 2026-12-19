@@ -84,10 +84,10 @@ def _post_suggestion(app, req):
     auteur = str(b.get("auteur", "")).strip() or "anonyme"
     cat = b.get("categorie") or None
     lot = b.get("lot") or None
-    if not (1 <= len(titre) <= 200): return 400, {"error": "titre requis (1 a 200 caracteres)"}
-    if not (1 <= len(texte) <= 5000): return 400, {"error": "texte requis (1 a 5000 caracteres)"}
+    if not (1 <= len(titre) <= 200): return 400, {"error": "titre requis (1 à 200 caractères)"}
+    if not (1 <= len(texte) <= 5000): return 400, {"error": "texte requis (1 à 5000 caractères)"}
     if len(auteur) > 80: return 400, {"error": "auteur trop long (80 max)"}
-    if cat is not None and cat not in CATEGORIES: return 400, {"error": "categorie inconnue (01 a 09)"}
+    if cat is not None and cat not in CATEGORIES: return 400, {"error": "catégorie inconnue (01 à 09)"}
     if lot is not None and not re.fullmatch(r"\d{2}-[A-Z]", str(lot)): return 400, {"error": "lot au format 03-A attendu"}
     sid = "sug_" + secrets.token_hex(6)
     _ensure(app)

@@ -90,13 +90,13 @@ class Simulator(unittest.TestCase):
     def test_hand_computed(self):
         tasks = [{"id": "a", "key": "k:u", "cost": 12}, {"id": "b", "key": "k:u", "cost": 6}]; ws = [self.W("w1", 1), self.W("w2", 2)]
         s = {x["label"]: x for x in XC.simulate(tasks, ws)["scenarios"]}
-        self.assertEqual(s["Toutes les machines mesurees"]["eta_s"], 6); self.assertEqual(s["w1 seule"]["eta_s"], 18); self.assertEqual(s["w2 seule"]["eta_s"], 9)
-        lo, hi = s["w2 seule"]["range_s"]; self.assertLess(lo, 9); self.assertGreater(hi, 9); self.assertIn("estimee depuis", s["w2 seule"]["uncertainty"])
+        self.assertEqual(s["Toutes les machines mesurées"]["eta_s"], 6); self.assertEqual(s["w1 seule"]["eta_s"], 18); self.assertEqual(s["w2 seule"]["eta_s"], 9)
+        lo, hi = s["w2 seule"]["range_s"]; self.assertLess(lo, 9); self.assertGreater(hi, 9); self.assertIn("estimée depuis", s["w2 seule"]["uncertainty"])
 
     def test_unmeasured_not_invented(self):
         s = XC.simulate([{"id": "a", "key": "z:u", "cost": 5}], [self.W("w1", 1)])["scenarios"][0]
         self.assertEqual((s["placed"], s["unplaceable_cost"]), (0, 5.0))
-        self.assertIn("sous-estimee", XC.simulate([{"id": "a", "key": "k:u", "cost": 5}], [self.W("w1", 1, n=1)])["scenarios"][0]["uncertainty"])
+        self.assertIn("sous-estimée", XC.simulate([{"id": "a", "key": "k:u", "cost": 5}], [self.W("w1", 1, n=1)])["scenarios"][0]["uncertainty"])
         self.assertEqual(XC.simulate([], [])["scenarios"], [])
 
     def test_rate_band(self):

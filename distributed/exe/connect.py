@@ -176,6 +176,33 @@ def diagnose(url, proxy="", cafile=None, token="", timeout=15, allow_system=True
     return report
 
 
+DOWNLOAD_HOSTS = [("PyTorch", "https://download.pytorch.org/whl/"), ("PyPI", "https://pypi.org/simple/pip/"), ("PyPI fichiers", "https://files.pythonhosted.org/"),
+                  ("Node.js", "https://nodejs.org/dist/"), ("moteur (GitHub)", "https://codeload.github.com/"), ("npm", "https://registry.npmjs.org/")]
+
+
+def probe_download(url, proxy="", cafile=None, timeout=12, allow_system=True, env=None):
+    """MEME methode que la connexion au coordinateur (routes candidates : proxy explicite, proxy SYSTEME PAC/WPAD, variables, direct ; meme classification
+    des erreurs) mais pour un serveur de telechargement (toute reponse HTTP, meme 403/404, prouve que le reseau passe). Aucun secret dans le resultat."""
+    out = {"url": url, "routes": [], "ok": False}
+    for label, p in candidate_routes(url, proxy, allow_system, env):
+        h = [urllib.request.ProxyHandler({"https": p, "http": p} if p and p != "none" else {})]
+        if cafile: h.append(urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=cafile)))
+        t = time.time(); step = {"route": label, "proxy": core.redact_url(p if p != "none" else "")}
+        try:
+            with urllib.request.build_opener(*h).open(urllib.request.Request(url, headers={"User-Agent": "ofsi-setup"}), timeout=timeout) as r: step["http"] = r.status
+            step["ok"] = True
+        except urllib.error.HTTPError as e:
+            step["http"] = e.code; step["ok"] = e.code != 407
+            if e.code == 407: step["code"] = "NET_PROXY_407"
+        except Exception as e: step["ok"] = False; step["code"] = _classify_url_error(e, p not in ("", "none")); step["error"] = core.redact_url(f"{type(e).__name__}: {e}")[:200]
+        step["ms"] = int((time.time() - t) * 1000); out["routes"].append(step)
+        if step["ok"]: out["ok"] = True; out["route"] = label; out["proxy"] = p if p != "none" else ""; break
+    if not out["ok"]:
+        last = out["routes"][-1] if out["routes"] else {}; code = next((r.get("code") for r in out["routes"] if r.get("code") == "NET_PROXY_407"), last.get("code", "NET_TCP_FAIL"))
+        out["diagnostic"] = explain(code)
+    return out
+
+
 def human(report):
     lines = [f"OFSI-Connect {report['version']} - {report['url']}"]
     for r in report.get("routes", []):

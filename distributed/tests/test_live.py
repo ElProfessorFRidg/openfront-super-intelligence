@@ -111,7 +111,7 @@ class Http(unittest.TestCase):
             self.assertTrue(wk.post("/api/v1/worker/live/frame", {"task_id": "ev", "lease_id": t["lease_id"], "live": frame(5)})["stored"])
             g = adm.get("/api/v1/x/live/ev"); self.assertEqual(g["frame"]["frame"]["d"], 5); self.assertTrue(g["running"])
             adm.post("/api/v1/x/live/ev/stop", {}); self.assertIsNone(adm.get("/api/v1/x/live/ev")["frame"])
-        finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+        finally: srv.shutdown(); srv.server_close(); app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
 
 
 @unittest.skipUnless((ROOT / "vendor/openfront-engine/node_modules").is_dir() and (ROOT / ".venv").is_dir(), "moteur non installe (./ofsi.sh setup)")

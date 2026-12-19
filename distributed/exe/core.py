@@ -37,10 +37,13 @@ def launched_by_double_click():
     """Windows : vrai si la console a ete creee POUR ce processus (double-clic dans l'Explorateur) ; elle se fermerait alors des la fin du programme,
     sans laisser lire le message. Faux dans un terminal deja ouvert (cmd/PowerShell), hors Windows, ou pour un EXE non compile."""
     if not (IS_WINDOWS and FROZEN): return False
+    try:                                                                  # sortie lue par un autre programme (updater, tests, --json) : jamais de pause
+        if not (sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty()): return False
+    except (AttributeError, ValueError, OSError): return False
     try:
         import ctypes
         buf = (ctypes.c_uint32 * 4)(); n = ctypes.windll.kernel32.GetConsoleProcessList(buf, 4)
-        return n == 1
+        return n <= 2          # EXE onefile : chargeur PyInstaller + processus Python partagent la console (n = 2 apres un double-clic, >= 3 dans un terminal)
     except Exception: return False
 
 
@@ -53,12 +56,27 @@ def pause_before_close(rc=0, force=False):
     except (EOFError, KeyboardInterrupt, OSError): pass
 
 
+def installed_exe(home):
+    """Copie installee de l'EXE. Windows, dossier par defaut (%LOCALAPPDATA%\OFSI) : %LOCALAPPDATA%\Programs\OpenFrontSI\OFSI-Setup.exe,
+    l'emplacement standard des applications par utilisateur (VS Code, Discord...). Un EXE qui se copie dans un dossier de DONNEES puis s'inscrit au
+    demarrage est le schema type d'un cheval de Troie pour Defender (« Trojan:Win32/Bearfoos.A!ml » mesure le 2026-12-07). Sinon : <dossier>/bin."""
+    name = "OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"; root = pathlib.Path(home.root)
+    la = os.environ.get("LOCALAPPDATA", "")
+    same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))      # realpath : chemin court (RUNNER~1) = chemin long
+    if IS_WINDOWS and la and same(str(root.parent), la):
+        return pathlib.Path(os.path.realpath(la)) / "Programs" / "OpenFrontSI" / name
+    return root / "bin" / name
+
+
+def legacy_exe(home): return pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup")
+
+
 def self_exe(home=None):
     """Executable a utiliser pour se relancer (demarrage automatique, superviseur). Si une COPIE stable a ete installee dans le dossier (`bin/OFSI-Setup`),
     on l'utilise : l'EXE telecharge peut etre supprime ou deplace sans casser le demarrage automatique. Sinon : l'executable courant."""
     if FROZEN and home is not None:
-        p = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup")
-        if p.is_file(): return str(p)
+        for p in (installed_exe(home), legacy_exe(home)):                  # nouvel emplacement, puis ancien (installations existantes)
+            if p.is_file(): return str(p)
     return sys.executable
 
 
@@ -66,10 +84,50 @@ def install_self(home):
     """Copie l'EXE en cours d'execution vers `<dossier>/bin/OFSI-Setup(.exe)` (nom stable, sans le code de connexion). Sans effet hors EXE compile."""
     if not FROZEN: return None
     import shutil
-    dst = pathlib.Path(home.root) / "bin" / ("OFSI-Setup.exe" if IS_WINDOWS else "OFSI-Setup"); dst.parent.mkdir(parents=True, exist_ok=True)
+    dst = installed_exe(home); dst.parent.mkdir(parents=True, exist_ok=True)
     src = pathlib.Path(sys.executable).resolve()
     if src == dst.resolve(): return str(dst)
-    tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp); os.replace(tmp, dst); return str(dst)
+    for old in dst.parent.glob(dst.name + ".old-*"):                     # anciennes copies mises de cote (plus utilisees apres redemarrage)
+        try: old.unlink()
+        except OSError: pass
+    try: (pathlib.Path(home.root) / "app-versions" / "current.json").unlink(missing_ok=True)   # copie installee = reference : plus de relance de l'ancienne version A/B (maybe_reexec)
+    except OSError: pass
+    tmp = dst.with_name(dst.name + ".part"); shutil.copy2(src, tmp)
+    try: os.replace(tmp, dst)
+    except PermissionError:
+        # Windows : un EXE EN COURS D'EXECUTION (superviseur, etape GPU detachee...) ne peut pas etre ecrase, mais il peut etre RENOMME :
+        # l'ancien est mis de cote (supprime au prochain lancement), le nouveau prend sa place ; les processus deja lances gardent l'ancien.
+        dst.replace(dst.with_name(f"{dst.name}.old-{os.getpid()}")); os.replace(tmp, dst)
+    try: write_json_atomic(dst.with_name("OFSI-Setup.build.json"), {"agent": _embedded_agent(), "installed": now_iso()})
+    except Exception: pass
+    return str(dst)
+
+
+def _embedded_agent():
+    try:
+        from distributed.worker.worker import AGENT_VERSION
+        return AGENT_VERSION
+    except Exception: return ""
+
+
+def _vk(v):
+    try: return tuple(int(x) for x in str(v).split("."))
+    except ValueError: return (0,)
+
+
+def installed_copy_outdated(home):
+    """True si l'EXE lance (nouvelle version telechargee) differe de la copie installee `bin/OFSI-Setup` : le worker (inclus dans l'EXE) doit etre
+    remplace puis redemarre. False hors EXE compile, ou quand l'EXE lance EST la copie installee."""
+    if not FROZEN: return False
+    import hashlib
+    dst = installed_exe(home); src = pathlib.Path(sys.executable).resolve()
+    if not dst.is_file(): return True
+    if src == dst.resolve(): return False
+    inst = (read_json(dst.with_name("OFSI-Setup.build.json"), {}) or {}).get("agent", "")
+    if inst and _embedded_agent() and _vk(_embedded_agent()) < _vk(inst): return False   # EXE plus ANCIEN que la copie installee (vieux telechargement) : jamais de retour en arriere
+    if src.stat().st_size != dst.stat().st_size: return True
+    h = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
+    return h(src) != h(dst)
 
 
 class Home:

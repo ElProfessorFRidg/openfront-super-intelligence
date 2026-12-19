@@ -1,0 +1,11 @@
+const { chromium, sleep, fresh, Sess, sqlpy } = require('./lib'); const out = [];
+const R = (n, v) => { out.push(n + ' : ' + v); console.log(n, ':', v) }; const flat = t => t.replace(/\s+/g, ' ');
+(async () => { const b = await chromium.launch(); await fresh(8799); const S = new Sess(b, 8799); const p = await S.open({ w: 390 });
+  const wid = (await S.api('/api/v1/status')).workers.find(w => w.name === 'cloud-ovh-1').id;
+  await S.api(`/api/v1/x/runtime/${wid}/install`, { variant: '', repair: false });
+  sqlpy(8799, `k='rt.w.${wid}'\nr=c.execute("SELECT v FROM kv WHERE k=?",(k,)).fetchone()\nd=json.loads(r[0])\nd['job']['status']='running'\nd['job']['step']='pip'\nd['job']['last']='Collecting torch==2.15.0+cu132'\nc.execute("UPDATE kv SET v=? WHERE k=?",(json.dumps(d),k))`);
+  await sleep(7000); await S.go('#/accueil', 2000); R('accueil cartes', JSON.stringify(await S.cardTitles())); await p.screenshot({ path: 'shots/d4b-accueil.png' });
+  const tile = p.locator('[data-machine]').filter({ hasText: 'cloud-ovh-1' }).first(); R('accueil tuile', flat(await tile.innerText()));
+  await S.go('#/machines', 1500); const t = p.locator('#view [data-machine]').filter({ hasText: 'cloud-ovh-1' }).first(); R('machines tuile', flat(await t.innerText())); await p.screenshot({ path: 'shots/d4b-machines.png' });
+  await t.click(); await p.waitForSelector('.drawer'); await sleep(800); R('fiche', flat(await p.locator('.drawer').innerText()).slice(0, 500)); await p.screenshot({ path: 'shots/d4b-fiche.png' });
+  R('errs', JSON.stringify([S.errs, S.fails])); await b.close(); })().catch(e => { console.log('FATAL', e.message); process.exit(1) });

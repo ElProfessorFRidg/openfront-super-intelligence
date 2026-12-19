@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); for (const W of [360, 390, 430]) { const ctx = await b.newContext({ viewport: { width: W, height: 844 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
+  await p.addInitScript(() => localStorage.setItem('ofsi-theme', 'dark')); await p.goto('http://127.0.0.1:8791'); await p.fill('#tok', 'admin-token-0123456789abcdef'); await p.click('#lf button[type=submit]'); await p.waitForSelector('.verdict .n'); await p.waitForTimeout(1200);
+  const ids = await p.evaluate(() => fetch('/api/v1/tasks?limit=50', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()).then(t => ['failed', 'running', 'succeeded'].map(s => t.find(x => x.status === s)?.id)));
+  for (const id of ids) { await p.evaluate(id => { location.hash = '#/taches/' + id }, id); await p.waitForSelector('.drawer .tabs'); await p.waitForTimeout(700);
+    const m = await p.evaluate(() => { const t = document.querySelector('.drawer .tabs'); return { sw: t.scrollWidth, cw: t.clientWidth, tabs: [...t.querySelectorAll('button')].map(b => b.innerText + ':' + Math.round(b.getBoundingClientRect().width)).join(' ') } });
+    console.log(W, 'tâche', m.sw > m.cw + 1 ? 'DÉFILE' : 'tient', m.sw + '/' + m.cw, m.tabs); if (W === 390 && id === ids[0]) await p.screenshot({ path: 'fiche-tache-390.png' }); await p.keyboard.press('Escape'); await p.waitForTimeout(300) }
+  const w = await p.evaluate(() => fetch('/api/v1/status', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('ofsi_tok') } }).then(r => r.json()).then(s => s.workers[0].id));
+  await p.evaluate(id => import('/web/js/pages/machines.js').then(m => m.openMachine(id)), w); await p.waitForSelector('.drawer .tabs'); await p.waitForTimeout(700);
+  const m = await p.evaluate(() => { const t = document.querySelector('.drawer .tabs'); return { sw: t.scrollWidth, cw: t.clientWidth, tabs: [...t.querySelectorAll('button')].map(b => b.innerText + ':' + Math.round(b.getBoundingClientRect().width)).join(' ') } });
+  console.log(W, 'machine', m.sw > m.cw + 1 ? 'DÉFILE' : 'tient', m.sw + '/' + m.cw, m.tabs); await ctx.close() } await b.close(); })();

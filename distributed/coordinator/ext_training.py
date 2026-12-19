@@ -20,8 +20,8 @@ KEEP_H = 48
 ACTIVE = ("leased", "running", "suspending")
 SERIES_KEYS = ("env_steps", "decisions_per_s", "recent200_winrate", "recent200_mean_return", "recent200_progress", "pg_loss", "v_loss", "entropy", "approx_kl",
                "grad_norm", "clipfrac", "kl_ref", "bc_aux", "stage", "wall_s", "collect_s", "train_s", "invalid_exec_frac", "episodes_finished")
-WINRATE_NOTE = ("Taux de victoire interne (200 dernieres parties d'entrainement, adversaires et cartes du curriculum) : indicateur d'entrainement, "
-                "PAS une mesure de force. La force se mesure par une evaluation appariee (paired_eval) sur des parties tenues a l'ecart.")
+WINRATE_NOTE = ("Taux de victoire interne (200 dernières parties d'entraînement, adversaires et cartes du curriculum) : indicateur d'entraînement, "
+                "PAS une mesure de force. La force se mesure par une évaluation appariée (paired_eval) sur des parties tenues à l'écart.")
 _last_sample = {}
 
 
@@ -65,7 +65,7 @@ def hw_history(app, req):
     wid = req["match"].group(1); hours = _int_qs(req, "hours", 24, 1, KEEP_H); s = _db(app)
     rows = s.q("SELECT t,row FROM hw_samples WHERE worker_id=? AND t>=? ORDER BY t", (wid, time.time() - hours * 3600))
     return 200, {"worker": wid, "hours": hours, "sample_s": SAMPLE_S, "keep_h": KEEP_H, "points": [{"t": r["t"], **L(r["row"], {})} for r in rows],
-                 "note": "echantillons pris par le coordinateur a la reception des heartbeats (aucun point quand la machine est hors ligne)"}
+                 "note": "échantillons pris par le coordinateur à la réception des heartbeats (aucun point quand la machine est hors ligne)"}
 
 
 # ---------------------------------------------------------------- entrainements
@@ -88,10 +88,10 @@ def _rate(rows):
         while i > 0 and pts[i - 1]["wall_s"] < pts[i]["wall_s"] and pts[i - 1]["env_steps"] < pts[i]["env_steps"]: i -= 1     # meme segment (pas de reprise entre les deux)
         first, last = pts[i], pts[-1]
         if last["wall_s"] - first["wall_s"] > 0:
-            return (last["env_steps"] - first["env_steps"]) / (last["wall_s"] - first["wall_s"]), f"mesure sur {len(pts) - 1 - i} updates (env_steps / wall_s)"
+            return (last["env_steps"] - first["env_steps"]) / (last["wall_s"] - first["wall_s"]), f"mesuré sur {len(pts) - 1 - i} {'update' if len(pts) - 1 - i == 1 else 'updates'} (env_steps / wall_s)"
     d = [r["decisions_per_s"] for r in rows if _num(r.get("decisions_per_s"))]
-    if d: return sum(d[-10:]) / len(d[-10:]), "moyenne de decisions_per_s (10 dernieres updates)"
-    return None, "aucune mesure de debit"
+    if d: return sum(d[-10:]) / len(d[-10:]), "moyenne de decisions_per_s (10 dernières updates)"
+    return None, "aucune mesure de débit"
 
 
 def training(app, req):
@@ -126,13 +126,13 @@ def training(app, req):
                     "last": {k: _num(last.get(k)) for k in SERIES_KEYS + ("update",) if _num(last.get(k)) is not None},
                     "worker": w, "used_gpu": res.get("used_gpu") if isinstance(res, dict) else None, "summary": res.get("summary") if isinstance(res, dict) else None})
     return 200, {"t": now, "days": days, "tasks": out, "winrate_note": WINRATE_NOTE,
-                 "eta_note": "Temps restant = (cible - avancement) / debit mesure ; estimation lineaire, sans les pauses ni les reprises a venir."}
+                 "eta_note": "Temps restant = (cible - avancement) / débit mesuré ; estimation linéaire, sans les pauses ni les reprises à venir."}
 
 
 def series(app, req):
     tid = req["match"].group(1); s = app.store; n = _int_qs(req, "n", 3000, 10, 5000); maxp = _int_qs(req, "points", 600, 20, 3000)
     t = s.q1("SELECT id,kind,status,params FROM tasks WHERE id=?", (tid,))
-    if not t: return 404, {"error": "tache inconnue"}
+    if not t: return 404, {"error": "tâche inconnue"}
     rows = [(r["t"], L(r["row"], {})) for r in reversed(s.q("SELECT t,row FROM metrics WHERE task_id=? ORDER BY id DESC LIMIT ?", (tid, n)))]
     real = [(tt, r) for tt, r in rows if r.get("source") != "coordinateur"]
     src = "worker" if real else ("coordinateur" if rows else "aucune")

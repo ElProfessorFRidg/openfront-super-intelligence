@@ -1,0 +1,7 @@
+// Vérifie le rendu du tableau Journaux sur iPhone (390x844).
+const { chromium } = require('playwright'); const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
+  await p.goto('http://127.0.0.1:8791'); await p.fill('#tok', 'admin-token-0123456789abcdef'); await p.click('#lf button[type=submit]'); await p.waitForSelector('#app:not([hidden])'); await sleep(1200);
+  await p.evaluate(() => location.hash = '#/journaux'); await sleep(1800);
+  console.log(JSON.stringify(await p.evaluate(() => { const t = document.querySelector('#view table'); const box = t.parentElement; const rows = [...t.querySelectorAll('tbody tr')].slice(0, 4).map(r => { const rr = r.getBoundingClientRect(); return { top: Math.round(rr.top), h: Math.round(rr.height), cells: [...r.cells].map(c => Math.round(c.getBoundingClientRect().width) + ':' + c.innerText.slice(0, 25).replace(/\n/g, ' ')) } }); return { box: { cls: box.className, h: box.clientHeight, sh: box.scrollHeight, st: box.scrollTop, ov: getComputedStyle(box).overflowY }, tableW: t.getBoundingClientRect().width, rows } })));
+  await p.evaluate(() => window.scrollTo(0, 500)); await sleep(300); await p.screenshot({ path: __dirname + '/shots/m-journaux-scroll.png' }); await b.close() })();

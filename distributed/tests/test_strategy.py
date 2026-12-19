@@ -103,7 +103,7 @@ class Micro(unittest.TestCase):
             p = t["params"]; self.assertEqual(t["kind"], "paired_eval"); self.assertEqual(t["deps"], [tr["id"]]); self.assertEqual(t["env"], {"OFSI_OBS": "v2"})
             self.assertEqual(p["agent_a"], {"sha": SHA}); self.assertEqual(p["agent_b"], {"from_task": tr["id"]})
             self.assertEqual(p["role"], "micro"); self.assertNotEqual(p["role"], "confirmation"); self.assertEqual(p["seed0"], X.MICRO_SEEDS[ph])
-        self.assertEqual(cible["params"]["maps"], "Europe,Pangaea"); self.assertEqual(oubli["params"]["maps"], "train+heldout"); self.assertEqual(oubli["params"]["max_steps"], 1500)
+        self.assertEqual(cible["params"]["maps"], "Europe,Pangaea"); self.assertEqual(oubli["params"]["maps"], "train+heldout"); self.assertEqual(oubli["params"]["max_steps"], 6000)      # STR-120 : plafond de securite haut
         m = r["experiment"]["meta"]["strategy"]; self.assertEqual((m["design"], m["statut"], m["promotion"]), ("micro", "hypothese", "jamais automatique"))
         self.assertEqual(r["tasks"][0]["id"], X.micro(MB(obs="v2"))["tasks"][0]["id"])                   # identifiant deterministe (deduplication)
 

@@ -50,7 +50,7 @@ class WorkerSide(unittest.TestCase):
 
 class Coordinator(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk()
-    def tearDown(self): self.app.store.db.close(); shutil.rmtree(self.tmp, ignore_errors=True)
+    def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
     def hello(self, wid, deploy=None):
         body = {"hw": {}, "agent": "1.5"}
@@ -68,7 +68,7 @@ class Coordinator(unittest.TestCase):
         self.hello(old)                                                                           # ancien worker : pas de champ deploy
         code, r = self.get(); self.assertEqual(code, 200)
         self.assertEqual((r["n"], r["reported"], r["newest"]), (4, 3, "2.1.0"))
-        self.assertEqual(r["versions"], {"2.1.0": 1, "2.0.9": 2, "non rapportee": 1}); self.assertEqual(r["channels"]["beta"], 1); self.assertEqual(r["channels"]["non rapporte"], 1)
+        self.assertEqual(r["versions"], {"2.1.0": 1, "2.0.9": 2, "non rapportée": 1}); self.assertEqual(r["channels"]["beta"], 1); self.assertEqual(r["channels"]["non rapporté"], 1)
         self.assertEqual({x["name"] for x in r["behind"]}, {"B", "C"})                           # l'ancien worker n'est PAS declare en retard (inconnu)
         self.assertEqual([x["name"] for x in r["rollbacks"]], ["B"])                              # l'erreur de C date de 40 j : hors fenetre de 14 j
         self.assertEqual({x["name"] for x in self.get(60)[1]["rollbacks"]}, {"B", "C"})

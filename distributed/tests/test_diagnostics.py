@@ -68,7 +68,7 @@ class WorkerDiagnostics(unittest.TestCase):
         app, tmp = mk(); srv = make_server(app, "127.0.0.1", 0); threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             ok = D.run_one("network", mkctx(self.tmp, Client(f"http://127.0.0.1:{srv.server_address[1]}", proxy="none")), "dg_n"); self.assertEqual(ok["status"], "ok"); self.assertEqual(ok["detail"]["http"], 200)
-        finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+        finally: srv.shutdown(); srv.server_close(); app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
         ko = D.run_one("network", mkctx(self.tmp, Client(f"http://127.0.0.1:{srv.server_address[1]}", proxy="none")), "dg_n")      # port ferme
         self.assertEqual(ko["status"], "fail"); self.assertEqual(ko["detail"]["cause"], "refused")
 
@@ -157,7 +157,7 @@ class HttpRoundTrip(unittest.TestCase):
             doc = [d for d in adm.get("/api/v1/x/diag/list")["requests"] if d["cid"] == cid][0]; self.assertEqual(doc["status"], "done"); self.assertEqual({x["diag"] for x in doc["result"]["results"]}, {"disk", "resources"})
             with self.assertRaises(HTTPError) as e: wk.post("/api/v1/worker/diag/result", {"correlation_id": "dg_inconnu", "results": []})
             self.assertEqual(e.exception.code, 404)
-        finally: srv.shutdown(); srv.server_close(); app.store.db.close(); shutil.rmtree(tmp, ignore_errors=True)
+        finally: srv.shutdown(); srv.server_close(); app.store.close(); shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

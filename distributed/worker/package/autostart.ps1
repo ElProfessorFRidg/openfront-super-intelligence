@@ -1,4 +1,4 @@
-param([switch]$UserOnly, [switch]$NoStart, [switch]$Remove, [switch]$KeepRunning, [switch]$Status, [string]$TaskName = 'OpenFrontSI-Worker')
+param([switch]$UserOnly, [switch]$NoStart, [switch]$Remove, [switch]$KeepRunning, [switch]$Status, [string]$TaskName = 'OpenFrontSI-Worker', [string]$WatchName = 'OpenFrontSI-Worker-Watchdog')
 # Demarrage automatique du worker OpenFront SI.
 #  - Administrateur : tache planifiee AU DEMARRAGE DE WINDOWS (avant toute ouverture de session), compte SYSTEM => pour TOUS les utilisateurs,
 #    sans limite de duree, y compris sur batterie, relancee en cas d'echec. Le proxy est retrouve par le worker (dernier proxy memorise dans worker-data).
@@ -26,6 +26,7 @@ if ($Remove) {
         if (-not $KeepRunning) { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }   # -KeepRunning : commande distante, le worker qui l'execute doit survivre
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
     }
+    if (Get-ScheduledTask -TaskName $WatchName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $WatchName -Confirm:$false }
     Write-Host 'Demarrage automatique supprime.'
     exit 0
 }
@@ -40,6 +41,11 @@ if ($isAdmin -and -not $UserOnly) {
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1)
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Worker OpenFront SI (calcul distribue) : demarre avec Windows pour tous les utilisateurs.' -Force | Out-Null
+    # Surveillance : toutes les 5 min, relance le lanceur s'il est mort (process tue, boucle sortie). Doublon impossible : verrou du worker (code 3).
+    # Un arret VOULU (STOP_WORKER / interface : marqueur worker-data\STOPPED) est respecte : argument "watchdog" du lanceur.
+    $wAction = New-ScheduledTaskAction -Execute $bat -Argument 'watchdog' -WorkingDirectory $dir
+    $wTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 5)
+    Register-ScheduledTask -TaskName $WatchName -Action $wAction -Trigger $wTrigger -Principal $principal -Settings $settings -Description 'Worker OpenFront SI : relance automatique si arrete anormalement.' -Force | Out-Null
     Remove-Item $launcher -ErrorAction SilentlyContinue
     if (-not $NoStart) { Start-ScheduledTask -TaskName $TaskName }
     Write-Host "OK : tache planifiee '$TaskName' installee (demarrage de Windows, tous les utilisateurs, compte SYSTEM)."

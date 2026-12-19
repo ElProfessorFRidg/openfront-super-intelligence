@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#A93A1F">
+<title>OpenFront SI · État-major</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Jeu d'icônes : grille 24, trait 2,6, extrémités carrées -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-echec" viewBox="0 0 24 24"><path d="M12 2.8 22 20.5H2Z"/><path d="M12 9.5v5M12 17v.6"/></symbol>
+  <symbol id="i-horsligne" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/><path d="M3 21 21 3"/></symbol>
+  <symbol id="i-version" viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12Z"/><rect x="9.6" y="9.6" width="4.8" height="4.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-actif" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-libre" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 8v8M14.5 8v8"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h12"/></symbol>
+  <symbol id="i-direct" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-accueil" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3Z"/></symbol>
+  <symbol id="i-taches" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><rect x="3" y="4.5" width="3" height="3" fill="currentColor"/><rect x="3" y="10.5" width="3" height="3" fill="currentColor"/><rect x="3" y="16.5" width="3" height="3" fill="currentColor"/></symbol>
+  <symbol id="i-machines" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-resultats" viewBox="0 0 24 24"><path d="M5 21V3M5 4h13l-3 4.5 3 4.5H5"/></symbol>
+  <symbol id="i-plus-menu" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5"/><rect x="14" y="3.5" width="6.5" height="6.5"/><rect x="3.5" y="14" width="6.5" height="6.5"/><rect x="14" y="14" width="6.5" height="6.5"/></symbol>
+  <symbol id="i-creer" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17"/></symbol>
+  <symbol id="i-recherche" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-fermer" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="i-relancer" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/></symbol>
+  <symbol id="i-ailleurs" viewBox="0 0 24 24"><rect x="2.5" y="6" width="9" height="9"/><path d="M15 10.5h7M18.5 7l3.5 3.5-3.5 3.5"/><path d="M7 19h12"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5Z"/><path d="M9 11h6M9 15h6"/></symbol>
+  <symbol id="i-classer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+  <symbol id="i-suspendre" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-annuler" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="m9 9 6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-ajout-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13"/><path d="M8 21h8M12 7.5v6M9 10.5h6"/></symbol>
+  <symbol id="i-eval" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></symbol>
+  <symbol id="i-tache" viewBox="0 0 24 24"><path d="M4 21V3h11l-1.5 3.5L15 10H4"/><path d="M17 14v7M13.5 17.5h7"/></symbol>
+  <symbol id="i-maj" viewBox="0 0 24 24"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M4 20h16"/></symbol>
+  <symbol id="i-points" viewBox="0 0 24 24"><rect x="3" y="10" width="4" height="4" fill="currentColor" stroke="none"/><rect x="10" y="10" width="4" height="4" fill="currentColor" stroke="none"/><rect x="17" y="10" width="4" height="4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-fleche" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6"/></symbol>
+  <symbol id="i-valider" viewBox="0 0 24 24"><path d="m4 12.5 5 5L20 6.5"/></symbol>
+  <symbol id="i-versions" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-11 6"/></symbol>
+  <symbol id="i-pilote" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></symbol>
+  <symbol id="i-stockage" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></symbol>
+  <symbol id="i-cle" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16 7l3 3"/></symbol>
+  <symbol id="i-diag" viewBox="0 0 24 24"><path d="M2 12h4l3-7 5 14 3-7h5"/></symbol>
+  <symbol id="i-atelier" viewBox="0 0 24 24"><path d="M14.5 3.5a5 5 0 0 0 5.9 6.3L9.6 20.6a2.3 2.3 0 0 1-3.2-3.2L17.2 6.6"/></symbol>
+  <symbol id="i-pref" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><rect x="14" y="4.5" width="4" height="5"/><rect x="6" y="14.5" width="4" height="5"/></symbol>
+  <symbol id="i-marque" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19"/><path d="M8 18V6h8l-2 3 2 3H8" fill="currentColor"/></symbol>
+</svg>
+
+<!-- =================== ACCUEIL iPhone =================== -->
+<main class="ecran maquette-ios" id="e-accueil" hidden>
+  <header class="aplat verdict" data-etat="alerte" id="verdict">
+    <div class="barre-etat"><span>18:10</span><svg viewBox="0 0 70 13"><rect x="0" y="8" width="3" height="5"/><rect x="5" y="5.5" width="3" height="7.5"/><rect x="10" y="3" width="3" height="10"/><rect x="15" y="0" width="3" height="13"/><path d="M30 4.5a10 10 0 0 1 13 0l-1.6 1.7a7.6 7.6 0 0 0-9.8 0Zm3.2 3.3a5.4 5.4 0 0 1 6.6 0L36.5 11Z"/><rect x="47" y="0.5" width="20" height="12" rx="3.5" fill="none" stroke="currentColor"/><rect x="49" y="2.5" width="14" height="8" rx="1.5"/><rect x="68" y="4.5" width="2" height="4" rx="1"/></svg></div>
+    <div class="ligne-haut">
+      <span class="marque"><svg class="ic"><use href="#i-marque"/></svg>OpenFront SI</span>
+      <span class="frais"><i></i>En direct</span>
+    </div>
+    <h1 class="v-a"><span class="num">3</span><span class="mot">à traiter</span></h1>
+    <h1 class="v-ok" hidden><span class="mot">Tout tourne</span></h1>
+    <button class="recherche"><svg class="ic"><use href="#i-recherche"/></svg>Rechercher</button>
+  </header>
+
+  <div class="contenu">
+    <section class="bloc" aria-label="À traiter" id="liste-atraiter">
+      <article class="atraiter">
+        <div class="tete">
+          <svg class="ic f-brique"><use href="#i-echec"/></svg>
+          <div>
+            <h2>Éval it5 carte Monde</h2>
+            <p class="meta"><span class="etat-mot" style="color:var(--texte)">Échouée</span> · 3 tentatives sur 3<br>cloud-ovh-1 · il y a 30 min</p>
+            <p class="cause">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-p"><svg class="ic"><use href="#i-relancer"/></svg>Relancer</button>
+          <button class="btn btn-s">Autres actions</button>
+        </div>
+      </article>
+      <article class="atraiter">
+        <div class="tete">
+          <svg class="ic f-brique"><use href="#i-horsligne"/></svg>
+          <div>
+            <h2>PC salon</h2>
+            <p class="meta"><span class="etat-mot" style="color:var(--texte)">Hors ligne</span> · vue il y a 26 h<br>Moteur absent</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-p"><svg class="ic"><use href="#i-machines"/></svg>Voir la machine</button>
+          <button class="btn btn-s">Autres actions</button>
+        </div>
+      </article>
+      <article class="atraiter">
+        <div class="tete">
+          <svg class="ic f-ocre"><use href="#i-version"/></svg>
+          <div>
+            <h2>Version <span class="mono">ea67dc90</span></h2>
+            <p class="meta"><span class="etat-mot" style="color:var(--texte)">À approuver</span> · en essai sur 1 machine</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="glisser" aria-label="Approuver la version ea67dc90 (glisser ou appuyer)">
+            <span class="bouton-glisse"><svg class="ic"><use href="#i-valider"/></svg></span>Glisser pour approuver
+            <span class="chevrons"><svg class="ic"><use href="#i-chev"/></svg><svg class="ic"><use href="#i-chev"/></svg><svg class="ic"><use href="#i-chev"/></svg></span>
+          </button>
+          <button class="btn btn-s btn-plus" aria-label="Autres actions"><svg class="ic"><use href="#i-points"/></svg></button>
+        </div>
+      </article>
+    </section>
+
+    <h2 class="titre-section">En cours</h2>
+    <article class="aplat vert vedette">
+      <div class="tete">
+        <svg class="ic"><use href="#i-actif"/></svg>
+        <h3>Entraînement PPO it5</h3>
+        <svg class="ic" style="width:22px;height:22px"><use href="#i-chev"/></svg>
+      </div>
+      <p class="meta faible">En cours · MSI · depuis 16:40</p>
+      <div class="progression">
+        <span class="num gros">71 %</span>
+        <span class="droite faible">fin vers<b style="color:var(--sur-aplat)">18:47</b></span>
+      </div>
+      <svg class="territoire" data-territoire data-fait="212" data-total="300" role="img" aria-label="212 mises à jour sur 300"></svg>
+      <div class="chiffres-ligne">
+        <span class="faible"><b style="color:var(--sur-aplat)">212</b>/300 mises à jour</span>
+        <span class="faible">Taux de victoire <b style="color:var(--sur-aplat)">0,59</b></span>
+      </div>
+    </article>
+    <div class="bloc file">
+      <button class="ligne">
+        <svg class="ic"><use href="#i-file"/></svg>
+        <span class="corps"><span class="nom">3 en file</span><span class="sous" style="display:block">Éval it5 lot 1, 2, 3 · attendent le moteur réparé</span></span>
+        <svg class="ic chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <h2 class="titre-section">Machines <a class="lien" href="#">Tout voir</a></h2>
+    <section class="bloc">
+      <button class="ligne"><svg class="ic f-brique"><use href="#i-horsligne"/></svg><span class="corps"><span class="nom">PC salon</span><span class="sous" style="display:block"><b style="color:var(--texte)">Hors ligne</b> · vue il y a 26 h</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-ocre"><use href="#i-pause"/></svg><span class="corps"><span class="nom">Portable Aubin</span><span class="sous" style="display:block"><b style="color:var(--texte)">En pause</b> · depuis 14:02</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-vert"><use href="#i-actif"/></svg><span class="corps"><span class="nom">MSI</span><span class="sous" style="display:block"><b style="color:var(--texte)">Occupée</b> · Entraînement PPO it5</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-encre"><use href="#i-libre"/></svg><span class="corps"><span class="nom">cloud-ovh-1</span><span class="sous" style="display:block"><b style="color:var(--texte)">Libre</b> · aucune tâche compatible</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+    </section>
+  </div>
+
+  <nav class="onglets" aria-label="Sections" data-onglets="accueil"></nav>
+
+  <div class="voile" hidden id="voile"></div>
+  <section class="feuille-creer" hidden id="feuille-creer" role="dialog" aria-label="Créer">
+    <div class="poignee"></div>
+    <div class="barre"><h2>Créer</h2><button class="btn-rond" aria-label="Fermer"><svg class="ic"><use href="#i-fermer"/></svg></button></div>
+    <div class="choix">
+      <button class="c1"><span class="rond"><svg class="ic"><use href="#i-tache"/></svg></span><span>Créer une tâche<small>Entraînement, évaluation, comparaison</small></span><svg class="ic fleche"><use href="#i-fleche"/></svg></button>
+      <button class="c2"><span class="rond"><svg class="ic"><use href="#i-eval"/></svg></span><span>Créer une évaluation<small>64 parties, cartes de validation</small></span><svg class="ic fleche"><use href="#i-fleche"/></svg></button>
+      <button class="c3"><span class="rond"><svg class="ic"><use href="#i-ajout-pc"/></svg></span><span>Ajouter un ordinateur<small>En 2 étapes</small></span><svg class="ic fleche"><use href="#i-fleche"/></svg></button>
+    </div>
+  </section>
+</main>
+
+<!-- =================== TÂCHE iPhone (feuille pleine hauteur) =================== -->
+<main class="ecran feuille maquette-ios" id="e-tache" hidden>
+  <header class="aplat">
+    <div class="barre-etat"><span>18:10</span><svg viewBox="0 0 70 13"><rect x="0" y="8" width="3" height="5"/><rect x="5" y="5.5" width="3" height="7.5"/><rect x="10" y="3" width="3" height="10"/><rect x="15" y="0" width="3" height="13"/><path d="M30 4.5a10 10 0 0 1 13 0l-1.6 1.7a7.6 7.6 0 0 0-9.8 0Zm3.2 3.3a5.4 5.4 0 0 1 6.6 0L36.5 11Z"/><rect x="47" y="0.5" width="20" height="12" rx="3.5" fill="none" stroke="currentColor"/><rect x="49" y="2.5" width="14" height="8" rx="1.5"/><rect x="68" y="4.5" width="2" height="4" rx="1"/></svg></div>
+    <div class="poignee"></div>
+    <div class="barre">
+      <span class="chemin faible">Tâches › Évaluation</span>
+      <button class="btn-rond" aria-label="Fermer"><svg class="ic"><use href="#i-fermer"/></svg></button>
+    </div>
+    <span class="etiquette-etat"><svg class="ic"><use href="#i-echec"/></svg>Échouée</span>
+    <h1>Éval it5 carte Monde</h1>
+    <div class="compteur"><span class="num">3/3</span><span class="faible">tentatives · cloud-ovh-1 · 17:40</span></div>
+  </header>
+
+  <div class="segments" role="tablist">
+    <button role="tab" aria-selected="true">Résumé</button>
+    <button role="tab">Métriques</button>
+    <button role="tab">Journal</button>
+    <button role="tab">Configuration</button>
+  </div>
+
+  <div class="cause-bloc">
+    <span class="lab">Cause</span>
+    <p>Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+  </div>
+
+  <div class="bloc faits">
+    <button class="ligne"><svg class="ic f-brique"><use href="#i-file"/></svg><span class="corps"><span class="nom">Bloque aussi 3 évals en file</span><span class="sous" style="display:block">Éval it5 lot 1, lot 2, lot 3</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+    <div class="ligne"><span class="cle">Machine</span><span class="val">cloud-ovh-1</span></div>
+    <div class="ligne"><span class="cle">Tentatives</span><span class="val">3 sur 3</span></div>
+    <div class="ligne"><span class="cle">Échouée</span><span class="val">il y a 30 min, à 17:40</span></div>
+    <div class="ligne"><span class="cle">Type</span><span class="val">Évaluation</span></div>
+  </div>
+
+  <footer class="pied">
+    <button class="btn btn-p" style="width:100%"><svg class="ic"><use href="#i-relancer"/></svg>Relancer</button>
+    <div class="clair">
+      <button class="rapide"><span class="rond"><svg class="ic"><use href="#i-ailleurs"/></svg></span>Relancer ailleurs</button>
+      <button class="rapide"><span class="rond"><svg class="ic"><use href="#i-journal"/></svg></span>Journal</button>
+      <button class="rapide danger"><span class="rond"><svg class="ic"><use href="#i-classer"/></svg></span>Classer</button>
+    </div>
+  </footer>
+</main>
+
+<!-- =================== MACHINES iPhone =================== -->
+<main class="ecran maquette-ios" id="e-machines" hidden>
+  <header class="entete encre">
+    <div class="barre-etat"><span>18:10</span><svg viewBox="0 0 70 13"><rect x="0" y="8" width="3" height="5"/><rect x="5" y="5.5" width="3" height="7.5"/><rect x="10" y="3" width="3" height="10"/><rect x="15" y="0" width="3" height="13"/><path d="M30 4.5a10 10 0 0 1 13 0l-1.6 1.7a7.6 7.6 0 0 0-9.8 0Zm3.2 3.3a5.4 5.4 0 0 1 6.6 0L36.5 11Z"/><rect x="47" y="0.5" width="20" height="12" rx="3.5" fill="none" stroke="currentColor"/><rect x="49" y="2.5" width="14" height="8" rx="1.5"/><rect x="68" y="4.5" width="2" height="4" rx="1"/></svg></div>
+    <div class="ligne-haut"><span class="marque"><svg class="ic"><use href="#i-marque"/></svg>OpenFront SI</span><span class="frais"><i></i>En direct</span></div>
+    <h1>Machines</h1>
+    <p class="resume"><span>3 en ligne sur 4</span><span>1 occupée</span><span>1 libre</span></p>
+    <button class="recherche"><svg class="ic"><use href="#i-recherche"/></svg>Rechercher</button>
+  </header>
+
+  <div class="contenu">
+    <button class="btn btn-p btn-ajout"><svg class="ic"><use href="#i-ajout-pc"/></svg>Ajouter un ordinateur<svg class="ic fleche"><use href="#i-fleche"/></svg></button>
+
+    <section class="groupe-maj">
+      <div class="haut"><svg class="ic"><use href="#i-maj"/></svg><h3>À mettre à jour · 2</h3></div>
+      <ul>
+        <li><b>Portable Aubin</b> · agent 3.2, mise à jour 3.3 disponible</li>
+        <li><b>PC salon</b> · agent 1.8, agent trop ancien</li>
+      </ul>
+      <button class="btn btn-p"><svg class="ic"><use href="#i-maj"/></svg>Mettre à jour les 2</button>
+    </section>
+
+    <h2 class="titre-section">Toutes</h2>
+    <section class="bloc">
+      <article class="machine">
+        <div class="haut"><svg class="ic f-brique"><use href="#i-horsligne"/></svg><div class="ident"><div class="nom">PC salon</div><div class="etat">Hors ligne <span>· vue il y a 26 h</span></div></div>
+          <span class="inter-zone"><button class="inter" role="switch" aria-checked="false" aria-label="Pause de PC salon" disabled></button>Pause</span></div>
+        <p class="spec">i5-10400F · 6 cœurs · 16 Go · RTX 3060 · moteur absent, installation interrompue à « Collecting torch »</p>
+      </article>
+      <article class="machine">
+        <div class="haut"><svg class="ic f-ocre"><use href="#i-pause"/></svg><div class="ident"><div class="nom">Portable Aubin</div><div class="etat">En pause <span>· depuis 14:02</span></div></div>
+          <span class="inter-zone"><button class="inter" role="switch" aria-checked="true" aria-label="Pause de Portable Aubin"></button>Pause</span></div>
+        <p class="spec">Ryzen 7 5800U · 8 cœurs · 16 Go</p>
+      </article>
+      <article class="machine">
+        <div class="haut"><svg class="ic f-vert"><use href="#i-actif"/></svg><div class="ident"><div class="nom">MSI</div><div class="etat">Occupée <span>· Entraînement PPO it5</span></div></div>
+          <span class="inter-zone"><button class="inter" role="switch" aria-checked="false" aria-label="Pause de MSI, demande une confirmation"></button>Pause</span></div>
+        <div class="jauge"><span>Processeur</span><span class="barre-j"><i style="width:71%"></i></span><span>71 %</span></div>
+        <div class="jauge"><span>GPU</span><span class="barre-j"><i style="width:88%"></i></span><span>88 %</span></div>
+        <div class="jauge"><span>Mémoire</span><span class="barre-j"><i style="width:70.6%"></i></span><span>22,6/32 Go</span></div>
+      </article>
+      <article class="machine">
+        <div class="haut"><svg class="ic f-encre"><use href="#i-libre"/></svg><div class="ident"><div class="nom">cloud-ovh-1</div><div class="etat">Libre <span>· aucune tâche compatible</span></div></div>
+          <span class="inter-zone"><button class="inter" role="switch" aria-checked="false" aria-label="Pause de cloud-ovh-1"></button>Pause</span></div>
+        <div class="jauge"><span>Processeur</span><span class="barre-j"><i style="width:12%"></i></span><span>12 %</span></div>
+      </article>
+    </section>
+    <div class="bloc file">
+      <button class="ligne"><svg class="ic" style="color:var(--texte-2)"><use href="#i-annuler"/></svg><span class="corps"><span class="nom">Révoquées</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+    </div>
+  </div>
+  <nav class="onglets" aria-label="Sections" data-onglets="machines"></nav>
+</main>
+
+<!-- =================== ACCUEIL PC =================== -->
+<div class="ecran pc" id="e-pc" hidden>
+  <nav class="rail" aria-label="Navigation">
+    <span class="marque"><svg class="ic"><use href="#i-marque"/></svg>OpenFront SI</span>
+    <button class="creer-pc"><svg class="ic" style="stroke-width:3.4"><use href="#i-creer"/></svg>Créer<kbd>N</kbd></button>
+    <div class="rech"><svg class="ic" style="width:20px;height:20px"><use href="#i-recherche"/></svg>Rechercher<kbd>Ctrl K</kbd></div>
+    <a href="#" aria-current="page"><svg class="ic"><use href="#i-accueil"/></svg>Accueil<span class="compte">3</span></a>
+    <a href="#"><svg class="ic"><use href="#i-taches"/></svg>Tâches</a>
+    <a href="#"><svg class="ic"><use href="#i-machines"/></svg>Machines</a>
+    <a href="#"><svg class="ic"><use href="#i-resultats"/></svg>Résultats</a>
+    <div class="sep">Plus</div>
+    <div class="n2">
+      <a href="#"><svg class="ic"><use href="#i-versions"/></svg>Versions du code</a>
+      <a href="#"><svg class="ic"><use href="#i-pilote"/></svg>Pilotage automatique</a>
+      <a href="#"><svg class="ic"><use href="#i-journal"/></svg>Journaux</a>
+      <a href="#"><svg class="ic"><use href="#i-stockage"/></svg>Stockage et publication</a>
+      <a href="#"><svg class="ic"><use href="#i-cle"/></svg>Accès et jetons</a>
+      <a href="#"><svg class="ic"><use href="#i-diag"/></svg>Diagnostics</a>
+      <a href="#"><svg class="ic"><use href="#i-atelier"/></svg>Atelier</a>
+      <a href="#"><svg class="ic"><use href="#i-pref"/></svg>Préférences</a>
+    </div>
+  </nav>
+
+  <section class="liste">
+    <header class="aplat verdict">
+      <div class="ligne-haut"><span class="frais"><i></i>En direct</span><span class="faible" style="font-weight:700">jeu. 17 déc., 18:10</span></div>
+      <h1><span class="num">3</span><span class="mot">à traiter</span></h1>
+    </header>
+
+    <section class="bloc" style="margin-top:12px">
+      <article class="atraiter">
+        <div class="tete"><svg class="ic f-brique"><use href="#i-echec"/></svg><div>
+          <h2>Éval it5 carte Monde</h2>
+          <p class="meta"><span class="etat-mot" style="color:var(--texte)">Échouée</span> · 3 tentatives sur 3<br>cloud-ovh-1 · il y a 30 min</p>
+          <p class="cause">Moteur introuvable : node a quitté avec le code 1 (tsconfig)</p>
+          <div class="actions"><button class="btn btn-p"><svg class="ic"><use href="#i-relancer"/></svg>Relancer</button><button class="btn btn-s">Autres actions</button></div>
+        </div></div>
+      </article>
+      <article class="atraiter">
+        <div class="tete"><svg class="ic f-brique"><use href="#i-horsligne"/></svg><div>
+          <h2>PC salon</h2>
+          <p class="meta"><span class="etat-mot" style="color:var(--texte)">Hors ligne</span> · vue il y a 26 h<br>Moteur absent</p>
+          <div class="actions"><button class="btn btn-p"><svg class="ic"><use href="#i-machines"/></svg>Voir la machine</button><button class="btn btn-s">Autres actions</button></div>
+        </div></div>
+      </article>
+      <article class="atraiter">
+        <div class="tete"><svg class="ic f-ocre"><use href="#i-version"/></svg><div>
+          <h2>Version <span class="mono">ea67dc90</span></h2>
+          <p class="meta"><span class="etat-mot" style="color:var(--texte)">À approuver</span> · en essai sur 1 machine</p>
+          <div class="actions"><button class="glisser" aria-label="Approuver la version ea67dc90"><span class="bouton-glisse"><svg class="ic"><use href="#i-valider"/></svg></span>Glisser pour approuver<span class="chevrons"><svg class="ic"><use href="#i-chev"/></svg><svg class="ic"><use href="#i-chev"/></svg><svg class="ic"><use href="#i-chev"/></svg></span></button><button class="btn btn-s btn-plus" aria-label="Autres actions"><svg class="ic"><use href="#i-points"/></svg></button></div>
+        </div></div>
+      </article>
+    </section>
+
+    <h2 class="titre-section">En cours</h2>
+    <article class="aplat vert vedette choisie" style="box-shadow:inset 0 0 0 3px var(--texte)">
+      <div class="tete"><svg class="ic"><use href="#i-actif"/></svg><h3>Entraînement PPO it5</h3><svg class="ic" style="width:22px;height:22px"><use href="#i-chev"/></svg></div>
+      <p class="meta faible">En cours · MSI · fin vers 18:47</p>
+      <div class="progression"><span class="num gros">71 %</span><span class="droite faible"><b style="color:var(--sur-aplat)">212/300</b></span></div>
+    </article>
+    <div class="bloc file"><button class="ligne"><svg class="ic"><use href="#i-file"/></svg><span class="corps"><span class="nom">3 en file</span><span class="sous" style="display:block">Éval it5 lot 1, 2, 3 · attendent le moteur réparé</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button></div>
+
+    <h2 class="titre-section">Machines</h2>
+    <section class="bloc">
+      <button class="ligne"><svg class="ic f-brique"><use href="#i-horsligne"/></svg><span class="corps"><span class="nom">PC salon</span><span class="sous" style="display:block"><b style="color:var(--texte)">Hors ligne</b> · vue il y a 26 h</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-ocre"><use href="#i-pause"/></svg><span class="corps"><span class="nom">Portable Aubin</span><span class="sous" style="display:block"><b style="color:var(--texte)">En pause</b> · depuis 14:02</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-vert"><use href="#i-actif"/></svg><span class="corps"><span class="nom">MSI</span><span class="sous" style="display:block"><b style="color:var(--texte)">Occupée</b> · Entraînement PPO it5</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      <button class="ligne"><svg class="ic f-encre"><use href="#i-libre"/></svg><span class="corps"><span class="nom">cloud-ovh-1</span><span class="sous" style="display:block"><b style="color:var(--texte)">Libre</b> · aucune tâche compatible</span></span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+    </section>
+  </section>
+
+  <section class="detail" aria-label="Détail">
+    <header class="aplat vert">
+      <div class="haut">
+        <span class="etiquette-etat"><svg class="ic"><use href="#i-actif"/></svg>En cours</span>
+        <span class="faible" style="font-weight:700;font-size:15px">Tâches › Entraînement</span>
+      </div>
+      <h2>Entraînement PPO it5</h2>
+      <p class="sous faible">MSI · démarré à 16:40, il y a 1 h 30</p>
+      <div class="chiffre">
+        <span class="num">71 %</span>
+        <span class="droite faible">fin estimée<b style="color:var(--sur-aplat)">vers 18:47</b></span>
+      </div>
+      <svg class="territoire" data-territoire data-fait="212" data-total="300" data-cols="50" role="img" aria-label="212 mises à jour sur 300"></svg>
+      <div class="chiffres-ligne"><span class="faible"><b style="color:var(--sur-aplat)">212</b>/300 mises à jour</span><span class="faible">Taux de victoire <b style="color:var(--sur-aplat)">0,59</b></span></div>
+      <div class="rapides">
+        <button class="rapide"><span class="rond"><svg class="ic"><use href="#i-suspendre"/></svg></span>Suspendre</button>
+        <button class="rapide contour"><span class="rond"><svg class="ic"><use href="#i-annuler"/></svg></span>Annuler</button>
+        <button class="rapide contour"><span class="rond"><svg class="ic"><use href="#i-journal"/></svg></span>Journal</button>
+      </div>
+    </header>
+
+    <div class="segments" role="tablist">
+      <button role="tab" aria-selected="true">Résumé</button><button role="tab">Métriques</button><button role="tab">Journal</button><button role="tab">Configuration</button>
+    </div>
+
+    <section class="bloc courbe-bloc">
+      <div class="tete"><h3>Taux de victoire</h3><span class="val"><span class="num">0,59</span>meilleur 0,62</span></div>
+      <svg class="courbe" id="courbe" viewBox="0 0 520 170" role="img" aria-label="Taux de victoire actuel 0,59 après 212 mises à jour, meilleur 0,62"></svg>
+    </section>
+
+    <div class="deux">
+      <section class="bloc"><h3>Perte</h3><span class="num grand">0,33</span></section>
+      <section class="bloc machine">
+        <h3 style="margin-bottom:8px">MSI</h3>
+        <div class="jauge"><span>Processeur</span><span class="barre-j"><i style="width:71%"></i></span><span>71 %</span></div>
+        <div class="jauge"><span>GPU</span><span class="barre-j"><i style="width:88%"></i></span><span>88 %</span></div>
+        <div class="jauge"><span>Mémoire</span><span class="barre-j"><i style="width:70.6%"></i></span><span>22,6/32 Go</span></div>
+        <div class="jauge"><span>VRAM</span><span class="barre-j"><i style="width:65.8%"></i></span><span>7,9/12 Go</span></div>
+      </section>
+    </div>
+  </section>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

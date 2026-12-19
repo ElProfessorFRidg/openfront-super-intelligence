@@ -54,7 +54,7 @@ class Cluster:
         threading.Thread(target=self.srv.serve_forever, daemon=True).start(); threading.Thread(target=self.app.sweeper, args=(self.sweep_s,), daemon=True).start()
 
     def stop_coordinator(self):
-        self.app.stop.set(); self.srv.shutdown(); self.srv.server_close(); self.app.store.db.close()
+        self.app.stop.set(); self.srv.shutdown(); self.srv.server_close(); self.app.store.close()
 
     def release(self, repo, status="approved", auto=True):
         bp, man = B.build(repo, "HEAD", self.tmp / "bundles"); man = B.sign_manifest(man, self.sk)

@@ -48,7 +48,22 @@ def _valid_url(v):
 def _valid_key(v): return None if not v or (len(v) == 64 and all(c in "0123456789abcdefABCDEF" for c in v)) else "cle publique Ed25519 : 64 caracteres hexadecimaux"
 
 
-EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True}
+EXPRESS = {"profile": "balanced", "gpu": True, "autostart": "login", "install_exes": True, "install_runtime": True, "start": True, "bundle": ""}   # bundle "" = telecharger (aucune question)
+
+
+def default_autostart():
+    """boot (avant toute ouverture de session : PC verrouille, redemarrage de Windows Update, coupure de courant) quand l'assistant a les droits
+    administrateur ; sinon login (ouverture de session, sans droits)."""
+    try: return "boot" if autostart.is_admin() else "login"
+    except Exception: return "login"
+
+
+def sibling_bundle():
+    """Full Setup : dossier `bundle/` (bundle.json) a cote de l'EXE ou du dossier courant -> (chemin, variante, signe?) ; None sinon."""
+    for base in (pathlib.Path(sys.argv[0] if sys.argv and sys.argv[0] else ".").resolve().parent, pathlib.Path.cwd()):
+        m = core.read_json(base / "bundle" / "bundle.json", None)
+        if isinstance(m, dict) and m.get("product") == "ofsi-bundle": return {"path": str(base / "bundle"), "variant": m.get("variant"), "signed": bool(m.get("signature"))}
+    return None
 
 
 def connection_code(io):
@@ -71,6 +86,10 @@ def connection_code(io):
         except CC.CodeError as e: io.say("  ! " + str(e))
 
 
+def staged_rt_flag(ns, do_rt):
+    return bool(do_rt and not getattr(ns, "bundle", None))
+
+
 def run(home_arg=None, io=None, components=True):
     from distributed.exe import connect, setupx, supervisor, autostart, runtime
     io = io or IO(); say = io.say
@@ -80,8 +99,10 @@ def run(home_arg=None, io=None, components=True):
     if code:          # installation EXPRESS : le code suffit ; une seule confirmation, reglages recommandes (modifiables ensuite dans OFSI-Manager)
         say(f"Code de connexion reconnu : serveur {core.redact_url(code['url'])}, jeton fourni" + (", cle de signature fournie" if code["public_key"] else "") + ".")
         io.answers = {**{"url": code["url"], "token": code["token"], "public_key": code["public_key"], "update_url": code["releases"]}, **io.answers}
-        if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage a l'ouverture de session, runtime complet) ?", True):
-            io.answers = {**EXPRESS, "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32],
+        if io.answers.get("express", None) is not False and io.yes("express", "Installer avec les reglages recommandes (profil equilibre, GPU si compatible, demarrage automatique (avant ouverture de session si administrateur), runtime complet) ?", True):
+            sb = sibling_bundle()
+            if sb: say(f"Paquet complet detecte a cote de l'installateur : {sb['variant']} (installation HORS LIGNE, rien a telecharger pour le runtime).")
+            io.answers = {**EXPRESS, "autostart": default_autostart(), "home": home_arg or str(core.default_home()), "name": (platform.node() or "pc")[:32], **({"bundle": sb["path"]} if sb else {}),
                           "install_exes": bool(code["releases"]), **io.answers}       # sans adresse de releases : cet EXE suffit (il est copie dans le dossier ci-dessous)
     home = core.Home(io.ask("home", "1/8  Dossier d'installation", home_arg or str(core.default_home()))); home.ensure(); cfg = core.read_json(home.config, {}) or {}
     legacy = setupx.detect_v14(home)
@@ -110,7 +131,7 @@ def run(home_arg=None, io=None, components=True):
     upd = io.ask("update_url", "     Adresse des releases/mises a jour (Entree = aucune)", cfg.get("update_url", ""), validate=lambda v: None if not v or v.startswith(("https://", "file://")) else "https:// ou file://")
     profile = io.ask("profile", "5/8  Profil de ressources", cfg.get("profile", "balanced"), choices=tuple(supervisor.PROFILES))
     gpu = io.yes("gpu", "     Utiliser le GPU s'il est compatible ?", (cfg.get("limits") or {}).get("use_gpu", True))
-    mode = io.ask("autostart", "6/8  Demarrage automatique : manual (a la main) / login (ouverture de session) / boot (avant login, droits admin)", "login", choices=("manual", "login", "boot"))
+    mode = io.ask("autostart", "6/8  Demarrage automatique : manual (a la main) / login (ouverture de session) / boot (avant login, droits admin)", default_autostart(), choices=("manual", "login", "boot"))
     do_exes = components and io.yes("install_exes", "7/8  Installer les EXE dans le dossier (mises a jour A/B) ?", True)
     do_rt = components and io.yes("install_runtime", "     Installer le runtime d'entrainement (Python, PyTorch, Node, moteur ; quelques Go) ?", True)
     # ---- ecriture
@@ -125,10 +146,16 @@ def run(home_arg=None, io=None, components=True):
         from distributed.exe import lite
         import argparse
         bundle = io.ask("bundle", "     Dossier de bundle hors ligne (Entree = telecharger / aucun)", "") if do_rt else ""
-        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=None, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt)) if on),
-                                allow_unsigned=False, check=False, dry_run=False, yes=True, json=False, channel=None)
+        bvar, bunsigned = None, False
+        if bundle:                                   # le bundle impose SA variante (cpu / cu132...) ; un Full Setup non signe n'est accepte que s'il est a cote de l'EXE
+            bm = core.read_json(pathlib.Path(bundle) / "bundle.json", None) or {}; bvar = bm.get("variant"); sb = sibling_bundle()
+            if not bm.get("signature") and sb and pathlib.Path(sb["path"]).resolve() == pathlib.Path(bundle).resolve():
+                bunsigned = True; say("     Paquet non signe : integrite verifiee fichier par fichier (SHA-256) ; authenticite = telechargement depuis GitHub (artefact de la CI).")
+        staged_rt = do_rt and not bundle             # sans paquet complet : runtime installe plus bas, CPU d'abord puis GPU (PC operationnel en quelques minutes)
+        ns = argparse.Namespace(home=str(home.root), url=upd, public_key=pub, source=None, bundle=bundle or None, variant=bvar, components=",".join(c for c, on in (("exes", do_exes), ("runtime", do_rt and not staged_rt)) if on),
+                                allow_unsigned=bunsigned, check=False, dry_run=False, yes=True, json=False, channel=None)
         say("     Installation (peut durer plusieurs minutes ; telechargements reprenables)...")
-        rc = lite.run(ns)
+        rc = lite.run(ns) if ns.components else core.EXIT_OK
         if rc != core.EXIT_OK: say("     ! Installation incomplete : voir le message ci-dessus ; relancer l'assistant reprend ou elle s'est arretee.")
     if not (ns and do_exes):
         try:
@@ -138,9 +165,17 @@ def run(home_arg=None, io=None, components=True):
     if mode != "manual":
         a = autostart.apply(home, mode, False, True); say("     Demarrage automatique : " + ("OK (" + mode + ")" if a["ok"] else "NON applique - " + a["error"]))
     # ---- demarrage + verification
-    if io.yes("start", "Demarrer le worker maintenant ?", True):
-        st = supervisor.start_background(home); say("     " + ("Worker demarre." if st["ok"] else "Echec du demarrage : " + st.get("error", "?")))
-        if st["ok"]: _watch_enroll(home, say, timeout=(5 if io.scripted else 60))
+    want_start = io.yes("start", "Demarrer le worker maintenant ?", True); started = {"ok": False}
+    def _start(_r=None):
+        if want_start and not supervisor.status(home)["running"]:
+            st = supervisor.start_background(home); started["ok"] = st["ok"]; say("     " + ("Worker demarre." if st["ok"] else "Echec du demarrage : " + st.get("error", "?")))
+            if st["ok"]: _watch_enroll(home, say, timeout=(5 if io.scripted else 60))
+    if ns is not None and getattr(ns, "components", None) is not None and staged_rt_flag(ns, do_rt):
+        def _upgrade(_r):
+            if want_start: supervisor.stop_for_restart(home); st = supervisor.start_background(home); say("     " + ("Worker redemarre sur le GPU." if st["ok"] else "Redemarrage impossible : " + st.get("error", "?")))
+        try: setupx.install_runtime(home, on_ready=_start, on_upgrade=_upgrade, detach_gpu=True)
+        except Exception as e: say(f"     ! Runtime : {e} (relancez OFSI-Setup pour reprendre)")
+    _start()
     say("\nTermine. Suivi : OFSI-Manager (gui) / `status` / `logs -f`. Changer un reglage : relancer cet assistant.")
     return core.EXIT_OK
 

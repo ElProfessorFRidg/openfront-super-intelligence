@@ -1,7 +1,7 @@
 # Coordinateur de calcul distribué OFSI — mode d'emploi
 
-Pour les futures sessions Claude et pour le propriétaire. Ce document décrit le code tel qu'il est sur la branche `dash-visuel-20261207`
-(base : `claude/keen-euler-5j6ch0`, commit 2900548). Les routes et les paramètres sont tirés du code (`distributed/coordinator/server.py`,
+Pour les futures sessions Claude et pour le propriétaire. Ce document décrit le code tel qu'il est sur la branche `dash-visuel-v2`
+(base : `origin/plan/worker-manager-v2`, commit eff87f2, PR n°5 — le code de la production, console à distance comprise). Les routes et les paramètres sont tirés du code (`distributed/coordinator/server.py`,
 `distributed/coordinator/ext_*.py`, `distributed/worker/runners.py`). En cas de doute, le code fait foi.
 
 > **Aucun secret dans ce document.** Les jetons (`OFSI_ADMIN_TOKEN`, `OFSI_READ_TOKEN`), la clé publique de vérification (`OFSI_SIGNING_PUBKEY`)
@@ -34,7 +34,7 @@ Documents voisins : [`distributed/README.md`](../distributed/README.md) (concept
 | notion | ce qu'il faut savoir |
 |---|---|
 | **Coordinateur** | `python -m distributed.coordinator.server` ; état complet dans `/data/coordinator.sqlite3` (tables `workers`, `enroll`, `versions`, `experiments`, `tasks`, `artifacts`, `events`, `results`, `metrics`, `champions`, `publish`, `decisions`, `private_refs`, `kv`, plus les tables des extensions). Il ne calcule rien. Toutes les mutations passent par une transaction sous un verrou : un redémarrage reprend l'état exact. |
-| **Workers** | `distributed/worker/worker.py` (version d'agent `AGENT_VERSION`, actuellement **1.8**). Chaque machine a son propre jeton `wkr_…`, obtenu par enrôlement avec un jeton `enr_…`, révocable seul. Le worker tire les tâches (claim), exécute le script du projet dans `versions/<id>/`, envoie un heartbeat (progression, métriques, checkpoint, état matériel `live`) puis le résultat (`complete`), mis en boîte d'envoi persistante tant qu'il n'est pas accepté. |
+| **Workers** | `distributed/worker/worker.py` (version d'agent `AGENT_VERSION`, actuellement **2.9**). Chaque machine a son propre jeton `wkr_…`, obtenu par enrôlement avec un jeton `enr_…`, révocable seul. Le worker tire les tâches (claim), exécute le script du projet dans `versions/<id>/`, envoie un heartbeat (progression, métriques, checkpoint, état matériel `live`) puis le résultat (`complete`), mis en boîte d'envoi persistante tant qu'il n'est pas accepté. |
 | **Versions signées** | Une version = `git archive` d'un commit (code seulement) + manifeste signé Ed25519. Le worker vérifie la signature avec la clé publique de sa config, puis le SHA-256 du bundle. Un VPS compromis ne peut donc pas faire exécuter de code non signé. Le manifeste porte des **empreintes de compatibilité** (`engine`, `adapter`, `actions`, `obs`, `model`, `reward`, `training`, `eval`, `deps`). |
 | **Artefacts adressés par contenu** | Checkpoints, jeux de données, évaluations, traces : identifiés par leur SHA-256, vérifiés à l'écriture (`PUT /api/v1/artifacts/<sha>`) et à la lecture, immuables. Quota (`OFSI_ARTIFACT_QUOTA_GB`) + marge de disque libre (`OFSI_MIN_FREE_DISK_GB`) ; ramasse-miettes qui ne supprime jamais un artefact épinglé, champion, checkpoint de reprise, référencé par une tâche non terminée ou par un résultat réussi. |
 | **Baux** | Une tâche attribuée a un bail de 120 s renouvelé par chaque heartbeat. Bail expiré (PC éteint, coupure) → la tâche repart en file (`ready`) depuis son **dernier checkpoint confirmé** ; marge de 2 essais de plus que `max_attempts` pour les coupures réseau. |
@@ -47,13 +47,13 @@ Documents voisins : [`distributed/README.md`](../distributed/README.md) (concept
 Variables autorisées dans `env` d'une tâche (liste blanche `distributed/common/protocol.py`, `TASK_ENV`) :
 `OFSI_OBS` (v2|v3), `OFSI_REWARD` (linear|log), `OFSI_N_PLAYERS`, `OFSI_AGG` (0|1), `OFSI_FRACS` (v1|fine), `OFSI_SPAWNFEAT` (legacy|share).
 Elles ne sont **jamais héritées de la machine** (le worker les retire de son environnement) ; elles sont héritées du modèle source quand
-`init_from` désigne une tâche. Avant de lancer un `ppo_train` depuis un checkpoint (init ou reprise), le worker (agent ≥ 1.8) lit l'`arch` du
+`init_from` désigne une tâche. Avant de lancer un `ppo_train` depuis un checkpoint (init ou reprise), le worker (agent ≥ 2.9) lit l'`arch` du
 checkpoint et refuse avec la classe **`config`** (aucun nouvel essai) si le profil ne correspond pas.
 
 **Une tâche partant d'it2b ou d'it3 doit porter `"env": {"OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share"}`.**
 
-Un agent < 1.8 refuse `OFSI_FRACS`/`OFSI_SPAWNFEAT` (« variable d'environnement refusee », classe `env`) : publier d'abord une version contenant
-l'agent 1.8 et laisser la mise à jour automatique des workers s'appliquer (page Machines → « Mises à jour du worker ») avant de soumettre ces tâches.
+Un agent < 2.9 refuse `OFSI_FRACS`/`OFSI_SPAWNFEAT` (« variable d'environnement refusee », classe `env`) : publier d'abord une version contenant
+l'agent 2.9 et laisser la mise à jour automatique des workers s'appliquer (page Machines → « Mises à jour du worker ») avant de soumettre ces tâches.
 
 ---
 
@@ -221,6 +221,12 @@ GET = rôle lecture ou admin ; POST = admin (vérifié par le serveur avant l'ap
 | GET | `/x/registry`, `/x/registry/entry`, `/x/registry/lineage`, `/x/registry/actions` ; POST `/x/registry/status` | ext_registry | registre immuable des modèles et lignage |
 | GET | `/x/reports/league`, `/x/reports/pareto`, `/x/reports/checkpoints`, `/x/reports/strata/<exp>/<clé>`, `/x/reports/comparison/<exp>/<clé>` | ext_reports | ligue, Pareto, rapports |
 | GET | `/x/strategy` ; POST `/x/strategy/validate`, `/x/strategy/(plan|confirm|micro)` | ext_strategy | Strategy Studio |
+| GET | `/x/rcmd/<pc>` | ext_rcmd | console à distance d'un PC : `{worker, name, online, agent, supported (agent ≥ 2.7), enabled, locked, kinds, remote_enable_available, pending, history}` (20 dernières commandes, la plus récente en tête) |
+| POST | `/x/rcmd/<pc>` | ext_rcmd | `{"kind": powershell|cmd|sh|python, "code" (≤ 20 000 car.), "timeout" (1–900 s, 120)}` : commande mise en file, livrée au prochain contact du PC |
+| POST | `/x/rcmd/<pc>/enable` | ext_rcmd | `{"on": true, "pin": "<code>"}` active la console depuis l'interface (§8 bis) ; `{"on": false}` désactive (toujours permis) |
+| GET/POST | `/x/perf/<pc>` ; POST `/x/perf/<pc>/cancel` | ext_perf | mode et performances choisis depuis le tableau de bord (`profile`, `slots`, `max_cores`, `max_ram_gb`, `use_gpu`, `max_task_hours`, `night_hours`…), appliqués par le PC (agent ≥ 2.5) |
+| GET | `/x/runtime/<pc>` ; POST `/x/runtime/<pc>/install`, `/x/runtime/<pc>/cancel` | ext_runtime | statut système réel et installation / réparation à distance du runtime (`{"variant", "repair"}`) |
+| POST | `/worker/rcmd/result`, `/worker/runtime/progress`, `/worker/runtime/result`, `/worker/runtime/system` | ext_rcmd, ext_runtime | routes réservées aux workers |
 | POST | `/worker/agent/report`, `/worker/diag/result`, `/worker/live/frame` | ext_agent, ext_diag, ext_live | routes réservées aux workers |
 
 Le détail des paramètres de chaque extension est dans la docstring en tête de son module.
@@ -337,11 +343,45 @@ avec repli en sondage, palette de commandes (`Ctrl K`), raccourcis `g` + lettre.
 | Machines | **vue d'ensemble** (en ligne / hors ligne depuis, GPU et VRAM, charge, tâche, quarantaine, échecs 24 h), cartes détaillées, mises à jour du worker ; tiroir avec l'historique matériel |
 | Journaux, Versions, Pilotage, Diagnostics, Administration, Comparateur, Parties, Modèles, Données, pages d'extension | inchangés |
 
+### 8 bis. Console à distance (Machines → menu « ⋯ » d'un PC → Console à distance…)
+
+Envoie une commande PowerShell, cmd, sh ou Python du runtime à **un** PC et en affiche la sortie. Code : `coordinator/ext_rcmd.py` (serveur),
+`worker/remote_cmd.py` (PC), `web/js/pages/machines.js` (`consoleDialog`).
+
+- **Désactivée par défaut.** Le PC doit l'autoriser : sur le PC, `OFSI-Setup remote-commands on` (`worker.json` → `"allow_remote_commands": true`).
+- **Activation depuis l'interface** (agent ≥ 2.8) : possible seulement si la production l'autorise, avec deux variables Coolify de l'application :
+  l'interrupteur `OFSI_RCMD_ENABLE=1` et un code secret `OFSI_RCMD_PIN` (≥ 8 caractères ; ne jamais l'écrire ailleurs que dans Coolify).
+  Le formulaire « Activer » demande ce code ; 5 codes faux en 15 min bloquent l'activation ; chaque essai refusé lève une intervention.
+  L'activation est appliquée au prochain contact du PC (~20 s). **Désactiver** est toujours permis.
+- **Verrou local** : `OFSI-Setup remote-commands never` sur le PC interdit toute activation à distance, même avec le bon code (prioritaire).
+- Exécution avec les droits du compte qui fait tourner le worker, durée bornée (`timeout`), sortie tronquée à 64 Kio. Chaque envoi et chaque résultat
+  créent un événement (`remote_command_sent` avec le texte exact, `remote_command_result`) : tout est tracé. Commande non livrée en 30 min → `expired`.
+- **Boutons de copie** (historique) : sur chaque commande, « Copier la commande », « Copier le résultat » (désactivé tant qu'il n'y a pas de sortie) et
+  « Copier les deux » ; au-dessus de l'historique, « Copier tout l'historique » (ordre chronologique). « Copier les deux » produit un bloc texte :
+
+  ```
+  === Commande rc_… ===
+  Horodatage : 07/12/2026 12:41:26 (envoi) · fin 07/12/2026 12:41:28
+  PC : PC-RTX5060 (w_…)
+  Type : PowerShell
+  Code de sortie : 0 · durée 1.4 s
+  Statut : done
+  --- Commande ---
+  Get-Process | Select -First 3
+  --- Sortie ---
+  …
+  ```
+
+  La copie utilise `navigator.clipboard.writeText` dans le gestionnaire de clic ; si le navigateur refuse, repli par sélection de texte
+  (`execCommand('copy')`, sinon le texte est affiché sélectionné pour `Ctrl C`). Le bouton affiche « Copié » (ou « Sélectionné : Ctrl C »).
+
 ---
 
 ## 9. Déploiement (Coolify)
 
-- Application `ofsi-coordinator` du projet *OpenFront SI*, construite depuis la branche **`claude/keen-euler-5j6ch0`** avec `distributed/deploy/Dockerfile`
+- Application `ofsi-coordinator` du projet *OpenFront SI*, construite depuis la branche configurée dans Coolify avec `distributed/deploy/Dockerfile`.
+  **Au 7 décembre 2026, la production exécute le code de `plan/worker-manager-v2` (PR n°5, console à distance `ext_rcmd.py`)** : déployer une branche
+  qui ne contient pas ce code retirerait des fonctions de la production. Vérifier la branche suivie et `git merge-base --is-ancestor` avant tout redéploiement
   (`python -m distributed.coordinator.server`, port 8787, `/data` persistant, santé `GET /healthz`). Limites : 512 Mo de RAM, 1 CPU.
 - Variables : `OFSI_ADMIN_TOKEN`, `OFSI_READ_TOKEN`, `OFSI_SIGNING_PUBKEY`, `OFSI_ARTIFACT_QUOTA_GB`, `OFSI_MAX_ARTIFACT_MB`, `OFSI_MIN_FREE_DISK_GB`,
   facultatives `OFSI_PUBLIC_URL`, `OFSI_RELEASES_URL`, `OFSI_TRUSTED_PROXIES`, `OFSI_GITHUB_REMOTE`/`OFSI_GITHUB_BRANCH`/`OFSI_GITHUB_TOKEN`, `OFSI_PRIVATE_BACKEND`.
@@ -361,7 +401,7 @@ avec repli en sondage, palette de commandes (`Ctrl K`), raccourcis `g` + lettre.
 | machine `INACTIVE : aucune version approuvee` ou `moteur absent` | pas de version approuvée compatible, ou runtime incomplet | publier/approuver une version ; réinstaller le runtime (`./ofsi.sh setup`, distribution portable) |
 | machine en **quarantaine** | ≥ 3 échecs de classe machine dans l'heure | lire les échecs 24 h (page Machines) ; corriger (disque, pilote GPU, runtime) ; la quarantaine expire seule |
 | tâche `failed` classe **config** | profil `env` incompatible avec le checkpoint (ex. it2b sans `OFSI_FRACS=fine`) | corriger `env` (§1) puis **relancer une copie** ; ne pas « reprendre » à l'identique |
-| `variable d'environnement refusee : OFSI_FRACS` (classe env) | worker en agent < 1.8 | publier une version avec l'agent 1.8, attendre la mise à jour automatique (page Machines), puis relancer |
+| `variable d'environnement refusee : OFSI_FRACS` (classe env) | worker en agent < 2.9 | publier une version avec l'agent 2.9, attendre la mise à jour automatique (page Machines), puis relancer |
 | tâche `blocked` : `init_from inconnue` / `modele source … pas disponible` / `profil different du modele source` | dépendance absente ou en échec, ou profil contradictoire | corriger la source ou `task-ctl <id> init_from '{"sha": …}'`, puis `task-ctl <id> resume` |
 | tâche `waiting` : `attend le modele de …` | normal : attend le checkpoint final de la source | rien, ou `fallback` explicite |
 | `lease_expired` à répétition | PC éteint, veille, coupure réseau | vérifier le PC ; la tâche reprend depuis le dernier checkpoint |
@@ -384,7 +424,7 @@ Acquitter une intervention traitée : `ofsi_dist.py ack <seq>` ou le bouton de l
 ```bash
 nice -n 19 python3 -m unittest distributed.tests.test_units distributed.tests.test_coordinator03 distributed.tests.test_ckpt_profile distributed.tests.test_training_view
 nice -n 19 python3 -m unittest distributed.tests.test_infra          # coordinateur HTTP + 3 workers réels, ~8 min sur une machine chargée
-NODE_PATH=$(npm root -g) nice -n 19 python3 -m unittest distributed.tests.test_ui_browser   # navigateur réel (Playwright)
+NODE_PATH=$(npm root -g) nice -n 19 python3 -m unittest distributed.tests.test_ui_browser distributed.tests.test_rcmd_copy_browser   # navigateur réel (Playwright)
 ```
 
 Le moteur réel (`test_engine`) et `deploy/selfcheck.py` sont décrits dans `distributed/VALIDATION.md`.

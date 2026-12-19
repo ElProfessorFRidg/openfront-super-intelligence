@@ -37,7 +37,14 @@ CREATE INDEX IF NOT EXISTS decisions_t ON decisions(t);
 CREATE TABLE IF NOT EXISTS private_refs(sha TEXT NOT NULL, backend TEXT NOT NULL, locator TEXT, state TEXT NOT NULL DEFAULT 'local', size INTEGER, t REAL, verified_t REAL,
   manifest TEXT DEFAULT '{}', error TEXT, PRIMARY KEY(sha, backend));
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS games_min(worker_id TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(worker_id, minute));
+CREATE TABLE IF NOT EXISTS games_lease(lease_id TEXT PRIMARY KEY, worker_id TEXT NOT NULL, task_id TEXT, done INTEGER NOT NULL DEFAULT 0, total INTEGER,
+  running INTEGER NOT NULL DEFAULT 0, t REAL NOT NULL, t_game REAL);
+CREATE TABLE IF NOT EXISTS lease_meta(lease_id TEXT PRIMARY KEY, task_id TEXT, worker_id TEXT, t_claim REAL, claim TEXT, t_result REAL, result TEXT);
+CREATE INDEX IF NOT EXISTS lease_meta_task ON lease_meta(task_id);
 """
+# lease_meta : tracabilite des baux (instances.py, STR-121). games_min / games_lease : comptes de parties terminees par minute et par bail (ext_gph.py, debit en direct) ; tables NOUVELLES, ignorees par un
+# coordinateur plus ancien (retour arriere sans migration inverse).
 MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("tasks", "placement", "TEXT NOT NULL DEFAULT '{}'"),
               ("tasks", "description", "TEXT NOT NULL DEFAULT ''"),
@@ -48,13 +55,24 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
               ("publish", "verdict", "TEXT NOT NULL DEFAULT ''"),
               ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL"),
-              ("results", "digest", "TEXT NOT NULL DEFAULT ''")]          # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
+              ("results", "digest", "TEXT NOT NULL DEFAULT ''"),               # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
+              ("tasks", "device_mode", "TEXT NOT NULL DEFAULT ''"),          # mode de calcul par tache ('' = historique, derive de req.gpu / params.device)
+              ("tasks", "device_used", "TEXT NOT NULL DEFAULT ''")]          # peripherique REELLEMENT vu par le processus de la tache (heartbeat / resultat)
 J = json.dumps
 def L(s, default=None):
     if s is None: return default
     try: return json.loads(s)
     except (TypeError, ValueError): return default
 def hash_token(t): return hashlib.sha256(("ofsi-dist:" + t).encode()).hexdigest()
+def dur_fr(sec):
+    """Duree lisible pour l'affichage (texte envoye a l'interface) : 45 s, 16 min, 2 h 05, 3 j."""
+    try: n = int(round(float(sec)))
+    except (TypeError, ValueError): return "?"
+    n = max(n, 0)
+    if n < 60: return f"{n} s"
+    if n < 3600: return f"{round(n / 60)} min" if n < 3570 else "1 h"
+    if n < 86400: h, m = divmod(round(n / 60), 60); return f"{h} h {m:02d}" if m else f"{h} h"
+    return f"{n // 86400} j" + (f" {n % 86400 // 3600} h" if n % 86400 // 3600 else "")
 
 
 class Store:
@@ -85,6 +103,11 @@ class Store:
         snap = self.dir / "snapshots"; snap.mkdir(exist_ok=True); dst = snap / time.strftime("pre_migration_%Y%m%d_%H%M%S.sqlite3")
         if dst.exists(): dst = snap / (dst.stem + "_" + secrets.token_hex(2) + ".sqlite3")
         self.db.execute(f"VACUUM INTO '{dst}'"); return {"file": str(dst), "pending": pend}
+
+    def close(self):
+        """Ferme la base SOUS le verrou des requetes : fermer une connexion sqlite pendant qu'un autre thread l'utilise fait planter Python
+        (erreur de segmentation, observee en CI quand un test fermait la base pendant qu'un thread du serveur repondait encore)."""
+        with self.lock: self.db.close()
 
     # ---------- transactions ----------
     def tx(self):
@@ -297,7 +320,7 @@ class Store:
             with self.tx() as db: db.execute("DELETE FROM artifacts WHERE sha=?", (a["sha"],)); self.event(db, "artifact_gc", sha=a["sha"], size=a["size"])
             freed += a["size"]
         if held and freed < target:
-            with self.tx() as db: self.event(db, "gc_blocked_private", "warning", attention=True, held=held, why="artefacts non references conserves : pas encore verifies dans le stockage prive")
+            with self.tx() as db: self.event(db, "gc_blocked_private", "warning", attention=True, held=held, why="artefacts non référencés conservés : pas encore vérifiés dans le stockage privé")
         return freed
 
     # ---------- rapports PRIVES (version complete, non expurgee, jamais envoyee a GitHub) ----------
