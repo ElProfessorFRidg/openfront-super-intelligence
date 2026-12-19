@@ -2069,3 +2069,5 @@ Références : [Démarrage Windows personnel et commun](https://support.microsof
 **Test reproductible :** sur 2 shards, `--epochs 12 --patience 1` avec une validation qui ne s'améliore plus : run complet, puis relance identique avec `--resume` ; attendu après correctif : aucun nouvel `ckpt_e*`, poids de `ckpt_latest.pt` identiques. Avant correctif : un `ckpt_e(e+1).pt` en plus. Second cas : retirer un shard entre deux lancements, attendu REFUS de reprise.
 
 **Critère :** technique, aucun seuil de performance. **Limites :** je n'ai pas exécuté ce test ; je ne sais pas à quelle époque en est it5 (`reports/it5/bc_it5.log` n'est pas publié) ; la cause des redémarrages du conteneur n'est pas établie.
+
+**Correction STR-140 (même contrôle, 19:0x UTC) :** la parenthèse « it4 s'était arrêté avant 12 selon la même recette » n'est pas vérifiée : je n'ai trouvé au journal ni le nombre d'époques ni l'arrêt anticipé du BC d'it4. Le risque décrit vaut dès que la patience arrête le run avant 12 époques, sans présumer que ce soit le cas.
