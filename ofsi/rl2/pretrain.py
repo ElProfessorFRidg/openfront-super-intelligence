@@ -77,7 +77,16 @@ def load_shards(pattern, oversample=(), outcome_unknown=(), verbose=True):
     eps = [s["ep"] for s in shards]; dup = check_episode_ids(paths, eps)
     if dup and verbose:
         for p, q in dup: print(f"ATTENTION : {p} est le MEME fichier que {q} (lien/doublon) : ses lignes sont dupliquees en entrainement ET en validation (validation gonflee) ; preferer --oversample", flush=True)
-    D = {k: np.concatenate([s[k] for s in shards]) for k in keys}
+    # Remplissage d'un tableau pre-alloue par champ : resultat IDENTIQUE a np.concatenate (meme ordre, meme dtype), sans le pic memoire x2
+    # (la liste des morceaux + la copie concatenee) qui depassait la RAM sur les gros agregats (it5, 19/12).
+    lens = [len(s["ep"]) for s in shards]; N = sum(lens); D = {}
+    for k in keys:
+        a0 = shards[0][k]; out = np.empty((N,) + a0.shape[1:], a0.dtype); o = 0
+        for s, n in zip(shards, lens):
+            a = s[k]
+            if a.dtype != out.dtype or a.shape[1:] != out.shape[1:]: out = None; break   # forme/dtype heterogene : repli exact sur np.concatenate
+            out[o:o + n] = a; o += n; del a
+        D[k] = out if out is not None else np.concatenate([s[k] for s in shards])
     ou, ros, rsh = [], [], []
     for i, (p, s) in enumerate(zip(paths, shards)):
         n = len(s["ep"])
