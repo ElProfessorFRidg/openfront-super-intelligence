@@ -5,8 +5,8 @@ Statut : **brouillon du 19/12, écrit pendant l'entraînement d'it5, avant toute
 ## 1. Contexte
 - D2 (bloc 83 M, verdict du 19/12) : it4 ne bat pas v5. Victoires −3,80 pts, IC95 [−7,49 ; −0,09], p = 0,0500 (NON_CONCLUANT) ; **survie −23,15 pts, p_holm = 1,4e-33** (`reports/d2/verdict.json`, `docs/CHALLENGES.md` 19/12).
 - Diagnostic descriptif (`reports/d2/diagnostic_survie.md`) : it4 meurt petit, sous attaque, avec de l'or non dépensé ; 68 villes par partie contre 184 pour v5.
-- it5 = recette d'it4 inchangée (BC 12 époques, loser-weight 1,0, EMA 0,999, patience 4, profil v3/fine/share, dernière époque retenue) sur l'agrégat d'it4 **plus** 124 027 décisions DAgger (élève it4, β = 0,5, étiquettes `sam_pression` complet, NorthAmerica 20/100 bots, graines de collecte 716–727). Script : `perf/run_bc_it5.sh`.
-- Limite connue avant le test : la collecte complète (312 k décisions) ne tient pas en mémoire ici ; it5 n'en utilise que 40 % (choix par numéro de graine).
+- it5 = recette d'it4 inchangée (BC 12 époques, loser-weight 1,0, EMA 0,999, patience 4, profil v3/fine/share, dernière époque retenue) sur l'agrégat d'it4 **plus** 81 633 décisions DAgger (élève it4, β = 0,5, étiquettes `sam_pression` complet, NorthAmerica 20/100 bots, graines de collecte 716–723). Script : `perf/run_bc_it5.sh`.
+- Limite connue avant le test : la collecte complète (312 k décisions) ne tient pas en mémoire ici ; it5 n'en utilise que 26 % (8 graines sur 30, choix par numéro de graine ; 12 graines ont dépassé la mémoire en cours d'époque).
 
 ## 2. Hypothèse et bras
 - **Primaire (bilatéral)** : la proportion de victoires d'it5 diffère de celle de v5.
@@ -33,4 +33,4 @@ Statut : **brouillon du 19/12, écrit pendant l'entraînement d'it5, avant toute
 
 ## 6. Décision
 - **A_MEILLEUR** (victoires p ≤ 0,05 en faveur d'it5 et survie non pire) : la matrice de preuves note « it5 > v5 en NorthAmerica Medium » (critère « battre les références » : partiel, contre v5 seulement, une carte).
-- **A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE**, **EQUIVALENT_5PTS**, **NON_CONCLUANT**, **A_PIRE** : v5 non battu ; résultat inscrit au registre des résultats négatifs, la distillation continue (graines 728–745 restantes, garde-fou de survie).
+- **A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE**, **EQUIVALENT_5PTS**, **NON_CONCLUANT**, **A_PIRE** : v5 non battu ; résultat inscrit au registre des résultats négatifs, la distillation continue (graines 724–745 restantes, garde-fou de survie).

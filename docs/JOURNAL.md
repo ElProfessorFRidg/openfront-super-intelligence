@@ -2357,3 +2357,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Le conteneur a redémarré vers 18:10 UTC : `pretrain.py` (sans reprise) a été tué avant la fin de la 1re époque ; ~1 h 10 de calcul perdue. Troisième redémarrage du conteneur en 24 h : un entraînement de plusieurs heures n'aboutirait jamais sans reprise.
 - `pretrain.py --resume` : à chaque fin d'époque, `<out>/resume.pt` (écriture atomique) garde l'état brut du modèle, l'EMA, l'optimiseur, le meilleur état, l'historique et les générateurs aléatoires numpy/torch ; au lancement, reprise à l'époque suivante. Test : 3 époques d'affilée contre 2 + reprise → **poids et historique identiques** (2 shards, EMA 0,999). Sans `--resume`, comportement inchangé.
 - `perf/run_bc_it5.sh` relancé à 18:25 avec `--resume` (ne supprime plus le dossier si `resume.pt` existe) ; journal non bufferisé. Worker cloud et `keepbusy` relancés.
+
+## 19/12 19:55 UTC — it5 : manque de mémoire avec 12 graines, relancé avec 8
+- 18:45 : `pretrain.py` tué par le noyau (cgroup mémoire, 13,9 Go résidents) pendant la 1re époque, sans redémarrage du conteneur : la mémoire monte en cours d'époque au-delà du pic de chargement.
+- Sous-ensemble réduit selon la même règle (premières graines par numéro, aucune issue lue) : graines 716–723, 81 633 décisions DAgger ; agrégat 313 273 décisions, 262 159 utilisées en entraînement. Relancé à 19:43 ; 11,9 Go résidents stables après 17 min. Brouillon D2bis mis à jour (26 % de la collecte utilisée ; graines 724–745 gardées).
