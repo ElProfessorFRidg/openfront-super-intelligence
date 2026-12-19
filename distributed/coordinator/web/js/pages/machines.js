@@ -134,14 +134,15 @@ async function allow(id) {
 }
 
 /* ---------- ajout d'un ordinateur : 2 étapes, nom proposé en grisé, rien d'obligatoire ---------- */
+let pendingN = 0;   // ordinateurs dont le code est créé mais pas encore connectés : comptés dans le nom proposé (pas deux « Ordinateur 5 »)
 export function addComputer() {
-  const n = (state.status?.workers?.length || 0) + 1, proposed = 'Ordinateur ' + n;
+  const n = (state.status?.workers?.length || 0) + pendingN + 1, proposed = 'Ordinateur ' + n;
   const d = dialog({ title: 'Ajouter un ordinateur', body: `<p class="sub mc-step-n">Étape 1 sur 2</p><form id="en" class="mc-form"><label class="f">Nom de l’ordinateur<input name="label" maxlength="80" placeholder="${esc(proposed)}" autocomplete="off" enterkeyhint="done"></label><p class="err" data-st role="alert" hidden></p></form>`,
     footer: `<button class="btn" type="button" data-x>Fermer</button><button class="btn pri" type="submit" form="en">Créer le code</button>` });
   d.el.querySelector('[data-x]').onclick = d.close; const f = d.el.querySelector('#en'), st = f.querySelector('[data-st]');
   f.onsubmit = async e => {
     e.preventDefault(); const b = d.el.querySelector('button[type=submit]'); b.disabled = true; st.hidden = true; const label = f.label.value.trim() || proposed;
-    try { const r = await api('/api/v1/enroll-tokens', { label }); d.close(); showCode(r.enroll_token, label); refreshAll() } catch (x) { st.textContent = x.message; st.hidden = false; b.disabled = false }
+    try { const r = await api('/api/v1/enroll-tokens', { label }); pendingN++; d.close(); showCode(r.enroll_token, label); refreshAll() } catch (x) { st.textContent = x.message; st.hidden = false; b.disabled = false }
   };
 }
 /* Feuille du code : étape 2 de l'ajout ; `step` à faux pour « Afficher » un jeton existant (Accès et jetons). */
@@ -164,13 +165,22 @@ export function mount(root, params) {
   root.innerHTML = `<button class="card cr-row mc-add admin-only" id="am" type="button"><span class="cr-i ac">${icon('plus').s}</span><span>Ajouter un ordinateur</span>${icon('chev', 'chev').s}</button>
     <section id="au" class="card mc-au" hidden aria-label="Mises à jour du worker"></section>
     <div class="mc-bar"><div class="seg-scroll"><div class="seg" id="mf" role="group" aria-label="Filtre"></div></div><span class="sub" id="gt" aria-live="polite"></span></div>
-    <div class="fleet mc-fleet" id="fl"></div><div id="rv"></div><div id="tr" class="card" hidden></div>`;
+    <div class="fleet mc-fleet" id="fl"></div><div id="pd"></div><div id="rv"></div><div id="tr" class="card" hidden></div>`;
   const q = s => root.querySelector(s); if (!session.write) q('#am').hidden = true;
-  let wasDesk = desk(), defer = 0;
+  let wasDesk = desk(), defer = 0, pending = [];
+  /* Ordinateurs dont le code est créé mais qui ne se sont pas encore connectés : sans cette liste, « Ajouter un ordinateur » ne laisse aucune trace dans Machines. */
+  async function loadPending() {
+    if (!session.write || !navigator.onLine) return;
+    try { const T = await api('/api/v1/enroll-tokens'); pending = (Array.isArray(T) ? T : []).filter(t => !t.revoked && !t.machines && t.token); pendingN = pending.length } catch { return }
+    if (!layerOpen()) drawPending();
+  }
+  function drawPending() {
+    paint(q('#pd'), pending.length ? `<div class="sec-h"><h2>En attente de connexion</h2></div><div class="card mc-rev">${pending.map(t => `<div class="mc-late"><div class="mc-late-t"><b>${esc(t.label || 'Sans nom')}</b><span class="sub">Code créé ${esc(ago(t.created))}</span></div><button class="btn admin-only" data-act="pend" data-tok="${esc(t.token)}" data-name="${esc(t.label || '')}" data-k="pd-${esc(t.id)}">Afficher le code</button></div>`).join('')}</div>` : '');
+  }
   function counts(W, fv) { return { all: W.length, fav: W.filter(w => fv.has(w.id)).length, on: W.filter(w => w.online).length, busy: W.filter(w => w.task).length, off: W.filter(w => !w.online).length } }
   function draw() {
     const S = state.status; if (!S) { q('#fl').innerHTML = '<div class="card sk mc-sk"></div>'.repeat(3); return }
-    if (layerOpen()) { clearTimeout(defer); defer = setTimeout(draw, 3000); return }       // pas de redessin ni de réordonnancement pendant qu'une fiche, un menu ou une feuille est ouvert
+    if (layerOpen()) { clearTimeout(defer); defer = setTimeout(draw, 700); return }       // pas de redessin ni de réordonnancement pendant qu'une fiche, un menu ou une feuille est ouvert
     const fv = favs('machines'), C = counts(S.workers, fv);
     q('#mf').innerHTML = [['all', 'Toutes'], ['on', 'En ligne'], ['busy', 'Occupées'], ['off', 'Hors ligne'], ['fav', 'Favoris']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === ui.f}">${l}<span class="n">${C[k]}</span></button>`).join('');
     const W = S.workers.filter(w => ui.f === 'all' || (ui.f === 'fav' && fv.has(w.id)) || (ui.f === 'on' && w.online) || (ui.f === 'busy' && w.task) || (ui.f === 'off' && !w.online));
@@ -178,7 +188,7 @@ export function mount(root, params) {
     const G = S.games, gt = q('#gt'); gt.textContent = G ? `Parties : ${fr(G.gph)}/h (15 min : ${fr(G.gph15)}/h) · aujourd’hui ${G.today} · ${G.running || 0} en parallèle` : '';
     paint(q('#fl'), W.length ? W.map(w => desk() ? rowOf(w) : tileOf(w)).join('') : empty(S.workers.length ? 'Aucune machine pour ce filtre.' : 'Aucun ordinateur', 'server', session.write && !S.workers.length ? '<button class="btn pri" data-act="add">Ajouter un ordinateur</button>' : ''));
     if (!session.write) root.querySelectorAll('.admin-only').forEach(b => b.hidden = true);
-    paint(q('#rv'), revokedHtml()); if (!session.write) q('#rv').querySelectorAll('.admin-only').forEach(b => b.hidden = true);
+    drawPending(); paint(q('#rv'), revokedHtml()); if (!session.write) q('#rv').querySelectorAll('.admin-only').forEach(b => b.hidden = true);
     const tr = q('#tr'), series = state.history.map(x => x.load); tr.hidden = series.length < 3;
     if (!tr.hidden) paint(tr, `<div class="card-h"><h3>Charge du parc</h3><span class="sub">depuis l’ouverture de cette page</span></div><div class="mc-spark">${spark(series, { w: 600, h: 50 })}</div>`);
   }
@@ -190,14 +200,14 @@ export function mount(root, params) {
   root.addEventListener('click', e => {
     const t = e.target, a = t.closest('[data-act]'), au = t.closest('[data-au]'), sw = t.closest('#auauto');
     if (sw) { setAuto(sw); return } if (au) { agentUpdate(au.dataset.au).then(() => drawAgent(q('#au'))); return }
-    if (a) { const k = a.dataset.act; if (k === 'add') addComputer(); else if (k === 'rt') openRuntime(a.dataset.id); else if (k === 'rt-fix') repairRuntime(a.dataset.id); else if (k === 'wallow') allow(a.dataset.id); else if (k === 'mc-open') openMachine(a.dataset.id); return }
+    if (a) { const k = a.dataset.act; if (k === 'add') addComputer(); else if (k === 'rt') openRuntime(a.dataset.id); else if (k === 'rt-fix') repairRuntime(a.dataset.id); else if (k === 'wallow') allow(a.dataset.id); else if (k === 'mc-open') openMachine(a.dataset.id); else if (k === 'pend') showCode(a.dataset.tok, a.dataset.name, false); return }
     if (t.closest('button, a, input, [role=switch]')) return;
     const card = t.closest('.pc[data-machine]'); if (card) openMachine(card.dataset.machine);
   });
   const mq = matchMedia('(min-width: 900px)'), onMq = () => { if (mq.matches !== wasDesk) { wasDesk = mq.matches; clearPaint(q('#fl')); draw() } }; mq.addEventListener('change', onMq);
   const onHash = () => { const m = new URLSearchParams(location.hash.split('?')[1] || '').get('m'); if (m && wOf(m)) openMachine(m) }; window.addEventListener('hashchange', onHash);
-  draw(); drawAgent(q('#au')); let lastAu = Date.now(); if (params?.get?.('m')) setTimeout(onHash, 400);
-  return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (w === 'refresh' || Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')) } } }, destroy() { clearTimeout(defer); mq.removeEventListener('change', onMq); window.removeEventListener('hashchange', onHash) } };
+  draw(); drawAgent(q('#au')); loadPending(); let lastAu = Date.now(); if (params?.get?.('m')) setTimeout(onHash, 400);
+  return { update(w) { if (['status', 'delta', 'refresh'].includes(w)) { draw(); if (w === 'refresh' || Date.now() - lastAu > 15000) { lastAu = Date.now(); drawAgent(q('#au')); loadPending() } } }, destroy() { clearTimeout(defer); mq.removeEventListener('change', onMq); window.removeEventListener('hashchange', onHash) } };
 }
 
 /* ---------- fiche machine (tiroir) : Résumé, Performances, Journal, Mises à jour ---------- */

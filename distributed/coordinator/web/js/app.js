@@ -65,7 +65,7 @@ function freshness() {
   let cls = 'badge', txt;
   if (off) { cls += ' err'; txt = 'Hors ligne' } else if (f.live) { if (s > 25) { cls += ' warn'; txt = 'Données de ' + hhmm(f.lastMsg) } else { cls += ' ok'; txt = '● En direct' } } else { cls += ' warn'; txt = 'Mise à jour toutes les 5 s' }
   el.className = cls; if (el.textContent !== txt) el.textContent = txt; el.title = f.live ? `Connexion directe active · dernier message il y a ${s} s${f.rtt != null ? ' · ' + f.rtt + ' ms' : ''}` : 'Connexion directe indisponible : actualisation toutes les 5 s';
-  const b = $('#banner'); b.hidden = !off; if (off) { const l = LS.get('ofsi-last', null); b.textContent = 'Hors ligne' + (l ? ` · dernier état connu il y a ${Math.round((Date.now() / 1000 - l.t) / 60)} min : ${l.summary}` : '') + '. Consultation seule.' }
+  const b = $('#banner'); b.hidden = !off; if (off) { const l = LS.get('ofsi-last', null); b.textContent = 'Hors ligne' + (l ? ` · dernier état connu ${(m => m < 1 ? 'à l’instant' : m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.round(m / 60) + ' h')(Math.round((Date.now() / 1000 - l.t) / 60))} : ${l.summary}` : '') + '. Consultation seule.' }
 }
 setInterval(freshness, 1000); addEventListener('online', freshness); addEventListener('offline', freshness);
 $('#fresh').onclick = () => go('diagnostics'); $('#fresh').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('diagnostics') } };

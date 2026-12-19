@@ -223,7 +223,7 @@ const resultTab = t => t.kind === 'paired_eval' ? 'paired' : 'evals';
 export async function openTask(id) {
   closeAll();
   const known = (state.tasks || []).find(x => x.id === id);
-  const d = drawer({ title: known?.name || 'Tâche', sub: known ? kindLabel(known.kind) : '', tabs: [['resume', 'Résumé'], ['metrics', 'Métriques'], ['logs', 'Journal'], ['config', 'Configuration']], body: '<div class="sk tk-sk"></div>' });
+  const d = drawer({ title: known?.name || 'Tâche', sub: known ? kindLabel(known.kind) : '', tabs: [['resume', 'Résumé'], ['metrics', 'Métriques'], ['logs', 'Journal'], ['config', 'Réglages']], body: '<div class="sk tk-sk"></div>' });
   d.footer.classList.add('tk-foot'); d.el.classList.add('tk-drawer');
   let tab = 'resume', task = null, stop = false, ctx = { rows: null, deps: [] }, mkey = '', metricRows = [];
   const mine = () => { try { return decodeURIComponent(location.hash.split('?')[0].split('/')[2] || '') === id } catch { return false } };

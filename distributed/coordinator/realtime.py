@@ -303,10 +303,12 @@ class Broker:
 
 
 # ------------------------------------------------------------------ PWA
-MANIFEST = {"name": "OpenFront SI - Console", "short_name": "OFSI", "start_url": "/#/accueil", "scope": "/", "display": "standalone", "background_color": "#10151d", "theme_color": "#10151d",
-            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, tâches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
-ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="26" fill="#10151d"/><circle cx="64" cy="64" r="34" fill="none" stroke="#75e1bf" stroke-width="10"/>'
-            '<path d="M44 66l14 14 28-32" fill="none" stroke="#a2ceff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+MANIFEST = {"name": "OpenFront SI - Console", "short_name": "OFSI", "start_url": "/#/accueil", "scope": "/", "display": "standalone", "background_color": "#0A0A0A", "theme_color": "#0A0A0A",
+            "lang": "fr", "description": "Console de supervision OpenFront SI (machines, tâches, journaux).", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+                      {"src": "/web/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"}, {"src": "/web/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
+# Icone accordee a l'interface (noir carbone, citron) : meme marque que le logo de la console. Les PNG de web/ (icon-180/192/512.png) en sont le rendu, pour iOS et l'installation.
+ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#0A0A0A"/><rect x="31" y="31" width="66" height="66" rx="21" fill="#F4F4F0"/>'
+            '<rect x="46" y="46" width="36" height="36" rx="9" fill="#C6F432"/></svg>')
 SW_TEMPLATE = """// Service worker OFSI : met en cache la COQUILLE de l'application (fichiers statiques) ; JAMAIS l'API ni les jetons. Hors ligne : coquille + dernier etat memorise par la page.
 const V='ofsi-shell-@VERSION@';const SHELL=@SHELL@.concat(['/icon.svg','/manifest.webmanifest']);
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});

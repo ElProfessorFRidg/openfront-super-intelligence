@@ -1,0 +1,11 @@
+// D18 : après « Ajouter un ordinateur », l'ordinateur en attente apparaît dans Machines ; « Afficher le code » rouvre le code.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 160)));
+  await p.addInitScript(() => localStorage.setItem('ofsi-theme', 'dark')); await p.goto('http://127.0.0.1:8791'); await p.fill('#tok', 'admin-token-0123456789abcdef'); await p.click('#lf button[type=submit]'); await p.waitForSelector('.verdict .n'); await p.waitForTimeout(1000);
+  await p.evaluate(() => { location.hash = '#/machines' }); await p.waitForTimeout(1300); console.log('avant :', await p.locator('#pd .mc-late').count(), 'en attente');
+  await p.click('#am'); await p.waitForSelector('.dlg #en'); await p.click('.dlg button[type=submit]'); await p.waitForSelector('.dlg #ec'); await p.waitForTimeout(400); await p.click('.dlg [data-x]'); await p.waitForTimeout(1200);
+  const txt = (await p.locator('#pd').innerText()).replace(/\s+/g, ' '); console.log('après :', await p.locator('#pd .mc-late').count(), 'en attente ·', txt);
+  await p.locator('#pd').scrollIntoViewIfNeeded(); await p.screenshot({ path: 'shots/machines-en-attente.png' });
+  await p.click('#pd [data-act=pend]'); await p.waitForSelector('.dlg #ec'); console.log('code rouvert :', (await p.inputValue('.dlg #ec')).slice(0, 8), '· titre', await p.innerText('.dlg h2')); await p.keyboard.press('Escape');
+  const r = await b.newContext({ viewport: { width: 390, height: 844 } }); const rp = await r.newPage(); await rp.goto('http://127.0.0.1:8791'); await rp.fill('#tok', 'read-token-0123456789abcdef'); await rp.click('#lf button[type=submit]'); await rp.waitForSelector('#app:not([hidden])'); await rp.evaluate(() => { location.hash = '#/machines' }); await rp.waitForTimeout(1800);
+  console.log('lecture seule : section en attente visible =', await rp.locator('#pd .mc-late').count()); console.log('erreurs :', JSON.stringify(errs)); await b.close(); })();

@@ -17,8 +17,9 @@ export function mount(root, params) {
   let rows = [], oldest = null, paused = false, open = new Set(), tnames = {};
   const typeOpts = () => { const seen = new Map(); for (const [k, v] of Object.entries(EVENTS)) if (!seen.has(v[0])) seen.set(v[0], k); if (f.type && ![...seen.values()].includes(f.type)) seen.set(eventInfo({ type: f.type })[0] + ' (' + f.type + ')', f.type); return [...seen].sort((a, b) => a[0].localeCompare(b[0], 'fr')) };
   const workerOpts = () => { const ws = (state.status?.workers || []).map(w => [w.id, w.name]); if (f.worker && !ws.some(x => x[0] === f.worker)) ws.push([f.worker, f.worker]); return ws };
-  root.innerHTML = `<div class="mo-w"><form id="lgf" role="search" class="mo-lgf"><label class="sr-field">${icon('search').s}<input id="lq" name="q" type="search" placeholder="Rechercher dans les journaux" aria-label="Rechercher dans les journaux" autocomplete="off" enterkeyhint="search"></label>
+  root.innerHTML = `<div class="mo-w mo-logs"><form id="lgf" role="search" class="mo-lgf"><label class="sr-field">${icon('search').s}<input id="lq" name="q" type="search" placeholder="Rechercher dans les journaux" aria-label="Rechercher dans les journaux" autocomplete="off" enterkeyhint="search"></label>
     <div class="seg-scroll"><div class="seg" id="lvl" role="group" aria-label="Niveau">${LEVELS.map(([k, l]) => `<button type="button" data-lv="${k}" aria-pressed="${k === f.level}">${l}</button>`).join('')}</div></div>
+    <button class="btn mo-advb" type="button" id="lt" aria-expanded="false">${icon('sliders').s}Filtres et outils</button>
     <div class="mo-fields"><label class="f mo-wide">Période<select name="period">${PERIODS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       <label class="f">Type<select name="type"><option value="">Tous</option>${typeOpts().map(([l, k]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select></label>
       <label class="f">Machine<select name="worker"><option value="">Toutes</option>${workerOpts().map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select></label></div>
@@ -27,6 +28,7 @@ export function mount(root, params) {
     <div class="tools mo-tools"><button class="btn" type="button" id="lp">${icon('pause').s}Pause du direct</button><button class="btn" type="button" id="le">${icon('down').s}Exporter</button><button class="btn" type="button" id="ll">${icon('link').s}Lien de la vue</button></div>
     <ol class="card mo-log" id="lr" aria-label="Événements" aria-live="off"></ol><button class="btn mo-more-btn" type="button" id="lo">Plus ancien</button></div>`;
   const q = s => root.querySelector(s), form = q('#lgf');
+  q('#lt').onclick = () => { const on = q('.mo-logs').classList.toggle('adv-open'); q('#lt').setAttribute('aria-expanded', on) };   // téléphone : période, type, machine et outils repliés, la liste arrive tout de suite
   const sync = () => { form.elements.q.value = f.q; form.elements.period.value = f.period; form.elements.type.value = f.type; form.elements.worker.value = f.worker; q('#lvl').querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lv === f.level)) };
   const chips = () => paint(q('#lchip'), String(f.task ? h`<button class="badge mo-chip" type="button" data-clear="task">Tâche : ${tnames[f.task] || 'sélectionnée'}${icon('x')}</button>` : ''));
   const fp = () => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(f)) if (v && !(k === 'period' && v === '86400')) p.set(k, v); return p };
