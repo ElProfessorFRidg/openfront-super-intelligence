@@ -156,9 +156,14 @@ def choose(recs):
 
 def fetch(sha, dst):
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if not (dst.exists() and hashlib.sha256(dst.read_bytes()).hexdigest() == sha):
+    import time
+    for i in range(6):  # proxy intermittent : reessais ; l'empreinte SHA-256 reste exigee
+        if dst.exists() and hashlib.sha256(dst.read_bytes()).hexdigest() == sha: break
         r = subprocess.run(["curl", "-s", "-f", "-m", "300", "-H", f"Authorization: Bearer {os.environ['OPEN_SI_ADMIN_TOKEN']}", "-o", str(dst), f"{COORD}/api/v1/artifacts/{sha}"])
-        if r.returncode != 0 or hashlib.sha256(dst.read_bytes()).hexdigest() != sha: raise SystemExit(f"artefact {sha[:12]} : telechargement ou empreinte invalide")
+        if r.returncode == 0 and dst.exists() and hashlib.sha256(dst.read_bytes()).hexdigest() == sha: break
+        time.sleep(5 * (i + 1))
+    else:
+        raise SystemExit(f"artefact {sha[:12]} : telechargement ou empreinte invalide apres 6 essais")
     return json.loads(dst.read_text())
 
 
