@@ -1,0 +1,37 @@
+{
+ "produit_le": "2026-12-01",
+ "depot": "ElProfessorFRidg/openfront-super-intelligence",
+ "branche": "main-vl3jm6",
+ "demande": "STR-003 / STR-002 (cas concret bg62000003)",
+ "script": "ofsi/rl2/trace_game.py",
+ "commit_code": "e2ac974d1fa3c15d561859c4bb344b56c14b2d19 (le code de trace_game.py au moment de la production est dans l'historique git ; les traces actuelles ont ete produites avant l'ajout des champs intent/candidat)",
+ "format": "JSONL : 1re ligne `meta`, une ligne par decision (etat avant/apres, attaques entrantes/sortantes, types disponibles, actions proposees, top-5 de probabilites des types et valeur pour l'agent neuronal), derniere ligne `fin`. L'acceptation par le moteur n'est PAS observable : comparer avant/apres.",
+ "fichiers": [
+  {
+   "chemin": "traces/str003_bcv5_final_Europe20_bg62000003.jsonl",
+   "agent": "modele final BC v5 (epoque 13, grille de fractions fine, decodage echantillonne seed torch 0)",
+   "checkpoint_sha256": "0ce6f67c0957cc96262f2187955ded2ec098b78811a39057ddef149fe0a5c036",
+   "carte": "Europe",
+   "bots": 20,
+   "graine_moteur": "bg62000003",
+   "fin": "mort tick 9702 (476 decisions)",
+   "reproduit_benchmark": "confirm_bcv5_final_n66.json _id 3 : identique (steps 476, tick 9702)",
+   "checkpoint_chemin": "artifacts/bc_v5_fine_e13_final.pt (5,7 Mo, dans le depot)",
+   "rng": "decodage echantillonne ; torch.manual_seed(0) a la creation de l'agent (make_agent) ; grille de fractions OFSI_FRACS=fine ; OFSI_OBS=v3"
+  },
+  {
+   "chemin": "traces/str003_teacher5_Europe20_bg62000003.jsonl",
+   "agent": "professeur v5 (seed professeur = _id 3)",
+   "carte": "Europe",
+   "bots": 20,
+   "graine_moteur": "bg62000003",
+   "fin": "mort tick 4902 (236 decisions)",
+   "reproduit_benchmark": "confirm_v5_n66.json _id 3 : identique",
+   "rng": "professeur v5 seed = _id 3 (TeacherAgent(TeacherV5, 3))"
+  }
+ ],
+ "conservation": "dans le depot (historique git) ; pas de purge prevue",
+ "limites": "une seule partie par agent ; pas de snapshot exact ni d'alternatives contrefactuelles (a faire) ; masques/candidats detailles non enregistres (seuls les TYPES disponibles le sont)",
+ "moteur": "vendor/openfront-engine @ db8bf7c4195bd3e2e4fb7936889dc406b42fe44a (inchange) ; adapter/ du depot",
+ "a_venir": "traces avec intent decode + candidat + toutes les attaques (trace_game.py enrichi) ; contrefactuels : traces/cf_str004_step457.json"
+}

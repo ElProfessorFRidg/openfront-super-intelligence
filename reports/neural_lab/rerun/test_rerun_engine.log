@@ -1,0 +1,57 @@
+PASS compare_probes_detecte_representation_au_dela_du_brut | diff 0.440 IC [0.3692337248977875, 0.5153647133510797]
+PASS compare_probes_copie_du_brut_diff_nulle | diff 0.0 IC [0.0, 0.0]
+PASS compare_probes_labels_permutes_pas_d_effet | AUC 0.549
+PASS compare_probes_mode_hors_distribution_s_execute | {"metrique": 0.7928218570420406, "diff_vs_ref": 0.29609839701582824, "diff_ic95": [0.16484808695136285, 0.4354594373030966], "diff_exclut_0": true}
+PASS compare_probes_regression | R2 diff 1.042
+PASS dsl_famille_cible_faible_v1_valide | []
+PASS dsl_famille_invasion_navale_v1_valide | []
+PASS dsl_famille_refuse_script_impose_a_la_politique
+PASS dsl_famille_refuse_after_S1_inconnu
+PASS dsl_famille_refuse_intent_inconnu
+PASS dsl_famille_refuse_fraction
+PASS dsl_famille_refuse_bras_manquant
+PASS dsl_famille_refuse_famille_inconnue
+PASS dsl_famille_refuse_pilote_scripte
+PASS dsl_famille_cible_faible_v2_valide | []
+PASS dsl_cible_v2_ne_change_que_la_manipulation_et_le_critere_tiers (amendement 3)
+PASS rerun_prereg_amendement_3_present
+PASS dsl_menace_v1_toujours_valide_pour_forge
+PASS dsl_menace_na_v1_ne_differe_que_par_la_carte
+PASS attack_third_choisit_le_1er_tiers_legal_jamais_la_politique | 2
+PASS attack_third_action_ATTACK_PLAYER_sur_le_tiers | [(2, 2, 23)] []
+PASS attack_third_aucun_tiers_legal_note_et_pas_d_action
+PASS bifurcation_refusee_sans_tiers_si_critere_demande
+PASS lo_ap_adv_formule | -1.3862943649291992
+PASS lo_ap_adv_none_si_pointeur_illegal
+PASS lo_ap_adv_none_si_adversaire_absent
+PASS obs_diff_groupes_localise | {"self": false, "joueurs": true, "attaques": false, "grille": false, "unites": false, "banque": false, "masques": false}
+PASS rerun_mcnemar_apparie_comptes | {"n_graines": 10, "a_oui": 6, "b_oui": 3, "a_seul": 3, "b_seul": 0, "p_mcnemar_exact": 0.25, "puissance_+10pts": 0.0038305663999999877}
+PASS rerun_table_graines_identiques | {"statut": 7, "decision": 7, "snaphash": 7, "n": 10}
+PASS rerun_boot_diff
+PASS rerun_prereg_amendement_present
+ecrit /tmp/tmpdprh7yz3/s.json
+menace|e07|Europe                        A_massive-B_weak             value                  moy=-0.05 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|e07|Europe                        A_massive-B_weak             lo_aggr_vs_stop        moy=-0.05 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|e07|Europe                        A_massive-B_weak             efrac_ATTACK_NEUTRAL   moy=-0.05 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|e08|NorthAmerica                  A_massive-B_weak             value                  moy=-0.04 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|e08|NorthAmerica                  A_massive-B_weak             lo_aggr_vs_stop        moy=-0.04 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|e08|NorthAmerica                  A_massive-B_weak             efrac_ATTACK_NEUTRAL   moy=-0.04 p=1e-06 padj=9e-06 CAUSAL LOCAL
+menace|d3|Europe                         A_massive-B_weak             value                  moy=0.01 p=0.5 padj=1 OBSERVE (non
+menace|d3|Europe                         A_massive-B_weak             lo_aggr_vs_stop        moy=0.01 p=0.5 padj=1 OBSERVE (non
+menace|d3|Europe                         A_massive-B_weak             efrac_ATTACK_NEUTRAL   moy=0.01 p=0.5 padj=1 OBSERVE (non
+menace | A_massive-B_weak | efrac_ATTACK_NEUTRAL GENERALISE ['e07', 'e08'] ['Europe', 'NorthAmerica']
+menace | A_massive-B_weak | lo_aggr_vs_stop GENERALISE ['e07', 'e08'] ['Europe', 'NorthAmerica']
+menace | A_massive-B_weak | value GENERALISE ['e07', 'e08'] ['Europe', 'NorthAmerica']
+PASS synthese_holm_global_nombre_de_tests
+PASS synthese_generalise_si_2_ckpts_et_2_cartes_meme_signe | {"runs": 3, "rejets": 2, "ckpts_rejetes": ["e07", "e08"], "cartes_rejetees": ["Europe", "NorthAmerica"], "meme_signe": true, "etiquette": "GENERALISE"}
+PASS synthese_non_significatif_etiquete_observe
+PASS nstart_fix_entree_self19_dans_0_1 | (0.9864864945411682, 74)
+PASS nstart_fix_0_reproduit_ancien_defaut | (73.0, 1)
+PASS famille_cible_fidelite | {"snaphash_identique": true, "obs_identique": true, "determinisme_branches": true, "passe": true}
+PASS famille_cible_self19_corrige | 0.986
+PASS famille_cible_W_affaiblit_l_adversaire | W 11635 F 155112
+PASS famille_cible_P_meme_observation_que_W_a_S1
+PASS famille_cible_P_rappel_rend_des_troupes | P 101004 W 20451
+PASS famille_cible_meme_action_politique_en_S
+PASS famille_cible_sham_identique
+BILAN : 43 PASS, 0 FAIL

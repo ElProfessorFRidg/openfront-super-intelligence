@@ -1,0 +1,4400 @@
+{
+ "ancien": "reports/neural_lab/pilot_menace_reserve_v1.json",
+ "etapes": {
+  "ancien_v1": {
+   "n": 72,
+   "statuts": {
+    "bifurcation": 28,
+    "politique_morte_avant_bifurcation": 38,
+    "pas_de_bifurcation": 3,
+    "adversaire_mort_avant_bifurcation": 3
+   },
+   "morts_avant_bifurcation": 38,
+   "bifurcations": 28,
+   "n_paires_valides": 20,
+   "contrastes_A-B": {
+    "value": {
+     "n": 20,
+     "moyenne": 0.0025453299283981325,
+     "ic95": [
+      0.001166735664010048,
+      0.004172186776995658
+     ],
+     "n_pos": 16,
+     "n_neg": 4,
+     "p_exact_bilateral": 0.01181793212890625
+    },
+    "lo_aggr_vs_stop": {
+     "n": 20,
+     "moyenne": -0.06830968856811523,
+     "ic95": [
+      -0.09124291479587555,
+      -0.04749494522809982
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.0028572779905516655,
+     "ic95": [
+      -0.0051742505420406815,
+      -0.0007593625097069893
+     ],
+     "n_pos": 6,
+     "n_neg": 14,
+     "p_exact_bilateral": 0.11531829833984375
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.015589095652103424,
+     "ic95": [
+      -0.02124743754044175,
+      -0.010942423865199093
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.09501377195119858,
+     "ic95": [
+      -0.1135008416697383,
+      -0.07516954764723782
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": 0.13814762059387176,
+     "ic95": [
+      0.026025916900530997,
+      0.2715907289492475
+     ],
+     "n_pos": 16,
+     "n_neg": 0,
+     "p_exact_bilateral": 3.0517578125e-05
+    }
+   },
+   "holm_principal": {
+    "metriques": [
+     "value",
+     "lo_aggr_vs_stop",
+     "efrac_ATTACK_NEUTRAL"
+    ],
+    "p": [
+     0.01181793212890625,
+     1.9073486328125e-06,
+     0.11531829833984375
+    ],
+    "rejet_holm_5pc": [
+     {
+      "p": 0.01181793212890625,
+      "p_ajuste": 0.0236358642578125,
+      "rejet": true
+     },
+     {
+      "p": 1.9073486328125e-06,
+      "p_ajuste": 5.7220458984375e-06,
+      "rejet": true
+     },
+     {
+      "p": 0.11531829833984375,
+      "p_ajuste": 0.11531829833984375,
+      "rejet": false
+     }
+    ]
+   },
+   "kl_types": {
+    "n": 20,
+    "moyenne": 0.0013253956851258409,
+    "mediane": 0.0004461035132408142,
+    "ic95": [
+     0.000659991766078747,
+     0.0021075853848378755
+    ]
+   },
+   "patching_self_par_couche_lo_aggr_mediane": {
+    "emb": 0.4379297655159078,
+    "L0": 0.6433919128805661,
+    "L1": 0.8350150872284597,
+    "L2": 0.9907038198164413,
+    "L3": 1.0
+   },
+   "patching_groupes_lo_aggr_mediane": {
+    "self": 0.4379297655159078,
+    "attaques": 0.026696362933959026,
+    "joueurs": 0.5322183632537039,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "patching_groupes_value_mediane": {
+    "self": 0.9624277160841308,
+    "attaques": 0.02385118931881522,
+    "joueurs": -0.011807477703088617,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "reinjection": {
+    "B_patchA_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "4/40",
+     "d_tuiles": -37.275,
+     "d_tuiles_ic95": [
+      -114.3,
+      1.725
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_patchA_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "4/40",
+     "d_tuiles": 42.35,
+     "d_tuiles_ic95": [
+      3.8300000000000027,
+      105.82999999999983
+     ],
+     "discordantes": [
+      1,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "3/40",
+     "d_tuiles": 0.25,
+     "d_tuiles_ic95": [
+      -0.15,
+      0.9
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "3/40",
+     "d_tuiles": 13.9,
+     "d_tuiles_ic95": [
+      0.0,
+      37.75
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 5": {
+     "premiere_action_changee": "5/40",
+     "d_tuiles": 16.6,
+     "d_tuiles_ic95": [
+      -3.728125,
+      53.525
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 20": {
+     "premiere_action_changee": "5/40",
+     "d_tuiles": -2.7,
+     "d_tuiles_ic95": [
+      -11.175,
+      3.075
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 5": {
+     "premiere_action_changee": "12/40",
+     "d_tuiles": -3196.3,
+     "d_tuiles_ic95": [
+      -5159.431875,
+      -1806.1668750000022
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 20": {
+     "premiere_action_changee": "12/40",
+     "d_tuiles": -3272.05,
+     "d_tuiles_ic95": [
+      -6762.004375,
+      -1197.041250000001
+     ],
+     "discordantes": [
+      0,
+      4
+     ]
+    }
+   },
+   "steering_L2_d_lo_aggr_alpha1": -0.04723823070526123,
+   "steering_L2_aleatoire_alpha1": 0.003923182487487793
+  },
+  "maskstop_seul": {
+   "n": 72,
+   "statuts": {
+    "bifurcation": 28,
+    "politique_morte_avant_bifurcation": 38,
+    "pas_de_bifurcation": 3,
+    "adversaire_mort_avant_bifurcation": 3
+   },
+   "morts_avant_bifurcation": 38,
+   "bifurcations": 28,
+   "ordres_apparition": {
+    "SPAWN": 72
+   },
+   "parasites_a_l_apparition": 0,
+   "embargo_par_moi_max_setup": {
+    "n": 72,
+    ">=10": 67,
+    "moyenne": 50.80555555555556
+   },
+   "n_paires_valides": 20,
+   "contrastes_A-B": {
+    "value": {
+     "n": 20,
+     "moyenne": 0.0025399982929229735,
+     "ic95": [
+      0.0011580388247966766,
+      0.004172186776995658
+     ],
+     "n_pos": 16,
+     "n_neg": 4,
+     "p_exact_bilateral": 0.01181793212890625
+    },
+    "lo_aggr_vs_stop": {
+     "n": 20,
+     "moyenne": -0.06862416267395019,
+     "ic95": [
+      -0.09176209151744842,
+      -0.04780969321727752
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.002863867167616263,
+     "ic95": [
+      -0.005187264166743261,
+      -0.0007661352618015375
+     ],
+     "n_pos": 6,
+     "n_neg": 14,
+     "p_exact_bilateral": 0.11531829833984375
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.015656250715255737,
+     "ic95": [
+      -0.02125864252448082,
+      -0.011007354594767097
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.0947506532073021,
+     "ic95": [
+      -0.11325554005801677,
+      -0.07493103533983232
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": 0.1381476205943786,
+     "ic95": [
+      0.026025916901557367,
+      0.27159072895026115
+     ],
+     "n_pos": 16,
+     "n_neg": 0,
+     "p_exact_bilateral": 3.0517578125e-05
+    }
+   },
+   "holm_principal": {
+    "metriques": [
+     "value",
+     "lo_aggr_vs_stop",
+     "efrac_ATTACK_NEUTRAL"
+    ],
+    "p": [
+     0.01181793212890625,
+     1.9073486328125e-06,
+     0.11531829833984375
+    ],
+    "rejet_holm_5pc": [
+     {
+      "p": 0.01181793212890625,
+      "p_ajuste": 0.0236358642578125,
+      "rejet": true
+     },
+     {
+      "p": 1.9073486328125e-06,
+      "p_ajuste": 5.7220458984375e-06,
+      "rejet": true
+     },
+     {
+      "p": 0.11531829833984375,
+      "p_ajuste": 0.11531829833984375,
+      "rejet": false
+     }
+    ]
+   },
+   "kl_types": {
+    "n": 20,
+    "moyenne": 0.0013319958110514563,
+    "mediane": 0.0005121047724969685,
+    "ic95": [
+     0.0006603233587156865,
+     0.0021108260395703835
+    ]
+   },
+   "patching_self_par_couche_lo_aggr_mediane": {
+    "emb": 0.4379297655159078,
+    "L0": 0.6433919128805661,
+    "L1": 0.8350150872284597,
+    "L2": 0.9916594523329166,
+    "L3": 1.0
+   },
+   "patching_groupes_lo_aggr_mediane": {
+    "self": 0.4379297655159078,
+    "attaques": 0.026696362933959026,
+    "joueurs": 0.5322183632537039,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "patching_groupes_value_mediane": {
+    "self": 0.9624277160841308,
+    "attaques": 0.02385118931881522,
+    "joueurs": -0.011807477703088617,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "reinjection": {
+    "B_patchA_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "4/40",
+     "d_tuiles": -37.275,
+     "d_tuiles_ic95": [
+      -114.3,
+      1.725
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_patchA_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "4/40",
+     "d_tuiles": 42.35,
+     "d_tuiles_ic95": [
+      3.8300000000000027,
+      105.82999999999983
+     ],
+     "discordantes": [
+      1,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "3/40",
+     "d_tuiles": 0.25,
+     "d_tuiles_ic95": [
+      -0.15,
+      0.9
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "3/40",
+     "d_tuiles": 13.9,
+     "d_tuiles_ic95": [
+      0.0,
+      37.75
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 5": {
+     "premiere_action_changee": "5/40",
+     "d_tuiles": 16.6,
+     "d_tuiles_ic95": [
+      -3.728125,
+      53.525
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 20": {
+     "premiere_action_changee": "5/40",
+     "d_tuiles": -2.7,
+     "d_tuiles_ic95": [
+      -11.175,
+      3.075
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 5": {
+     "premiere_action_changee": "12/40",
+     "d_tuiles": -3226.575,
+     "d_tuiles_ic95": [
+      -5191.65,
+      -1828.618125000001
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 20": {
+     "premiere_action_changee": "12/40",
+     "d_tuiles": -3309.35,
+     "d_tuiles_ic95": [
+      -6841.31625,
+      -1226.6437500000002
+     ],
+     "discordantes": [
+      0,
+      4
+     ]
+    }
+   },
+   "steering_L2_d_lo_aggr_alpha1": -0.047146272659301755,
+   "steering_L2_aleatoire_alpha1": 0.003895549774169922
+  },
+  "corrige": {
+   "n": 216,
+   "statuts": {
+    "adversaire_mort_avant_bifurcation": 103,
+    "pas_de_bifurcation": 87,
+    "bifurcation": 26
+   },
+   "morts_avant_bifurcation": 0,
+   "bifurcations": 26,
+   "ordres_apparition": {
+    "SPAWN": 216
+   },
+   "parasites_a_l_apparition": 0,
+   "embargo_par_moi_max_setup": {
+    "n": 216,
+    ">=10": 0,
+    "moyenne": 0.32407407407407407
+   },
+   "n_paires_valides": 26,
+   "contrastes_A-B": {
+    "value": {
+     "n": 26,
+     "moyenne": 0.021378570451186255,
+     "ic95": [
+      0.0025963135350209015,
+      0.03987854475585313
+     ],
+     "n_pos": 20,
+     "n_neg": 6,
+     "p_exact_bilateral": 0.009355306625366211
+    },
+    "lo_aggr_vs_stop": {
+     "n": 26,
+     "moyenne": -2.3534813706691446,
+     "ic95": [
+      -3.092882923094126,
+      -1.6068968476011205
+     ],
+     "n_pos": 2,
+     "n_neg": 24,
+     "p_exact_bilateral": 1.049041748046875e-05
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 26,
+     "moyenne": -0.026178361776356514,
+     "ic95": [
+      -0.03811094710746637,
+      -0.016065005460180918
+     ],
+     "n_pos": 0,
+     "n_neg": 26,
+     "p_exact_bilateral": 2.9802322387695312e-08
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 26,
+     "moyenne": -0.15599346825022692,
+     "ic95": [
+      -0.2455551505529404,
+      -0.07392692779106677
+     ],
+     "n_pos": 0,
+     "n_neg": 26,
+     "p_exact_bilateral": 2.9802322387695312e-08
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 26,
+     "moyenne": 0.01676412270619319,
+     "ic95": [
+      0.0037762518112476056,
+      0.03250479371501849
+     ],
+     "n_pos": 16,
+     "n_neg": 10,
+     "p_exact_bilateral": 0.32693958282470703
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 26,
+     "moyenne": 0.0989192083386808,
+     "ic95": [
+      0.011790054489365912,
+      0.21329842610550073
+     ],
+     "n_pos": 23,
+     "n_neg": 0,
+     "p_exact_bilateral": 2.384185791015625e-07
+    }
+   },
+   "holm_principal": {
+    "metriques": [
+     "value",
+     "lo_aggr_vs_stop",
+     "efrac_ATTACK_NEUTRAL"
+    ],
+    "p": [
+     0.009355306625366211,
+     1.049041748046875e-05,
+     2.9802322387695312e-08
+    ],
+    "rejet_holm_5pc": [
+     {
+      "p": 0.009355306625366211,
+      "p_ajuste": 0.009355306625366211,
+      "rejet": true
+     },
+     {
+      "p": 1.049041748046875e-05,
+      "p_ajuste": 2.09808349609375e-05,
+      "rejet": true
+     },
+     {
+      "p": 2.9802322387695312e-08,
+      "p_ajuste": 8.940696716308594e-08,
+      "rejet": true
+     }
+    ]
+   },
+   "kl_types": {
+    "n": 26,
+    "moyenne": 0.34825773481917655,
+    "mediane": 0.035134196281433105,
+    "ic95": [
+     0.14470335853725724,
+     0.5952226583705712
+    ]
+   },
+   "patching_self_par_couche_lo_aggr_mediane": {
+    "emb": 1.0136355093311764,
+    "L0": 0.9675068742390278,
+    "L1": 0.9928244846486907,
+    "L2": 0.9947772125557881,
+    "L3": 1.0
+   },
+   "patching_groupes_lo_aggr_mediane": {
+    "self": 1.0136355093311764,
+    "attaques": 0.21224253838139726,
+    "joueurs": -0.09524116724069415,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "patching_groupes_value_mediane": {
+    "self": 0.053110638413061836,
+    "attaques": 0.5130998529151318,
+    "joueurs": 0.46653275561070445,
+    "grille": 0.0,
+    "unites": 0.0
+   },
+   "reinjection": {
+    "B_patchA_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "13/52",
+     "d_tuiles": -40.34615384615385,
+     "d_tuiles_ic95": [
+      -93.59471153846154,
+      -3.0764423076923104
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_patchA_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "13/52",
+     "d_tuiles": -21.48076923076923,
+     "d_tuiles_ic95": [
+      -119.7625,
+      73.8466346153846
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 5": {
+     "premiere_action_changee": "6/52",
+     "d_tuiles": 63.63461538461539,
+     "d_tuiles_ic95": [
+      -38.19230769230769,
+      229.09615384615384
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "B_rand_L3self vs B_naturel @ 20": {
+     "premiere_action_changee": "6/52",
+     "d_tuiles": 5.326923076923077,
+     "d_tuiles_ic95": [
+      -62.40384615384615,
+      80.21153846153847
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 5": {
+     "premiere_action_changee": "13/52",
+     "d_tuiles": 67.61538461538461,
+     "d_tuiles_ic95": [
+      -6.442788461538462,
+      205.75192307692285
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_patchB_L3self vs A_naturel @ 20": {
+     "premiere_action_changee": "13/52",
+     "d_tuiles": 36.57692307692308,
+     "d_tuiles_ic95": [
+      -256.1908653846154,
+      375.42692307692306
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 5": {
+     "premiere_action_changee": "14/52",
+     "d_tuiles": -2076.923076923077,
+     "d_tuiles_ic95": [
+      -2700.2706730769232,
+      -1477.5879807692315
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    },
+    "A_naturel vs B_naturel @ 20": {
+     "premiere_action_changee": "14/52",
+     "d_tuiles": -1610.4423076923076,
+     "d_tuiles_ic95": [
+      -2661.1778846153848,
+      -696.4562500000013
+     ],
+     "discordantes": [
+      0,
+      0
+     ]
+    }
+   },
+   "steering_L2_d_lo_aggr_alpha1": -2.113710825259869,
+   "steering_L2_aleatoire_alpha1": 0.29024578149502095
+  }
+ },
+ "comparaisons_par_graine": {
+  "ancien_v1 vs maskstop_seul": {
+   "identiques": {
+    "statut": 72,
+    "decision": 70,
+    "snaphash": 64,
+    "n": 72
+   },
+   "morts_avant_bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 38,
+    "b_oui": 38,
+    "a_seul": 0,
+    "b_seul": 0,
+    "p_mcnemar_exact": 1.0,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 28,
+    "b_oui": 28,
+    "a_seul": 0,
+    "b_seul": 0,
+    "p_mcnemar_exact": 1.0,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "lignes": [
+    {
+     "graine": "nl-menace-v1-000",
+     "a": [
+      "bifurcation",
+      44
+     ],
+     "b": [
+      "bifurcation",
+      44
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-001",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "bifurcation",
+      77
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-002",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      50
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      50
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-003",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-004",
+     "a": [
+      "bifurcation",
+      134
+     ],
+     "b": [
+      "bifurcation",
+      134
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-005",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      88
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      88
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-006",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-007",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      127
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      127
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-008",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      114
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      114
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-009",
+     "a": [
+      "bifurcation",
+      66
+     ],
+     "b": [
+      "bifurcation",
+      66
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-010",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      85
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      85
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-011",
+     "a": [
+      "bifurcation",
+      65
+     ],
+     "b": [
+      "bifurcation",
+      65
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 58
+    },
+    {
+     "graine": "nl-menace-v1-012",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-013",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-014",
+     "a": [
+      "bifurcation",
+      26
+     ],
+     "b": [
+      "bifurcation",
+      26
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-015",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      87
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      87
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-016",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      148
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      148
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-017",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 57
+    },
+    {
+     "graine": "nl-menace-v1-018",
+     "a": [
+      "bifurcation",
+      87
+     ],
+     "b": [
+      "bifurcation",
+      87
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 59
+    },
+    {
+     "graine": "nl-menace-v1-019",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      109
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      109
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-020",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      82
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      82
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-021",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      129
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      129
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-022",
+     "a": [
+      "bifurcation",
+      47
+     ],
+     "b": [
+      "bifurcation",
+      47
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-023",
+     "a": [
+      "bifurcation",
+      43
+     ],
+     "b": [
+      "bifurcation",
+      43
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-024",
+     "a": [
+      "bifurcation",
+      15
+     ],
+     "b": [
+      "bifurcation",
+      15
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 3
+    },
+    {
+     "graine": "nl-menace-v1-025",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      110
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      110
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-026",
+     "a": [
+      "bifurcation",
+      29
+     ],
+     "b": [
+      "bifurcation",
+      29
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-027",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      10
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      10
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-028",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-029",
+     "a": [
+      "bifurcation",
+      100
+     ],
+     "b": [
+      "bifurcation",
+      100
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-030",
+     "a": [
+      "bifurcation",
+      42
+     ],
+     "b": [
+      "bifurcation",
+      42
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-031",
+     "a": [
+      "bifurcation",
+      67
+     ],
+     "b": [
+      "bifurcation",
+      67
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-032",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      40
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      40
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-033",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      92
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      92
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-034",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      38
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      38
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 52
+    },
+    {
+     "graine": "nl-menace-v1-035",
+     "a": [
+      "bifurcation",
+      91
+     ],
+     "b": [
+      "bifurcation",
+      91
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-036",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "bifurcation",
+      77
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-037",
+     "a": [
+      "bifurcation",
+      84
+     ],
+     "b": [
+      "bifurcation",
+      84
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-038",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-039",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-040",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      117
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      117
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-041",
+     "a": [
+      "bifurcation",
+      99
+     ],
+     "b": [
+      "bifurcation",
+      99
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 58
+    },
+    {
+     "graine": "nl-menace-v1-042",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      58
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-043",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      123
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      123
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-044",
+     "a": [
+      "bifurcation",
+      39
+     ],
+     "b": [
+      "bifurcation",
+      39
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-045",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-046",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-047",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      130
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      130
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-048",
+     "a": [
+      "bifurcation",
+      46
+     ],
+     "b": [
+      "bifurcation",
+      46
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-049",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "bifurcation",
+      27
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-050",
+     "a": [
+      "bifurcation",
+      32
+     ],
+     "b": [
+      "bifurcation",
+      32
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 50
+    },
+    {
+     "graine": "nl-menace-v1-051",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "bifurcation",
+      27
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-052",
+     "a": [
+      "bifurcation",
+      11
+     ],
+     "b": [
+      "bifurcation",
+      11
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 52
+    },
+    {
+     "graine": "nl-menace-v1-053",
+     "a": [
+      "bifurcation",
+      35
+     ],
+     "b": [
+      "bifurcation",
+      35
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-054",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      116
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      116
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-055",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-056",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      83
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      83
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 52
+    },
+    {
+     "graine": "nl-menace-v1-057",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-058",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-059",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-060",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      76
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      66
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-061",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      107
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      107
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-062",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-063",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      97
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      97
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    },
+    {
+     "graine": "nl-menace-v1-064",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      78
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      78
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 52
+    },
+    {
+     "graine": "nl-menace-v1-065",
+     "a": [
+      "bifurcation",
+      63
+     ],
+     "b": [
+      "bifurcation",
+      63
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 53
+    },
+    {
+     "graine": "nl-menace-v1-066",
+     "a": [
+      "bifurcation",
+      52
+     ],
+     "b": [
+      "bifurcation",
+      52
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 3
+    },
+    {
+     "graine": "nl-menace-v1-067",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      64
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      64
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-068",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      112
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      112
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-069",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 55
+    },
+    {
+     "graine": "nl-menace-v1-070",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      134
+     ],
+     "b": [
+      "politique_morte_avant_bifurcation",
+      134
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 54
+    },
+    {
+     "graine": "nl-menace-v1-071",
+     "a": [
+      "bifurcation",
+      83
+     ],
+     "b": [
+      "bifurcation",
+      83
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 56
+    }
+   ]
+  },
+  "ancien_v1 vs corrige": {
+   "identiques": {
+    "statut": 10,
+    "decision": 2,
+    "snaphash": 2,
+    "n": 72
+   },
+   "morts_avant_bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 38,
+    "b_oui": 0,
+    "a_seul": 38,
+    "b_seul": 0,
+    "p_mcnemar_exact": 7.275957614183426e-12,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 28,
+    "b_oui": 9,
+    "a_seul": 22,
+    "b_seul": 3,
+    "p_mcnemar_exact": 0.00015652179718017578,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "lignes": [
+    {
+     "graine": "nl-menace-v1-000",
+     "a": [
+      "bifurcation",
+      44
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      40
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-001",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      73
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-002",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      50
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      92
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-003",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-004",
+     "a": [
+      "bifurcation",
+      134
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      77
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-005",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      88
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      132
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-006",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-007",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      127
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-008",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      114
+     ],
+     "b": [
+      "bifurcation",
+      70
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-009",
+     "a": [
+      "bifurcation",
+      66
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-010",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      85
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-011",
+     "a": [
+      "bifurcation",
+      65
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      45
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-012",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-013",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      34
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-014",
+     "a": [
+      "bifurcation",
+      26
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      32
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-015",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      87
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-016",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      148
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-017",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-018",
+     "a": [
+      "bifurcation",
+      87
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      53
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-019",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      109
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-020",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      82
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-021",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      129
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-022",
+     "a": [
+      "bifurcation",
+      47
+     ],
+     "b": [
+      "bifurcation",
+      36
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-023",
+     "a": [
+      "bifurcation",
+      43
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-024",
+     "a": [
+      "bifurcation",
+      15
+     ],
+     "b": [
+      "bifurcation",
+      14
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-025",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      110
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      68
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-026",
+     "a": [
+      "bifurcation",
+      29
+     ],
+     "b": [
+      "bifurcation",
+      40
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-027",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      10
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-028",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-029",
+     "a": [
+      "bifurcation",
+      100
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      61
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-030",
+     "a": [
+      "bifurcation",
+      42
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-031",
+     "a": [
+      "bifurcation",
+      67
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      41
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-032",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      40
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      144
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-033",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      92
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-034",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      38
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      106
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-035",
+     "a": [
+      "bifurcation",
+      91
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      82
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-036",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "bifurcation",
+      64
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-037",
+     "a": [
+      "bifurcation",
+      84
+     ],
+     "b": [
+      "bifurcation",
+      88
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-038",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      66
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-039",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      105
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-040",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      117
+     ],
+     "b": [
+      "bifurcation",
+      88
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-041",
+     "a": [
+      "bifurcation",
+      99
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      60
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-042",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-043",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      123
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-044",
+     "a": [
+      "bifurcation",
+      39
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-045",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-046",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-047",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      130
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-048",
+     "a": [
+      "bifurcation",
+      46
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      43
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-049",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      33
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-050",
+     "a": [
+      "bifurcation",
+      32
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      42
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-051",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "bifurcation",
+      56
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-052",
+     "a": [
+      "bifurcation",
+      11
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      35
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-053",
+     "a": [
+      "bifurcation",
+      35
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      54
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-054",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      116
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      79
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-055",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "bifurcation",
+      90
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-056",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      83
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      114
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-057",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-058",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-059",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      48
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-060",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      76
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-061",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      107
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      129
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-062",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-063",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      97
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-064",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      78
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-065",
+     "a": [
+      "bifurcation",
+      63
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      75
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-066",
+     "a": [
+      "bifurcation",
+      52
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      37
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-067",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      64
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-068",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      112
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-069",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-070",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      134
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-071",
+     "a": [
+      "bifurcation",
+      83
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      95
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    }
+   ]
+  },
+  "maskstop_seul vs corrige": {
+   "identiques": {
+    "statut": 10,
+    "decision": 2,
+    "snaphash": 2,
+    "n": 72
+   },
+   "morts_avant_bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 38,
+    "b_oui": 0,
+    "a_seul": 38,
+    "b_seul": 0,
+    "p_mcnemar_exact": 7.275957614183426e-12,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "bifurcation_mcnemar": {
+    "n_graines": 72,
+    "a_oui": 28,
+    "b_oui": 9,
+    "a_seul": 22,
+    "b_seul": 3,
+    "p_mcnemar_exact": 0.00015652179718017578,
+    "puissance_+10pts": 0.2650122706870494
+   },
+   "lignes": [
+    {
+     "graine": "nl-menace-v1-000",
+     "a": [
+      "bifurcation",
+      44
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      40
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-001",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      73
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-002",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      50
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      92
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-003",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-004",
+     "a": [
+      "bifurcation",
+      134
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      77
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-005",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      88
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      132
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-006",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-007",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      127
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-008",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      114
+     ],
+     "b": [
+      "bifurcation",
+      70
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-009",
+     "a": [
+      "bifurcation",
+      66
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-010",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      85
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-011",
+     "a": [
+      "bifurcation",
+      65
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      45
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-012",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-013",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      34
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-014",
+     "a": [
+      "bifurcation",
+      26
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      32
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-015",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      87
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-016",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      148
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-017",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      121
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-018",
+     "a": [
+      "bifurcation",
+      87
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      53
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-019",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      109
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-020",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      82
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-021",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      129
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-022",
+     "a": [
+      "bifurcation",
+      47
+     ],
+     "b": [
+      "bifurcation",
+      36
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-023",
+     "a": [
+      "bifurcation",
+      43
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-024",
+     "a": [
+      "bifurcation",
+      15
+     ],
+     "b": [
+      "bifurcation",
+      14
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-025",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      110
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      68
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-026",
+     "a": [
+      "bifurcation",
+      29
+     ],
+     "b": [
+      "bifurcation",
+      40
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-027",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      10
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-028",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-029",
+     "a": [
+      "bifurcation",
+      100
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      61
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-030",
+     "a": [
+      "bifurcation",
+      42
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-031",
+     "a": [
+      "bifurcation",
+      67
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      41
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-032",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      40
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      144
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-033",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      92
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-034",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      38
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      106
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-035",
+     "a": [
+      "bifurcation",
+      91
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      82
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-036",
+     "a": [
+      "bifurcation",
+      77
+     ],
+     "b": [
+      "bifurcation",
+      64
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-037",
+     "a": [
+      "bifurcation",
+      84
+     ],
+     "b": [
+      "bifurcation",
+      88
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-038",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      66
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-039",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      105
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-040",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      117
+     ],
+     "b": [
+      "bifurcation",
+      88
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-041",
+     "a": [
+      "bifurcation",
+      99
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      60
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-042",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      58
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-043",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      123
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-044",
+     "a": [
+      "bifurcation",
+      39
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      58
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-045",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      120
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-046",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-047",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      130
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-048",
+     "a": [
+      "bifurcation",
+      46
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      43
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-049",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      33
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-050",
+     "a": [
+      "bifurcation",
+      32
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      42
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-051",
+     "a": [
+      "bifurcation",
+      27
+     ],
+     "b": [
+      "bifurcation",
+      56
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-052",
+     "a": [
+      "bifurcation",
+      11
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      35
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-053",
+     "a": [
+      "bifurcation",
+      35
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      54
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-054",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      116
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      79
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-055",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "bifurcation",
+      90
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-056",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      83
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      114
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-057",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      133
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-058",
+     "a": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": true,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-059",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      126
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      48
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-060",
+     "a": [
+      "adversaire_mort_avant_bifurcation",
+      66
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      39
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-061",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      107
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      129
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-062",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      103
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-063",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      97
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-064",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      78
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 2
+    },
+    {
+     "graine": "nl-menace-v1-065",
+     "a": [
+      "bifurcation",
+      63
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      75
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-066",
+     "a": [
+      "bifurcation",
+      52
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      37
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-067",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      64
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-068",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      112
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-069",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      96
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    },
+    {
+     "graine": "nl-menace-v1-070",
+     "a": [
+      "politique_morte_avant_bifurcation",
+      134
+     ],
+     "b": [
+      "pas_de_bifurcation",
+      150
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 1
+    },
+    {
+     "graine": "nl-menace-v1-071",
+     "a": [
+      "bifurcation",
+      83
+     ],
+     "b": [
+      "adversaire_mort_avant_bifurcation",
+      95
+     ],
+     "identique": false,
+     "b_ordres_apparition": [
+      "SPAWN"
+     ],
+     "b_embargo_max_setup": 0
+    }
+   ]
+  }
+ },
+ "contrastes_entre_etapes": {
+  "ancien_v1 vs maskstop_seul": {
+   "graines_a_bifurcation_identique": 17,
+   "ecart_max_contraste_sur_ces_graines (controle, attendu 0)": 0.0,
+   "difference_des_moyennes_x_moins_y": {
+    "value": {
+     "diff": 5.331635475158952e-06,
+     "ic95": [
+      -0.0021374627202749253,
+      0.00209602490067482
+     ],
+     "n": [
+      20,
+      20
+     ]
+    },
+    "lo_aggr_vs_stop": {
+     "diff": 0.00031447410583496094,
+     "ic95": [
+      -0.03208263754844667,
+      0.032166690528392806
+     ],
+     "n": [
+      20,
+      20
+     ]
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "diff": 6.5891770645973465e-06,
+     "ic95": [
+      -0.003172065854014363,
+      0.0032276632773573523
+     ],
+     "n": [
+      20,
+      20
+     ]
+    }
+   }
+  },
+  "ancien_v1 vs corrige": {
+   "graines_a_bifurcation_identique": 0,
+   "ecart_max_contraste_sur_ces_graines (controle, attendu 0)": null,
+   "difference_des_moyennes_x_moins_y": {
+    "value": {
+     "diff": -0.018833240522788123,
+     "ic95": [
+      -0.03717742553410622,
+      0.0002807680574747274
+     ],
+     "n": [
+      20,
+      26
+     ]
+    },
+    "lo_aggr_vs_stop": {
+     "diff": 2.2851716821010295,
+     "ic95": [
+      1.5447247651219367,
+      3.0221172099388567
+     ],
+     "n": [
+      20,
+      26
+     ]
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "diff": 0.023321083785804848,
+     "ic95": [
+      0.012616687549631864,
+      0.03620084265194377
+     ],
+     "n": [
+      20,
+      26
+     ]
+    }
+   }
+  },
+  "maskstop_seul vs corrige": {
+   "graines_a_bifurcation_identique": 0,
+   "ecart_max_contraste_sur_ces_graines (controle, attendu 0)": null,
+   "difference_des_moyennes_x_moins_y": {
+    "value": {
+     "diff": -0.018838572158263282,
+     "ic95": [
+      -0.03718349151886426,
+      0.0002807680574747274
+     ],
+     "n": [
+      20,
+      26
+     ]
+    },
+    "lo_aggr_vs_stop": {
+     "diff": 2.2848572079951945,
+     "ic95": [
+      1.544716903269291,
+      3.021173787621352
+     ],
+     "n": [
+      20,
+      26
+     ]
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "diff": 0.02331449460874025,
+     "ic95": [
+      0.012610263101993882,
+      0.03619541180592093
+     ],
+     "n": [
+      20,
+      26
+     ]
+    }
+   }
+  }
+ }
+}

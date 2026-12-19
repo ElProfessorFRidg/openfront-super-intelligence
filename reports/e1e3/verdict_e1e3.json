@@ -1,0 +1,2205 @@
+{
+ "plan_sha256": "6b8f37d5620bfaab9654a28ed6e4ee6dd24be66db1b413dbab3f47e2fb93d8cf",
+ "plan": {
+  "schema": "ofsi-prereg-e1e3-1",
+  "document": "docs/PREREGISTRATION_E1E3.md",
+  "checkpoint": "runs/_snap/spawn_it3_last.pt",
+  "checkpoint_sha256": "c36498f11fa20e06bbdd732fe3489c8bf2b5a39002b49c105221864ea1bbf9c6",
+  "blocs": {
+   "NA1": {
+    "seed0": 91000000,
+    "maps": [
+     "NorthAmerica"
+    ],
+    "bots": [
+     20,
+     100
+    ],
+    "games": 75
+   },
+   "NA2": {
+    "seed0": 91000150,
+    "maps": [
+     "NorthAmerica"
+    ],
+    "bots": [
+     20,
+     100
+    ],
+    "games": 75
+   },
+   "CTRL": {
+    "seed0": 91001000,
+    "maps": [
+     "Europe",
+     "Asia"
+    ],
+    "bots": [
+     20,
+     100
+    ],
+    "games": 45
+   }
+  },
+  "difficulty": "Medium",
+  "horizon": 2500,
+  "profil": {
+   "obs_profile": "v3",
+   "spawnfeat": "share",
+   "fracs": "fine"
+  },
+  "perf_requis": {
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_PARAMMASK": "1",
+   "OFSI_NSTART_FIX": "1"
+  },
+  "bras": {
+   "A0": "spawndec:argmax:spawngreedy:runs/_snap/spawn_it3_last.pt",
+   "A1": "spawndec:tie_uniform:spawngreedy:runs/_snap/spawn_it3_last.pt",
+   "A2": "spawndec:sample:spawngreedy:runs/_snap/spawn_it3_last.pt",
+   "A3": "spawndec:geo_generic:spawngreedy:runs/_snap/spawn_it3_last.pt",
+   "B0": "spawndec:native:teacher5",
+   "B1": "spawndec:tie_uniform:teacher5",
+   "B2": "spawndec:forced:reports/e1e3/forced/it3_argmax_natif.json:teacher5",
+   "B3": "spawndec:forced:reports/e1e3/forced/v5_natif.json:spawngreedy:runs/_snap/spawn_it3_last.pt"
+  },
+  "blocs_par_bras": {
+   "A0": [
+    "NA1",
+    "NA2",
+    "CTRL"
+   ],
+   "A1": [
+    "NA1",
+    "NA2",
+    "CTRL"
+   ],
+   "A2": [
+    "NA1",
+    "NA2",
+    "CTRL"
+   ],
+   "A3": [
+    "NA1",
+    "NA2"
+   ],
+   "B0": [
+    "NA1",
+    "NA2",
+    "CTRL"
+   ],
+   "B1": [
+    "NA1",
+    "NA2",
+    "CTRL"
+   ],
+   "B2": [
+    "NA1",
+    "NA2"
+   ],
+   "B3": [
+    "NA1",
+    "NA2"
+   ]
+  },
+  "fichier": "benchmarks/e1e3_{bras}_{bloc}.json",
+  "fichiers_plan_sha256": {
+   "reports/e1e3/plan_tuiles.json": "77e5551a31911280efa58bca37e0ce3a86919d1e69e4f12ca9e4fcef3c510a19",
+   "reports/e1e3/forced/it3_argmax_natif.json": "e27e0e6417c81043a378b378b855a02ee6aa8c21e9d153846624647dea6a45da",
+   "reports/e1e3/forced/v5_natif.json": "433f7ad8bb38d104424431d337b25ce3ad3edde53e98c49c357d3bf0a1c29fd0"
+  },
+  "alpha_holm": 0.05,
+  "garde_fou_pp": 0.05,
+  "garde_fou_ctrl_pp": 0.1,
+  "alpha_garde_fou_ctrl": 0.05,
+  "strates_nat_r400": [
+   6,
+   21
+  ],
+  "bootstrap": 2000,
+  "graine_bootstrap": 20261205
+ },
+ "E1": {
+  "conclusion": "E1_NON_CONFIRME_INCERTAIN",
+  "regle": "argmax CONSERVE ; diagnostiquer etiquettes/representation de la tete d'apparition ; PAS de reentrainement par reflexe",
+  "tests": [
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     12,
+     48,
+     37,
+     203
+    ],
+    "taux_cand": 0.2,
+    "taux_ref": 0.16333333333333333,
+    "diff": 0.03666666666666667,
+    "ic95_newcombe": [
+     -0.024021331092529068,
+     0.09717762410935474
+    ],
+    "discordance": 0.2833333333333333,
+    "p_exact": 0.27799928908055166,
+    "mode": "A2",
+    "critere": "victoires",
+    "p_holm": 0.5445378919440959,
+    "rejet_holm": false
+   },
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     151,
+     76,
+     49,
+     24
+    ],
+    "taux_cand": 0.7566666666666667,
+    "taux_ref": 0.6666666666666666,
+    "diff": 0.09,
+    "ic95_newcombe": [
+     0.017291673342851657,
+     0.1614450490348992
+    ],
+    "discordance": 0.4166666666666667,
+    "p_exact": 0.019677394492865947,
+    "mode": "A2",
+    "critere": "survie",
+    "p_holm": 0.07870957797146379,
+    "rejet_holm": false
+   },
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     13,
+     47,
+     36,
+     204
+    ],
+    "taux_cand": 0.2,
+    "taux_ref": 0.16333333333333333,
+    "diff": 0.03666666666666667,
+    "ic95_newcombe": [
+     -0.023310131103583445,
+     0.09648967672718778
+    ],
+    "discordance": 0.27666666666666667,
+    "p_exact": 0.2722689459720479,
+    "mode": "A1",
+    "critere": "victoires",
+    "p_holm": 0.5445378919440959,
+    "rejet_holm": false
+   },
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     153,
+     70,
+     47,
+     30
+    ],
+    "taux_cand": 0.7433333333333333,
+    "taux_ref": 0.6666666666666666,
+    "diff": 0.07666666666666666,
+    "ic95_newcombe": [
+     0.0059690331633086985,
+     0.14634071902165185
+    ],
+    "discordance": 0.39,
+    "p_exact": 0.0415007887079882,
+    "mode": "A1",
+    "critere": "survie",
+    "p_holm": 0.12450236612396459,
+    "rejet_holm": false
+   }
+  ],
+  "par_mode": {
+   "A2": {
+    "succes": false,
+    "motifs": [
+     "aucun rejet Holm en faveur du mode"
+    ],
+    "na": {
+     "victoires": {
+      "n": 300,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       12,
+       48,
+       37,
+       203
+      ],
+      "taux_cand": 0.2,
+      "taux_ref": 0.16333333333333333,
+      "diff": 0.03666666666666667,
+      "ic95_newcombe": [
+       -0.024021331092529068,
+       0.09717762410935474
+      ],
+      "discordance": 0.2833333333333333,
+      "p_exact": 0.27799928908055166,
+      "mode": "A2",
+      "critere": "victoires",
+      "p_holm": 0.5445378919440959,
+      "rejet_holm": false
+     },
+     "survie": {
+      "n": 300,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       151,
+       76,
+       49,
+       24
+      ],
+      "taux_cand": 0.7566666666666667,
+      "taux_ref": 0.6666666666666666,
+      "diff": 0.09,
+      "ic95_newcombe": [
+       0.017291673342851657,
+       0.1614450490348992
+      ],
+      "discordance": 0.4166666666666667,
+      "p_exact": 0.019677394492865947,
+      "mode": "A2",
+      "critere": "survie",
+      "p_holm": 0.07870957797146379,
+      "rejet_holm": false
+     }
+    },
+    "ctrl": {
+     "victoires": {
+      "n": 180,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       79,
+       29,
+       29,
+       43
+      ],
+      "taux_cand": 0.6,
+      "taux_ref": 0.6,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.08286461698241405,
+       0.08286461698241405
+      ],
+      "discordance": 0.32222222222222224,
+      "p_exact": 1.0
+     },
+     "survie": {
+      "n": 180,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       133,
+       22,
+       20,
+       5
+      ],
+      "taux_cand": 0.8611111111111112,
+      "taux_ref": 0.85,
+      "diff": 0.011111111111111112,
+      "ic95_newcombe": [
+       -0.06106101975577054,
+       0.08329908049160936
+      ],
+      "discordance": 0.23333333333333334,
+      "p_exact": 0.8776143287523155
+     }
+    }
+   },
+   "A1": {
+    "succes": false,
+    "motifs": [
+     "aucun rejet Holm en faveur du mode"
+    ],
+    "na": {
+     "victoires": {
+      "n": 300,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       13,
+       47,
+       36,
+       204
+      ],
+      "taux_cand": 0.2,
+      "taux_ref": 0.16333333333333333,
+      "diff": 0.03666666666666667,
+      "ic95_newcombe": [
+       -0.023310131103583445,
+       0.09648967672718778
+      ],
+      "discordance": 0.27666666666666667,
+      "p_exact": 0.2722689459720479,
+      "mode": "A1",
+      "critere": "victoires",
+      "p_holm": 0.5445378919440959,
+      "rejet_holm": false
+     },
+     "survie": {
+      "n": 300,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       153,
+       70,
+       47,
+       30
+      ],
+      "taux_cand": 0.7433333333333333,
+      "taux_ref": 0.6666666666666666,
+      "diff": 0.07666666666666666,
+      "ic95_newcombe": [
+       0.0059690331633086985,
+       0.14634071902165185
+      ],
+      "discordance": 0.39,
+      "p_exact": 0.0415007887079882,
+      "mode": "A1",
+      "critere": "survie",
+      "p_holm": 0.12450236612396459,
+      "rejet_holm": false
+     }
+    },
+    "ctrl": {
+     "victoires": {
+      "n": 180,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       72,
+       23,
+       36,
+       49
+      ],
+      "taux_cand": 0.5277777777777778,
+      "taux_ref": 0.6,
+      "diff": -0.07222222222222222,
+      "ic95_newcombe": [
+       -0.15422681483879752,
+       0.01147280130043754
+      ],
+      "discordance": 0.3277777777777778,
+      "p_exact": 0.11747735024505848
+     },
+     "survie": {
+      "n": 180,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       134,
+       22,
+       19,
+       5
+      ],
+      "taux_cand": 0.8666666666666667,
+      "taux_ref": 0.85,
+      "diff": 0.016666666666666666,
+      "ic95_newcombe": [
+       -0.05468299828473107,
+       0.0880638506879807
+      ],
+      "discordance": 0.22777777777777777,
+      "p_exact": 0.755228657504631
+     }
+    }
+   }
+  }
+ },
+ "E3": {
+  "conclusion": "E3_ECART_POLITIQUE_V5_MEILLEUR",
+  "tests": [
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     19,
+     41,
+     57,
+     183
+    ],
+    "taux_cand": 0.2,
+    "taux_ref": 0.25333333333333335,
+    "diff": -0.05333333333333334,
+    "ic95_newcombe": [
+     -0.11777967233272392,
+     0.011593053939105147
+    ],
+    "discordance": 0.32666666666666666,
+    "p_exact": 0.12929258395357324,
+    "critere": "victoires",
+    "contraste": "it3@P_c - v5@P_c",
+    "p_holm": 0.12929258395357324,
+    "rejet_holm": false
+   },
+   {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     192,
+     31,
+     69,
+     8
+    ],
+    "taux_cand": 0.7433333333333333,
+    "taux_ref": 0.87,
+    "diff": -0.12666666666666668,
+    "ic95_newcombe": [
+     -0.1899950177606364,
+     -0.062335615102687605
+    ],
+    "discordance": 0.3333333333333333,
+    "p_exact": 0.00018314322488235366,
+    "critere": "survie",
+    "contraste": "it3@P_c - v5@P_c",
+    "p_holm": 0.0003662864497647073,
+    "rejet_holm": true
+   }
+  ]
+ },
+ "secondaire": {
+  "statut": "SECONDAIRE / DESCRIPTIF (aucune confirmation)",
+  "benefice_choix_it3_A0_moins_A1": {
+   "victoires": {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     13,
+     36,
+     47,
+     204
+    ],
+    "taux_cand": 0.16333333333333333,
+    "taux_ref": 0.2,
+    "diff": -0.03666666666666667,
+    "ic95_newcombe": [
+     -0.09648967672718778,
+     0.023310131103583438
+    ],
+    "discordance": 0.27666666666666667,
+    "p_exact": 0.2722689459720479
+   },
+   "survie": {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     153,
+     47,
+     70,
+     30
+    ],
+    "taux_cand": 0.6666666666666666,
+    "taux_ref": 0.7433333333333333,
+    "diff": -0.07666666666666666,
+    "ic95_newcombe": [
+     -0.14634071902165185,
+     -0.0059690331633086985
+    ],
+    "discordance": 0.39,
+    "p_exact": 0.0415007887079882
+   }
+  },
+  "placebo_AA_v5_B0_moins_B1": {
+   "victoires": {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     24,
+     55,
+     52,
+     169
+    ],
+    "taux_cand": 0.2633333333333333,
+    "taux_ref": 0.25333333333333335,
+    "diff": 0.01,
+    "ic95_newcombe": [
+     -0.05778869542085109,
+     0.07767433151058296
+    ],
+    "discordance": 0.3566666666666667,
+    "p_exact": 0.8468020751891949
+   },
+   "survie": {
+    "n": 300,
+    "tableau_n11_cand_seul_ref_seul_n00": [
+     219,
+     33,
+     42,
+     6
+    ],
+    "taux_cand": 0.84,
+    "taux_ref": 0.87,
+    "diff": -0.03,
+    "ic95_newcombe": [
+     -0.08682896951787286,
+     0.026838782467693285
+    ],
+    "discordance": 0.25,
+    "p_exact": 0.3556992390814875
+   }
+  },
+  "echange_2x2_NA": {
+   "n": 300,
+   "victoires": {
+    "taux": {
+     "B0": 0.2633333333333333,
+     "B2": 0.21,
+     "B3": 0.25333333333333335,
+     "A0": 0.16333333333333333
+    },
+    "effet_position_Pv5_moins_Pit3": {
+     "moyenne": 0.07166666666666667,
+     "ic95_bootstrap": [
+      0.025,
+      0.12166666666666667
+     ]
+    },
+    "effet_agent_v5_moins_it3": {
+     "moyenne": 0.028333333333333332,
+     "ic95_bootstrap": [
+      -0.02,
+      0.075
+     ]
+    },
+    "interaction": {
+     "moyenne": -0.03666666666666667,
+     "ic95_bootstrap": [
+      -0.13,
+      0.06
+     ]
+    }
+   },
+   "survie": {
+    "taux": {
+     "B0": 0.84,
+     "B2": 0.7866666666666666,
+     "B3": 0.77,
+     "A0": 0.6666666666666666
+    },
+    "effet_position_Pv5_moins_Pit3": {
+     "moyenne": 0.07833333333333334,
+     "ic95_bootstrap": [
+      0.028333333333333332,
+      0.12666666666666668
+     ]
+    },
+    "effet_agent_v5_moins_it3": {
+     "moyenne": 0.095,
+     "ic95_bootstrap": [
+      0.04666666666666667,
+      0.14333333333333334
+     ]
+    },
+    "interaction": {
+     "moyenne": -0.05,
+     "ic95_bootstrap": [
+      -0.14,
+      0.03666666666666667
+     ]
+    }
+   }
+  },
+  "par_carte_bots": {
+   "A2-A0": {
+    "Asia-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       30,
+       6,
+       8,
+       1
+      ],
+      "taux_cand": 0.8,
+      "taux_ref": 0.8444444444444444,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.2073282823264618,
+       0.12067303520980327
+      ],
+      "discordance": 0.3111111111111111,
+      "p_exact": 0.79052734375
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       37,
+       3,
+       4,
+       1
+      ],
+      "taux_cand": 0.8888888888888888,
+      "taux_ref": 0.9111111111111111,
+      "diff": -0.022222222222222223,
+      "ic95_newcombe": [
+       -0.15658867999390882,
+       0.11103203600548994
+      ],
+      "discordance": 0.15555555555555556,
+      "p_exact": 1.0
+     }
+    },
+    "Asia-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       38,
+       3,
+       4,
+       0
+      ],
+      "taux_cand": 0.9111111111111111,
+      "taux_ref": 0.9333333333333333,
+      "diff": -0.022222222222222223,
+      "ic95_newcombe": [
+       -0.15186501011332929,
+       0.10591133858396487
+      ],
+      "discordance": 0.15555555555555556,
+      "p_exact": 1.0
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       45,
+       0,
+       0,
+       0
+      ],
+      "taux_cand": 1.0,
+      "taux_ref": 1.0,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.0786515987328883,
+       0.0786515987328883
+      ],
+      "discordance": 0.0,
+      "p_exact": 1.0
+     }
+    },
+    "Europe-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       3,
+       11,
+       4,
+       27
+      ],
+      "taux_cand": 0.3111111111111111,
+      "taux_ref": 0.15555555555555556,
+      "diff": 0.15555555555555556,
+      "ic95_newcombe": [
+       -0.016509642919475404,
+       0.31776115736706967
+      ],
+      "discordance": 0.3333333333333333,
+      "p_exact": 0.11846923828125
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       24,
+       10,
+       7,
+       4
+      ],
+      "taux_cand": 0.7555555555555555,
+      "taux_ref": 0.6888888888888889,
+      "diff": 0.06666666666666667,
+      "ic95_newcombe": [
+       -0.11602198328909477,
+       0.24371227885110605
+      ],
+      "discordance": 0.37777777777777777,
+      "p_exact": 0.629058837890625
+     }
+    },
+    "Europe-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       8,
+       9,
+       13,
+       15
+      ],
+      "taux_cand": 0.37777777777777777,
+      "taux_ref": 0.4666666666666667,
+      "diff": -0.08888888888888889,
+      "ic95_newcombe": [
+       -0.2796115141475045,
+       0.11148324092020082
+      ],
+      "discordance": 0.4888888888888889,
+      "p_exact": 0.5234670639038086
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       27,
+       9,
+       9,
+       0
+      ],
+      "taux_cand": 0.8,
+      "taux_ref": 0.8,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.18354189202228866,
+       0.18354189202228866
+      ],
+      "discordance": 0.4,
+      "p_exact": 1.0
+     }
+    },
+    "NorthAmerica-20": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       9,
+       29,
+       20,
+       92
+      ],
+      "taux_cand": 0.25333333333333335,
+      "taux_ref": 0.19333333333333333,
+      "diff": 0.06,
+      "ic95_newcombe": [
+       -0.03234020488414907,
+       0.1512480996137061
+      ],
+      "discordance": 0.32666666666666666,
+      "p_exact": 0.2528697301676033
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       83,
+       36,
+       23,
+       8
+      ],
+      "taux_cand": 0.7933333333333333,
+      "taux_ref": 0.7066666666666667,
+      "diff": 0.08666666666666667,
+      "ic95_newcombe": [
+       -0.013380590634193348,
+       0.18454658884693176
+      ],
+      "discordance": 0.3933333333333333,
+      "p_exact": 0.11747735024505848
+     }
+    },
+    "NorthAmerica-100": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       3,
+       19,
+       17,
+       111
+      ],
+      "taux_cand": 0.14666666666666667,
+      "taux_ref": 0.13333333333333333,
+      "diff": 0.013333333333333334,
+      "ic95_newcombe": [
+       -0.06624752187631505,
+       0.0929247782051392
+      ],
+      "discordance": 0.24,
+      "p_exact": 0.8679394004284404
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       68,
+       40,
+       26,
+       16
+      ],
+      "taux_cand": 0.72,
+      "taux_ref": 0.6266666666666667,
+      "diff": 0.09333333333333334,
+      "ic95_newcombe": [
+       -0.012752689445982318,
+       0.19657257446465382
+      ],
+      "discordance": 0.44,
+      "p_exact": 0.1088569644097161
+     }
+    }
+   },
+   "A1-A0": {
+    "Asia-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       27,
+       5,
+       11,
+       2
+      ],
+      "taux_cand": 0.7111111111111111,
+      "taux_ref": 0.8444444444444444,
+      "diff": -0.13333333333333333,
+      "ic95_newcombe": [
+       -0.2980568586016825,
+       0.03998596367088464
+      ],
+      "discordance": 0.35555555555555557,
+      "p_exact": 0.210113525390625
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       40,
+       3,
+       1,
+       1
+      ],
+      "taux_cand": 0.9555555555555556,
+      "taux_ref": 0.9111111111111111,
+      "diff": 0.044444444444444446,
+      "ic95_newcombe": [
+       -0.06650308805115351,
+       0.16333141503161702
+      ],
+      "discordance": 0.08888888888888889,
+      "p_exact": 0.625
+     }
+    },
+    "Asia-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       38,
+       2,
+       4,
+       1
+      ],
+      "taux_cand": 0.8888888888888888,
+      "taux_ref": 0.9333333333333333,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.17385464441675394,
+       0.08121593596459109
+      ],
+      "discordance": 0.13333333333333333,
+      "p_exact": 0.6875
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       43,
+       0,
+       2,
+       0
+      ],
+      "taux_cand": 0.9555555555555556,
+      "taux_ref": 1.0,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.14827510769435615,
+       0.04053204245978949
+      ],
+      "discordance": 0.044444444444444446,
+      "p_exact": 0.5
+     }
+    },
+    "Europe-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       2,
+       8,
+       5,
+       30
+      ],
+      "taux_cand": 0.2222222222222222,
+      "taux_ref": 0.15555555555555556,
+      "diff": 0.06666666666666667,
+      "ic95_newcombe": [
+       -0.09723697815358859,
+       0.22738951420698422
+      ],
+      "discordance": 0.28888888888888886,
+      "p_exact": 0.5810546875
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       23,
+       10,
+       8,
+       4
+      ],
+      "taux_cand": 0.7333333333333333,
+      "taux_ref": 0.6888888888888889,
+      "diff": 0.044444444444444446,
+      "ic95_newcombe": [
+       -0.14013929426047053,
+       0.2250926542450531
+      ],
+      "discordance": 0.4,
+      "p_exact": 0.8145294189453125
+     }
+    },
+    "Europe-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       5,
+       8,
+       16,
+       16
+      ],
+      "taux_cand": 0.28888888888888886,
+      "taux_ref": 0.4666666666666667,
+      "diff": -0.17777777777777778,
+      "ic95_newcombe": [
+       -0.3678043468381098,
+       0.03196039162151529
+      ],
+      "discordance": 0.5333333333333333,
+      "p_exact": 0.15158963203430176
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       28,
+       9,
+       8,
+       0
+      ],
+      "taux_cand": 0.8222222222222222,
+      "taux_ref": 0.8,
+      "diff": 0.022222222222222223,
+      "ic95_newcombe": [
+       -0.15775200080421384,
+       0.200427091554408
+      ],
+      "discordance": 0.37777777777777777,
+      "p_exact": 1.0
+     }
+    },
+    "NorthAmerica-20": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       9,
+       28,
+       20,
+       93
+      ],
+      "taux_cand": 0.24666666666666667,
+      "taux_ref": 0.19333333333333333,
+      "diff": 0.05333333333333334,
+      "ic95_newcombe": [
+       -0.038138568035128786,
+       0.14388139281756818
+      ],
+      "discordance": 0.32,
+      "p_exact": 0.31232680747326924
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       80,
+       32,
+       26,
+       12
+      ],
+      "taux_cand": 0.7466666666666667,
+      "taux_ref": 0.7066666666666667,
+      "diff": 0.04,
+      "ic95_newcombe": [
+       -0.060071219591077155,
+       0.1390320185393706
+      ],
+      "discordance": 0.38666666666666666,
+      "p_exact": 0.5118423084381689
+     }
+    },
+    "NorthAmerica-100": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       4,
+       19,
+       16,
+       111
+      ],
+      "taux_cand": 0.15333333333333332,
+      "taux_ref": 0.13333333333333333,
+      "diff": 0.02,
+      "ic95_newcombe": [
+       -0.05936320423555934,
+       0.09938650028357948
+      ],
+      "discordance": 0.23333333333333334,
+      "p_exact": 0.7358788008568808
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       73,
+       38,
+       21,
+       18
+      ],
+      "taux_cand": 0.74,
+      "taux_ref": 0.6266666666666667,
+      "diff": 0.11333333333333333,
+      "ic95_newcombe": [
+       0.013013234998673684,
+       0.21055631203799696
+      ],
+      "discordance": 0.3933333333333333,
+      "p_exact": 0.036343179957053884
+     }
+    }
+   },
+   "A1-B1": {
+    "Asia-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       27,
+       5,
+       7,
+       6
+      ],
+      "taux_cand": 0.7111111111111111,
+      "taux_ref": 0.7555555555555555,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.19792333356354763,
+       0.11139231979108366
+      ],
+      "discordance": 0.26666666666666666,
+      "p_exact": 0.7744140625
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       39,
+       4,
+       2,
+       0
+      ],
+      "taux_cand": 0.9555555555555556,
+      "taux_ref": 0.9111111111111111,
+      "diff": 0.044444444444444446,
+      "ic95_newcombe": [
+       -0.07566022455748479,
+       0.16925612583002764
+      ],
+      "discordance": 0.13333333333333333,
+      "p_exact": 0.6875
+     }
+    },
+    "Asia-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       35,
+       5,
+       5,
+       0
+      ],
+      "taux_cand": 0.8888888888888888,
+      "taux_ref": 0.8888888888888888,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.1456719806798617,
+       0.1456719806798617
+      ],
+      "discordance": 0.2222222222222222,
+      "p_exact": 1.0
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       41,
+       2,
+       2,
+       0
+      ],
+      "taux_cand": 0.9555555555555556,
+      "taux_ref": 0.9555555555555556,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.11012019950775258,
+       0.11012019950775258
+      ],
+      "discordance": 0.08888888888888889,
+      "p_exact": 1.0
+     }
+    },
+    "Europe-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       4,
+       6,
+       14,
+       21
+      ],
+      "taux_cand": 0.2222222222222222,
+      "taux_ref": 0.4,
+      "diff": -0.17777777777777778,
+      "ic95_newcombe": [
+       -0.35250706875062904,
+       0.013448199249995546
+      ],
+      "discordance": 0.4444444444444444,
+      "p_exact": 0.11531829833984375
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       30,
+       3,
+       8,
+       4
+      ],
+      "taux_cand": 0.7333333333333333,
+      "taux_ref": 0.8444444444444444,
+      "diff": -0.1111111111111111,
+      "ic95_newcombe": [
+       -0.2583242152488018,
+       0.03902135643876953
+      ],
+      "discordance": 0.24444444444444444,
+      "p_exact": 0.2265625
+     }
+    },
+    "Europe-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       5,
+       8,
+       16,
+       16
+      ],
+      "taux_cand": 0.28888888888888886,
+      "taux_ref": 0.4666666666666667,
+      "diff": -0.17777777777777778,
+      "ic95_newcombe": [
+       -0.3678043468381098,
+       0.03196039162151529
+      ],
+      "discordance": 0.5333333333333333,
+      "p_exact": 0.15158963203430176
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       34,
+       3,
+       5,
+       3
+      ],
+      "taux_cand": 0.8222222222222222,
+      "taux_ref": 0.8666666666666667,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.18109209500747847,
+       0.09102792398424844
+      ],
+      "discordance": 0.17777777777777778,
+      "p_exact": 0.7265625
+     }
+    },
+    "NorthAmerica-20": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       12,
+       25,
+       27,
+       86
+      ],
+      "taux_cand": 0.24666666666666667,
+      "taux_ref": 0.26,
+      "diff": -0.013333333333333334,
+      "ic95_newcombe": [
+       -0.10789854256351833,
+       0.08152380629380418
+      ],
+      "discordance": 0.3466666666666667,
+      "p_exact": 0.8898839652765371
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       94,
+       18,
+       35,
+       3
+      ],
+      "taux_cand": 0.7466666666666667,
+      "taux_ref": 0.86,
+      "diff": -0.11333333333333333,
+      "ic95_newcombe": [
+       -0.20572246659219118,
+       -0.01874153933623489
+      ],
+      "discordance": 0.35333333333333333,
+      "p_exact": 0.027008317653722358
+     }
+    },
+    "NorthAmerica-100": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       7,
+       16,
+       30,
+       97
+      ],
+      "taux_cand": 0.15333333333333332,
+      "taux_ref": 0.24666666666666667,
+      "diff": -0.09333333333333334,
+      "ic95_newcombe": [
+       -0.1811999906538827,
+       -0.004163404583068825
+      ],
+      "discordance": 0.30666666666666664,
+      "p_exact": 0.054076031858869555
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       98,
+       13,
+       34,
+       5
+      ],
+      "taux_cand": 0.74,
+      "taux_ref": 0.88,
+      "diff": -0.14,
+      "ic95_newcombe": [
+       -0.2268095813469305,
+       -0.05139886672499104
+      ],
+      "discordance": 0.31333333333333335,
+      "p_exact": 0.0030876764615186403
+     }
+    }
+   },
+   "B0-B1": {
+    "Asia-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       32,
+       9,
+       2,
+       2
+      ],
+      "taux_cand": 0.9111111111111111,
+      "taux_ref": 0.7555555555555555,
+      "diff": 0.15555555555555556,
+      "ic95_newcombe": [
+       0.006702764794858429,
+       0.30281772547629787
+      ],
+      "discordance": 0.24444444444444444,
+      "p_exact": 0.0654296875
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       40,
+       4,
+       1,
+       0
+      ],
+      "taux_cand": 0.9777777777777777,
+      "taux_ref": 0.9111111111111111,
+      "diff": 0.06666666666666667,
+      "ic95_newcombe": [
+       -0.043320605430472406,
+       0.18736522102755981
+      ],
+      "discordance": 0.1111111111111111,
+      "p_exact": 0.375
+     }
+    },
+    "Asia-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       37,
+       3,
+       3,
+       2
+      ],
+      "taux_cand": 0.8888888888888888,
+      "taux_ref": 0.8888888888888888,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.12639970743505743,
+       0.12639970743505743
+      ],
+      "discordance": 0.13333333333333333,
+      "p_exact": 1.0
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       40,
+       2,
+       3,
+       0
+      ],
+      "taux_cand": 0.9333333333333333,
+      "taux_ref": 0.9555555555555556,
+      "diff": -0.022222222222222223,
+      "ic95_newcombe": [
+       -0.140422801467716,
+       0.09274299935085023
+      ],
+      "discordance": 0.1111111111111111,
+      "p_exact": 1.0
+     }
+    },
+    "Europe-20": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       5,
+       13,
+       13,
+       14
+      ],
+      "taux_cand": 0.4,
+      "taux_ref": 0.4,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.21375357048219626,
+       0.21375357048219626
+      ],
+      "discordance": 0.5777777777777777,
+      "p_exact": 1.0
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       28,
+       7,
+       10,
+       0
+      ],
+      "taux_cand": 0.7777777777777778,
+      "taux_ref": 0.8444444444444444,
+      "diff": -0.06666666666666667,
+      "ic95_newcombe": [
+       -0.24235289124478074,
+       0.11427052606555321
+      ],
+      "discordance": 0.37777777777777777,
+      "p_exact": 0.629058837890625
+     }
+    },
+    "Europe-100": {
+     "victoires": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       10,
+       8,
+       11,
+       16
+      ],
+      "taux_cand": 0.4,
+      "taux_ref": 0.4666666666666667,
+      "diff": -0.06666666666666667,
+      "ic95_newcombe": [
+       -0.24958282190211956,
+       0.12313409713834461
+      ],
+      "discordance": 0.4222222222222222,
+      "p_exact": 0.6476058959960938
+     },
+     "survie": {
+      "n": 45,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       31,
+       6,
+       8,
+       0
+      ],
+      "taux_cand": 0.8222222222222222,
+      "taux_ref": 0.8666666666666667,
+      "diff": -0.044444444444444446,
+      "ic95_newcombe": [
+       -0.20836835920189173,
+       0.12189278094315523
+      ],
+      "discordance": 0.3111111111111111,
+      "p_exact": 0.79052734375
+     }
+    },
+    "NorthAmerica-20": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       14,
+       31,
+       25,
+       80
+      ],
+      "taux_cand": 0.3,
+      "taux_ref": 0.26,
+      "diff": 0.04,
+      "ic95_newcombe": [
+       -0.05832993300094577,
+       0.13732390453451093
+      ],
+      "discordance": 0.37333333333333335,
+      "p_exact": 0.5044037600228256
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       111,
+       18,
+       18,
+       3
+      ],
+      "taux_cand": 0.86,
+      "taux_ref": 0.86,
+      "diff": 0.0,
+      "ic95_newcombe": [
+       -0.07959939721407147,
+       0.07959939721407147
+      ],
+      "discordance": 0.24,
+      "p_exact": 1.0
+     }
+    },
+    "NorthAmerica-100": {
+     "victoires": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       10,
+       24,
+       27,
+       89
+      ],
+      "taux_cand": 0.22666666666666666,
+      "taux_ref": 0.24666666666666667,
+      "diff": -0.02,
+      "ic95_newcombe": [
+       -0.1137067641518222,
+       0.07411761871104816
+      ],
+      "discordance": 0.34,
+      "p_exact": 0.7797679305530743
+     },
+     "survie": {
+      "n": 150,
+      "tableau_n11_cand_seul_ref_seul_n00": [
+       108,
+       15,
+       24,
+       3
+      ],
+      "taux_cand": 0.82,
+      "taux_ref": 0.88,
+      "diff": -0.06,
+      "ic95_newcombe": [
+       -0.14181451908498072,
+       0.022017548443183252
+      ],
+      "discordance": 0.26,
+      "p_exact": 0.19959086691960692
+     }
+    }
+   }
+  },
+  "continu": {
+   "A2-A0": {
+    "NA": {
+     "log1p_tuiles_d50": {
+      "n": 300,
+      "moyenne_diff": 0.674359490993457,
+      "ic95_bootstrap": [
+       0.5838119594830766,
+       0.7706482531019724
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 300,
+      "moyenne_diff": 1.0093966120545066,
+      "ic95_bootstrap": [
+       0.8341802402400031,
+       1.1979742024746898
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 300,
+      "moyenne_diff": 0.7231812973047166,
+      "ic95_bootstrap": [
+       0.41367278863846835,
+       1.0391194987663777
+      ]
+     },
+     "part_territoire": {
+      "n": 300,
+      "moyenne_diff": 0.01728168417775252,
+      "ic95_bootstrap": [
+       -0.01974102871467066,
+       0.05305857147819142
+      ]
+     },
+     "rang": {
+      "n": 151,
+      "moyenne_diff": -0.046357615894039736,
+      "ic95_bootstrap": [
+       -0.3708609271523179,
+       0.271523178807947
+      ]
+     },
+     "secondes": {
+      "n": 300,
+      "moyenne_diff": 4.723,
+      "ic95_bootstrap": [
+       -13.765666666666666,
+       23.229666666666667
+      ]
+     }
+    },
+    "CTRL": {
+     "log1p_tuiles_d50": {
+      "n": 180,
+      "moyenne_diff": -0.1679122902528154,
+      "ic95_bootstrap": [
+       -0.22646769383235618,
+       -0.111928535326015
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 180,
+      "moyenne_diff": -0.28060324296119676,
+      "ic95_bootstrap": [
+       -0.37891125660097563,
+       -0.19130168648886933
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 180,
+      "moyenne_diff": -0.2608308544525413,
+      "ic95_bootstrap": [
+       -0.5048855522136267,
+       -0.03351678321590221
+      ]
+     },
+     "part_territoire": {
+      "n": 180,
+      "moyenne_diff": 0.0009197712305568157,
+      "ic95_bootstrap": [
+       -0.04931645002153939,
+       0.0518363064361539
+      ]
+     },
+     "rang": {
+      "n": 133,
+      "moyenne_diff": 0.022556390977443608,
+      "ic95_bootstrap": [
+       -0.21804511278195488,
+       0.24812030075187969
+      ]
+     },
+     "secondes": {
+      "n": 180,
+      "moyenne_diff": -8.271111111111107,
+      "ic95_bootstrap": [
+       -36.35055555555555,
+       19.40166666666667
+      ]
+     }
+    }
+   },
+   "A1-A0": {
+    "NA": {
+     "log1p_tuiles_d50": {
+      "n": 300,
+      "moyenne_diff": 0.6932259563645262,
+      "ic95_bootstrap": [
+       0.5981584724504606,
+       0.7888927486057187
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 300,
+      "moyenne_diff": 1.1048743513530772,
+      "ic95_bootstrap": [
+       0.9283807645379032,
+       1.2937535206599353
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 300,
+      "moyenne_diff": 0.9605635138994366,
+      "ic95_bootstrap": [
+       0.6724867563748766,
+       1.247873898943909
+      ]
+     },
+     "part_territoire": {
+      "n": 300,
+      "moyenne_diff": 0.03153959475664135,
+      "ic95_bootstrap": [
+       -0.002096342843901008,
+       0.0657684404933805
+      ]
+     },
+     "rang": {
+      "n": 153,
+      "moyenne_diff": -0.1895424836601307,
+      "ic95_bootstrap": [
+       -0.5098039215686274,
+       0.11764705882352941
+      ]
+     },
+     "secondes": {
+      "n": 300,
+      "moyenne_diff": 4.749999999999999,
+      "ic95_bootstrap": [
+       -13.837333333333335,
+       22.767333333333333
+      ]
+     }
+    },
+    "CTRL": {
+     "log1p_tuiles_d50": {
+      "n": 180,
+      "moyenne_diff": -0.23333303638398545,
+      "ic95_bootstrap": [
+       -0.3184020299912605,
+       -0.15821903010200175
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 180,
+      "moyenne_diff": -0.39724429276148704,
+      "ic95_bootstrap": [
+       -0.5600000936044276,
+       -0.2643017416416476
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 180,
+      "moyenne_diff": -0.5065905817051123,
+      "ic95_bootstrap": [
+       -0.8453163241510959,
+       -0.185395624090347
+      ]
+     },
+     "part_territoire": {
+      "n": 180,
+      "moyenne_diff": -0.04480052522689479,
+      "ic95_bootstrap": [
+       -0.0951232728032836,
+       0.010394607835759417
+      ]
+     },
+     "rang": {
+      "n": 134,
+      "moyenne_diff": 0.208955223880597,
+      "ic95_bootstrap": [
+       -0.029850746268656716,
+       0.4626865671641791
+      ]
+     },
+     "secondes": {
+      "n": 180,
+      "moyenne_diff": 98.00500000000001,
+      "ic95_bootstrap": [
+       57.29833333333334,
+       141.8688888888889
+      ]
+     }
+    }
+   },
+   "A1-B1": {
+    "NA": {
+     "log1p_tuiles_d50": {
+      "n": 300,
+      "moyenne_diff": -0.04049444605754361,
+      "ic95_bootstrap": [
+       -0.0746648706103913,
+       -0.008642008067237654
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 300,
+      "moyenne_diff": -0.004118326851636776,
+      "ic95_bootstrap": [
+       -0.08748009945387167,
+       0.06712249637121599
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 300,
+      "moyenne_diff": -0.0820864011913475,
+      "ic95_bootstrap": [
+       -0.2615699453950042,
+       0.09512671576450485
+      ]
+     },
+     "part_territoire": {
+      "n": 300,
+      "moyenne_diff": -0.06377319350996764,
+      "ic95_bootstrap": [
+       -0.09906454413687187,
+       -0.02918099885033486
+      ]
+     },
+     "rang": {
+      "n": 192,
+      "moyenne_diff": 0.057291666666666664,
+      "ic95_bootstrap": [
+       -0.15104166666666666,
+       0.2604166666666667
+      ]
+     },
+     "secondes": {
+      "n": 300,
+      "moyenne_diff": -8.353333333333333,
+      "ic95_bootstrap": [
+       -24.639,
+       7.0306666666666695
+      ]
+     }
+    },
+    "CTRL": {
+     "log1p_tuiles_d50": {
+      "n": 180,
+      "moyenne_diff": -0.05983499490540913,
+      "ic95_bootstrap": [
+       -0.09500865467459205,
+       -0.028323424598421517
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 180,
+      "moyenne_diff": -0.009173611622884886,
+      "ic95_bootstrap": [
+       -0.10824453031362731,
+       0.06957126798662579
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 180,
+      "moyenne_diff": -0.04340906751534935,
+      "ic95_bootstrap": [
+       -0.4466424465188624,
+       0.34057683127160276
+      ]
+     },
+     "part_territoire": {
+      "n": 180,
+      "moyenne_diff": -0.057818976810626636,
+      "ic95_bootstrap": [
+       -0.10922744372780445,
+       -0.007638340742135634
+      ]
+     },
+     "rang": {
+      "n": 144,
+      "moyenne_diff": 0.2847222222222222,
+      "ic95_bootstrap": [
+       0.0,
+       0.5694444444444444
+      ]
+     },
+     "secondes": {
+      "n": 180,
+      "moyenne_diff": 101.29555555555557,
+      "ic95_bootstrap": [
+       66.75,
+       135.92944444444444
+      ]
+     }
+    }
+   },
+   "B0-B1": {
+    "NA": {
+     "log1p_tuiles_d50": {
+      "n": 300,
+      "moyenne_diff": -0.06984542556650121,
+      "ic95_bootstrap": [
+       -0.16911872086766203,
+       0.0205892372095555
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 300,
+      "moyenne_diff": -0.08738288724084796,
+      "ic95_bootstrap": [
+       -0.22522148457449423,
+       0.045602541616218246
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 300,
+      "moyenne_diff": -0.008056937893604043,
+      "ic95_bootstrap": [
+       -0.15332862645243642,
+       0.14630830912442128
+      ]
+     },
+     "part_territoire": {
+      "n": 300,
+      "moyenne_diff": -0.014788318684313406,
+      "ic95_bootstrap": [
+       -0.05157881513418983,
+       0.02196055072994054
+      ]
+     },
+     "rang": {
+      "n": 219,
+      "moyenne_diff": 0.0182648401826484,
+      "ic95_bootstrap": [
+       -0.1780821917808219,
+       0.228310502283105
+      ]
+     },
+     "secondes": {
+      "n": 300,
+      "moyenne_diff": -8.406333333333333,
+      "ic95_bootstrap": [
+       -23.163,
+       6.268333333333334
+      ]
+     }
+    },
+    "CTRL": {
+     "log1p_tuiles_d50": {
+      "n": 180,
+      "moyenne_diff": -0.004122310385424803,
+      "ic95_bootstrap": [
+       -0.0835679447461256,
+       0.07278761318960116
+      ]
+     },
+     "log1p_tuiles_d100": {
+      "n": 180,
+      "moyenne_diff": 0.03665831125578812,
+      "ic95_bootstrap": [
+       -0.08789720414396754,
+       0.16327221086468727
+      ]
+     },
+     "log1p_tuiles_d200": {
+      "n": 180,
+      "moyenne_diff": 0.26609374359218346,
+      "ic95_bootstrap": [
+       0.006860788902375336,
+       0.5700321590443889
+      ]
+     },
+     "part_territoire": {
+      "n": 180,
+      "moyenne_diff": 0.025792580375892434,
+      "ic95_bootstrap": [
+       -0.02282024121776044,
+       0.077219871607771
+      ]
+     },
+     "rang": {
+      "n": 139,
+      "moyenne_diff": -0.12949640287769784,
+      "ic95_bootstrap": [
+       -0.3381294964028777,
+       0.07913669064748201
+      ]
+     },
+     "secondes": {
+      "n": 180,
+      "moyenne_diff": 3.6499999999999995,
+      "ic95_bootstrap": [
+       -23.217777777777776,
+       29.30888888888889
+      ]
+     }
+    }
+   }
+  },
+  "couverture": {
+   "A0": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "dense": 225,
+      "intermediaire": 75
+     },
+     "regions": {
+      "r11": 135,
+      "r21": 165
+     },
+     "cout_terrain_moyen": 17.94460285748159
+    },
+    "Europe": {
+     "n": 90,
+     "strates": {
+      "peu_dense": 74,
+      "intermediaire": 16
+     },
+     "regions": {
+      "r12": 83,
+      "r21": 1,
+      "r22": 5,
+      "r11": 1
+     },
+     "cout_terrain_moyen": 17.644245277101735
+    },
+    "Asia": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 79,
+      "peu_dense": 11
+     },
+     "regions": {
+      "r10": 87,
+      "r00": 3
+     },
+     "cout_terrain_moyen": 17.692445836643913
+    }
+   },
+   "A1": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "dense": 95,
+      "intermediaire": 125,
+      "peu_dense": 80
+     },
+     "regions": {
+      "r11": 103,
+      "r21": 46,
+      "r00": 82,
+      "r10": 31,
+      "r01": 38
+     },
+     "cout_terrain_moyen": 20.33391682199632
+    },
+    "Europe": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 71,
+      "peu_dense": 19
+     },
+     "regions": {
+      "r11": 42,
+      "r12": 30,
+      "r22": 3,
+      "r20": 6,
+      "r21": 3,
+      "r10": 2,
+      "r02": 4
+     },
+     "cout_terrain_moyen": 18.28030214394476
+    },
+    "Asia": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 49,
+      "peu_dense": 41
+     },
+     "regions": {
+      "r00": 3,
+      "r11": 31,
+      "r12": 5,
+      "r01": 15,
+      "r21": 3,
+      "r02": 11,
+      "r10": 20,
+      "r20": 2
+     },
+     "cout_terrain_moyen": 19.603438660679693
+    }
+   },
+   "A2": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "intermediaire": 116,
+      "peu_dense": 74,
+      "dense": 110
+     },
+     "regions": {
+      "r11": 96,
+      "r00": 78,
+      "r01": 51,
+      "r21": 47,
+      "r10": 28
+     },
+     "cout_terrain_moyen": 20.260419910797314
+    },
+    "Europe": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 67,
+      "peu_dense": 23
+     },
+     "regions": {
+      "r11": 35,
+      "r12": 37,
+      "r02": 3,
+      "r20": 7,
+      "r21": 6,
+      "r22": 2
+     },
+     "cout_terrain_moyen": 18.195112839911854
+    },
+    "Asia": {
+     "n": 90,
+     "strates": {
+      "peu_dense": 43,
+      "intermediaire": 47
+     },
+     "regions": {
+      "r02": 13,
+      "r01": 13,
+      "r11": 15,
+      "r10": 27,
+      "r20": 4,
+      "r12": 4,
+      "r00": 10,
+      "r21": 4
+     },
+     "cout_terrain_moyen": 19.06505658080597
+    }
+   },
+   "B0": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "dense": 108,
+      "intermediaire": 117,
+      "peu_dense": 75
+     },
+     "regions": {
+      "r11": 106,
+      "r10": 26,
+      "r00": 80,
+      "r01": 39,
+      "r21": 49
+     },
+     "cout_terrain_moyen": 20.25504723544242
+    },
+    "Europe": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 65,
+      "peu_dense": 25
+     },
+     "regions": {
+      "r11": 35,
+      "r20": 7,
+      "r12": 36,
+      "r02": 5,
+      "r21": 4,
+      "r22": 1,
+      "r10": 2
+     },
+     "cout_terrain_moyen": 18.28710172581345
+    },
+    "Asia": {
+     "n": 90,
+     "strates": {
+      "peu_dense": 44,
+      "intermediaire": 46
+     },
+     "regions": {
+      "r00": 10,
+      "r10": 20,
+      "r02": 15,
+      "r11": 18,
+      "r21": 6,
+      "r01": 14,
+      "r12": 4,
+      "r20": 3
+     },
+     "cout_terrain_moyen": 19.343445864657046
+    }
+   },
+   "B1": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "dense": 95,
+      "intermediaire": 125,
+      "peu_dense": 80
+     },
+     "regions": {
+      "r11": 103,
+      "r21": 46,
+      "r00": 82,
+      "r10": 31,
+      "r01": 38
+     },
+     "cout_terrain_moyen": 20.33391682199632
+    },
+    "Europe": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 71,
+      "peu_dense": 19
+     },
+     "regions": {
+      "r11": 42,
+      "r12": 30,
+      "r20": 6,
+      "r22": 3,
+      "r21": 3,
+      "r10": 2,
+      "r02": 4
+     },
+     "cout_terrain_moyen": 18.28030214394476
+    },
+    "Asia": {
+     "n": 90,
+     "strates": {
+      "intermediaire": 49,
+      "peu_dense": 41
+     },
+     "regions": {
+      "r00": 3,
+      "r11": 31,
+      "r12": 5,
+      "r01": 15,
+      "r10": 20,
+      "r21": 3,
+      "r02": 11,
+      "r20": 2
+     },
+     "cout_terrain_moyen": 19.603438660679693
+    }
+   },
+   "B2": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "intermediaire": 75,
+      "dense": 225
+     },
+     "regions": {
+      "r21": 165,
+      "r11": 135
+     },
+     "cout_terrain_moyen": 17.94460285748159
+    }
+   },
+   "B3": {
+    "NorthAmerica": {
+     "n": 300,
+     "strates": {
+      "intermediaire": 117,
+      "dense": 108,
+      "peu_dense": 75
+     },
+     "regions": {
+      "r10": 26,
+      "r11": 106,
+      "r00": 80,
+      "r01": 39,
+      "r21": 49
+     },
+     "cout_terrain_moyen": 20.25504723544242
+    }
+   }
+  }
+ }
+}

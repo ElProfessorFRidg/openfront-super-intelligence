@@ -1,0 +1,46 @@
+== 1. PPO Z0 : 4 mises a jour x 64 pas x 1 env
+lignee : zero (zero strict : True) ; violations 0 ; ecarts []
+architecture : {'d': 128, 'layers': 4, 'heads': 4, 'ff': 512}
+{'update': 3, 'env_steps': 192, 'decisions_per_s': 4.7, 'stage': 0, 'recent200_winrate': 0.0, 'recent200_progress': 0.0, 'recent200_mean_return': -1.0062538188854033, 'entropy': 15.04262924194336}
+arret propre, checkpoint sauvegarde
+== 2. controle de lignee du checkpoint produit
+== 3. temoin negatif : init professorale + imitation -> refus attendu
+lignee : teacher (zero strict : False) ; violations 5 ; ecarts ['bc_coef > 0 : imitation auxiliaire (interdite en Z0 meme sur donnees Zero ; bras distinct)']
+  VIOLATION PROFESSEUR runs/bc_v5_dagger3/ckpt_latest.pt : chemin d'artefact professoral connu (liste de refus) (role None)
+  VIOLATION INCONNU runs/bc_v5_dagger3/ckpt_latest.pt : aucun manifeste de lignee (runs/bc_v5_dagger3/ckpt_latest.pt.lineage.json) : provenance non tracable (role None)
+  VIOLATION PROFESSEUR data/demos_v5/shard_*.npz : chemin d'artefact professoral connu (liste de refus) (role None)
+  VIOLATION ABSENT data/demos_v5/shard_*.npz : artefact introuvable (role None)
+  VIOLATION INCONNU data/demos_v5/shard_*.npz : aucun manifeste de lignee (data/demos_v5.lineage.json) : provenance non tracable (role None)
+CONTAMINATION : lancement refuse en mode --lineage zero (rapport : /tmp/claude-0/-home-user-openfront-super-intelligence/32da8976-c96b-5c09-a1d9-41f368fca5e3/scratchpad/zsmoke2/z0_contamine/lineage_refus.json)
+refus confirme
+== 4. evaluation courte (1 partie, horizon 30, bg79000101)
+deja 0 ; a jouer 1
+[1/1] Europe 20 horizon depart 73 fin 73 rang 73 part 0.0023
+carte         bots    diff   n  depart   fin  survie victoires part terr. rang med.
+Europe          20  Medium   1    73.0  73.0    1.00         0     0.0023        73
+== 5. verdict technique (relecture des fichiers)
+{
+ "verdict": "PASS",
+ "checks": {
+  "lignee_provenance_zero": true,
+  "lignee_checkpoint_zero": true,
+  "init_aleatoire_empreinte": true,
+  "temoin_contamine_refuse": true,
+  "maskstop_effectif": true,
+  "collecte_0_hors_masque": true,
+  "collecte_0_ordre_apres_spawn": true,
+  "finis_logp_val_adv_rew": true,
+  "eval_drapeaux": true,
+  "eval_apparition_spawn_seul": true,
+  "eval_actions_dans_masque": true,
+  "eval_sans_erreur": true,
+  "code_propre": true
+ },
+ "entrainement": {
+  "decisions": 256,
+  "wall_s": 62.2,
+  "cpu_s_arbre": 63.46,
+  "dec_par_s_mur": 4.12
+ }
+}
+== fin

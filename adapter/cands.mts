@@ -4,12 +4,15 @@ import type { OFEnv } from "./env.mts";
 import { playerOf } from "./observe.mts";
 import { canBuildTransportShip } from "@openfront/engine/game/TransportShipUtils";
 
+import { fast, landCompFast, mapKeyOf, boatProbe } from "./fast.mts";
+
 const COMP = new WeakMap<object, { comp: Int32Array; sizes: number[] }>();
 
 /** Composantes connexes de terre (4-voisinage), cache par partie. */
 export function landComp(env: OFEnv) {
   const g = env.game; let c = COMP.get(g as object);
   if (c) return c;
+  if (fast("land")) { c = landCompFast(g.map(), mapKeyOf(env)); COMP.set(g as object, c); return c; }   // meme resultat ; cache par carte si terrain intact
   const m = g.map(), W = m.width(), H = m.height(), comp = new Int32Array(W * H).fill(-1), sizes: number[] = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!m.isLand(m.ref(x, y)) || comp[y * W + x] >= 0) continue;
@@ -34,13 +37,14 @@ export function boatCandidates(env: OFEnv, agentIdx: number, maxN = 24, stride =
   const g = env.game, m = g.map(), W = m.width(), H = m.height(), { comp, sizes } = landComp(env);
   const groups = new Map<string, BoatCand[]>();
   const off = (env.tick >> 3) % stride;   // decalage deterministe dependant du tick : couvre differentes cotes au fil du temps
+  const fb = fast("boat") ? boatProbe(g, me) : null;   // voie rapide : meme valeur que canBuildTransportShip (voir fast.mts, boatProbe)
   for (let y = off; y < H; y += stride) for (let x = off; x < W; x += stride) {
     const t = m.ref(x, y);
     if (!m.isLand(t) || !m.isShore(t)) continue;
     const ow = g.owner(t); if (ow === me) continue;
     const key = `${comp[y * W + x]}|${ow.isPlayer() ? ow.id() : "n"}`;
     const arr = groups.get(key) ?? []; if (arr.length >= 3) continue;           // au plus 3 essais par (masse, proprietaire)
-    const src = canBuildTransportShip(g, me, t); if (src === false) continue;
+    const src = fb ? fb.canBuild(t, ow) : canBuildTransportShip(g, me, t); if (src === false) continue;
     const p: any = ow.isPlayer() ? ow : null;
     arr.push({ tile: t, x, y, owner: p ? p.id() : null, ownerType: p ? p.type() : null, landmass: comp[y * W + x], landmassSize: sizes[comp[y * W + x]], src: src as number, ownerTiles: p ? p.numTilesOwned() : 0, ownerTroops: p ? Math.round(p.troops()) : 0 });
     groups.set(key, arr);

@@ -1,0 +1,149 @@
+{
+ "bench_version": 1,
+ "t": 1796309175.2327118,
+ "quick": false,
+ "host": {
+  "os": "Windows 11",
+  "cpu_model": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "cores": 16,
+  "physical_cores": 16,
+  "ram_gb": 31.3,
+  "python": "3.14.6"
+ },
+ "repeats": 3,
+ "cpu": {
+  "workload": "boucle entiere deterministe 2e6 iterations/pas",
+  "scaling": [
+   {
+    "procs": 1,
+    "per_proc_mips": {
+     "median": 18.166,
+     "min": 17.018,
+     "max": 19.198,
+     "n": 3
+    },
+    "total_mips": {
+     "median": 18.166,
+     "min": 17.018,
+     "max": 19.198,
+     "n": 3
+    },
+    "efficiency": 1.0
+   },
+   {
+    "procs": 2,
+    "per_proc_mips": {
+     "median": 18.689,
+     "min": 18.656,
+     "max": 18.709,
+     "n": 3
+    },
+    "total_mips": {
+     "median": 37.378,
+     "min": 37.313,
+     "max": 37.419,
+     "n": 3
+    },
+    "efficiency": 1.029
+   },
+   {
+    "procs": 4,
+    "per_proc_mips": {
+     "median": 18.176,
+     "min": 17.761,
+     "max": 18.391,
+     "n": 3
+    },
+    "total_mips": {
+     "median": 72.704,
+     "min": 71.044,
+     "max": 73.564,
+     "n": 3
+    },
+    "efficiency": 1.001
+   },
+   {
+    "procs": 8,
+    "per_proc_mips": {
+     "median": 13.723,
+     "min": 13.115,
+     "max": 14.014,
+     "n": 3
+    },
+    "total_mips": {
+     "median": 109.785,
+     "min": 104.92,
+     "max": 112.111,
+     "n": 3
+    },
+    "efficiency": 0.755
+   },
+   {
+    "procs": 16,
+    "per_proc_mips": {
+     "median": 8.7,
+     "min": 8.623,
+     "max": 8.707,
+     "n": 3
+    },
+    "total_mips": {
+     "median": 139.208,
+     "min": 137.961,
+     "max": 139.304,
+     "n": 3
+    },
+    "efficiency": 0.479
+   }
+  ]
+ },
+ "mem": {
+  "workload": "copie bytearray 64 Mo",
+  "copy_gib_s": {
+   "median": 7.682,
+   "min": 7.439,
+   "max": 7.69,
+   "n": 3
+  }
+ },
+ "disk": {
+  "workload": "ecriture fsync + relecture 64 Mo",
+  "write_mib_s": {
+   "median": 1645.798,
+   "min": 1586.806,
+   "max": 1653.456,
+   "n": 3
+  },
+  "read_mib_s": {
+   "median": 2100.144,
+   "min": 1993.173,
+   "max": 2230.144,
+   "n": 3
+  },
+  "note": "la lecture peut venir du cache de l'OS"
+ },
+ "gpu": {
+  "available": true,
+  "device": "NVIDIA GeForce RTX 5060 Laptop GPU",
+  "workload": "matmul float32 4096x4096 (batch 1)",
+  "gflops": {
+   "median": 9417.536,
+   "min": 9402.351,
+   "max": 9573.551,
+   "n": 3
+  },
+  "cpu_gflops_same_op": 387.2
+ },
+ "engine": {
+  "available": true,
+  "ticks_per_s": 9040.1,
+  "reset_s": 0.41,
+  "checks": {
+   "torch": "2.15.0+cu132",
+   "cuda": true,
+   "engine": "ok"
+  },
+  "workload": "selftest_task (partie reelle courte)",
+  "note": "1 seule partie : pas d'etendue"
+ },
+ "duration_s": 22.2
+}
