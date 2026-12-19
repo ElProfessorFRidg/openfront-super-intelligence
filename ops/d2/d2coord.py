@@ -100,9 +100,17 @@ def static_check(spec):
     return errs
 
 
-def api(path):
-    r = urllib.request.Request(COORD + path, headers={"Authorization": "Bearer " + os.environ["OPEN_SI_ADMIN_TOKEN"]})
-    return json.load(urllib.request.urlopen(r, timeout=120))
+def api(path, tries=6):
+    """GET authentifie ; 404 = tache absente (leve aussitot) ; erreurs reseau/proxy transitoires -> reessais."""
+    import time, urllib.error
+    for i in range(tries):
+        r = urllib.request.Request(COORD + path, headers={"Authorization": "Bearer " + os.environ["OPEN_SI_ADMIN_TOKEN"]})
+        try: return json.load(urllib.request.urlopen(r, timeout=120))
+        except urllib.error.HTTPError as e:
+            if e.code == 404 or i == tries - 1: raise
+        except Exception:
+            if i == tries - 1: raise
+        time.sleep(3 * (i + 1))
 
 
 def submit(spec_path):
