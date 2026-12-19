@@ -15,7 +15,7 @@ AUCUNE issue n'est affichee (comptes et statuts seulement).
 
 Usage : d2coord.py gen [--out spec.json] | check <spec.json> | submit <spec.json> | status | merge | selftest
 """
-import argparse, json, os, pathlib, subprocess, sys, hashlib, urllib.request
+import argparse, json, os, pathlib, subprocess, sys, hashlib, urllib.request, urllib.error
 
 COORD = "https://ofsi.57.128.183.60.sslip.io"
 VERSION = "0fabd38ff740"
@@ -130,8 +130,12 @@ def task_records():
         for arm in ("A", "B"):
             for suf in [""] + [f"_r{i}" for i in range(1, 4)]:
                 tid = f"d2_{arm}_p{p:02d}{suf}"
-                try: d = api(f"/api/v1/tasks/{tid}")
-                except Exception: continue
+                try: d = api(f"/api/v1/tasks/{tid}", tries=12)
+                except urllib.error.HTTPError as e:
+                    if e.code == 404: continue  # tentative jamais soumise
+                    raise SystemExit(f"{tid} : HTTP {e.code} persistant, fusion interrompue (jamais traiter une erreur comme une tache absente)")
+                except Exception as e:
+                    raise SystemExit(f"{tid} : erreur reseau persistante ({type(e).__name__}), fusion interrompue")
                 arts = ((d.get("result") or {}).get("artifacts") or [])
                 # lease_worker est efface quand le bail expire juste avant un resultat accepte en retard
                 # (evenement late_result_accepted) : la machine est alors celle de l'evenement task_succeeded.
