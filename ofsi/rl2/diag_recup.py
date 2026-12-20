@@ -285,7 +285,7 @@ def main():
                 return self.a.act(obs, st, costs, cands)
         ER.SwitchAgent = Relay; agent = f"switch:0:{_A}|{_A if reseed is not None else _B}"
     t0 = time.time(); r = EB.play((spec, agent, a.horizon)); dt = round(time.time() - t0)
-    res = {"agent_demande": a.agent, "teacher_seed": a.teacher_seed, "spec": spec, "secondes": dt, "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")},
+    res = {"agent_demande": a.agent, "teacher_seed": a.teacher_seed, "spec": spec, "secondes": dt, "env_ofsi": __import__("ofsi.rl2.env_redact", fromlist=["x"]).ofsi_env(),
            "resultat": {k: r.get(k) for k in ("end", "win", "steps", "tick", "spawn", "tuiles_hist", "tuiles_max_observees", "rang", "part_territoire", "survit", "ledger", "error")},
            "integrite": r.get("integrite"), "log": LOG, "post": dict(POST), "trace": TRACE, "sonde_sortie": [p.n for p in PROBES]}
     p = pathlib.Path(a.out); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(res, default=lambda o: float(o) if hasattr(o, "__float__") else str(o)), encoding="utf-8")

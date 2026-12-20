@@ -173,7 +173,7 @@ def provenance(args):
     return {"schema": SCHEMA, "git_head": head, "git_dirty": dirty, "adapter_sha256": ci.get("adapter_sha256"), "engine_commit": ci.get("engine_commit"), "engine_path": str(eng),
             "sv5_version": SV.VERSION, "obs": S.OBS_PROFILE, "fracs": S.FRAC_PROFILE, "spawnfeat": S.SPAWNFEAT, "n_players": S.N_PLAYERS, "teacher": "v5 (TeacherAgent(TeacherV5, graine), GELE)",
             "seed_rule": f"graine moteur '{SEED_PREFIX}<game>' (chaine non numerique) ; graine du professeur = sha256('sv5pilot-teacher|'+graine)[:8] ; candidats contrefactuels : random.Random('sv5pilot-cf|'+graine)",
-            "ckpts_decisions": [c for c in CKPTS if c <= args.horizon], "args": vars(args), "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}}
+            "ckpts_decisions": [c for c in CKPTS if c <= args.horizon], "args": vars(args), "env_ofsi": __import__("ofsi.rl2.env_redact", fromlist=["x"]).ofsi_env()}
 
 
 def main():
