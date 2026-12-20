@@ -2381,3 +2381,8 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 
 ## 20/12 19:30 UTC — Serveur du coordinateur injoignable depuis ~17:40
 - ofsi.57.128.183.60.sslip.io : connexion réinitialisée ; coolify.57.128.183.60.sslip.io : 502 (amont injoignable) ; le reste d'internet répond. Panne de la machine 57.128.183.60 ou de son réseau (hors de portée d'ici). Worker cloud vivant, il réessaie ; D2bis en pause à ≥ 45/108 tâches réussies (dernier comptage 16:30). Aubin prévenu.
+
+## 20/12 23:20 UTC — Fin de la coupure coordinateur (17:40 → 22:40)
+- Cause : le serveur était en marche (vérifié depuis un autre réseau) ; c'est le pare-feu du serveur qui bloquait les adresses de sortie du conteneur cloud (plage 160.79.106.x, plusieurs adresses tournantes). Aubin a débloqué l'accès ; reprise à 22:40.
+- D2bis : 46/108 réussies, 1 en cours, 61 prêtes, 0 échec à 23:15. Le bail de d2b_B_p33 perdu pendant la coupure a été remis en file (statuts seulement, aveugle respecté). Fin estimée ~21/12 16-17 h UTC.
+- MSI w_40f01106 : worker relancé à la main par Aubin (superviseur vivant mais worker absent depuis ~7 h) ; en ligne mais sans tâche, car le plan gelé impose les 54 paquets au cloud.
