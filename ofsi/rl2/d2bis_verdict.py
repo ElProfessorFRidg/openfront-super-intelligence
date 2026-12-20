@@ -15,7 +15,7 @@ import sys, json, hashlib, argparse, pathlib, math
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from ofsi.rl2 import power as P
 
-CKPT_A_SHA256 = "A_FIXER_AU_GEL"           # SHA-256 de runs/_snap/spawn_it5_last.pt, ecrit au gel (avant toute partie du bloc 84 M)
+CKPT_A_SHA256 = "d0533cf1fa4c663ba898d20e894fdebd3a5e9d232fd38affa6371fde820454fa"          # SHA-256 de runs/_snap/spawn_it5_last.pt, ecrit au gel (avant toute partie du bloc 84 M)
 PLAN = {
     "schema": "ofsi-prereg-d2bis-1", "document": "docs/PREREGISTRATION_D2BIS.md",
     "seed0": 84000000, "maps": ["NorthAmerica"], "bots": [20, 100], "difficulty": "Medium", "games": 540, "horizon": 2500, "n_paires": 1080, "alpha": 0.05,
@@ -28,7 +28,7 @@ PLAN = {
     "paquets": {"taille": 20, "n": 54, "machine": "fixee par paquet a la soumission et ecrite dans la spec ; defaut w_b820a1a1 (cloud, MSI hors ligne au gel) ; si MSI en ligne au gel : p % 3 == 2 -> cloud, sinon MSI", "outil": "ops/d2/d2coord.py",
                 "relance": "reprises automatiques du coordinateur (max 3) sur la machine imposee ; machine perdue -> paquet ENTIER (A et B) resoumis sur l'autre machine (_rN)"},
     "copie_canonique": "ops/d2/d2coord.py merge : code = identite du depot local propre (moteur db8bf7c4, test d'identite du 18/12), code_workers garde ; integrite.machine = lease_worker",
-    "identite_technique": {"graines": ["bg99990001", "bg99990002"], "maps": ["NorthAmerica"], "bots": [20], "graines_100_bots": ["bg99990003", "bg99990004"], "bras": ["A", "B"], "machines": ["w_b820a1a1", "w_40f01106"]},
+    "identite_technique": {"graines": ["bg99990001", "bg99990002"], "maps": ["NorthAmerica"], "bots": [20], "graines_100_bots": ["bg99990003", "bg99990004"], "bras": ["A", "B"], "machines": ["w_b820a1a1", "pipeline_local_db8bf7c4"]},
     "end_modalites": ["win", "loss_winner_other", "dead", "horizon"],
 }
 PLAN_SHA256 = hashlib.sha256(json.dumps(PLAN, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

@@ -1,6 +1,6 @@
-# Pré-enregistrement D2bis — l'élève it5 contre la référence v5 (BROUILLON, non gelé)
+# Pré-enregistrement D2bis — l'élève it5 contre la référence v5 (GELÉ le 20/12)
 
-Statut : **brouillon du 19/12, écrit pendant l'entraînement d'it5, avant toute partie du bloc 84 M.** Le plan sera gelé (empreinte du `PLAN` de `ofsi/rl2/d2bis_verdict.py` et SHA-256 de ce document au journal) **dès que `runs/_snap/spawn_it5_last.pt` existe et avant toute évaluation**. Le SHA-256 du checkpoint sera alors écrit dans le `PLAN`.
+Statut : **gelé le 2026-12-20, avant toute partie du bloc 84 M.** Rédigé pendant l'entraînement d'it5 (brouillon du 19/12), gelé dès la fin de l'entraînement (01:56 UTC). L'empreinte du `PLAN` de `ofsi/rl2/d2bis_verdict.py` et le SHA-256 de ce document sont publiés dans le journal. Toute modification ultérieure sera un amendement daté.
 
 ## 1. Contexte
 - D2 (bloc 83 M, verdict du 19/12) : it4 ne bat pas v5. Victoires −3,80 pts, IC95 [−7,49 ; −0,09], p = 0,0500 (NON_CONCLUANT) ; **survie −23,15 pts, p_holm = 1,4e-33** (`reports/d2/verdict.json`, `docs/CHALLENGES.md` 19/12).
@@ -10,7 +10,7 @@ Statut : **brouillon du 19/12, écrit pendant l'entraînement d'it5, avant toute
 
 ## 2. Hypothèse et bras
 - **Primaire (bilatéral)** : la proportion de victoires d'it5 diffère de celle de v5.
-- **Bras A** : `spawngreedy:runs/_snap/spawn_it5_last.pt` (SHA-256 écrit au gel).
+- **Bras A** : `spawngreedy:runs/_snap/spawn_it5_last.pt`, SHA-256 **d0533cf1fa4c663ba898d20e894fdebd3a5e9d232fd38affa6371fde820454fa** (12 époques, dernière époque = meilleure validation, val_total 1,658 ; `reports/it5/bc_it5.log`).
 - **Bras B** : `teacher5` (`TeacherV5`, réglages par défaut, via `eval_big`).
 - Les deux bras jouent **les mêmes 1 080 graines**.
 
@@ -20,9 +20,9 @@ Statut : **brouillon du 19/12, écrit pendant l'entraînement d'it5, avant toute
 
 ## 4. Exécution
 - Identique à D2 (`docs/PREREGISTRATION_D2.md` §4) : coordinateur, `eval_big --horizon 2500` explicite, `device_mode=cpu`, paquets de 20 graines, **A et B d'un paquet sur la même machine**, priorité 60, contrôles `_safe`/version/profil avant soumission, aveugle strict (statuts et durées seulement), fusion par `ops/d2/d2coord.py` (outillage D2 paramétré pour le bloc 84 M).
-- **Placement** (changé par rapport à D2, avant toute partie) : la machine de chaque paquet est fixée à la soumission et écrite dans la spec ; par défaut cloud-principal (le MSI est hors ligne depuis le 18/12). Si le MSI est en ligne au gel, alternance p % 3 == 2 → cloud, sinon MSI, comme D2.
+- **Placement** (changé par rapport à D2, avant toute partie) : le MSI étant hors ligne au gel (depuis le 18/12), **les 54 paquets sont imposés à cloud-principal** (`ops/d2/d2bis_coord.py`, `MSI_EN_LIGNE_AU_GEL = False`). Si le cloud est perdu, la règle « machine perdue » s'applique vers le MSI. Débit attendu ≈ 4 tâches/h : ≈ 27 h.
 - **Relances** : règle de D2 (« machine perdue » → paquet ENTIER resoumis sur l'autre machine, suffixe `_rN`, 3 au plus ; la fusion prend la tentative la plus récente avec les deux bras réussis sur la même machine ; choix sur statuts seulement). Une erreur réseau persistante interrompt la fusion, jamais « tâche absente ».
-- **Identité technique** : graines `bg99990001-04` (20 et 100 bots), it5 et teacher5, sur chaque machine utilisée, avant le bloc 84 M.
+- **Identité technique** (avant le bloc 84 M) : graines `bg99990001-04` (20 et 100 bots), it5 et teacher5, jouées sur cloud-principal via le coordinateur ET par le pipeline local (moteur db8bf7c4) ; issues identiques exigées (`d2bis_verdict.py --ident`), sinon REFUS et rien n'est soumis. Une machine ajoutée en cours (règle « machine perdue ») joue d'abord ces mêmes graines.
 
 ## 5. Analyse (une seule, à 1 080 paires)
 - **Primaire** : victoires, McNemar exact bilatéral, α = 0,05 ; IC 95 % de Newcombe en points.
