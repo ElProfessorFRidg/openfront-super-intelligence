@@ -34,3 +34,8 @@ Statut : **gelé le 2026-12-20, avant toute partie du bloc 84 M.** Rédigé pend
 ## 6. Décision
 - **A_MEILLEUR** (victoires p ≤ 0,05 en faveur d'it5 et survie non pire) : la matrice de preuves note « it5 > v5 en NorthAmerica Medium » (critère « battre les références » : partiel, contre v5 seulement, une carte).
 - **A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE**, **EQUIVALENT_5PTS**, **NON_CONCLUANT**, **A_PIRE** : v5 non battu ; résultat inscrit au registre des résultats négatifs, la distillation continue (graines 724–745 restantes, garde-fou de survie).
+
+## Amendement 1 (20/12 03:00 UTC, avant toute partie du bloc 84 M)
+- Constat : `d2bis_verdict.py --ident` refuse les 4 comparaisons coordinateur/local parce que le pipeline local (`eval_big` du dépôt principal, moteur db8bf7c4) n'écrit pas le champ `calcul` (ajouté dans la version 0fabd38ff740 des workers). Le même refus se reproduit sur les fichiers d'identité de D2 (comparés à l'époque cloud contre MSI). Le run local est en CPU par construction (conteneur sans GPU).
+- Règle : l'identité coordinateur/local est jugée par `ops/d2/d2bis_ident.py`, mêmes clés d'issue (`IDENT_KEYS`), agents, horizon et graines que `--ident`, `calcul` = cpu exigé côté coordinateur seulement. Le `PLAN` gelé (20b7a45f…) et le verdict ne changent pas.
+- Résultat : **identique** pour les 4 couples (20 et 100 bots × it5 et teacher5), 8 parties, aucune erreur (`reports/d2bis/identite/`, SHA256SUMS).
