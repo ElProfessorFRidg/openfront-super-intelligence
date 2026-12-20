@@ -75,7 +75,7 @@ def main():
     for X in (A, A2, B, C):
         for r in X: r.pop("raw", None)
     rep = {"verdict": verdict, "temoin_positif_A2_vs_B": firstdiff(A2, B), "cas": cfg, "graine": a.seed, "decisions": [len(A), len(B)], "temoin_positif_OFF_OFF": pos, "premiere_divergence": first, "detail_divergence_A_B": firstdiff(A, B), "premiere_divergence_decision_professeur": own_diff,
-           "temoin_negatif": {"injection_decision": a.inject_at, "detecte_a": neg}, "suivi_A": nlA, "suivi_B": nlB, "profil": {k: v for k, v in os.environ.items() if k.startswith("OFSI_")},
+           "temoin_negatif": {"injection_decision": a.inject_at, "detecte_a": neg}, "suivi_A": nlA, "suivi_B": nlB, "profil": __import__("ofsi.rl2.env_redact", fromlist=["x"]).ofsi_env(),   # 20/12 : jamais de secret OFSI_* dans un brut publie
            "secondes": round(time.time() - t0, 1), "snap_final": [A[-1]["snap"], B[-1]["snap"]] if A and B else None}
     print(json.dumps(rep, indent=1))
     if a.out: pathlib.Path(a.out).write_text(json.dumps(rep, indent=1))
