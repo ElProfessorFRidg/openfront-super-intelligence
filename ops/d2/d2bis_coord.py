@@ -66,7 +66,7 @@ def gen(only=None, suffix="", machine_override=None):
     for p, k1, k2, b, m in packets():
         if only is not None and p not in only: continue
         for arm in ("A", "B"): tasks.append(task(arm, p, k1, k2, b, machine_override or m, suffix))
-    return {"experiment": {"id": EXP, "title": "D2 : it4 contre teacher5 (v5), NorthAmerica Medium, bloc 83 M, 1 080 paires, paquets apparies par machine", "priority": PRIO},
+    return {"experiment": {"id": EXP, "title": "D2bis : it5 contre teacher5 (v5), NorthAmerica Medium, bloc 84 M, 1 080 paires, paquets apparies (cloud)", "priority": PRIO},
             "tasks": tasks}
 
 
