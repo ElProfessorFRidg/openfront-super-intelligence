@@ -3,7 +3,11 @@
   "state": "idle",
   "phase": "D1 : distillation neuronale du professeur",
   "now": "D1 : coordinateur · fichiers collecte 26 · ckpt BC 12",
-  "next": [],
+  "next": [
+    "Envoi du checkpoint au coordinateur, identité technique",
+    "Soumission",
+    "Aveugle strict jusqu'au verdict"
+  ],
   "errors": [],
   "run": {
     "name": "D1 éval it3",
@@ -115,6 +119,11 @@
   ],
   "notes": [
     {
+      "id": "STR-143",
+      "t": "it6 : pretrain.py ne sait pas",
+      "s": ""
+    },
+    {
       "id": "STR-142",
       "t": "d2bis_verdict.py écrit le SHA-256",
       "s": ""
@@ -122,11 +131,6 @@
     {
       "id": "STR-141",
       "t": "perf/run_bc_it5.sh sans pipefail",
-      "s": ""
-    },
-    {
-      "id": "STR-140",
-      "t": "pretrain --resume",
       "s": ""
     }
   ],
@@ -256,7 +260,7 @@
       {
         "m": "cloud-principal",
         "on": true,
-        "t": ""
+        "t": "d2b_ident20_A_cloud"
       },
       {
         "m": "MSI",
@@ -282,6 +286,8 @@
     "tasks": {
       "cancelled": 175,
       "failed": 27,
+      "ready": 3,
+      "running": 1,
       "succeeded": 296
     }
   },
