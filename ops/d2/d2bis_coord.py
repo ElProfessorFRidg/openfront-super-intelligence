@@ -16,6 +16,8 @@ AUCUNE issue n'est affichee (comptes et statuts seulement).
 Usage : d2coord.py gen [--out spec.json] | check <spec.json> | submit <spec.json> | status | merge | selftest
 """
 import argparse, json, os, pathlib, subprocess, sys, hashlib, urllib.request, urllib.error
+_TF = pathlib.Path("/root/.ofsi_admin_token")                  # 20/12 : jeton admin change (ancien publie) ; fichier 0600 hors depot, prioritaire sur la variable d environnement
+if _TF.is_file() and _TF.read_text().strip(): os.environ["OPEN_SI_ADMIN_TOKEN"] = _TF.read_text().strip()
 
 COORD = "https://ofsi.57.128.183.60.sslip.io"
 VERSION = "0fabd38ff740"

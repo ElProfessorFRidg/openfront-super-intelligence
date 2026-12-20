@@ -4,7 +4,7 @@ it5 suivantes (recette d'it4 : sam_pression complet, élève it4, NorthAmerica 2
 filtre d'arguments du worker. Plafond : 300 000 décisions au total. Aucune issue lue. État : state.json ; journal : keepbusy.log."""
 import json, os, pathlib, subprocess, sys, time
 sys.path.insert(0, "/home/user/ofsi-worker/release"); from distributed.worker.runners import _safe
-D = pathlib.Path(__file__).parent; C = "https://ofsi.57.128.183.60.sslip.io"; TOK = os.environ.get("OPEN_SI_ADMIN_TOKEN", "")
+D = pathlib.Path(__file__).parent; C = "https://ofsi.57.128.183.60.sslip.io"; TOK = (pathlib.Path("/root/.ofsi_admin_token").read_text().strip() if pathlib.Path("/root/.ofsi_admin_token").is_file() else os.environ.get("OPEN_SI_ADMIN_TOKEN", ""))
 VERSION = "0fabd38ff740"; MIN_READY = 2; PER_TASK = 10000; CAP = 300000; WORKERS = ["w_40f01106", "w_b820a1a1"]
 def log(m): open(D / "keepbusy.log", "a").write(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + m + "\n")
 def api(path): return json.loads(subprocess.run(["curl", "-s", "-f", "-m", "60", "-H", f"Authorization: Bearer {TOK}", C + path], capture_output=True, text=True, check=True).stdout)
