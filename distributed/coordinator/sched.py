@@ -33,12 +33,18 @@ def _pending(s):
 def observe(app, snap, cfg, now):
     """Propositions de placement : liste de {kind, subject, reason, detail, action}. Pure (lit la base, ne modifie rien)."""
     s, planner = app.store, app.planner; out = []; ws = _workers(s); timeout = cfg.get("pin_timeout_s", C.PIN_TIMEOUT_S)
-    rows = _pending(s); by_lost = {}; unsat = []
+    rows = _pending(s); by_lost = {}; unsat = []; memo = {}
+
+    def elig(t, ignore_pin=False):
+        """Machines compatibles d'une tache (memoise pour ce passage : un pas du pilote = au plus 2 calculs par tache)."""
+        k = (t["id"], ignore_pin)
+        if k not in memo: memo[k] = planner.eligible_machines(t, now, ignore_pin=ignore_pin)
+        return memo[k]
     for t in rows:
         pol = L(t["placement"], {}) or {}
         st = C.pin_state(pol, ws, now, timeout)
         if st["expired"] and t["status"] in ("ready", "waiting", "held", "suspended"):
-            ok, why = planner.eligible_machines(t, now, ignore_pin=True)
+            ok, why = elig(t, True)
             key = tuple(sorted(C.pins(pol)))
             if ok: by_lost.setdefault(key, []).append((t, st, ok))
             else: unsat.append((t, f"épinglage expiré (machine perdue depuis {dur_fr(st['lost_s']) if st['lost_s'] != float('inf') else 'toujours'}) mais aucune autre machine ne respecte les contraintes : "
@@ -56,10 +62,11 @@ def observe(app, snap, cfg, now):
     for t in rows:
         if t["status"] != "ready" or (t["not_before"] or 0) > now: continue
         age = now - (t["updated"] or now); pol = L(t["placement"], {}) or {}; pinned = C.pins(pol)
-        ok, why = planner.eligible_machines(t, now)
+        if age < min(600, pol.get("steal_after_s") or 600): continue                  # file normale : rien a verifier (evite de calculer l'eligibilite de toute la file a chaque pas)
+        ok, why = elig(t)
         pinned_free = [x for x in ok if x in free_ids]
         if pinned and not pinned_free:
-            ok2, _ = planner.eligible_machines(t, now, ignore_pin=True)
+            ok2, _ = elig(t, True)
             idle_other = [x for x in ok2 if x in free_ids and x not in ok]
         else: ok2, idle_other = [], []
         if pinned and pol.get("steal_after_s") and age >= pol["steal_after_s"] and idle_other:
@@ -82,7 +89,7 @@ def observe(app, snap, cfg, now):
         seen.add(t["id"])
         out.append({"kind": "placement_unsatisfiable", "subject": t["id"], "reason": f"{t['name']} : {why}", "detail": {"experiment": t["experiment_id"], "constraints": C.describe(L(t["placement"], {}))}, "action": None})
     out += _groups(app, ws, cfg, now, rows)
-    out += _idle_compatible(app, snap, ws, rows, now)
+    out += _idle_compatible(app, snap, ws, rows, now, elig)
     return out
 
 
@@ -112,7 +119,7 @@ def _groups(app, ws, cfg, now, rows):
     return out
 
 
-def _idle_compatible(app, snap, ws, rows, now):
+def _idle_compatible(app, snap, ws, rows, now, elig):
     """Machine en ligne avec un emplacement libre, tache compatible prete depuis >= 2 min : elle devrait deja l'avoir prise. Cause probable calculee (RAM libre locale, etc.)."""
     out = []; planner = app.planner
     ready = [t for t in rows if t["status"] == "ready" and (t["not_before"] or 0) <= now and now - (t["updated"] or now) >= IDLE_COMPAT_S]
@@ -122,8 +129,7 @@ def _idle_compatible(app, snap, ws, rows, now):
         raw = ws.get(w["id"]) or {}; live = L(raw.get("live"), {}) or {}; lim = L(raw.get("limits"), {}) or {}
         comp = []
         for t in ready[:60]:
-            ok, _ = planner.eligible_machines(t, now)
-            if w["id"] in ok: comp.append(t)
+            if w["id"] in elig(t)[0]: comp.append(t)
         if not comp: continue
         avail = live.get("ram_avail_gb"); mf = float(lim.get("min_free_ram_gb", 1.0) or 1.0); need = max(float((L(t["req"], {}) or {}).get("ram_gb", 0) or 0) for t in comp)
         cause = "cause inconnue côté coordinateur (le worker ne prend pas la tâche)"

@@ -243,6 +243,27 @@ class Classes(Base):
         self.submit({"id": "t", "placement": {"classes": ["cloud"]}}); self.assertIsNone(self.got(a)); self.assertEqual(self.got(b), "t")
 
 
+class Diagnosis(Base):
+    def test_free_machine_with_compatible_ready_task_is_explained(self):
+        """Cas reel du 21/12 : MSI avait 7 emplacements libres et 5 taches prêtes depuis 23-58 min ; cause = RAM libre locale (4 Go) < 6 Go demandes. Le pilote doit le DIRE."""
+        a = self.worker("A", limits={"slots": 4, "min_free_ram_gb": 1.0}); self.submit({"id": "big", "req": {"cores": 1, "ram_gb": 6}})
+        with self.s.tx() as db: db.execute("UPDATE workers SET live=? WHERE id=?", (json.dumps({"ram_avail_gb": 4.0}), a)); db.execute("UPDATE tasks SET updated=? WHERE id='big'", (time.time() - 400,))
+        self.tick(); d = self.decisions("idle_compatible"); self.assertTrue(d); self.assertIn("RAM libre 4 Go", d[0]["reason"]); self.assertIn("garde mémoire", d[0]["reason"])
+        self.assertTrue(self.s.q("SELECT 1 FROM events WHERE type='idle_compatible' AND attention=1"))
+
+    def test_queue_wait_behind_busy_machines_is_not_called_stuck(self):
+        a = self.worker("A"); self.submit({"id": "t1"}, {"id": "t2"}); self.assertTrue(self.got(a))
+        with self.s.tx() as db: db.execute("UPDATE tasks SET updated=? WHERE id IN ('t1','t2')", (time.time() - 900,))
+        self.tick(); self.assertFalse(self.decisions("stuck_ready"), "machine occupee mais compatible : file normale, pas « sans machine »")
+        self.assertFalse(self.decisions("placement_unsatisfiable"))
+
+    def test_ready_without_any_compatible_machine_is_flagged_after_10_min(self):
+        a = self.worker("A"); self.submit({"id": "t", "placement": {"classes": ["gpu"]}})
+        with self.s.tx() as db: db.execute("UPDATE tasks SET updated=? WHERE id='t'", (time.time() - 700,))
+        self.tick(); self.assertTrue(self.decisions("stuck_ready")); self.assertTrue(self.decisions("placement_unsatisfiable"))
+        self.assertIn("classe de machine requise : gpu", self.decisions("placement_unsatisfiable")[0]["reason"])
+
+
 class NoIdleMachine(Base):
     def test_no_compatible_free_machine_while_ready_tasks_remain(self):
         """3 machines, taches de tous types : apres un tour de claims, aucune machine libre n'a de tache prete compatible."""

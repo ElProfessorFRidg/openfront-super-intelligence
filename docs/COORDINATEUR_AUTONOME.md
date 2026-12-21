@@ -63,3 +63,25 @@ Contenu : tâches prêtes/en cours/réussies/échouées/annulées, avancement (d
 Forme (extrait) : `{"at","t","state":"run|idle|done","now","run":{"name","done","total","rate","unit","per":"/h","eta","end"},"tasks":{…},"machines":{"online","busy","idle"},"experiments":[…],"interruptions_24h","autonomy":{"mode","paused"}}` — les champs `at/state/now/run` ont la forme de `widget/status.json`.
 
 **Prérequis non livrable ici : le code du widget iPhone n'est pas dans le dépôt** (seuls `widget/build_status.py` et `widget/status.json`, sur `main`). Côté widget il faut : (1) lire d'abord `https://ofsi.57.128.183.60.sslip.io/api/v1/public/widget` (timeout court, 5 s) ; (2) si erreur / 404 / 429, lire `widget/status.json` comme avant ; (3) afficher « mis à jour il y a … » d'après `at` (pas l'heure du téléchargement) et traiter `state != "run"` comme « au repos » ; (4) accepter les champs inconnus. `widget/build_status.py` (PR séparée vers `main`) suit la même source et applique la règle des 2 h.
+
+## 6. Déploiement et retour arrière (procédure écrite, testée sur une copie)
+
+**Conditions préalables (toutes)** : tests verts ; aucune évaluation pré-enregistrée en cours (`GET /api/v1/status` → `experiments`) ; `/data` sauvegardé ET relu ; cette procédure testée. Le coordinateur n'est déployé que par ou avec l'accord du propriétaire (§9 du mode d'emploi).
+
+1. **Sauvegarde** : le coordinateur prend lui-même, à l'ouverture d'une base dont le schéma doit évoluer, un instantané cohérent `/data/snapshots/pre_migration_<date>.sqlite3` (`VACUUM INTO`, avant toute modification) et l'événement `schema_migrated`. Ce déploiement ajoute une colonne (`publish.mode`) : l'instantané sera donc pris. En plus, avant de redéployer : copie manuelle de `/data/coordinator.sqlite3` (Coolify → Stockage ou volume) et **relecture** (`sqlite3 copie "PRAGMA integrity_check; SELECT COUNT(*) FROM tasks;"`).
+2. **Déployer** : Coolify, application `ofsi-coordinator`, branche suivie `plan/worker-manager-v2` (ou la branche de la PR une fois fusionnée) → *Redeploy*. Vérifier `/healthz`, `GET /api/v1/status`, `GET /api/v1/pilot` (`config.mode` = `auto`), `GET /api/v1/public/widget`.
+3. **Retour arrière (a)** : Coolify → *Rollback* vers l'image précédente. L'ancien code rouvre la base migrée telle quelle (colonne et tables ajoutées ignorées) : testé par `distributed/tests/test_rollback_copy.py` avec le vrai code de production `e49f9a2b`.
+4. **Retour arrière (b)** : arrêter l'application, remplacer `/data/coordinator.sqlite3` par l'instantané `pre_migration_*` (ou le dernier `coordinator_<date>.sqlite3`), supprimer `-wal` et `-shm`, relancer l'ancienne image. Testé de même (l'ancien code retrouve exactement l'état d'avant).
+5. **Limite du retour arrière** : l'ancien code ne connaît pas les contraintes `group` / `classes` / `allow` / `avoid` / `sticky` : après retour, les paquets apparies ne sont plus protégés. Ne pas soumettre de paquets appariés tant que la nouvelle version n'est pas stable ; sinon resoumettre en `workers` et surveiller.
+6. Après déploiement : instantané visible sur GitHub en < 10 min (si `OFSI_GITHUB_*` posées), `GET /api/v1/x/telemetry` (`status: published`), aucune machine en ligne inactive avec des tâches compatibles prêtes (`GET /api/v1/pilot` → propositions `idle_compatible` expliquées).
+
+## 7. Ce qui reste manuel, et pourquoi
+
+| à faire | pourquoi pas automatique |
+|---|---|
+| créer le jeton GitHub fine-grained (Contents RW sur ce dépôt) et poser `OFSI_GITHUB_REMOTE` / `OFSI_GITHUB_TOKEN` dans Coolify | un secret ne se crée ni ne se saisit par un outil ; sans lui, la télémétrie n'est pas publiée (l'endpoint widget fonctionne quand même) |
+| déployer sur Coolify | décision du propriétaire ; conditions du §6 |
+| arrêter le cron `keepbusy` après vérification de la campagne `dagger_it6` | à faire sur le conteneur de dev |
+| modifier le widget iPhone (lire l'endpoint d'abord) | son code n'est pas dans le dépôt |
+| libérer les issues d'une expérience (`release-outcomes`) quand son verdict est publié | décision scientifique du propriétaire (aveugle par défaut) |
+| paquet apparié bloqué (`group_stranded`), tâche sans machine compatible (`placement_unsatisfiable`) | on ne casse jamais une contrainte pour remplir une machine : décision humaine |
