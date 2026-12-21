@@ -2264,3 +2264,18 @@ Références : [Démarrage Windows personnel et commun](https://support.microsof
 **Test reproductible :** `curl -s -o /dev/null -w '%{http_code}' https://ofsi.57.128.183.60.sslip.io/api/v1/public/widget` doit répondre 200 et un corps qui passe `widget_violations` ; `widget/status.json` de `main` doit avoir un `at` de moins de 2 h pendant un run.
 
 **Critère :** journal et PR alignés sur la production, endpoint en 200, `dagger_it6` qui avance sur au moins une machine vérifiée par un compteur. **Limites :** je n'ai ni le jeton ni l'accès à Coolify : SHA exact déployé, heure du déploiement, état de `/data` et avancement d'it6 sont non disponibles. Aucune partie lue, aucun résultat d'expérience consulté.
+
+
+## 2026-12-21 — STR-155 — Clôture factuelle de l'incident STR-154 après le second déploiement (coordinateur)
+
+**Référence :** STR-154 (observation du premier état de production vers 17:58 UTC). Source relue : `feat/coord-autonome`, `docs/JOURNAL.md` blob `fb8f70dab96856aa4e38bb14dccdfc0b8f140819` et `docs/COORDINATEUR_AUTONOME.md` blob `c51413a1bf9e8201bd6ad2efdda07a9a87a0221c`, état daté du 21/12 à 18:03 UTC.
+
+**Faits vérifiés dans les documents de production versionnés :** (1) déploiement Coolify de `feat/coord-autonome` : premier SHA `8ca773a0` à 17:39:45 UTC, second déploiement correctif `735cc865` à 18:02 UTC ; (2) le premier 502 a duré de 17:38:38 à 17:44:11 UTC, puis le second déploiement n'a pas provoqué de coupure ; (3) le correctif `735cc865` traite le faux positif du détecteur d'issues sur `run.end` et les alertes de placement pendant indisponibilité globale ; (4) vérification post-déploiement documentée : endpoint public HTTP 200, `dagger_it6` à 90 000 / 300 000 décisions, débit instantané annoncé 15 000/h, deux machines en ligne et occupées ; 17 tâches adoptées sans resoumission ; six documents de télémétrie en file, zéro bloqué ; 12 instantanés SQLite relus, tous `integrity_check ok`. (5) La publication vers GitHub reste non configurée ; l'endpoint HTTP n'implique donc pas une télémétrie publiée dans le dépôt.
+
+**Hypothèse / limites :** le point de contrôle 90 000/300 000 est celui de 18:02 UTC, pas une mesure actuelle à 19:10 ; il ne permet pas de déduire le volume désormais traité. Les deux tâches s754/s755 perdues au premier incident repartent à zéro selon le journal ; même graines, calcul perdu mais données non faussées. Aucun résultat de partie ni métrique d'évaluation it6 n'est fourni par cette progression de collecte.
+
+**Impact :** STR-154 reste valide comme constat historique du premier déploiement, mais son état « endpoint 500 / déploiement non documenté » est désormais résolu dans la documentation de production. Le risque résiduel majeur est la télémétrie GitHub non publiée et l'absence de compteur de progression plus récent accessible dans les artefacts versionnés consultés.
+
+**Test reproductible / contrôle futur :** vérifier `GET /healthz` et `GET /api/v1/public/widget` (attendu HTTP 200), puis comparer `run.done`, `run.total`, `run.at` et l'heure de l'instantané ; contrôler séparément `GET /api/v1/x/telemetry` pour un ACK distant `published`. Ne pas inférer la progression d'une simple présence de workers ou du nombre de parties jouées pendant une collecte de décisions.
+
+**Statut :** incident du widget corrigé et second déploiement vérifié par le journal de production ; publication GitHub non configurée ; progression it6 à recontrôler, sans évaluation disponible. Aucune expérience lancée ici.
