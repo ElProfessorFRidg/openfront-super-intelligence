@@ -144,7 +144,7 @@ class Gate:
     @staticmethod
     def kind(path):
         parts = path.replace("\\", "/").split("/")
-        if len(parts) >= 3 and parts[0] == "reports" and parts[-1] in ("telemetrie.json", "telemetrie.md"): return "telemetry", parts[1]
+        if len(parts) >= 3 and parts[0] == "reports" and parts[-1] in ("telemetrie.json", "telemetrie.md", "widget.json"): return "telemetry", parts[1]
         if len(parts) >= 3 and parts[0] in ("results", "reports"): return "results", parts[1]
         return "other", None
 

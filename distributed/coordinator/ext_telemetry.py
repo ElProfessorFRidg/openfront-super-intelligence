@@ -140,14 +140,16 @@ def markdown(snap, ex):
     return "\n".join(L_)
 
 
-def documents(snap):
-    """[(chemin, contenu)] : un JSON + un markdown par experience, plus le global. Contenu deterministe (sans horloge cachee) hors `at`/`t`."""
+def documents(snap, widget=None):
+    """[(chemin, contenu)] : un JSON + un markdown par experience, plus le global et, si fourni, `reports/coordinateur/widget.json` (corps identique a /api/v1/public/widget :
+    c'est ce que lit widget/build_status.py quand l'endpoint est injoignable). Contenu deterministe (sans horloge cachee) hors `at`/`t`."""
     docs = []
     for ex in snap["experiments"]:
         one = {"schema": SCHEMA, "at": snap["at"], "t": snap["t"], "coordinator": snap["coordinator"], **ex}
         docs.append((f"reports/{ex['experiment']}/telemetrie.json", json.dumps(one, indent=1, ensure_ascii=False, sort_keys=True)))
         docs.append((f"reports/{ex['experiment']}/telemetrie.md", markdown(snap, ex)))
     docs.append(("reports/coordinateur/telemetrie.json", json.dumps(snap, indent=1, ensure_ascii=False, sort_keys=True)))
+    if widget is not None: docs.append(("reports/coordinateur/widget.json", json.dumps(widget, indent=1, ensure_ascii=False, sort_keys=True)))
     return docs
 
 
@@ -158,7 +160,9 @@ def is_released(s, experiment_id):
 def publish(app, now=None):
     """Construit l'instantane, verifie chaque document (Gate + issues), met en file (remplacement) puis declenche la publication. -> resume."""
     s = app.store; now = time.time() if now is None else now; snap = snapshots(app, now); gate = privacy.Gate(); queued = blocked = 0
-    for path, content in documents(snap):
+    widget = widget_payload(app, now, snap)
+    bad = widget_violations(widget) + [f["where"] for f in privacy.outcome_scan(widget)]
+    for path, content in documents(snap, None if bad else widget):
         g = gate.check(path, content)
         if g["verdict"] != "ok":
             blocked += 1
@@ -189,9 +193,9 @@ _ISO = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00"); _LABEL = re.compile
 UNIT_FR = {"decisions": "décisions", "games": "parties", "tasks": "tâches"}
 
 
-def widget_payload(app, now=None):
+def widget_payload(app, now=None, snap=None):
     """Meme forme que widget/status.json pour les champs VIVANTS (at, state, now, run{name,done,total,rate,unit,per,eta,end}) + nombres du coordinateur. Aucune issue de partie."""
-    now = time.time() if now is None else now; snap = snapshots(app, now, names=False); co = snap["coordinator"]; exps = snap["experiments"]
+    now = time.time() if now is None else now; snap = snap or snapshots(app, now, names=False); co = snap["coordinator"]; exps = snap["experiments"]
     live = [e for e in exps if e["state"] == "run"] or [e for e in exps if e["state"] == "idle"]
     pick = live[0] if live else (exps[0] if exps else None); run = None; label = "aucune expérience active"
     if pick:

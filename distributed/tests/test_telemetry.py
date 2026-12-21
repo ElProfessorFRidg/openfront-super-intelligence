@@ -140,12 +140,12 @@ class NoLeak(Base):
         pub = Publisher(self.s, str(remote), BR, "", pathlib.Path(self.dir) / "pub"); pub.visibility_fn = lambda: "public"; self.app.publisher = pub
         pub.gate = privacy.Gate(released=lambda e: TEL.is_released(self.s, e))
         rows = self.s.q("SELECT path,status FROM publish"); self.assertTrue([r for r in rows if r["path"].startswith("results/d2_eval/")], "les resultats de taches sont bien en file (piege)")
-        r = TEL.publish(self.app); self.assertGreaterEqual(r["queued"], 5)
+        r = TEL.publish(self.app); self.assertGreaterEqual(r["queued"], 6)
         for th in threading.enumerate():
             if th.name == "telemetry-flush": th.join(60)
         pub.flush()
         ls = subprocess.run(["git", "--git-dir", str(remote), "ls-tree", "-r", "--name-only", BR], capture_output=True, text=True).stdout.split()
-        self.assertIn("reports/collect/telemetrie.json", ls); self.assertIn("reports/collect/telemetrie.md", ls); self.assertIn("reports/coordinateur/telemetrie.json", ls)
+        self.assertIn("reports/collect/telemetrie.json", ls); self.assertIn("reports/collect/telemetrie.md", ls); self.assertIn("reports/coordinateur/telemetrie.json", ls); self.assertIn("reports/coordinateur/widget.json", ls)
         alltxt = ""
         for f in ls:
             c = subprocess.run(["git", "--git-dir", str(remote), "show", f"{BR}:{f}"], capture_output=True, text=True).stdout; alltxt += c
