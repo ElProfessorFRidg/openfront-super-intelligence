@@ -2386,3 +2386,9 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Cause : le serveur était en marche (vérifié depuis un autre réseau) ; c'est le pare-feu du serveur qui bloquait les adresses de sortie du conteneur cloud (plage 160.79.106.x, plusieurs adresses tournantes). Aubin a débloqué l'accès ; reprise à 22:40.
 - D2bis : 46/108 réussies, 1 en cours, 61 prêtes, 0 échec à 23:15. Le bail de d2b_B_p33 perdu pendant la coupure a été remis en file (statuts seulement, aveugle respecté). Fin estimée ~21/12 16-17 h UTC.
 - MSI w_40f01106 : worker relancé à la main par Aubin (superviseur vivant mais worker absent depuis ~7 h) ; en ligne mais sans tâche, car le plan gelé impose les 54 paquets au cloud.
+
+## 21/12 15:45 UTC — D2bis terminé : it5 ne bat pas v5
+- 108/108 tâches réussies, 0 échec, toutes sur cloud-principal (MSI en ligne mais exclu par le plan gelé). Fusion : 1 080 + 1 080 parties.
+- Verdict pré-enregistré : victoires +3,98 pts (p = 0,044, fragile), survie −19,26 pts (p_holm = 3,1e-25) → A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE, **v5 non battu**.
+- Contradicteur neuf : conclusion confirmée, aucune objection bloquante ; limites publiées dans CHALLENGES (fragilité du gain de victoires, SHA checkpoint non vérifié par partie, appariement presque nominal, apparition concentrée). Registre des résultats négatifs et matrice de preuves mis à jour.
+- Suite proposée : garde-fou de survie ou diversité d'apparition (criblage sur bloc neuf), puis it6 (accord d'Aubin attendu).

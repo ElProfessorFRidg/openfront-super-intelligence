@@ -101,3 +101,21 @@ proposé (classé) :
 3) **Option hiérarchique « survie »** : module défensif de v5 (troupes dynamiques) en garde-fou au-dessus de la politique it4 quand la menace dépasse un seuil ; criblage 270 paires sur bloc neuf avant toute éval complète.
 lancé : rien de nouveau tant que le diagnostic 1 (sans calcul) n'est pas fait ; la collecte DAgger it5 (keepbusy, priorité 30) continue et garde la file pleine.
 - **Mise à jour 15:40 (proposition 1 faite)** : diagnostic descriptif `reports/d2/diagnostic_survie.md`. it4 meurt petit (territoire max médian 53 k contre 340 k pour v5 sur les mêmes graines), sous attaque (316/350), avec de l'or non dépensé (médiane 106 k) ; 68 villes par partie contre 184. Hypothèse (non démontrée) : sous-investissement économique, pas le choix d'apparition. La proposition 2 est précisée en ce sens.
+
+## 21/12 — benchmarks/d2bis_it5_n1080.json contre benchmarks/d2bis_v5_n1080.json (D2bis, bloc 84 M, verdict `reports/d2bis/verdict.json`)
+verdict : **A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE** → selon la règle de survie (amendement 1 **de D2**, repris au §5 du plan D2bis), **it5 ne bat pas v5**. Victoires 339 contre 296 sur 1 080 paires (31,4 % contre 27,4 %), +3,98 pts, IC95 [0,20 ; 7,75], McNemar exact p = 0,0439. Survie 66,9 % contre 86,1 %, −19,26 pts, IC95 [−22,75 ; −15,71], p_holm = 3,1e-25.
+contradicteur neuf sur les bruts (recalcul indépendant, script relancé : sortie identique octet pour octet) : aucune objection bloquante. Graines bg84000001–bg84001080 des deux côtés, specs, engine_commit db8bf7c4 et adapter_sha256 17bafa65 identiques, 0 erreur, 0 spawn_failed, 0 fin à l'horizon, tout sur w_b820a1a1.
+objections retenues (limites à publier) :
+1. **Le gain de victoires est fragile** : une seule paire discordante basculée (239/196 → 238/197) donne p = 0,055 ; borne basse de l'IC à 0,2 pt. À présenter comme limite, jamais comme acquis.
+2. Le libellé du verdict cite « amendement 1 » : c'est celui de D2 (règle de survie), pas l'amendement 1 de D2bis (identité coordinateur/local). Cosmétique ; corrigé ici.
+3. Le SHA du checkpoint it5 (d0533cf1…) n'est pas écrit par partie et `d2bis_verdict.py` ne teste pas `CKPT_A_SHA256` : conformité garantie seulement par l'adressage par contenu du coordinateur. À ajouter au prochain script.
+4. « Apparié » surévalue le contrôle : seules 21/1 080 paires partent de la même case (phi victoires = 0,03).
+5. Mécanisme probable (descriptif) : it5 apparaît dans peu de zones (25 cases 100×100 contre 97 pour v5 ; 456 parties dans deux zones) et meurt très tôt plus souvent (37 morts avant le pas 200 contre 3).
+6. Le déficit de survie résiste aux redéfinitions : ≥ 1 % du territoire −20,2 pts, ≥ 5 % −19,6 pts, rang ≤ 2 −17,8 pts. Même sens dans les deux cellules (20 bots : victoires +3,3, survie −16,1 ; 100 bots : +4,6, −22,4) et dans chaque tranche de 180 graines.
+ce que le résultat NE dit PAS : que it5 bat v5 ; que le gain de victoires est solide ; quoi que ce soit hors NorthAmerica Medium, contre des humains ou des modèles publics.
+symptômes : **diplomatie / survie** (déficit −19 pts, en léger recul depuis −23 pour it4 mais toujours massif) ; **mauvaise géographie** (apparition concentrée, morts précoces) ; plafond du professeur levé en victoires seulement (limite).
+proposé (classé) :
+1) **Garde-fou de survie** (option hiérarchique « survie », catalogue) : module défensif de v5 au-dessus de la politique it5 quand la menace dépasse un seuil. Criblage 270 paires sur bloc neuf ; succès : survie non pire que v5 − 5 pts sans perte de victoires > 3 pts ; abandon si la survie reste pire de > 10 pts.
+2) **Diversité d'apparition** : désactiver spawngreedy ou utiliser le choix de spawn de v5 avec la politique it5 (ablation spawn contre jeu, STR-099) pour séparer les deux effets ; criblage 270 paires.
+3) **it6** : DAgger sur les graines 724–745 déjà collectées, avec sur-échantillonnage des états qui précèdent une mort ; seulement après 1) ou 2), sur bloc neuf pré-enregistré (D2ter).
+lancé : rien de nouveau (it6 attend l'accord d'Aubin ; les criblages 1 et 2 demandent un pré-enregistrement).
