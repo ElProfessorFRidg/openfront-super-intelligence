@@ -101,5 +101,22 @@ class RollbackOnCopy(unittest.TestCase):
         self.assertIn(back["tick_mode"], ("auto", "dry"), "le pilote de l'ancien code repart (le mode `auto` stocke est conserve)")
 
 
+class RemoteOpsBackup(unittest.TestCase):
+    """`remote_ops.py backup` / `snapshots` (lancables par une tache planifiee Coolify) : sauvegarde coherente relue (integrity_check + comptes), lecture seule pour `snapshots`."""
+    def test_backup_then_snapshots_are_read_back(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_ops_")); env = {**os.environ, "OFSI_COORD_DATA": str(d), "OFSI_MIN_FREE_DISK_GB": "0", "PYTHONPATH": str(ROOT)}
+        try:
+            prep = "from distributed.coordinator.server import App; a = App(r'%s', ''); a.store.maintenance(); a.store.close()" % d
+            subprocess.run([sys.executable, "-c", prep], cwd=ROOT, env=env, check=True, capture_output=True)
+            for cmd in ("backup", "snapshots"):
+                r = subprocess.run([sys.executable, "distributed/deploy/remote_ops.py", cmd], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(r.returncode, 0, r.stderr[-500:]); self.assertIn("integrite ok", r.stdout)
+            self.assertEqual(len(list((d / "snapshots").glob("manual_*.sqlite3"))), 1)
+            (d / "snapshots" / "coordinator_19700101.sqlite3").write_bytes(b"pas une base")
+            r = subprocess.run([sys.executable, "distributed/deploy/remote_ops.py", "snapshots"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+            self.assertNotEqual(r.returncode, 0, "un instantane illisible est signale (code de sortie non nul)")
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -173,7 +173,7 @@ class NoLeak(Base):
     def test_widget_dispatch_after_verified_telemetry_is_throttled(self):
         remote = pathlib.Path(self.dir) / "remote.git"; subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True); calls = []
         pub = Publisher(self.s, str(remote), BR, "", pathlib.Path(self.dir) / "pub"); pub.visibility_fn = lambda: "public"; pub.dispatch_fn = lambda slug, ev: calls.append(ev) or True
-        pub._slug = lambda: "owner/repo"; self.app.publisher = pub; self.tasks("e", 2)
+        pub._slug = lambda: "owner/repo"; pub.token = "jeton-de-test"; self.app.publisher = pub; self.tasks("e", 2)        # depot local, mais « slug GitHub » simule pour le declenchement
         TEL.publish(self.app); [th.join(60) for th in threading.enumerate() if th.name == "telemetry-flush"]; pub.flush()
         self.run_one(self.w1); TEL.publish(self.app); [th.join(60) for th in threading.enumerate() if th.name == "telemetry-flush"]; pub.flush()
         self.assertEqual(calls, ["ofsi-telemetry"], "un declenchement du workflow, puis limite de frequence (15 min par defaut)")

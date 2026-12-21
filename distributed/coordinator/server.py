@@ -226,6 +226,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
 
+    def _drain(self):
+        """Refus d'une requete AVANT lecture de son corps : le corps declare est lu (borne) puis jete. Sans cela, repondre 401/403 puis fermer la connexion avec des octets non lus
+        provoque un RST : le client Windows recoit « WinError 10053 » au lieu de la reponse, et en HTTP/1.1 persistant le corps restant serait lu comme une requete."""
+        try: n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError: n = 0
+        if n <= 0: return
+        if n > MAX_JSON: self.close_connection = True; return
+        try: self.rfile.read(n)
+        except OSError: self.close_connection = True
+
+    def _deny(self, code, obj):
+        self._drain(); return self._send(code, obj)
+
     def _json(self):
         n = int(self.headers.get("Content-Length", 0) or 0)
         if n > MAX_JSON: raise ValueError("corps trop gros")
@@ -273,10 +286,10 @@ class Handler(BaseHTTPRequestHandler):
                 if wait:
                     self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d echecs d authentification : reessayez plus tard"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
                 app.throttle.fail("auth:" + ck); time.sleep(0.3)         # ralentit aussi chaque essai (force brute)
-                return self._send(401, {"error": "non authentifié"})
+                return self._deny(401, {"error": "non authentifié"})
             m = re.fullmatch(r"/api/v1/artifacts/([0-9a-f]{64})", p)
             if m and method == "PUT":
-                if role not in ("worker", "admin"): return self._send(403, {"error": "interdit"})
+                if role not in ("worker", "admin"): return self._deny(403, {"error": "interdit"})
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 code, msg = app.store.put_artifact(m.group(1), self.rfile, n, qs.get("kind", ["file"])[0][:32], qs.get("name", [""])[0][:200],
                                                    w["id"] if w else "admin", qs.get("task", [None])[0], meta={"role": role, **({"device": _dev(qs["device"][0])} if qs.get("device") else {})})
@@ -292,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not v or not path.exists(): return self._send(404, {"error": "bundle inconnu"})
                 return self._file(path, "application/gzip")
             if role == "worker": return self._worker(method, p, w)
-            if method != "GET" and role != "admin": return self._send(403, {"error": "lecture seule"})
+            if method != "GET" and role != "admin": return self._deny(403, {"error": "lecture seule"})
             return self._admin(method, p, qs, role)
         except (ValueError, KeyError) as e: return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -303,10 +316,10 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app; h = self.headers
         if "websocket" not in h.get("Upgrade", "").lower() or not h.get("Sec-WebSocket-Key"): return self._send(426, {"error": "WebSocket requis"})
         origin = h.get("Origin", "")
-        if origin and urlparse(origin).netloc != h.get("Host", ""): return self._send(403, {"error": "origine refusee"})
+        if origin and urlparse(origin).netloc != h.get("Host", ""): return self._deny(403, {"error": "origine refusee"})
         tok = RT.token_from_protocols(RT.client_protocols(h)); role, _ = app.role({"Authorization": "Bearer " + tok}) if tok else (None, None)
-        if role is None: return self._send(401, {"error": "non authentifié"})
-        if role not in ("admin", "read"): return self._send(403, {"error": "interdit"})
+        if role is None: return self._deny(401, {"error": "non authentifié"})
+        if role not in ("admin", "read"): return self._deny(403, {"error": "interdit"})
         with app.broker.lock:
             if len(app.broker.conns) >= RT.MAX_CONN: return self._send(503, {"error": "trop de connexions temps reel"})
         self.send_response(101, "Switching Protocols"); self.send_header("Upgrade", "websocket"); self.send_header("Connection", "Upgrade")

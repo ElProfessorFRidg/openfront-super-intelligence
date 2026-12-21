@@ -46,7 +46,9 @@ class Publisher:
             extra = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": f"Authorization: Basic {cred}"}
         env = {**os.environ, **extra, "GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": self.author.split(" <")[0], "GIT_AUTHOR_EMAIL": self.author.split("<")[1].rstrip(">"),
                "GIT_COMMITTER_NAME": self.author.split(" <")[0], "GIT_COMMITTER_EMAIL": self.author.split("<")[1].rstrip(">")}
-        r = subprocess.run(["git", *cfg, "-C", str(self.dir), *args], capture_output=True, text=True, env=env, timeout=300)
+        # UTF-8 EXPLICITE : sans cela Windows decode la sortie de git avec la page de code locale (cp1252) et un fichier accentue (telemetrie : « décisions »)
+        # n'est jamais relu a l'identique -> `unverified` (CI Windows de la PR #14)
+        r = subprocess.run(["git", *cfg, "-C", str(self.dir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
         if check and r.returncode != 0: raise RuntimeError(f"git {args[0]} : {(r.stderr or r.stdout).strip()[-500:]}".replace(self.token or "\0", "***"))
         return r
 
@@ -101,6 +103,11 @@ class Publisher:
             return False
 
     def _flush(self):
+        if self._slug() and not self.token:       # depot GitHub sans jeton : la poussee echouerait a chaque essai (une erreur toutes les 5 min) ; un seul evenement par heure, la file reste en attente
+            if time.time() - getattr(self, "_warned", 0) > 3600:
+                self._warned = time.time()
+                with self.s.tx() as db: self.s.event(db, "publish_unconfigured", "warning", attention=True, why="OFSI_GITHUB_TOKEN absent : publication GitHub en attente (la file est conservee)")
+            return {"blocked": "jeton GitHub absent"}
         with self.s.tx() as db:       # essais epuises : etat final visible, plus de nouvelle tentative automatique
             for r in db.execute("SELECT id,path FROM publish WHERE status IN ('unverified','pushed') AND attempts>=?", (MAX_VERIFY_ATTEMPTS,)).fetchall():
                 db.execute("UPDATE publish SET status='failed' WHERE id=?", (r["id"],)); self.s.event(db, "publish_failed", "error", attention=True, path=r["path"], why="vérification distante impossible après essais bornés")
@@ -130,9 +137,11 @@ class Publisher:
                 p = self.dir / r["path"]
                 if ".." in pathlib.PurePosixPath(r["path"]).parts: conflicts.append((r, "chemin interdit")); continue
                 if p.exists():
-                    if p.read_text(encoding="utf-8") == r["content"]: written.append(r); continue
+                    if p.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") == r["content"]: written.append(r); continue
                     if r.get("mode") != "replace": conflicts.append((r, "fichier existant avec un contenu différent (jamais écrasé)")); continue      # seuls les instantanes de telemetrie se remplacent
-                p.parent.mkdir(parents=True, exist_ok=True); p.write_text(r["content"], encoding="utf-8"); written.append(r)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with open(p, "w", encoding="utf-8", newline="\n") as fh: fh.write(r["content"])          # fins de ligne LF sur toutes les plateformes (pas de CRLF ecrit par Windows)
+                written.append(r)
             for r, why in conflicts:
                 with self.s.tx() as db:
                     db.execute("UPDATE publish SET status='conflict', error=? WHERE id=?", (why, r["id"])); self.s.event(db, "publish_conflict", "warning", attention=True, path=r["path"], why=why)
