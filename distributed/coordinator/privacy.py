@@ -44,6 +44,9 @@ PUBLIC_TOP = ("experiment", "task", "name", "kind", "outcome", "result_id", "par
 # jetons (mots) qui nomment l'issue d'une partie dans une cle : win/wins/won/winner, victoire(s), survit/survie/survived, loss/defeat, end/ended, vivants, tuiles_finales...
 OUTCOME_TOKENS = frozenset(("win", "wins", "won", "winner", "winners", "winrate", "victoire", "victoires", "survit", "survie", "survive", "survives", "survived", "survival", "survivants",
                             "loss", "losses", "lose", "lost", "defeat", "defeats", "end", "ended", "vivants", "tuiles", "rank", "ranks", "elimine", "eliminated", "alive", "dead"))
+# mots AMBIGUS : « end » designe l'issue d'une partie quand la valeur est un TEXTE (end: "win" / "loss_winner_other" / "timeout") mais aussi une echeance quand elle est un NOMBRE
+# (run.end = fin estimee en ms, forme de widget/status.json) : ils ne sont des issues que si la valeur est un texte
+AMBIGUOUS_TOKENS = frozenset(("end", "ended", "rank", "ranks"))
 OUTCOME_VALUES = frozenset(("win", "won", "loss", "lost", "defeat", "victory", "victoire", "survived", "eliminated", "dead", "alive", "draw"))
 SENSITIVE_KEYS = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|authorization|credential|private[_-]?key|cookie|ssh)")
 
@@ -59,7 +62,8 @@ def outcome_scan(obj):
     def walk(o, path):
         if isinstance(o, dict):
             for k, v in o.items():
-                if OUTCOME_TOKENS & set(_tokens(k)): found.append({"rule": "game_outcome", "where": f"{path}/{k}", "sample": str(k)[:40]})
+                toks = set(_tokens(k)); hit = (OUTCOME_TOKENS - AMBIGUOUS_TOKENS) & toks or (AMBIGUOUS_TOKENS & toks if isinstance(v, str) else set())
+                if hit: found.append({"rule": "game_outcome", "where": f"{path}/{k}", "sample": str(k)[:40]})
                 walk(v, f"{path}/{k}")
         elif isinstance(o, (list, tuple)):
             for i, v in enumerate(o): walk(v, f"{path}[{i}]")

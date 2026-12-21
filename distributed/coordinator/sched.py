@@ -84,6 +84,7 @@ def observe(app, snap, cfg, now):
                     f"{', '.join(_name(ws, k) for k in key)} alors que {items[0][2]} est libre : épinglage levé", "detail": {"tasks": tasks[:100], "n": len(tasks), "from": list(key)},
                     "action": {"type": "steal_pin", "tasks": tasks, "from": list(key), "why": "vol de travail : machine épinglée occupée, machine compatible libre"}})
     seen = set()
+    if not any(w["state"] not in ("offline", "stale") for w in snap["workers"]): unsat = []        # AUCUNE machine en ligne : panne de la flotte (ou du coordinateur), pas un probleme de contraintes
     for t, why in unsat:
         if t["id"] in seen: continue
         seen.add(t["id"])

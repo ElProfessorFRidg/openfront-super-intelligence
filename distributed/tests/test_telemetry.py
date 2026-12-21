@@ -129,6 +129,19 @@ class NoLeak(Base):
             self.assertEqual(cm.exception.code, 404, "desactive par defaut")
         finally: srv.shutdown(); srv.server_close(); os.environ.pop("OFSI_PUBLIC_WIDGET", None)
 
+    def test_widget_with_eta_and_end_timestamp_is_served(self):
+        """Regression trouvee EN PRODUCTION apres le deploiement : `run.end` (fin estimee, nombre) etait pris pour une issue de partie « end » -> HTTP 500. Cas avec debit mesure et fin estimee."""
+        self.tasks("e", 6)
+        for _ in range(2): self.run_one(self.w1)
+        o = TEL.widget_payload(self.app); self.assertIn("end", o["run"]); self.assertIn("eta", o["run"]); self.assertIsInstance(o["run"]["end"], int)
+        self.assertEqual(privacy.outcome_scan(o), []); os.environ["OFSI_PUBLIC_WIDGET"] = "1"
+        try: body = TEL.PublicWidget().body(self.app)
+        finally: os.environ.pop("OFSI_PUBLIC_WIDGET", None)
+        self.assertEqual(json.loads(body)["run"]["end"], o["run"]["end"])
+        self.assertEqual(privacy.outcome_scan({"end": "win"})[0]["rule"], "game_outcome", "une issue TEXTE nommee end reste detectee")
+        self.assertEqual(privacy.outcome_scan({"run": {"end": 1797904952000, "rank": 3}}), [], "echeance numerique : pas une issue")
+        self.assertTrue(privacy.outcome_scan({"win": True}) and privacy.outcome_scan({"vivants_fin": 4}) and privacy.outcome_scan({"survit": 0}), "les vrais champs d'issue restent detectes meme numeriques")
+
     def test_widget_whitelist_rejects_unknown_fields_and_outcomes(self):
         self.tasks("e", 1); o = TEL.widget_payload(self.app); self.assertEqual(TEL.widget_violations(o), [])
         for mut in (lambda d: d.update(wins=3), lambda d: d["tasks"].update(wins=1), lambda d: d.update(now="C:\\secret\\path"), lambda d: d["experiments"][0].update(machine="MSI"), lambda d: d.update(state="win")):

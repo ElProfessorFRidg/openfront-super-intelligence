@@ -271,6 +271,12 @@ class Diagnosis(Base):
         self.tick(); self.assertFalse(self.decisions("stuck_ready"), "machine occupee mais compatible : file normale, pas « sans machine »")
         self.assertFalse(self.decisions("placement_unsatisfiable"))
 
+    def test_fleet_outage_is_not_a_placement_problem(self):
+        """Constate en production pendant la coupure du coordinateur (toutes les machines « hors ligne ») : pas d'alerte de contraintes quand AUCUNE machine n'est en ligne."""
+        a = self.worker("A"); self.submit({"id": "t", "placement": {"classes": ["gpu"]}})
+        with self.s.tx() as db: db.execute("UPDATE tasks SET updated=? WHERE id='t'", (time.time() - 700,)); db.execute("UPDATE workers SET online=0, last_seen=? WHERE id=?", (time.time() - 600, a))
+        self.tick(); self.assertFalse(self.decisions("placement_unsatisfiable"))
+
     def test_ready_without_any_compatible_machine_is_flagged_after_10_min(self):
         a = self.worker("A"); self.submit({"id": "t", "placement": {"classes": ["gpu"]}})
         with self.s.tx() as db: db.execute("UPDATE tasks SET updated=? WHERE id='t'", (time.time() - 700,))
