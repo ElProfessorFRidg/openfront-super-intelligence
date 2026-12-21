@@ -1,0 +1,65 @@
+# Coordinateur autonome (branche `feat/coord-autonome`)
+
+Base : la production tourne `plan/worker-manager-v2` @ `e49f9a2b` (Coolify, application `ofsi-coordinator`, vérifié le 21/12/2026 : voir `docs/JOURNAL.md`). Cette branche en part.
+Tout ce qui suit est en bibliothèque standard Python + SQLite, sans nouvelle dépendance.
+
+## 1. Ce qui est automatique maintenant
+
+| besoin | mécanisme | où |
+|---|---|---|
+| distribuer chaque tâche au mieux | claim par tirage (déjà là) : dès qu'un emplacement est libre sur une machine compatible, elle prend la meilleure tâche prête (priorité d'expérience, âge, débit mesuré, adéquation GPU/CPU `device_mode`) | `planner.claim` |
+| ne plus bloquer une machine par un épinglage | **contraintes de placement** (§2) ; l'épinglage nominatif expire | `constraints.py`, `sched.py` |
+| pilote actif par défaut | `DEFAULT_MODE = "auto"` ; `dry` et `off` restent disponibles ; pause globale, budget horaire (6/h) et annulation inchangés | `pilot.py` |
+| file « jamais vide » | **campagnes continues** versionnées dans le dépôt (§3) | `ext_continuous.py`, `distributed/campaigns/` |
+| télémétrie | instantané par expérience active toutes les 5 min, publié seul (§4) | `ext_telemetry.py` |
+| widget en quasi temps réel | `GET /api/v1/public/widget` (§5) | `ext_telemetry.py`, `server.py` |
+
+## 2. Contraintes de placement
+
+Une tâche porte un `placement` (JSON). Sans contrainte nouvelle la forme reste `{"workers": [], "best": false}` (tâches anciennes inchangées, même empreinte).
+
+| clé | effet |
+|---|---|
+| `group` (+ `same_machine`, `same_version`, vrais par défaut) | **paquet apparié** : tous les membres d'une même expérience et d'un même `group` tournent sur la MÊME machine et la MÊME version. Le premier bail lie le paquet. Jamais séparé pour remplir une machine. |
+| `classes` | classes de machine autorisées (`gpu`, `cpu`, `windows`, `linux`, `mac` ou étiquette posée par l'administrateur dans `kv worker.tags`) |
+| `allow` / `avoid` | liste blanche (consentement, sans expiration) / machines à éviter |
+| `workers` (+ `pin_timeout_s`) | **épinglage nominatif**, explicite, qui **expire** : machines visées toutes perdues depuis 30 min (réglable, `POST /api/v1/pilot/control {"pin_timeout_s": …}`) → le pilote lève l'épinglage (décision `release_pin`, annulable) ; les autres contraintes restent |
+| `steal_after_s` | opt-in : tâche épinglée prête depuis ce délai alors qu'une machine compatible est libre → épinglage levé (`steal_pin`) |
+| `sticky` | une tâche commencée n'est jamais rejouée sur une autre machine |
+
+Reprise (tracée dans `decisions` et dans les événements) :
+- bail perdu → `sweep()` remet la tâche en file (inchangé) ; elle va à toute machine compatible, sauf paquet/sticky lié ;
+- paquet dont la machine est perdue depuis ≥ T et **aucun membre commencé** → `release_group` (lien levé) ; **un membre commencé** → alerte `group_stranded`, rien n'est déplacé ni rejoué (décision humaine : reprendre la machine ou resoumettre le paquet entier, règle « machine perdue » du protocole) ;
+- aucune machine en ligne ne respecte les contraintes depuis 10 min → alerte `placement_unsatisfiable` (jamais de contrainte cassée) ;
+- machine libre alors que des tâches compatibles sont prêtes depuis 2 min → alerte `idle_compatible` avec la cause (ex. « RAM libre 4 Go < 6 Go demandés : garde mémoire du PC »).
+Les alertes créent un événement d'attention (page Interventions).
+
+**Protocoles pré-enregistrés (D1, D2, D2bis)** : restent exprimables à l'identique (`placement.workers` fonctionne comme avant tant que les machines visées sont en ligne ; l'empreinte des tâches sans contrainte nouvelle est inchangée). D2bis aurait dû s'écrire `{"group": "d2b_pNN"}` (même machine pour les 2 bras) et non `{"workers": [cloud]}`.
+
+## 3. Campagnes continues (remplacent `ops/keepbusy`)
+
+`distributed/campaigns/<id>.json` (schéma `ofsi-campagne-continue/1`) : recette (`{seed}` substitué), graines (`start`, `step`), `per_task`, `unit`, `cap`, `min_ready`/`max_ready`, `max_per_tick`, `allow`/`avoid`/`classes`, priorité de l'expérience.
+- Prochaine graine et plafond déduits des tâches **déjà présentes** (adoption : la migration depuis keepbusy ne resoumet rien, aucun compteur à perdre).
+- Plafond atteint → arrêt automatique + événement `campaign_cap_reached` (une fois) ; relever `cap` dans le fichier reprend seul.
+- Soumission = action du pilote `campaign_topup` : suit mode / pause / annulation ; bornée par `max_per_tick` et le plafond (pas par le budget horaire).
+- Chaque argument, sortie et script passe par le filtre du worker (`runners._safe`) AVANT soumission (un refus = rien n'est soumis), comme keepbusy.
+- `GET /api/v1/x/continuous` (état), `POST /api/v1/x/continuous/<id>/enable|disable`.
+- Équivalence vérifiée : `test_continuous.Equivalence` compare la ligne stockée à la tâche `dagger_it6_s749` réellement exécutée en production. `dagger_it6.json` est la recette it6 qui tournait (elle n'était pas versionnée).
+
+**Supprimer le cron externe** (à faire par Aubin APRÈS déploiement et vérification) : créer `/home/user/ofsi-worker/keepbusy/STOP_KEEPBUSY`, retirer la tâche cron de `ops/keepbusy/keepbusy.sh`. Tant que les deux tournent, les graines sont partagées sans doublon (la campagne lit les tâches existantes) mais keepbusy peut soumettre en plus : ne pas laisser les deux.
+
+## 4. Télémétrie publiée
+
+Toutes les 5 min (`ext_telemetry.tick`) : `reports/<exp>/telemetrie.json` + `telemetrie.md` par expérience active, `reports/coordinateur/telemetrie.json` (global) et `reports/coordinateur/widget.json`. Fichiers REMPLACÉS à chaque instantané (historique = commits de la branche `ofsi-distributed-results`).
+Contenu : tâches prêtes/en cours/réussies/échouées/annulées, avancement (décisions/parties/tâches), débit 1 h et 6 h, fin estimée UTC, machines actives (identifiant **pseudonyme** `m_xxxxxxxxxx`), interruptions `{since, until, cause}`, heure.
+
+**Compteurs seulement.** Aucune issue de partie (win, survit, end…) n'est lue ni calculée. `privacy.Gate` bloque tout secret/chemin/adresse privée (`quarantine`) et, nouveau, toute clé ou valeur d'issue de partie (`outcome_scan`) : dans la télémétrie c'est absolu ; dans les résultats de tâches (`results/<exp>/…`) l'issue est **retenue** (statut `withheld`) tant que l'administrateur n'a pas libéré l'expérience (`POST /api/v1/x/telemetry/release-outcomes {"experiment": "...", "released": true}`).
+
+**Publication GitHub — à configurer par le propriétaire (non fait ici)** : variables Coolify de l'application `ofsi-coordinator` : `OFSI_GITHUB_REMOTE=https://github.com/ElProfessorFRidg/openfront-super-intelligence.git`, `OFSI_GITHUB_BRANCH=ofsi-distributed-results` (défaut), `OFSI_GITHUB_TOKEN` = jeton fine-grained limité à CE dépôt, permission « Contents : lecture et écriture » (le déclenchement du workflow du widget — `repository_dispatch` — utilise la même permission). Sans elles, rien n'est publié (c'est l'état de la production : file `publish` en attente, 439 lignes le 21/12). Vérifier ensuite : `POST /api/v1/publish/flush` puis `GET /api/v1/x/telemetry` (statut `published` = ACK distant vérifié). `OFSI_PUBLISH_INTERVAL_S` (défaut 300) ne retarde pas la télémétrie : chaque instantané déclenche sa propre publication.
+
+## 5. Widget
+
+`GET /api/v1/public/widget` : sans jeton, lecture seule, cache 10 s (`Cache-Control: public, max-age=10, stale-while-revalidate=20`), limites par IP (mêmes que `/api/v1/public/live`), liste blanche de nombres vérifiée avant envoi (`ext_telemetry.widget_violations`) + détecteur d'issues. Activé par `OFSI_PUBLIC_WIDGET=1` ou `OFSI_PUBLIC_LIVE=1` (déjà posé en production). Aucun nom de machine.
+Forme (extrait) : `{"at","t","state":"run|idle|done","now","run":{"name","done","total","rate","unit","per":"/h","eta","end"},"tasks":{…},"machines":{"online","busy","idle"},"experiments":[…],"interruptions_24h","autonomy":{"mode","paused"}}` — les champs `at/state/now/run` ont la forme de `widget/status.json`.
+
+**Prérequis non livrable ici : le code du widget iPhone n'est pas dans le dépôt** (seuls `widget/build_status.py` et `widget/status.json`, sur `main`). Côté widget il faut : (1) lire d'abord `https://ofsi.57.128.183.60.sslip.io/api/v1/public/widget` (timeout court, 5 s) ; (2) si erreur / 404 / 429, lire `widget/status.json` comme avant ; (3) afficher « mis à jour il y a … » d'après `at` (pas l'heure du téléchargement) et traiter `state != "run"` comme « au repos » ; (4) accepter les champs inconnus. `widget/build_status.py` (PR séparée vers `main`) suit la même source et applique la règle des 2 h.
