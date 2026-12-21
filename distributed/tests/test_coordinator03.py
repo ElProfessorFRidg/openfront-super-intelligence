@@ -264,8 +264,9 @@ class Pilot(unittest.TestCase):
     def setUp(self): self.app, self.tmp = mk(); self.w = enroll(self.app)
     def tearDown(self): self.app.store.close(); shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_default_is_dry_run_and_applies_nothing(self):
-        self.assertEqual(pilot.get_config(self.app.store)["mode"], "dry")
+    def test_dry_run_applies_nothing(self):
+        self.assertEqual(pilot.get_config(self.app.store)["mode"], "auto", "autonome par defaut (feat/coord-autonome) ; `dry` reste disponible")
+        pilot.set_config(self.app.store, mode="dry")
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old")]})
         with self.app.store.tx() as db: db.execute("INSERT INTO versions(id,commit_sha,created,status,manifest,bundle_sha) VALUES('v_old','x',0,'revoked',?,'z')", (J({"compat": VER["compat"]}),))
         r = pilot.tick(self.app); self.assertEqual(r["applied"], 0); self.assertGreaterEqual(r["recorded"], 1)
@@ -326,7 +327,7 @@ class HttpApi(unittest.TestCase):
     def tearDownClass(cls): cls.srv.shutdown(); cls.srv.server_close(); cls.app.store.close(); shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_pilot_endpoints(self):
-        p = self.admin.get("/api/v1/pilot"); self.assertEqual(p["config"]["mode"], "dry"); self.assertIn("workers", p["state"])
+        p = self.admin.get("/api/v1/pilot"); self.assertEqual(p["config"]["mode"], "auto"); self.assertIn("workers", p["state"])
         self.assertEqual(self.admin.post("/api/v1/pilot/control", {"mode": "auto", "paused": True})["paused"], True)
         self.assertEqual(self.admin.post("/api/v1/pilot/control", {"mode": "dry", "paused": False})["mode"], "dry")
         self.assertIn("observations", self.admin.post("/api/v1/pilot/tick", {}))

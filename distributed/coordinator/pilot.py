@@ -3,16 +3,17 @@ de la base et des regles ecrites ici ; Claude lit ses sorties (API) et peut ajou
 
 Trois modes (stockes durablement, `kv`) :
   off  : aucune observation enregistree ;
-  dry  : (defaut) observe, propose, journalise « ce que j'aurais fait » ; n'applique RIEN ;
-  auto : applique SEULEMENT la liste fermee d'actions bornees ci-dessous, avec budget horaire, pause globale et annulation (undo).
-Actions automatiques possibles (liste fermee) : `retarget_version` (re-pointer une tache en attente dont la version est revoquee vers une version APPROUVEE de cles de
+  dry  : observe, propose, journalise « ce que j'aurais fait » ; n'applique RIEN (reste disponible : `POST /api/v1/pilot/control {"mode":"dry"}`) ;
+  auto : (DEFAUT depuis feat/coord-autonome) applique SEULEMENT la liste fermee d'actions bornees ci-dessous, avec budget horaire, pause globale et annulation (undo).
+Actions automatiques possibles (liste fermee) : `release_pin` / `steal_pin` / `release_group` (placement : voir sched.py et constraints.py ; epinglage nominatif expire apres 30 min de
+machine perdue, paquet apparie jamais separe), `campaign_topup` (campagnes continues : ext_continuous.py), `retarget_version` (re-pointer une tache en attente dont la version est revoquee vers une version APPROUVEE de cles de
 compatibilite EGALES, preuve = manifestes ; sans preuve : proposition seulement ; jamais pendant l'execution ; ancienne/nouvelle version tracees),
 `retry_transient` (une seule relance automatique d'une tache echouee pour cause reseau/timeout), `diag_chain` / `diag_repair` (CTRL-07 : lancer la chaine de diagnostic
 de ext_diag sur un incident de classe machine, puis sa reparation bornee ; jamais deux chaines sur une meme machine). Tout le reste = proposition ou intervention humaine.
 Le controle local et le retrait de consentement priment toujours : une machine en pause ou en quarantaine n'est jamais forcee."""
 import json, time, traceback
 from .store import J, L, dur_fr
-from . import incidents
+from . import incidents, sched
 from ..common.protocol import COMPAT_FOR
 from ..common import slots as SL
 
@@ -20,22 +21,27 @@ STALE_S = 60                    # telemetrie plus vieille que 60 s : machine « 
 COOLDOWN_S = 900                # une meme decision (genre, sujet) n'est enregistree qu'une fois par 15 min : pas de tempete
 STUCK_S = 600                   # une tache prete sans machine eligible depuis 10 min est signalee
 BACKLOG_PUBLISH_N = 50; BACKLOG_PUBLISH_AGE_S = 3600
-AUTO_BUDGET_PER_H = 6; DEFAULT_MODE = "dry"
-ACTIONS_AUTO = ("retarget_version", "retry_transient", "diag_chain", "diag_repair")
+AUTO_BUDGET_PER_H = 6; DEFAULT_MODE = "auto"            # autonome par defaut ; `dry` reste disponible (proposer sans appliquer), `off` aussi
+PIN_TIMEOUT_S = 1800                                     # machine epinglee perdue depuis 30 min : epinglage leve (reglable par tache et ici)
+ACTIONS_AUTO = ("retarget_version", "retry_transient", "diag_chain", "diag_repair", "release_pin", "steal_pin", "release_group", "campaign_topup")
+SCHED_ACTIONS = ("release_pin", "steal_pin", "release_group")
+ALERT_KINDS = ("placement_unsatisfiable", "group_stranded", "idle_compatible", "pinned_elsewhere")      # alertes : decision + evenement d'attention (Interventions)
 
 
 def get_config(s):
     c = s.kv_get("pilot.config", {}) or {}
-    return {"mode": c.get("mode", DEFAULT_MODE), "paused": bool(c.get("paused", False)), "budget_per_h": int(c.get("budget_per_h", AUTO_BUDGET_PER_H))}
+    return {"mode": c.get("mode", DEFAULT_MODE), "paused": bool(c.get("paused", False)), "budget_per_h": int(c.get("budget_per_h", AUTO_BUDGET_PER_H)),
+            "pin_timeout_s": int(c.get("pin_timeout_s", PIN_TIMEOUT_S))}
 
 
-def set_config(s, mode=None, paused=None, budget_per_h=None, actor="admin"):
+def set_config(s, mode=None, paused=None, budget_per_h=None, actor="admin", pin_timeout_s=None):
     c = get_config(s)
     if mode is not None:
         if mode not in ("off", "dry", "auto"): raise ValueError("mode inconnu (off | dry | auto)")
         c["mode"] = mode
     if paused is not None: c["paused"] = bool(paused)
     if budget_per_h is not None: c["budget_per_h"] = max(0, min(60, int(budget_per_h)))
+    if pin_timeout_s is not None: c["pin_timeout_s"] = max(60, min(7 * 86400, int(pin_timeout_s)))
     s.kv_set("pilot.config", c)
     with s.tx() as db: s.event(db, "pilot_config", "warning" if c["mode"] == "auto" else "info", actor=actor, **c)
     return c
@@ -119,9 +125,16 @@ def eta(s, ws, now):
             "note": "fourchette = toutes les machines mesurées en parallèle (borne basse) / la plus lente seule (borne haute) ; le débit mesuré est celui d'UNE tâche : les emplacements supplémentaires ne sont PAS comptés comme gain de débit tant qu'il n'est pas mesuré"}
 
 
-def observe(s, snap=None, now=None):
+def _planner(s, app):
+    if app is not None: return app.planner
+    from .planner import Planner                              # appel sans application (outils, tests) : planificateur lecture seule sur la meme base
+    if getattr(s, "_pilot_planner", None) is None: s._pilot_planner = Planner(s)
+    return s._pilot_planner
+
+
+def observe(s, snap=None, now=None, app=None, cfg=None):
     """Propositions deterministes (genre, sujet, raison, detail, action_possible). Pure : ne modifie rien."""
-    now = now or time.time(); snap = snap or inspect(s, now); out = []
+    now = now or time.time(); snap = snap or inspect(s, now); out = []; cfg = cfg or get_config(s)
     free = [w for w in snap["workers"] if w["state"] in ("free", "partial")]
     for w in free:
         if snap["ready"] and w["why"] not in ("libre", ""):         # une machine qui vient de s'annoncer n'est pas « en echec » : on attend sa raison d'inactivite reelle
@@ -129,7 +142,17 @@ def observe(s, snap=None, now=None):
     for w in snap["workers"]:
         if w["state"] == "stale": out.append({"kind": "stale_telemetry", "subject": w["id"], "reason": f"{w['name']} : {w['why']}", "detail": {}, "action": None})
         if w["state"] == "quarantined": out.append({"kind": "quarantine", "subject": w["id"], "reason": f"{w['name']} en quarantaine : {w['why']}", "detail": {"trips": w["trips"]}, "action": None})
-    for t in snap["stuck"]: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prête depuis {dur_fr(t['since_s'])} sans machine éligible", "detail": t, "action": None})
+    for t in snap["stuck"]:                                    # « prête sans machine » : SEULEMENT si aucune machine en ligne ne respecte ses contraintes (sinon : file normale, machines occupées)
+        row = s.q1("SELECT * FROM tasks WHERE id=?", (t["id"],))
+        ok = _planner(s, app).eligible_machines(row, now)[0] if row else []
+        if not ok: out.append({"kind": "stuck_ready", "subject": t["id"], "reason": f"{t['name']} prête depuis {dur_fr(t['since_s'])} sans machine éligible", "detail": t, "action": None})
+    if app is not None:
+        try: out += sched.observe(app, snap, cfg, now)
+        except Exception: traceback.print_exc()
+        try:
+            from . import ext_continuous
+            out += ext_continuous.observe(app, snap, cfg, now)
+        except Exception: traceback.print_exc()
     # versions revoquees referencees par des taches non terminees -> re-pointage vers une version approuvee de compatibilite EGALE prouvee (jamais pendant une execution)
     for t in s.q("SELECT t.id, t.name, t.version, t.status, t.compat_need FROM tasks t JOIN versions v ON v.id=t.version WHERE v.status='revoked' AND t.status IN ('ready','waiting','suspended','blocked')"):
         pr = retarget_proof(s, t["version"], t["compat_need"] or "")
@@ -168,12 +191,13 @@ def tick(app, now=None):
     """Un passage : observe -> journalise (anti-tempete) -> applique en mode auto (liste fermee, budget). Retourne le resume."""
     s, planner = app.store, app.planner; now = now or time.time(); cfg = get_config(s)
     if cfg["mode"] == "off": return {"mode": "off", "observations": 0}
-    snap = inspect(s, now); obs = observe(s, snap, now); recorded = applied = 0
-    budget = cfg["budget_per_h"] - s.q1("SELECT COUNT(*) n FROM decisions WHERE applied=1 AND mode='auto' AND t>?", (now - 3600,))["n"]
+    snap = inspect(s, now); obs = observe(s, snap, now, app=app, cfg=cfg); recorded = applied = 0
+    budget = cfg["budget_per_h"] - s.q1("SELECT COUNT(*) n FROM decisions WHERE applied=1 AND mode='auto' AND kind<>'campaign_topup' AND t>?", (now - 3600,))["n"]
     for o in obs:
-        recent = s.q1("SELECT 1 FROM decisions WHERE kind=? AND subject=? AND t>?", (o["kind"], o["subject"], now - COOLDOWN_S))
-        if recent: continue
-        act = o["action"]; can = bool(act) and cfg["mode"] == "auto" and not cfg["paused"] and act["type"] in ACTIONS_AUTO and budget > 0
+        recent = s.q1("SELECT applied FROM decisions WHERE kind=? AND subject=? AND t>? ORDER BY id DESC LIMIT 1", (o["kind"], o["subject"], now - COOLDOWN_S))
+        act = o["action"]; unmetered = bool(act) and act["type"] == "campaign_topup"       # les campagnes ont leur propre borne (plafond, max_per_tick), pas le budget horaire
+        can = bool(act) and cfg["mode"] == "auto" and not cfg["paused"] and act["type"] in ACTIONS_AUTO and (budget > 0 or unmetered)
+        if recent and not (can and (unmetered or not recent["applied"])): continue      # anti-tempete ; sauf action maintenant possible alors que la derniere decision (pause, budget, dry) n'a rien applique
         before = after = None; did = False
         if can:
             try:
@@ -188,10 +212,17 @@ def tick(app, now=None):
                     after = {"seq": act["seq"], "state": v["state"], "requests": [r["cid"] for r in v["requests"]]}; did = True
                 elif act["type"] == "retry_transient":
                     planner.control_task(act["task"], "resume", why="superviseur : relance unique après panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
+                elif act["type"] in SCHED_ACTIONS:
+                    before, after = sched.apply(app, act, now); did = True
+                elif act["type"] == "campaign_topup":
+                    from . import ext_continuous
+                    before, after = ext_continuous.apply(app, act, now); did = True
             except Exception as e: o["detail"] = {**o["detail"], "auto_error": str(e)[:200]}
-            if did: budget -= 1; applied += 1
+            if did: budget -= 0 if unmetered else 1; applied += 1
         mode = "auto" if did else cfg["mode"]
         _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non appliqué]" if cfg["mode"] != "auto" else " [auto en pause/budget épuisé]")), o["detail"], did, before, after)
+        if o["kind"] in ALERT_KINDS:                            # alerte levee : visible dans Interventions (une fois par delai anti-tempete)
+            with s.tx() as db: s.event(db, o["kind"], "warning", attention=True, subject=o["subject"], message=o["reason"][:400])
         recorded += 1
     return {"mode": cfg["mode"], "paused": cfg["paused"], "observations": len(obs), "recorded": recorded, "applied": applied}
 
@@ -208,6 +239,10 @@ def undo(app, decision_id, actor="admin"):
     elif d["kind"] in ("diag_chain", "diag_repair"):
         from . import ext_diag
         ext_diag.cancel(app, (L(d["after"], {}) or {}).get("seq"), "repair" if d["kind"] == "diag_repair" else "all", actor=actor)
+    elif d["kind"] in SCHED_ACTIONS: sched.undo(app, d, before)
+    elif d["kind"] == "campaign_topup":
+        from . import ext_continuous
+        ext_continuous.undo(app, d, before)
     elif d["kind"] == "retry_transient":
         raise ValueError("une relance déjà effectuée ne s'annule pas : annulez la tâche depuis l'interface")
     else: raise ValueError("cette décision n'est pas annulable")
@@ -234,5 +269,5 @@ def incident_list(s, limit=50, now=None):
 
 def snapshot(app, now=None):
     s = app.store; snap = inspect(s, now)
-    return {"config": get_config(s), "state": snap, "proposals": observe(s, snap, now),
+    return {"config": get_config(s), "state": snap, "proposals": observe(s, snap, now, app=app),
             "decisions": s.q("SELECT id,t,kind,mode,actor,subject,reason,applied,undone,before,after FROM decisions ORDER BY id DESC LIMIT 100")}
