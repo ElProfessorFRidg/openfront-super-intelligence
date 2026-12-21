@@ -13,7 +13,7 @@ from .store import Store, J, L, hash_token
 from .planner import Planner, _device_str as _dev
 from .manual import PRESETS, REQUIREMENTS, task_from_form
 from ..common import bundle as B, slots as SL, device_mode as DM
-from . import realtime as RT, pilot, extensions as EXT, doorbell as DB, ext_gph as GPH, instances as INST
+from . import realtime as RT, pilot, extensions as EXT, doorbell as DB, ext_gph as GPH, instances as INST, ext_telemetry as TEL
 
 WEB = pathlib.Path(__file__).with_name("web")                       # interface : index.html + app.css + js/ (aucun secret, servie sans authentification)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png"}
@@ -97,7 +97,7 @@ class App:
         self.admin_h = hash_token(admin_token) if admin_token else None; self.read_h = hash_token(read_token) if read_token else None
         self.pubkey = pubkey; self.publisher = publisher; self.private = None; self._pilot_t = 0.0; self.throttle = Throttle(int(os.environ.get('OFSI_AUTH_FAIL_LIMIT', '10')), 60.0); self.stop = threading.Event(); self.broker = RT.Broker(self)
         self.bell = DB.Doorbell(); DB.install_triggers(self.store, self.bell)        # canal de controle instantane (POST /api/v1/worker/wait)
-        self.public_live = GPH.PublicLive(); self.instances = INST.Sessions()      # debit public (cache + limites) ; sessions simultanees d'une meme identite
+        self.public_live = GPH.PublicLive(); self.public_widget = TEL.PublicWidget(); self.instances = INST.Sessions()      # debit public (cache + limites) ; sessions simultanees d'une meme identite
 
     def role(self, headers):
         a = headers.get("Authorization", "")
@@ -260,6 +260,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1/stream" and method == "GET": return self._stream()
             ck = client_key(self)
             if p == "/api/v1/public/live" and method == "GET": return self._public_live(ck)
+            if p == "/api/v1/public/widget" and method == "GET": return self._public_widget(ck)
             if p == "/api/v1/enroll" and method == "POST":
                 wait = app.throttle.blocked("enroll:" + ck)
                 if wait: self.send_response(429); self.send_header("Retry-After", str(wait)); self.send_header("Content-Type", "application/json"); b = b'{"error":"trop d essais"}'; self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
@@ -393,6 +394,19 @@ class Handler(BaseHTTPRequestHandler):
         body = pl.body(app)
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "public, max-age=10"); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers(); self.wfile.write(body)
+
+    def _public_widget(self, ck):
+        """GET /api/v1/public/widget : etat vivant pour le widget (format de widget/status.json), SANS jeton, lecture seule. 404 sans OFSI_PUBLIC_WIDGET=1 ou OFSI_PUBLIC_LIVE=1 ; cache 10 s ;
+        429 au-dela des limites ; liste blanche de nombres verifiee avant envoi (ext_telemetry.widget_violations) + detecteur d'issues de partie."""
+        app = self.app; pw = app.public_widget
+        if not pw.enabled(): return self._send(404, {"error": "introuvable"})
+        if not pw.allow(ck):
+            self.send_response(429); b = b'{"error":"trop de requetes"}'; self.send_header("Retry-After", "60"); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+        body = pw.body(app)
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=10, stale-while-revalidate=20"); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers(); self.wfile.write(body)
 
     def _wait(self, w):
@@ -616,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
             from .promotion import promote
             return self._send(200, promote(app, b["experiment"], b["compare_key"], float(b.get("alpha", 0.05)), b.get("why", "")))
         if p == "/api/v1/pilot/control" and method == "POST":
-            return self._send(200, pilot.set_config(s, b.get("mode"), b.get("paused"), b.get("budget_per_h")))
+            return self._send(200, pilot.set_config(s, b.get("mode"), b.get("paused"), b.get("budget_per_h"), pin_timeout_s=b.get("pin_timeout_s")))
         if p == "/api/v1/pilot/tick" and method == "POST": return self._send(200, pilot.tick(app))
         m = re.fullmatch(r"/api/v1/pilot/decisions/(\d+)/undo", p)
         if m and method == "POST": return self._send(200, pilot.undo(app, int(m.group(1))))
@@ -654,6 +668,8 @@ def main():
         from .publisher import Publisher
         pub = Publisher(app.store, os.environ["OFSI_GITHUB_REMOTE"], os.environ.get("OFSI_GITHUB_BRANCH", "ofsi-distributed-results"), os.environ.get("OFSI_GITHUB_TOKEN", ""),
                         pathlib.Path(a.data) / "publish-repo", interval=float(os.environ.get("OFSI_PUBLISH_INTERVAL_S", "300")))
+        from . import privacy
+        pub.gate = privacy.Gate(released=lambda e: TEL.is_released(app.store, e))        # aveugle par defaut : issues de parties jamais publiees tant que l'administrateur n'a pas libere l'experience
         app.publisher = pub; threading.Thread(target=pub.loop, args=(app.stop,), daemon=True).start()
     spec = os.environ.get("OFSI_PRIVATE_BACKEND", "")          # « hf:<owner>/<depot-prive> » ou « dir:<dossier-prive> » ; jeton HF : OFSI_HF_TOKEN (cote serveur uniquement)
     if spec:

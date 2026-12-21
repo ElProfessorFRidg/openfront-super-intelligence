@@ -8,6 +8,11 @@ lisible par tous. Ce module est la SEULE porte par laquelle un document peut qui
 - `Gate.check(path, content)` : verdict `ok` / `quarantine` ; utilise par le publisher avant toute ecriture dans le depot.
 - `visibility(repo, token)` : lit `private` via l'API GitHub ; `unknown` bloque la publication (jamais d'hypothese favorable).
 
+AVEUGLE PAR DEFAUT (STR-145 et suivants) : le depot est PUBLIC et les IA du projet doivent rester aveugles aux issues de parties tant qu'une experience n'a pas de verdict. `outcome_scan`
+detecte toute cle ou valeur qui ressemble a une issue de partie (win, survit, end, victoire, loss...). Un document `results/<experience>/...` qui en contient est RETENU (statut `withheld`, rien
+n'est pousse) sauf si l'administrateur a libere cette experience (`meta.public_outcomes`) ; un document de telemetrie (`reports/<experience>/telemetrie.*`) n'a JAMAIS le droit d'en contenir :
+compteurs seulement, quelle que soit l'experience.
+
 Une fuite detectee met la ligne de la file en quarantaine (statut `quarantined`), cree un evenement qui demande l'attention du proprietaire et n'arrete PAS le
 calcul. Rien n'est jamais supprime de l'historique Git automatiquement ; rotation de tout secret reellement expose = decision du proprietaire."""
 import base64, hashlib, json, re, urllib.request, urllib.error
@@ -36,7 +41,30 @@ NET_PATTERNS = [
 ]
 # champs d'un rapport de tache publiables tels quels (liste blanche) ; tout le reste est ecarte
 PUBLIC_TOP = ("experiment", "task", "name", "kind", "outcome", "result_id", "params", "attempts", "elapsed_s", "published")
+# jetons (mots) qui nomment l'issue d'une partie dans une cle : win/wins/won/winner, victoire(s), survit/survie/survived, loss/defeat, end/ended, vivants, tuiles_finales...
+OUTCOME_TOKENS = frozenset(("win", "wins", "won", "winner", "winners", "winrate", "victoire", "victoires", "survit", "survie", "survive", "survives", "survived", "survival", "survivants",
+                            "loss", "losses", "lose", "lost", "defeat", "defeats", "end", "ended", "vivants", "tuiles", "rank", "ranks", "elimine", "eliminated", "alive", "dead"))
+OUTCOME_VALUES = frozenset(("win", "won", "loss", "lost", "defeat", "victory", "victoire", "survived", "eliminated", "dead", "alive", "draw"))
 SENSITIVE_KEYS = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|authorization|credential|private[_-]?key|cookie|ssh)")
+
+
+def _tokens(key): return [t for t in re.split(r"[^a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", str(key)).lower()) if t]
+
+
+def outcome_scan(obj):
+    """Constats [{rule: 'game_outcome', where, sample}] : toute CLE dont un mot designe une issue de partie (win, survit, end...) ou toute VALEUR texte egale a une issue (win, loss...).
+    Les compteurs neutres (n, games, steps, elapsed_s, ready, running...) passent. `sample` ne contient que le nom de la cle, jamais sa valeur."""
+    found = []
+
+    def walk(o, path):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if OUTCOME_TOKENS & set(_tokens(k)): found.append({"rule": "game_outcome", "where": f"{path}/{k}", "sample": str(k)[:40]})
+                walk(v, f"{path}/{k}")
+        elif isinstance(o, (list, tuple)):
+            for i, v in enumerate(o): walk(v, f"{path}[{i}]")
+        elif isinstance(o, str) and (o.strip().lower() in OUTCOME_VALUES or _OUTCOME_LINE.search(o)): found.append({"rule": "game_outcome", "where": path, "sample": "<valeur d'issue>"})
+    walk(obj, ""); return found
 
 
 def pseudonym(value, salt="ofsi-public-v1"):
@@ -109,14 +137,38 @@ def public_view(doc):
 
 
 class Gate:
-    """Porte de publication. `policy` : allow_paths / allow_net sont toujours faux pour GitHub public."""
+    """Porte de publication. `policy` : allow_paths / allow_net sont toujours faux pour GitHub public. `released(experience) -> bool` : experiences dont l'administrateur a libere les
+    issues (verdict publie) ; par defaut AUCUNE (aveugle). Verdicts : `ok` | `quarantine` (secret, chemin, adresse privee : intervention humaine) | `withhold` (issue de partie : retenu, sans alerte)."""
+    def __init__(self, released=None): self.released = released or (lambda experiment: False)
+
+    @staticmethod
+    def kind(path):
+        parts = path.replace("\\", "/").split("/")
+        if len(parts) >= 3 and parts[0] == "reports" and parts[-1] in ("telemetrie.json", "telemetrie.md"): return "telemetry", parts[1]
+        if len(parts) >= 3 and parts[0] in ("results", "reports"): return "results", parts[1]
+        return "other", None
+
     def check(self, path, content):
         try: obj = json.loads(content)
         except ValueError: obj = content                      # fichier texte : scanne tel quel
         if ".." in path.replace("\\", "/").split("/") or path.startswith(("/", "\\")) or ":" in path.split("/")[0]:
             return {"verdict": "quarantine", "findings": [{"rule": "bad_path", "where": path, "sample": path[:40]}]}
         f = scan(obj)
-        return {"verdict": "quarantine" if f else "ok", "findings": f[:20]}
+        if f: return {"verdict": "quarantine", "findings": f[:20]}
+        kind, exp = self.kind(path)
+        if kind == "telemetry" or (kind == "results" and not self.released(exp)):
+            # un texte libre (markdown) est scanne par motifs d'issue chiffree ; un JSON par cles et valeurs
+            o = outcome_scan(obj) if not isinstance(obj, str) else outcome_scan_text(obj)
+            if o: return {"verdict": "quarantine" if kind == "telemetry" else "withhold", "findings": o[:20]}
+        return {"verdict": "ok", "findings": []}
+
+
+_OUTCOME_LINE = re.compile(r"(?i)\b(?:victoires?|wins?|won|survit|survie|survived|survival|defaites?|defeats?|loss(?:es)?|lost|vivants[_ ]fin)\b\s*[:=|]\s*\d")
+
+
+def outcome_scan_text(text):
+    """Texte libre (markdown de telemetrie) : « victoires : 12 », « win = 3 »... Les compteurs neutres (prêtes, en cours, réussies) ne declenchent rien."""
+    return [{"rule": "game_outcome", "where": f"ligne {i + 1}", "sample": "<issue chiffrée>"} for i, l in enumerate(str(text).splitlines()) if _OUTCOME_LINE.search(l)][:20]
 
 
 def visibility(repo_full_name, token="", opener=None):
