@@ -68,6 +68,7 @@ Forme (extrait) : `{"at","t","state":"run|idle|done","now","run":{"name","done",
 
 **Conditions préalables (toutes)** : tests verts ; aucune évaluation pré-enregistrée en cours (`GET /api/v1/status` → `experiments`) ; `/data` sauvegardé ET relu ; cette procédure testée. Le coordinateur n'est déployé que par ou avec l'accord du propriétaire (§9 du mode d'emploi).
 
+0. **Relire les sauvegardes sans accès au volume** : tâche planifiée Coolify (désactivée, exécutée à la demande) `python /app/distributed/deploy/remote_ops.py snapshots` → pour chaque instantané de `/data/snapshots` : taille, âge, `PRAGMA integrity_check`, nombres de lignes ; `... remote_ops.py backup` crée `manual_<date>.sqlite3` (VACUUM INTO) et le relit aussitôt. (Coolify refuse les commandes `python -c` longues : d'où ces deux commandes.)
 1. **Sauvegarde** : le coordinateur prend lui-même, à l'ouverture d'une base dont le schéma doit évoluer, un instantané cohérent `/data/snapshots/pre_migration_<date>.sqlite3` (`VACUUM INTO`, avant toute modification) et l'événement `schema_migrated`. Ce déploiement ajoute une colonne (`publish.mode`) : l'instantané sera donc pris. En plus, avant de redéployer : copie manuelle de `/data/coordinator.sqlite3` (Coolify → Stockage ou volume) et **relecture** (`sqlite3 copie "PRAGMA integrity_check; SELECT COUNT(*) FROM tasks;"`).
 2. **Déployer** : Coolify, application `ofsi-coordinator`, branche suivie `plan/worker-manager-v2` (ou la branche de la PR une fois fusionnée) → *Redeploy*. Vérifier `/healthz`, `GET /api/v1/status`, `GET /api/v1/pilot` (`config.mode` = `auto`), `GET /api/v1/public/widget`.
 3. **Retour arrière (a)** : Coolify → *Rollback* vers l'image précédente. L'ancien code rouvre la base migrée telle quelle (colonne et tables ajoutées ignorées) : testé par `distributed/tests/test_rollback_copy.py` avec le vrai code de production `e49f9a2b`.
@@ -79,7 +80,7 @@ Forme (extrait) : `{"at","t","state":"run|idle|done","now","run":{"name","done",
 
 | à faire | pourquoi pas automatique |
 |---|---|
-| créer le jeton GitHub fine-grained (Contents RW sur ce dépôt) et poser `OFSI_GITHUB_REMOTE` / `OFSI_GITHUB_TOKEN` dans Coolify | un secret ne se crée ni ne se saisit par un outil ; sans lui, la télémétrie n'est pas publiée (l'endpoint widget fonctionne quand même) |
+| créer le jeton GitHub fine-grained (Contents RW sur ce dépôt) et poser `OFSI_GITHUB_REMOTE` / `OFSI_GITHUB_TOKEN` dans Coolify | **GitHub ne permet pas de créer un jeton par l'API** (création dans le navigateur, avec votre compte) ; le proxy de la session refuse aussi les clés de déploiement et les secrets Actions ; la variable `GITHUB_TOKEN` de la session n'est qu'un faux jeton de 14 caractères géré par ce proxy, inutilisable sur le VPS. Sans jeton réel, la télémétrie n'est pas publiée sur GitHub (l'endpoint widget fonctionne quand même, et le coordinateur le dit : événement `publish_unconfigured`). Ne poser `OFSI_GITHUB_REMOTE` QU'AVEC le jeton |
 | déployer sur Coolify | décision du propriétaire ; conditions du §6 |
 | arrêter le cron `keepbusy` après vérification de la campagne `dagger_it6` | à faire sur le conteneur de dev |
 | modifier le widget iPhone (lire l'endpoint d'abord) | son code n'est pas dans le dépôt |
