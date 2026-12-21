@@ -246,7 +246,7 @@ def check_ppo_args(args, env=None, run_dir=None):
     for k, want in (("OFSI_OBS", "v3"), ("OFSI_FRACS", "fine"), ("OFSI_SPAWNFEAT", "share")):
         if env.get(k) != want: ecarts.append(f"{k}={env.get(k)!r} != profil du protocole {want!r}")
     lin = classify(viol)
-    return {"lineage": lin, "zero_strict": lin == "zero", "violations": viol, "ecarts": ecarts, "parents": parents, "env_ofsi": {k: v for k, v in sorted(env.items()) if k.startswith("OFSI_")}}
+    return {"lineage": lin, "zero_strict": lin == "zero", "violations": viol, "ecarts": ecarts, "parents": parents, "env_ofsi": __import__("ofsi.rl2.env_redact", fromlist=["x"]).ofsi_env(env)}
 
 
 if __name__ == "__main__":
