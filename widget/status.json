@@ -3,8 +3,16 @@
   "state": "idle",
   "phase": "D1 : distillation neuronale du professeur",
   "now": "D1 : coordinateur · fichiers collecte 26 · ckpt BC 12",
-  "next": [],
-  "errors": [],
+  "next": [
+    "Garde-fou de survie ou diversité d'apparition",
+    "It6"
+  ],
+  "errors": [
+    {
+      "t": "Survie en baisse : -19,26 pt (D2BIS)",
+      "open": true
+    }
+  ],
   "run": {
     "name": "D1 éval it3",
     "done": 1058,
@@ -18,24 +26,24 @@
   "wins": [
     {
       "d": "20 bots",
-      "w": 167,
+      "w": 180,
       "n": 540
     },
     {
       "d": "100 bots",
-      "w": 132,
+      "w": 159,
       "n": 540
     }
   ],
   "ref": [
     {
       "d": "20 bots",
-      "w": 134,
+      "w": 162,
       "n": 540
     },
     {
       "d": "100 bots",
-      "w": 124,
+      "w": 134,
       "n": 540
     }
   ],
@@ -43,31 +51,12 @@
   "maps": [
     {
       "m": "NorthAmerica",
-      "w": 299,
+      "w": 339,
       "n": 1080
     }
   ],
-  "src": "D2",
-  "split": [
-    {
-      "a": "it4",
-      "n": 1080,
-      "win": 258,
-      "other": 414,
-      "dead": 406,
-      "cut": 0,
-      "else": 2
-    },
-    {
-      "a": "v5",
-      "n": 1080,
-      "win": 299,
-      "other": 623,
-      "dead": 158,
-      "cut": 0,
-      "else": 0
-    }
-  ],
+  "src": "D2BI",
+  "split": [],
   "past": [
     {
       "x": "D2",
@@ -115,6 +104,11 @@
   ],
   "notes": [
     {
+      "id": "STR-151",
+      "t": "Séparer explicitement l'état",
+      "s": ""
+    },
+    {
       "id": "STR-150",
       "t": "Correction de STR-149",
       "s": ""
@@ -122,11 +116,6 @@
     {
       "id": "STR-149",
       "t": "D2bis a repris",
-      "s": ""
-    },
-    {
-      "id": "STR-148",
-      "t": "« Panne du serveur depuis 17:40 »",
       "s": ""
     }
   ],
@@ -158,7 +147,7 @@
     {
       "k": "prof",
       "d": "Medium",
-      "w": 299,
+      "w": 296,
       "n": 1080,
       "m": "NA"
     },
@@ -179,7 +168,7 @@
     {
       "k": "élève",
       "d": "Medium",
-      "w": 258,
+      "w": 339,
       "n": 1080,
       "m": "NA"
     },
@@ -259,12 +248,12 @@
     "up": true,
     "workers": [
       {
-        "m": "cloud-principal",
+        "m": "MSI",
         "on": true,
-        "t": "d2b_B_p46"
+        "t": ""
       },
       {
-        "m": "MSI",
+        "m": "cloud-principal",
         "on": true,
         "t": ""
       },
@@ -287,13 +276,12 @@
     "tasks": {
       "cancelled": 175,
       "failed": 27,
-      "ready": 37,
-      "running": 1,
-      "succeeded": 370
+      "ready": 7,
+      "succeeded": 408
     }
   },
-  "keep": "B",
-  "other": "A",
+  "keep": "A",
+  "other": "B",
   "step": "D1 · éval it3 (2/2)",
   "live": [],
   "health": {
