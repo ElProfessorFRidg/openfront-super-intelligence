@@ -59,16 +59,10 @@ def number(value, field):
 
 
 def placement(value):
-    if value is None:
-        return {"workers": [], "best": False}
-    if not isinstance(value, dict) or set(value) - {"workers", "best"}:
-        raise ValueError("Placement invalide.")
-    workers = value.get("workers", [])
-    best = value.get("best", False)
-    if (not isinstance(workers, list) or len(workers) > 64 or type(best) is not bool or
-            any(not isinstance(w, str) or not re.fullmatch(r"[\w.-]{1,96}", w) for w in workers)):
-        raise ValueError("Sélection de PC invalide.")
-    return {"workers": list(dict.fromkeys(workers)), "best": best}
+    """Politique de placement validee (contraintes : epinglage expirant, paquet apparie, classes, allow/avoid, sticky) : voir constraints.py.
+    Sans contrainte nouvelle, la sortie reste exactement {"workers": [...], "best": bool} (forme historique)."""
+    from . import constraints
+    return constraints.normalize(value)
 
 
 def model(value, field, store):
