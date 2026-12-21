@@ -76,6 +76,8 @@ Forme (extrait) : `{"at","t","state":"run|idle|done","now","run":{"name","done",
 5. **Limite du retour arrière** : l'ancien code ne connaît pas les contraintes `group` / `classes` / `allow` / `avoid` / `sticky` : après retour, les paquets apparies ne sont plus protégés. Ne pas soumettre de paquets appariés tant que la nouvelle version n'est pas stable ; sinon resoumettre en `workers` et surveiller.
 6. Après déploiement : instantané visible sur GitHub en < 10 min (si `OFSI_GITHUB_*` posées), `GET /api/v1/x/telemetry` (`status: published`), aucune machine en ligne inactive avec des tâches compatibles prêtes (`GET /api/v1/pilot` → propositions `idle_compatible` expliquées).
 
+**État réel au 21/12/2026 18:03 UTC** : la production suit la branche **`feat/coord-autonome`** (réglage Coolify changé depuis `plan/worker-manager-v2`) et exécute le commit `735cc865` (deux déploiements : `8ca773a0` à 17:39 puis `735cc865` à 18:02). Après la fusion de la PR n°14 dans `plan/worker-manager-v2`, remettre la branche suivie sur `plan/worker-manager-v2` (Coolify → application → Git → branche) et redéployer. Retour arrière d'urgence : Coolify → Rollback vers l'image `e49f9a2b` (toujours conservée), puis remettre la branche suivie. Incident du premier déploiement : l'URL publique a répondu 502 pendant 5,5 min alors que le conteneur était sain en interne ; un `restart` Coolify l'a réglé ; si cela se reproduit, ne pas attendre : redémarrer tout de suite (les baux durent 2 min).
+
 ## 7. Ce qui reste manuel, et pourquoi
 
 | à faire | pourquoi pas automatique |

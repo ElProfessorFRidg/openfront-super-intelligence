@@ -266,7 +266,7 @@ class PublicWidget(GPH.PublicLive):
 
 # ---------------------------------------------------------------------------- routes
 def route_get(app, req):
-    s = app.store; st = s.kv_get("telemetry.state", {}) or {}; pub = s.q("SELECT path,status,mode,created,commit_sha,error FROM publish WHERE path LIKE 'reports/%/telemetrie.%' ORDER BY created DESC LIMIT 40")
+    s = app.store; st = s.kv_get("telemetry.state", {}) or {}; pub = s.q("SELECT path,status,mode,created,commit_sha,error FROM publish WHERE path LIKE 'reports/%' AND (path LIKE '%/telemetrie.%' OR path LIKE '%/widget.json') ORDER BY created DESC LIMIT 40")
     return 200, {"state": st, "publication": pub, "publisher_configured": bool(getattr(app, "publisher", None)), "snapshot": snapshots(app)}
 
 
