@@ -147,6 +147,13 @@ class PinExpiry(Base):
         att = [e for e in self.s.q("SELECT type, attention FROM events WHERE type='placement_unsatisfiable'")]; self.assertTrue(att and att[0]["attention"])
         self.assertIsNone(self.got(b), "jamais une contrainte cassee pour remplir une machine")
 
+    def test_sched_view_lists_pins_and_groups(self):
+        from distributed.coordinator import ext_sched
+        a, b = self.worker("A"), self.worker("B"); self.submit({"id": "t", "placement": {"workers": [a]}}, {"id": "g", "placement": {"group": "pk"}})
+        self.assertEqual(self.got(b), "g"); self.lose(a, 40)
+        v = ext_sched.route_get(self.app, {})[1]; self.assertEqual(v["groups"][0]["group"], "pk"); self.assertEqual(v["groups"][0]["worker"], b)
+        p = v["pinned"][0]; self.assertEqual((p["task"], p["expired"], p["released"], p["machine_alive"]), ("t", True, False, False)); self.assertGreaterEqual(p["lost_s"], 2400)
+
     def test_undo_restores_pin(self):
         a, b = self.worker("A"), self.worker("B"); self.submit({"id": "t", "placement": {"workers": [a]}})
         self.lose(a, 45); self.tick(); did = self.decisions("release_pin")[0]
@@ -238,8 +245,12 @@ class Classes(Base):
         self.assertNotEqual(self.s.q1("SELECT lease_worker FROM tasks WHERE id='no_a'")["lease_worker"], a)
 
     def test_admin_tags_are_classes(self):
+        from distributed.coordinator import ext_sched
         a, b = self.worker("A"), self.worker("B")
-        with self.s.tx() as db: db.execute("INSERT INTO kv(k,v) VALUES('worker.tags',?)", (json.dumps({b: ["cloud"]}),))
+        self.assertEqual(ext_sched.route_tags(self.app, {"body": {"worker": b, "tags": ["cloud"]}})[1]["tags"], ["cloud"])
+        with self.assertRaises(ValueError): ext_sched.route_tags(self.app, {"body": {"worker": b, "tags": ["Pas Valide!"]}})
+        self.assertEqual(ext_sched.route_tags(self.app, {"body": {"worker": "w_nope", "tags": []}})[0], 404)
+        info = ext_sched.route_get(self.app, {})[1]; self.assertIn("cloud", info["machines"][b]["classes"]); self.assertIn("cpu", info["machines"][a]["classes"])
         self.submit({"id": "t", "placement": {"classes": ["cloud"]}}); self.assertIsNone(self.got(a)); self.assertEqual(self.got(b), "t")
 
 
