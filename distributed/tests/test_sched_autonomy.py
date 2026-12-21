@@ -260,7 +260,10 @@ class Diagnosis(Base):
         a = self.worker("A", limits={"slots": 4, "min_free_ram_gb": 1.0}); self.submit({"id": "big", "req": {"cores": 1, "ram_gb": 6}})
         with self.s.tx() as db: db.execute("UPDATE workers SET live=? WHERE id=?", (json.dumps({"ram_avail_gb": 4.0}), a)); db.execute("UPDATE tasks SET updated=? WHERE id='big'", (time.time() - 400,))
         self.tick(); d = self.decisions("idle_compatible"); self.assertTrue(d); self.assertIn("RAM libre 4 Go", d[0]["reason"]); self.assertIn("garde mémoire", d[0]["reason"])
-        self.assertTrue(self.s.q("SELECT 1 FROM events WHERE type='idle_compatible' AND attention=1"))
+        self.assertFalse(self.s.q("SELECT 1 FROM events WHERE type='idle_compatible' AND attention=1"), "cause locale normale : decision visible, pas d'intervention demandee")
+        with self.s.tx() as db: db.execute("UPDATE workers SET live='{}' WHERE id=?", (a,)); db.execute("DELETE FROM decisions")
+        self.tick(); self.assertTrue(self.decisions("idle_compatible")); self.assertIn("cause inconnue", self.decisions("idle_compatible")[0]["reason"])
+        self.assertTrue(self.s.q("SELECT 1 FROM events WHERE type='idle_compatible' AND attention=1"), "cause inconnue : intervention")
 
     def test_queue_wait_behind_busy_machines_is_not_called_stuck(self):
         a = self.worker("A"); self.submit({"id": "t1"}, {"id": "t2"}); self.assertTrue(self.got(a))

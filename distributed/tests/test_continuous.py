@@ -117,6 +117,13 @@ class Topup(Base):
         self.write(sp); self.worker("A"); pilot.tick(self.app)
         self.assertEqual(self.s.q("SELECT id FROM tasks"), [], "le filtre d'arguments du worker refuse le JSON : rien n'est soumis")
 
+    def test_failing_topup_does_not_flood_decisions(self):
+        """Une campagne dont la soumission echoue (machine autorisee inconnue) ne cree pas une decision toutes les 30 s : une par delai anti-tempete, avec la cause."""
+        self.write(spec(allow=["w_inconnue"])); self.worker("A")
+        for _ in range(6): pilot.tick(self.app)
+        d = self.s.q("SELECT * FROM decisions WHERE kind='campaign_topup'"); self.assertEqual(len(d), 1); self.assertFalse(d[0]["applied"])
+        self.assertIn("échec", d[0]["reason"]); self.assertIn("w_inconnue", d[0]["reason"]); self.assertEqual(self.ids(), [])
+
     def test_invalid_spec_is_reported_not_loaded(self):
         (self.camp / "bad.json").write_text(json.dumps({"schema": "x"})); (self.camp / "bad2.json").write_text("{")
         specs, bad = EC.load_specs(); self.assertEqual(specs, {}); self.assertEqual(set(bad), {"bad.json", "bad2.json"})

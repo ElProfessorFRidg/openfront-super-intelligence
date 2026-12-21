@@ -132,12 +132,12 @@ def _idle_compatible(app, snap, ws, rows, now, elig):
             if w["id"] in elig(t)[0]: comp.append(t)
         if not comp: continue
         avail = live.get("ram_avail_gb"); mf = float(lim.get("min_free_ram_gb", 1.0) or 1.0); need = max(float((L(t["req"], {}) or {}).get("ram_gb", 0) or 0) for t in comp)
-        cause = "cause inconnue côté coordinateur (le worker ne prend pas la tâche)"
+        cause = "cause inconnue côté coordinateur (le worker ne prend pas la tâche)"; benign = False
         if isinstance(avail, (int, float)) and need and avail - mf < need:
-            cause = f"RAM libre {avail:g} Go (réserve {mf:g} Go) < {need:g} Go demandés : garde mémoire locale du PC (normale, la tâche attend)"
+            cause = f"RAM libre {avail:g} Go (réserve {mf:g} Go) < {need:g} Go demandés : garde mémoire locale du PC (normale, la tâche attend)"; benign = True
         out.append({"kind": "idle_compatible", "subject": w["id"], "reason": f"{w['name']} a {w['free_slots']} {'emplacement libre' if w['free_slots'] == 1 else 'emplacements libres'} et {len(comp)} "
                     f"{'tâche compatible est prête' if len(comp) == 1 else 'tâches compatibles sont prêtes'} depuis plus de {dur_fr(IDLE_COMPAT_S)} : {cause}",
-                    "detail": {"free_slots": w["free_slots"], "compatible": len(comp), "cause": cause, "ram_avail_gb": avail, "needs_ram_gb": need or None}, "action": None})
+                    "detail": {"free_slots": w["free_slots"], "compatible": len(comp), "cause": cause, "ram_avail_gb": avail, "needs_ram_gb": need or None, "benign": benign}, "action": None})
     return out
 
 

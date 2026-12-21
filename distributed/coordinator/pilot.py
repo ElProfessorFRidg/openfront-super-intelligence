@@ -194,10 +194,11 @@ def tick(app, now=None):
     snap = inspect(s, now); obs = observe(s, snap, now, app=app, cfg=cfg); recorded = applied = 0
     budget = cfg["budget_per_h"] - s.q1("SELECT COUNT(*) n FROM decisions WHERE applied=1 AND mode='auto' AND kind<>'campaign_topup' AND t>?", (now - 3600,))["n"]
     for o in obs:
-        recent = s.q1("SELECT applied FROM decisions WHERE kind=? AND subject=? AND t>? ORDER BY id DESC LIMIT 1", (o["kind"], o["subject"], now - COOLDOWN_S))
+        recent = s.q1("SELECT applied, detail FROM decisions WHERE kind=? AND subject=? AND t>? ORDER BY id DESC LIMIT 1", (o["kind"], o["subject"], now - COOLDOWN_S))
+        failed_before = bool(recent and not recent["applied"] and '"auto_error"' in (recent["detail"] or ""))        # une action qui a ECHOUE attend la fin du delai (pas de tempete de decisions)
         act = o["action"]; unmetered = bool(act) and act["type"] == "campaign_topup"       # les campagnes ont leur propre borne (plafond, max_per_tick), pas le budget horaire
         can = bool(act) and cfg["mode"] == "auto" and not cfg["paused"] and act["type"] in ACTIONS_AUTO and (budget > 0 or unmetered)
-        if recent and not (can and (unmetered or not recent["applied"])): continue      # anti-tempete ; sauf action maintenant possible alors que la derniere decision (pause, budget, dry) n'a rien applique
+        if recent and (failed_before or not (can and (unmetered or not recent["applied"]))): continue      # anti-tempete ; sauf action maintenant possible alors que la derniere decision (pause, budget, dry) n'a rien applique
         before = after = None; did = False
         if can:
             try:
@@ -220,8 +221,8 @@ def tick(app, now=None):
             except Exception as e: o["detail"] = {**o["detail"], "auto_error": str(e)[:200]}
             if did: budget -= 0 if unmetered else 1; applied += 1
         mode = "auto" if did else cfg["mode"]
-        _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non appliqué]" if cfg["mode"] != "auto" else " [auto en pause/budget épuisé]")), o["detail"], did, before, after)
-        if o["kind"] in ALERT_KINDS:                            # alerte levee : visible dans Interventions (une fois par delai anti-tempete)
+        _record(s, o["kind"], mode, o["subject"], o["reason"] + ("" if did or not act else (" [dry-run : non appliqué]" if cfg["mode"] != "auto" else f" [auto : échec — {o['detail']['auto_error']}]" if o["detail"].get("auto_error") else " [auto en pause/budget épuisé]")), o["detail"], did, before, after)
+        if o["kind"] in ALERT_KINDS and not o["detail"].get("benign"):      # alerte levee (sauf cause locale normale, ex. garde memoire du PC : visible dans les decisions, sans intervention) : visible dans Interventions (une fois par delai anti-tempete)
             with s.tx() as db: s.event(db, o["kind"], "warning", attention=True, subject=o["subject"], message=o["reason"][:400])
         recorded += 1
     return {"mode": cfg["mode"], "paused": cfg["paused"], "observations": len(obs), "recorded": recorded, "applied": applied}
