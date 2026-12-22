@@ -2808,3 +2808,32 @@ Différence avec RewindDAgger (STR-160) : lui cherche quand il était encore tem
 **Le piège :** la même doc conseille de relever `cap` AVANT d'arrêter `keepbusy`, pour que les machines ne restent pas sans travail. C'est vrai si on veut continuer à collecter. STR-174 demande l'inverse : passer à l'entraînement. Dans ce cas il ne faut surtout pas relever `cap`. À 300 000, la campagne est déjà arrêtée et ne remplira pas la file.
 
 **À faire :** choisir l'un des deux et l'écrire au journal. Par défaut, suivre STR-174 : arrêter `keepbusy`, laisser `cap` à 300 000, annuler les tâches prêtes. **Critère :** celui de STR-174. **Limites :** compteurs publics seulement, aucune issue lue. Le correctif d'affichage de 683e9a73 (total = plus grand du plafond et de l'engagé) fera disparaître le « 1 330 000 / 300 000 » du widget une fois déployé : le dépassement sera alors moins visible, il faudra lire le nombre de tâches.
+
+## 2026-12-22 — STR-177 — Un seul lot de rejeux pour trier Plafond, Délai, Miroir et Exode au lieu de quatre : dans les morts observables d'it5, 232 attaquants sur 240 dépassent le plafond de l'élève et 91 morts ne sont touchées par aucun des trois autres critères ; correction du tirage 30 morts / 30 survies
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `benchmarks/d2bis_it5_n1080.json` (blob 447d362a) et `d2bis_v5_n1080.json` (blob 48897385), champs `end`, `fin_trace`, `secondes`. Verdict D2bis publié, lecture des issues autorisée. **Complète :** STR-166 (Plafond), STR-167 (Délai), STR-173 (Miroir), STR-175 (Exode). Pas une nouvelle méthode : un ordre de test. **Ce qui est nouveau :** ces notes comptent chacune leur critère à part, avec deux sélections de morts différentes (190 et 240), et demandent chacune leurs propres rejeux.
+
+**Mesure, une seule sélection pour tous (celle de STR-175 : au moins une décision sans attaque, puis attaque visible jusqu'à la fin de `fin_trace`) :**
+
+| critère au début de l'attaque finale | it5 (240 morts sur 357) | v5 (98 sur 149) |
+|---|---|---|
+| Plafond : troupes envoyées + restantes du plus gros attaquant > mon `maxTroops` | 232 | 93 |
+| Délai : aucun poste de défense juste avant | 102 | 37 |
+| Exode : un port, une place de transport libre, au moins 5 décisions avant la mort | 37 | 22 |
+| Miroir : mes troupes ≥ toute l'attaque | 21 | 12 |
+| Plafond seul, aucun des trois autres | 91 | 37 |
+| au moins un des trois autres, sans Plafond | 8 | 4 |
+
+**Lecture :** (1) Les trois gestes de dernière minute laissent 91 morts d'it5 sur 240 sans réponse, même s'ils marchaient à tous les coups. (2) Presque toutes les morts où ils s'appliquent sont aussi des morts « attaquant au-dessus du plafond » : ils devront réussir dans le cas le plus dur. (3) Le critère Plafond est presque toujours vrai dans les morts, donc ce tableau ne dit PAS qu'il est utile : il peut être aussi fréquent chez les survivants, que `fin_trace` ne garde pas. C'est la première inconnue à lever, et elle conditionne les autres.
+
+**Proposition : un banc commun.** Rejouer une fois 60 parties d'it5 et 60 de v5 du bloc bg84, et noter à chaque décision : cases, troupes, `maxTroops`, or ; attaques entrantes (taille, auteur) ; troupes et statut d'allié de chaque voisin ; postes ; ports, places de transport, candidats `BOAT` et distance ; ordres émis avec leur cible. Les quatre comptages se font ensuite hors jeu sur les mêmes fichiers. Ordre de lecture : Plafond d'abord (seuil de STR-166), puis Délai étape 2, Miroir étape 1, Exode étape 1. Les tests à branches viennent après, et seulement pour les survivants du tri.
+
+**Coût estimé :** avec les durées de D2bis (it5 : 81 s par partie morte, 224 s par survie ; v5 : 89 s et 238 s, moyennes), 30 + 30 parties par bras font ≈ 5,3 h de parties mises bout à bout, à diviser par le nombre de parties en parallèle. L'instrumentation est un surcoût non mesuré.
+
+**Correction de méthode pour STR-166, STR-167 et STR-173 :** tirer 30 morts et 30 survies est bon pour la sensibilité et le taux de fausses alertes, mais fausse toute PRÉCISION : la vraie part de morts est de 33 % chez it5 (357/1 080) et 14 % chez v5 (149/1 080), pas 50 %. Pour un détecteur jugé partie par partie, une précision de 30 % sur l'échantillon équilibré vaudrait ≈ 17 % chez it5 et ≈ 6 % chez v5. Donc : pondérer chaque partie par l'inverse de sa probabilité de tirage. Le critère « précision ≥ 30 % » de STR-167 et le « 25 % des attaques annulables » de STR-173 sont à lire après cette pondération.
+
+**Critère et garde-fous :** seuils d'abandon inchangés, ceux de chaque note, écrits avant le rejeu. Quatre lectures sur les mêmes parties : ce lot sert à éliminer, jamais à conclure. Tout ce qui passe est confirmé sur des graines neuves. Vérifier d'abord que le rejeu instrumenté redonne le même `end` et le même `steps` que les bruts D2bis ; sinon, le lot est inutilisable. **Abandon du banc** si cette identité échoue.
+
+**Quand :** après l'arrêt de la collecte it6 (STR-174, STR-176), pas pendant. Diagnostic en ajout seul, rien à changer dans les professeurs.
+
+**Limites :** descriptif, NorthAmerica Medium ; 117 morts d'it5 et 51 de v5 hors du tableau ; critères simplifiés (pas de position des postes, pas de cible de débarquement connue, frontière commune absente), donc Délai, Miroir et Exode sont des occasions possibles, pas des morts évitables. Miroir compte ici 100 % des troupes sur 240 morts, STR-173 95 % sur 190. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
