@@ -128,6 +128,8 @@ def play(job):
                 from ofsi.rl2.teacher_v2 import TeacherV2
                 ag = TeacherAgent(TeacherV2, spec["_id"])
             elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
+            elif agent.startswith(("open5:", "guard5:")):             # hybrides eleve + v5 (docs/PREREGISTRATION_S1.md) ; memes graines que "teacher5" et "spawngreedy:"
+                from ofsi.rl2.hybrid_agent import make_hybrid; ag = make_hybrid(agent, spec["_id"], decode_seed(spec))
             elif agent == "random": ag = make_agent("random", seed=spec["_id"])
             else: ag = make_agent(agent, seed=decode_seed(spec))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
