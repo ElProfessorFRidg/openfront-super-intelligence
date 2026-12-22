@@ -3055,3 +3055,64 @@ Différence avec SafeDAgger : le détecteur ne dit pas « l'élève va se trompe
 **Piste écartée au passage, pour ne pas la refaire.** Les retombées baissent aussi le nombre de cases à posséder pour gagner. Idée : le meneur bombarde les terres du rival à la bombe H pour franchir le seuil plus tôt. Une bombe H qui explose irradie ≈ 17 000 cases (médiane NorthAmerica), mais 5 bombes ou moins n'auraient suffi que dans 7 défaites sur 101 (Europe : 3 sur 86). À ces moments l'agent avait 0,4 à 5 M d'or, pour 5 M la bombe, et 72 % des bombes H lancées en NorthAmerica n'explosent pas. Trop cher.
 
 **Limites :** analyse exploratoire sur v5, pas sur it5, dont les journaux d'événements n'existent pas. E2 est antérieur à `sam_pression`. Médianes calculées séparément à chaque instant. Le cas « gagné / perdu » est une corrélation. Aucun gain promis.
+
+## 2026-12-22 — STR-184 — Incident S1 sur le MSI : les plantages « par groupes de cinq, code 1 » ressemblent à la garde mémoire du worker, pas à un plantage du jeu ; `eval_big` ignore le fichier STOP, donc une « suspension propre » finit en `taskkill` 10 minutes plus tard et compte comme un échec
+
+**Références :** main-vl3jm6 `d635492a8d27e3bc159cf23482a6e6c59e0083f2` (`docs/JOURNAL.md`, 15:39-16:36 UTC ; `ops/s1/s1_coord.py` ; `ofsi/rl2/eval_big.py`) ; release/v34-d2 `0fabd38f` et feat/coord-autonome `4b9b5f7b` (`distributed/worker/worker.py` l. 708-721, `runners.py` `request_stop` et `kill`, `distributed/coordinator/planner.py` `_admit` et `_finish_failure`, `worker/hw.py` `ram_gb`). **Apparentées :** STR-106 (sorties d'une tâche en échec), STR-111, STR-179. **Aucune issue S1 lue.**
+
+**Faits lus dans le code (identiques dans les deux branches).**
+1. Quand la RAM physique libre passe sous `min_free_ram_gb` (1,0 Go par défaut), CHAQUE emplacement le voit dans sa propre boucle et demande une suspension de SA tâche. Tous peuvent donc s'arrêter ensemble.
+2. La demande consiste à poser un fichier `STOP`. `eval_big.py` ne le lit jamais (0 occurrence). Après 600 s, le worker tue le processus. Sous Windows, c'est `taskkill /F`.
+3. L'issue « suspendue » exige le code de sortie 0. Un processus tué rend un autre code, donc la tentative est classée `failed`. Le message « suspendue : RAM libre X Go » est alors écrasé par les 80 dernières lignes de sortie : la vraie cause disparaît.
+4. L'admission additionne la RAM DÉCLARÉE. S1 déclare 6 Go par tâche : 5 × 6 = 30 Go, sous les 31,7 Go du MSI (chiffre du journal du coordinateur). Le 5e emplacement était donc autorisé. L'admission a fait ce qui est écrit, c'est la déclaration qui est trop basse.
+
+**Reproduit ici (Linux, vraies classes `Script` et `incidents`, script factice, aucune partie) :** 3 s après `request_stop("requeue")` le processus tourne encore ; après `kill()` le code est −15 ; la règle du worker donne `failed` ; le coordinateur classe « crash », donc une tentative brûlée. Même classement avec le code 1.
+
+**Pourquoi ça colle à l'incident (hypothèse, à confirmer).** Le journal note des groupes de cinq, le code 1, aucun message mémoire, et une RAM libre descendue à 0,5 Go. La garde produit exactement cette signature. Une allocation refusée laisserait plutôt une trace, et tuerait rarement cinq tâches à la fois. La mémoire est bien la cause de fond dans les deux cas. Ce qui change, c'est qui a tué les tâches.
+
+**Vérification en deux minutes :** dans le journal du worker MSI, chercher « RAM libre … Go < seuil : suspension de s1_ » vers 15:46 et 16:11, soit 10 min avant chaque groupe. Présent : la garde est confirmée. Absent : l'hypothèse tombe et il faut chercher du côté de la mémoire virtuelle.
+
+**À surveiller avant le verdict S1, sans rien changer au plan gelé :**
+- **Tentatives restantes.** Le maximum par défaut est 3 et `s1_coord.py` ne le change pas. Si les mêmes cinq tâches ont échoué deux fois, un troisième échec les met en `failed` définitif et le verdict sera un REFUS pour graines absentes. L'action `resume` du coordinateur remet le compteur à zéro. C'est un choix sur les statuts seuls, donc sans biais. À 17:01 UTC : 0 tâche en échec définitif.
+- **`s1_GUARD_p07`.** Une suspension demandée à la main suit le même chemin. Elle a donc sans doute attendu 10 min puis compté comme un échec. À vérifier dans son compteur.
+- **« 39 Go engagés sur 50 » ne prouve pas encore que 4 emplacements suffisent.** La mesure suit une relance, avec des tâches jeunes. Passer de 5 à 4 tâches n'explique pas à lui seul 67 → 39 Go : la mémoire monte sans doute avec l'âge des parties. Refaire la mesure après une heure. Le vrai argument pour 4 est l'absence de plantage de 13:37 à 15:39.
+- **Aveugle.** Chaque échec envoie au coordinateur les 80 dernières lignes d'`eval_big`, qui contiennent `end`, le rang et la part (STR-106, jamais corrigée). Dix tentatives S1 y ont donc déposé des issues. Le journal dit qu'aucune n'a été lue. Ne chercher dans ces sorties qu'avec un filtre qui retire les lignes `[k/N]`.
+
+**Correctif proposé, après S1 (version signée de l'agent, pas `ofsi/`) :** (a) dans `worker.py`, si le worker a lui-même tué une tâche en `suspend` ou `requeue`, la classer `suspended` avec la raison, quel que soit le code ; (b) pour un script sans reprise, ne pas attendre 600 s ; (c) la garde ne suspend qu'UNE tâche à la fois, la plus jeune, puis remesure ; (d) `hw.ram_gb()` lit déjà `ullAvailPageFile` mais ne le renvoie pas : l'ajouter à la garde, puisque c'est la mémoire engageable qui a manqué ; (e) déclarer 7 Go par tâche S1 suffirait à plafonner à 4 (4 × 7 = 28, 5 × 7 = 35).
+**Test :** un script factice qui ignore STOP, une garde forcée à un seuil énorme, 2 emplacements. Attendu : une seule tâche `suspended`, `attempts` inchangé, raison conservée. Aujourd'hui la règle donne `failed`.
+
+**Limites :** je n'ai pas accès au journal du MSI ni à son `limits.json`, donc pas au vrai seuil. Le worker complet n'a pas été rejoué, ni rien sous Windows. Aucune partie n'est faussée : tout est rejoué en entier sur les mêmes graines.
+
+## 2026-12-22 — STR-185 — Le futur vainqueur ne se voit pas tôt : à la décision 500, quand une nation est en tête, elle gagne la partie dans seulement 85 défaites de v5 sur 254 en NorthAmerica (33 %), contre 77 % à la décision 800 ; « taper le premier » trop tôt vise donc surtout la mauvaise nation ; méthode inventée « DauphinDAgger »
+
+**Références :** main-vl3jm6 `d635492a8d27e3bc159cf23482a6e6c59e0083f2` : `reports/e2/ctrl.json` et `reports/e4/ctrl.json` avec leurs journaux `ctrl.json.events/` (témoins = v5, verdicts publiés) ; `ofsi/rl2/teacher_v2.py` étape 5. **Apparentées :** STR-158 (qui attaque qui), STR-162 et STR-169 (duel et finale, donc la fin de partie), STR-172 (bombes gaspillées). Aucune note trouvée sur l'identité du futur vainqueur. **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**Faits recalculés (1 440 parties de v5, 720 par carte, champ `end` et événement `vainqueur` lus partie par partie).** Défaites « autre vainqueur » où, au tick indiqué, une nation est devant l'agent :
+
+| tick (décision) | NorthAmerica : meneur = futur vainqueur | futur vainqueur parmi les deux premiers | Europe : meneur = futur vainqueur |
+|---|---|---|---|
+| 10 000 (≈ 500) | 85 / 254 = 33 % [28 ; 39] | 131 / 254 | 112 / 198 = 57 % [50 ; 63] |
+| 12 000 (≈ 600) | 130 / 240 = 54 % [48 ; 60] | 163 / 240 | 86 / 135 = 64 % [55 ; 71] |
+| 14 000 (≈ 700) | 145 / 237 = 61 % [55 ; 67] | 182 / 237 | 96 / 136 = 71 % [62 ; 78] |
+| 16 000 (≈ 800) | 186 / 242 = 77 % [71 ; 82] | 214 / 242 | 108 / 135 = 80 % [72 ; 86] |
+
+E2 et E4 donnent la même chose séparément en NorthAmerica à 10 000 : 15/55 (27 %) et 70/199 (35 %).
+
+**L'autre moitié du tableau : v5 mène souvent, puis perd.** En NorthAmerica il a été premier au moins une fois dans 592 parties sur 720. Issues de ces 592 : 177 victoires, 386 autre vainqueur, 29 morts, 0 coupée. En Europe : 573 sur 720, dont 282 victoires, 278 autre vainqueur, 13 morts. E2 avait déjà identifié la MIRV comme cause fréquente. Ce qui est nouveau, c'est l'ampleur sur 1 440 parties, et le fait que le successeur n'est pas encore reconnaissable à mi-partie.
+
+**Ce que ça dit des règles actuelles.** v5 vise à la bombe A la case dont le propriétaire a le plus de cases, dès que l'or dépasse 2,5 M. Avant la décision 600, c'est souvent une nation qui ne gagnera pas. L'affaiblir peut même ouvrir la voie au vrai vainqueur (hypothèse, non mesurée).
+
+**DauphinDAgger (méthode inventée, hypothèse).**
+1. **Étiquette par le futur :** sur les parties finies, marquer à chaque décision la nation qui va gagner. Une petite tête prédit « qui gagne si ce n'est pas moi » à partir de ce que l'agent voit : cases, troupes, croissance récente, voisins.
+2. **Correction ciblée :** l'élève joue. Quand la tête est sûre d'elle, l'étiquette de cible (bombe, attaque, bateau) devient le dauphin prédit, si l'action est légale et rentable. Sinon, l'étiquette du professeur reste.
+3. **Portillon :** aucune correction sous le seuil de confiance, donc presque rien avant la décision 600.
+
+Différence avec SafeDAgger : le détecteur ne prédit pas l'erreur de l'élève, il prédit l'adversaire qui compte. Différence avec FinaleDAgger : celui-ci vise le meneur en fin de partie, ici on vise celui qui le deviendra.
+
+**Premier test, pas cher, sans partie ni entraînement de politique :** apprendre la tête sur E4, tester sur E2, à la décision 500 en NorthAmerica. Les journaux ne détaillent que les deux premiers : il faut donc d'abord vérifier que les bruts de collecte it6 contiennent les 64 joueurs et le vainqueur, sinon rejouer 60 parties de v5 avec un relevé complet. **Abandon** si la tête ne bat pas « c'est le meneur » d'au moins 10 points (33 % → 43 %), sur des parties entières jamais vues.
+
+**Deuxième test, seulement ensuite :** v5 contre v5 qui change uniquement la cible de ses bombes, graines neuves, horizon ≥ 6 000, quatre issues séparées, PR #16 fusionnée.
+
+**Ce qui plaide contre.** Prédire n'est pas agir : le dauphin peut être hors de portée ou derrière la mer. L'affaiblir peut seulement faire gagner un troisième. STR-172 montre que beaucoup de bombes sont interceptées, donc changer leur cible peut ne rien changer. Et si le vainqueur dépend surtout du hasard d'une MIRV tardive, aucune tête ne le prédira.
+
+**Limites :** analyse exploratoire, v5 seulement, pas it5. Condition sur les défaites, connue seulement après coup : 33 % n'est pas la probabilité qu'un meneur gagne en général. Les parties sont supposées indépendantes dans les intervalles (Wilson 95 %). v5 a pu partager des graines aléatoires entre parties (STR-181, non vérifié pour E2 et E4). Aucun gain promis.
