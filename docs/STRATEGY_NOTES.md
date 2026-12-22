@@ -3218,3 +3218,40 @@ Par difficulté, décisions avec une cible de ce type : Easy 235 en 90 parties, 
 **Deux conséquences utiles tout de suite.** (1) Le garde-fou de survie d'après S1 n'a pas besoin d'interdire `ALLY_BREAK`. (2) Une règle « le plus faible voisin d'abord » attrape déjà la moitié des traîtres par hasard : tout nouveau déclencheur de cible devrait publier ce chiffre avant d'être codé.
 
 **Limites :** exploratoire. Le `ledger` ne date pas les ruptures : on ne sait pas si une mort a suivi la rupture de près, seulement qu'elles sont dans la même partie, d'où un plafond et pas une cause. Démonstrations de professeurs v2 et variantes, pas d'it5. Seuls 24 joueurs sont listés par décision. Une fenêtre est reconstituée d'une décision à l'autre par la taille du joueur, donc quelques-unes peuvent être coupées en deux. La valeur du bonus de vitesse contre un traître n'a pas été relue dans le moteur (dépôt amont non accessible pendant ce contrôle). Aucun gain promis.
+
+## 2026-12-22 — STR-189 — « it5 meurt parce qu'il construit peu de villes » : non ; tant qu'il reste sous 25 % des terres il en bâtit au moins autant que v5 à terrain égal, et il n'arrête qu'au-dessus du seuil de son professeur ; le réseau a donc copié la règle AVEC sa condition ; précision à STR-137 ; méthode inventée « GreffeDAgger »
+
+**Références :** main-vl3jm6 `7ff8fd7f` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json` (1 080 paires, mêmes graines), `benchmarks/d2_it4_n1080.json`, `reports/e6/complet.json` (`sam_pression` complet, `trig_share` 0,25), champs `end`, `ledger`, `tuiles_hist`, `tuiles_max_observees` ; `ofsi/rl2/teacher_e2.py` (`trigger`, `_drop_city_spending`, `_sam`). Verdicts tous publiés. **Apparentées :** STR-137 (peu de villes = trait hérité), STR-161 (forme des morts), STR-164 (retard d'ouverture), STR-169 (seuil du professeur). **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**Ce qui manquait à STR-137.** Elle comparait des moyennes sur toute la partie. Or `sam_pression` ne coupe les villes que s'il est premier ET tient au moins 25 % des terres. En dessous, son code rend l'action de v5 telle quelle. Il faut donc comparer selon le territoire.
+
+**Méthode.** Parties rangées selon le plus grand territoire atteint (part de la terre, médiane 1 049 056 cases). Villes acceptées divisées par le cumul cases × décisions (`tuiles_hist`, pas de 25). IC95 par bootstrap sur les parties, 2 000 tirages.
+
+| pic de territoire | it5 : parties | villes par million de cases-décisions | v5 | E6 (son professeur) | rapport it5 / v5 | rapport it5 / E6 |
+|---|---|---|---|---|---|---|
+| moins de 25 % | 411 | 1,02 | 0,84 | 0,90 | 1,22 [1,14 ; 1,31] | 1,14 [1,07 ; 1,22] |
+| dont 10 à 25 % | 134 | 0,90 | 0,80 | 0,86 | 1,12 [1,04 ; 1,22] | 1,05 [0,98 ; 1,14] |
+| 25 à 40 % | 117 | 0,70 | 0,74 | 0,65 | 0,93 [0,87 ; 1,00] | 1,06 [0,98 ; 1,15] |
+| 40 % et plus | 552 | 0,29 | 0,60 | 0,24 | 0,48 [0,46 ; 0,51] | 1,19 [1,11 ; 1,28] |
+
+Même chose pour les SAM, que le professeur ne pose qu'au-dessus du seuil : it5 en construit 10 en 411 parties restées sous 25 %, puis 16 686 en 552 parties au-dessus de 40 %. it4 : 17 en 488, puis 9 850 en 487.
+
+**Ce que ça dit.**
+1. Le manque de villes est un comportement de joueur déjà gros. 316 des 357 morts d'it5 n'ont jamais atteint 25 % des terres, donc elles arrivent là où it5 ne sous-construit pas. « Plus de villes » n'est pas une piste de survie pour it6.
+2. Le clonage a bien appris une règle à condition, sans la faire déborder. Ce n'était pas acquis.
+
+**Où est alors l'écart de survie ?** it5 plafonne sous 10 % des terres dans 277 parties, v5 dans 91, E6 dans 98. À pic égal, les taux de mort se ressemblent davantage. Avec la répartition des pics de v5 et ses propres taux de mort par tranche (7 tranches), it5 aurait 17,6 % de morts au lieu de 33,1 % (v5 : 13,8 %). Avec sa répartition et les taux de v5 : 29,5 %. **Attention :** ce calcul ne prouve pas de cause. Mourir tôt empêche de grandir, donc le pic dépend en partie de la mort. Il dit seulement que l'écart se joue avant 10 % des terres, ce qui va dans le sens de STR-164 et du bras OPEN de S1.
+
+**GreffeDAgger (méthode inventée, hypothèse).** Puisque le réseau sait copier « fais X seulement si C », on lui apprend la survie par petites règles greffées sur le professeur, une par une, au lieu de changer de professeur.
+1. **Greffe :** professeur actuel + une règle active seulement quand une condition C, lue dans l'observation, est vraie. Ailleurs, étiquettes identiques.
+2. **Filtre avant tout entraînement :** la greffe doit d'abord améliorer la survie du professeur scripté lui-même, dans une éval appariée. Sinon, on jette.
+3. **Données :** seulement des états où C est vraie, plus autant d'états voisins où C vient de devenir fausse, pour apprendre la frontière.
+4. **Contrôle de rejet, l'indice de fuite :** fréquence de l'action greffée quand C est fausse, divisée par sa fréquence quand C est vraie. Pour les SAM d'it5 : 10 / 411 contre 16 686 / 552 par partie, soit moins de 0,1 %.
+
+Différence avec SafeDAgger : il choisit QUI joue selon l'erreur de l'élève. Ici on choisit QUELLE règle est ajoutée, et on mesure si elle déborde.
+
+**Premier test, pas cher, sans partie ni entraînement :** sur les fragments it6 déjà collectés, recalculer `trigger` à chaque décision et tracer la fréquence de `BUILD_City` et `BUILD_SAM Launcher` de l'élève (`x_types`, décisions jouées par lui) et du professeur, par tranche de part de terre entre 15 et 35 %. **Abandon** si la bascule de l'élève s'étale sur plus de 10 points de part de terre, ou s'il ne distingue pas « premier » de « deuxième » à part égale : il aurait alors appris « je suis gros », pas la règle, et une condition de survie plus fine passerait mal.
+
+**Ce qui plaide contre.** Le seuil de 25 % porte sur une grandeur présente telle quelle dans l'entrée du réseau, et il vaut pendant des centaines de décisions. Une condition de danger est rare, brève, et dépend de plusieurs joueurs. Réussir l'une ne garantit pas l'autre. Et si S1 classe GUARD en ABANDON, la première greffe évidente (« v5 en état fragile ») perd son meilleur argument.
+
+**Limites :** exploratoire, une seule carte et une seule difficulté. it5 et v5 ont les mêmes graines, mais les tranches ne contiennent pas les mêmes parties. E6 et D2 sont sur d'autres blocs. Le pic est connu toutes les 25 décisions. Une partie « au-dessus de 40 % » a aussi passé du temps en dessous. Le `ledger` ne date pas les villes, d'où le test par décision proposé. Aucun gain promis.
