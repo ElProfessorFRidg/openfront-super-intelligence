@@ -2558,3 +2558,44 @@ De la décision 145 à 200, la somme des alliés passe de 1 051 à 486 (−565),
 **Si ça passe (à préenregistrer) :** it5 + TrêveDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, morts en principal, victoires en garde. Ajouter « ticks restants » change la forme de l'entrée : prévoir une compatibilité avec le checkpoint it5, ou tester d'abord sans cette entrée.
 
 **Limites :** 24 rejeux mais seulement 6 graines, choisies pour un diagnostic, donc ni indépendantes ni représentatives. it3 et non it5 : D2bis ne garde pas le nombre d'alliés. La cause des 268 pertes n'est pas tracée une par une (échéance déduite des dates ; une rupture par une nation est possible). Règle d'acceptation des nations non relue. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-169 — Deuxième avec l'armée au garage : dans 3 rejeux d'it3 perdus au rang 2, l'élève finit avec ≈ 95 % de réserve et 1,5 à 2,6 fois les troupes du meneur ; la règle `pression` de `sam_pression` s'éteint dès qu'on n'est plus premier ; méthode inventée « FinaleDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `reports/diag_northamerica/replay/suivi_*.json` et `resultats.jsonl` (24 rejeux it3 / v5, 6 graines, un point toutes les 5 décisions) ; `ofsi/rl2/teacher_e2.py` l. 36-51 (`trigger`, `act`) et `_pression` ; `ofsi/rl2/teacher_v2.py` (cibles de `ATTACK_PLAYER` et `BOAT`) ; `ofsi/rl2/space.py` l. 113-119 ; `docs/PREREGISTRATION_E5.md` § 1-2. Issues lues dans `end`, résultats déjà publiés. **Apparentées :** STR-100 (demandait cette mesure : « écart au leader, attaques possibles non tentées »), STR-162 (DuelDAgger), STR-168. **Déjà connu :** E5 a montré que l'agent EN TÊTE qui va se faire dépasser garde 77 % de ses troupes. **Ce qui est nouveau :** la même chose une fois DEUXIÈME, comparée aux troupes du meneur, et le trou dans le déclencheur du professeur.
+
+**Le trou dans le code :** `trigger` renvoie vrai seulement si `lead and share >= trig_share`. Quand il est faux, `act` rend l'action de v5 telle quelle. Donc `sam` et `pression` se coupent au moment précis où un rival nous double. De plus, aucune règle ne vise le meneur : v5 et `_pression` attaquent le voisin qui a le MOINS de troupes, et les bateaux de v5 vont d'abord vers la terre neutre, puis vers le propriétaire le plus faible.
+
+**Mesure :** points avec décision ≥ 700, au moins 25 % des terres hors retombées, exactement un joueur plus gros que moi.
+
+| | points | réserve ≥ 80 % | et troupes ≥ 1,22 × celles du meneur | et aucune attaque terrestre en cours |
+|---|---|---|---|---|
+| 13 parties concernées | 486 | 254 | 173 | 124 |
+| dont 7 perdues (`loss_winner_other`) | 381 | 225 | 157 | 111 |
+| dont 6 gagnées | 105 | 29 | 16 | 13 |
+
+(1,22 × est le minimum que v5 exige pour une attaque efficace.) Trois parties d'it3 font 98 des 124 points. Leurs 200 dernières décisions :
+
+| partie | réserve médiane | mes troupes / meneur (médiane) | points avec attaque terrestre | points sans frontière avec un joueur | écart de cases, à −200 puis à la fin |
+|---|---|---|---|---|---|
+| it3 sur case v5, bg78000137 | 0,96 | 2,58 | 12/41 | 12/41 | 122 554 → 175 183 |
+| it3 sur case v5, bg78000146 | 0,97 | 2,25 | 13/41 | 36/41 | 154 110 → 176 383 |
+| it3 natif, bg78000114 | 0,95 | 1,54 | 16/41 | 27/41 | 81 257 → 149 928 |
+
+Aucune attaque entrante dans les deux premières, 5 points sur 41 dans la troisième. Le seuil de victoire descend, le meneur grossit, et 30 à 40 M de troupes attendent. À réserve pleine, elles ne poussent même plus. Le meneur est souvent de l'autre côté de l'eau : il faut des bateaux, pas une attaque de frontière.
+
+**Pourquoi ça peut compter :** dans D2bis, 223 des 384 défaites en vie d'it5 finissent au rang 2, et 458 sur 635 pour v5 (STR-162). `sam_pression`, le professeur de la collecte it6, en a 319 sur 520 dans E6. L'élève it6 n'aura donc aucune étiquette « deuxième, tape le meneur ».
+
+**FinaleDAgger (méthode inventée, hypothèse).** Deux idées propres aux règles d'OpenFront :
+1. **Prendre au meneur compte double.** Une case prise à lui réduit l'écart de 2, une case neutre de 1. À 175 000 cases d'écart, il en faut ≈ 88 000 prises au meneur.
+2. **La réserve perd sa valeur avant la fin.** La partie s'arrête au croisement du seuil. Des troupes gardées à ce moment-là ne servent à rien.
+Détecteur, sans apprentissage : deuxième, ≥ 25 % des terres, overtime commencé ou proche. Dedans, l'étiquette n'est plus « le plus faible » mais « le meneur », par frontière ou par bateau, dès que troupes ≥ 1,22 × les siennes ; et la réserve plancher baisse avec la marge entre le seuil et la part du meneur. Dehors, DAgger normal. On surpondère cette fenêtre. Différence avec DuelDAgger : pas de branches à simuler, l'étiquette vient d'une règle ; et le détecteur regarde qui mène, pas seulement ma part. Parenté : « Time Limits in Reinforcement Learning » (Pardo et al., https://arxiv.org/abs/1712.00378) montre qu'un agent dont la partie a une fin doit voir le temps restant ; ici le temps restant dépend du meneur, et `space.py` n'encode le seuil qu'à travers MA part.
+
+**Premier test pas cher, sans entraînement :**
+1. **Peut-on mordre le meneur ?** Rejouer ces trois parties (rejeux déterministes) avec la règle allumée à partir du premier point deuxième + armée ≥ 1,22 ×, plus 20 graines neuves où l'état se présente. Mesurer l'écart de cases 100 décisions plus tard, contre la même partie sans la règle. **Abandon** si l'écart ne baisse pas d'au moins 25 % en médiane, ou si le meneur n'est pas dans les cibles de bateau plus d'une fois sur deux (la banque de candidats est limitée : à compter d'abord, c'est gratuit).
+2. **Ça gagne des parties ?** `sam_pression` contre `sam_pression` + règle, NorthAmerica 20/100 bots, 270 paires neuves, horizon ≥ 6 000, quatre issues séparées. **Abandon** si les défaites au rang 2 ne baissent pas d'au moins 20 % ou si les morts montent de plus de 3 pts. À 270 paires c'est un signal : confirmer sur 1 080 comme E5.
+
+**Variante la moins chère :** retirer `lead` du déclencheur (garder ≥ 25 %) et rien d'autre. Une condition à changer, à mettre en bras séparé pour savoir si c'est la cible ou l'interrupteur qui compte.
+
+**Ce qui plaide contre :** attaquer le meneur ouvre l'autre flanc, et un tiers peut en profiter. Ses troupes se régénèrent pendant l'attaque. Dans bg78000114, 14 transports suivis sur 19 ont coulé. v5, deuxième et perdant, n'a pas ce profil : réserve médiane 0,47 et 0,74 dans ses deux parties. Chez lui, le problème n'est donc pas surtout la thésaurisation.
+
+**Limites :** 24 rejeux, 6 graines choisies pour un diagnostic, it3 et non it5 ; les points d'une même partie ne sont pas indépendants et 3 parties portent presque tout. Le suivi ne note pas les bateaux en route comme des attaques (mais leurs troupes sont déjà retirées de la réserve, qui reste à ≈ 95 %). Il ne dit pas non plus si le meneur est un allié. Aucune cause prouvée, aucune partie jouée, aucun gain promis. Ne touche ni à la collecte it6 en cours ni à un verdict publié.
