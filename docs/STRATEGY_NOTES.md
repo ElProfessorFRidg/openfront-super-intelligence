@@ -2407,3 +2407,53 @@ Aucune partie coupée par l'horizon dans ces trois fichiers. Terres = médiane d
 **À faire :** (1) sur le coordinateur, lire les événements `task_created` de l'expérience `dagger_it6` entre 00:58:07 et 00:59:56 et leur origine ; (2) sur la machine qui porte le cron, comparer le script et `state.json` à la version du dépôt, puis l'arrêter ; (3) annuler les tâches prêtes en trop ou relever `cap` avec une ligne au journal. **Critère :** plus aucune hausse du total réussies + en cours + prêtes entre deux contrôles. **Test bon marché de l'hypothèse :** si elle est juste, la file ne descend jamais longtemps sous 10 prêtes et remonte toujours à 11.
 
 **Limites :** seulement deux relevés rapprochés ; l'auteur des tâches n'est pas public. Sans effet sur un résultat publié : ce sont des données d'entraînement it6.
+
+## 2026-12-22 — STR-164 — Correction de STR-152 : le lieu d'apparition ne pèse pas « au plus 10 % des morts » ; les bruts E1/E3 mesurent 5 à 9 pts de mortalité pour la seule position, et tout le retard d'ouverture d'it5 (14 000 cases contre 25 000 à la décision 100) se retrouve chez les professeurs placés aux mêmes endroits ; tester `spawndec:tie_uniform` sur it5 ne demande ni code ni entraînement
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json`, `benchmarks/d2_v5_n1080.json`, `reports/e6/complet.json` (sam_pression), `benchmarks/e1e3_{A0,A1,A2,B0,B1,B2,B3}_{NA1,NA2}.json` (300 graines NorthAmerica par bras), `reports/e1e3/verdict_e1e3.json` ; `ofsi/rl2/spawn_decode.py`, `league.py` l. 47 et 79, `collect_v2.py` l. 59, `teacher_v2.py` l. 46-50. Verdicts publiés, issues lues dans `end`. **Apparentées :** STR-087/088 (E1/E3 sur it3), STR-117 (part de l'apparition dans le gain it3 → it4), STR-137, STR-152 (corrigée ici sur un point). **Ce qui est nouveau :** la mesure sur it5, le lien avec le retard d'ouverture, et la correction du plafond de 10 %.
+
+**L'erreur corrigée :** STR-152 comptait les morts avant 200 décisions (≈ 37 sur 357) comme tout ce que la diversité d'apparition pouvait sauver. Cela suppose qu'une mauvaise position ne tue que tôt. Les données disent le contraire : elle laisse un empire petit, qui meurt plus tard.
+
+**Fait 1, expérimental (E1/E3, même agent, mêmes graines, seule la position change, 300 paires) :**
+
+| comparaison | morts en position it3 (argmax) | morts en position tirée ou v5 | écart |
+|---|---|---|---|
+| it3 : argmax contre tirage uniforme | 100 | 75 | 8,3 ± 7,0 pts (p = 0,026) |
+| it3 : argmax contre échantillonnage | 100 | 73 | 9,0 ± 7,2 pts (p = 0,020) |
+| v5 : case d'it3 contre sa case native | 64 | 48 | 5,3 ± 6,1 pts (p = 0,11) |
+| v5 : case d'it3 contre tirage uniforme | 64 | 38 | 8,7 ± 6,3 pts (p = 0,010) |
+
+p de McNemar non corrigés ; le verdict E1 reste NON CONFIRMÉ après Holm (0,079 et 0,12). Les quatre écarts vont dans le même sens, mais ils ne sont pas indépendants (bras partagés). Terres médianes à la décision 100 : it3 argmax 9 798, it3 tirage uniforme **25 385**, v5 natif 24 139, v5 sur la case d'it3 **9 295**. Le retard d'ouverture suit la case, pas l'agent.
+
+**Fait 2, descriptif (it5, D2bis) :** it5 choisit 418 cases distinctes en 1 080 parties, v5 980. 934 des apparitions d'it5 tombent dans trois carrés de 250 × 250 (x 1 250 à 1 750, y 1 000 à 1 500), contre 91 des 2 160 parties v5. Sur les 257 parties d'it5 dont la case exacte a aussi été jouée par un professeur avec le même nombre de bots, les terres moyennes à la décision 100 sont 14 015 (it5) et 12 786 (professeurs) ; médiane des professeurs toutes cases : 25 408. L'ouverture d'it5 n'est donc pas plus lente que celle d'un professeur placé au même endroit.
+
+**Fait 3, estimation (10 parties les plus proches, même nombre de bots, bootstrap sur les deux côtés) :** là où it5 apparaît, v5 mourrait dans 30 % des cas [18 ; 41] et gagnerait dans 12 % [6 ; 21], contre 14 % et 28 % en moyenne partout. it5 y meurt à 33 % et y gagne à 31 %. sam_pression y mourrait à 18 % [11 ; 27] contre 14 % partout. Les deux professeurs ne donnent donc pas la même réponse, et l'échantillon efficace n'est que de 56 à 71 parties : ordre de grandeur, pas un résultat.
+
+**Mécanisme (lu dans le code, établi hors ligne sur it3 par E1) :** v5 tire au hasard parmi les ex æquo de masse. L'élève a appris une distribution presque plate, puis `spawngreedy` prend l'argmax, qui tombe toujours dans la même zone. En plus, `collect_v2.py` crée l'élève sans `spawn_greedy` : la collecte DAgger part d'apparitions échantillonnées, l'éval part de la zone de l'argmax. L'élève est donc jugé là où il s'entraîne le moins. Non vérifié sur les shards it6 (pas publiés).
+
+**Ce que ça change :** (a) la diversité d'apparition redevient le premier test à faire, parce que c'est le moins cher. (b) Elle ne suffira probablement pas : à 8 pts, elle sauverait environ 90 morts, et il en faut 154 pour « survie ≥ v5 − 5 pts » (STR-152). (c) Reste l'écart de jeu à case égale, 12 pts pour it3 contre v5 (67/30 sur 300) : c'est la cible de STR-165. (d) Toute comparaison élève contre professeur mélange les deux tant que l'apparition n'est pas commune.
+
+**Test proposé (à préenregistrer) :** it5 `spawndec:tie_uniform:spawngreedy:runs/_snap/spawn_it5_last.pt` contre it5 `spawngreedy`, bloc de graines neuf, NorthAmerica 20/100 bots, horizon ≥ 6 000. Principal : morts (`end` = `dead`), McNemar ; garde : victoires pas plus de 3 pts en dessous ; quatre issues publiées. **540 paires** donnent ≈ 0,88 de puissance pour 8,3 pts et ≈ 0,61 pour 6 pts ; 270 paires (budget de CHALLENGES) seulement ≈ 0,60 et ≈ 0,35 (discordance 0,39, celle d'E1). **Abandon** si la borne haute de l'IC95 du gain est sous 5 pts. Ajouter en contrôle une autre carte : sur Europe et Asia, E1 donnait −7,2 pts de victoires au tirage uniforme (p = 0,12), donc ne pas généraliser NorthAmerica. La condition de réouverture d'E1 dans NEGATIVE_RESULTS_REGISTRY (« élève suivant (it5) ») est remplie.
+
+**Limites :** les faits 2 et 3 sont exploratoires et choisis après avoir vu les données ; E6 et D2 sont sur d'autres graines ; le fait 1 porte sur it3, pas it5. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-165 — Méthode inventée « TwinDAgger » : jouer l'élève et le professeur en jumeaux (même graine, même case) et n'étiqueter fort que la fenêtre où l'élève décroche ; premier test déjà fait sur les bruts E1/E3 : l'alerte précède 71 % des morts d'au moins 100 décisions, mais 41 à 45 % seulement des alertes finissent en mort
+
+**Références :** main-vl3jm6 `36868528` : `benchmarks/e1e3_A1_*.json` et `e1e3_B1_*.json` (it3 et v5 sur la même case tirée), `e1e3_A0_*.json` et `e1e3_B2_*.json` (it3 et v5 sur la case d'it3), champs `tuiles_hist` et `end` ; mode `forced` de `ofsi/rl2/spawn_decode.py`. **Apparentées :** STR-160 (RewindDAgger, ForkDAgger, ThreatDAgger), STR-161 (déclencheur par perte de terrain), STR-162 (DuelDAgger), STR-164. **Statut : méthode inventée, hypothèse.**
+
+**Idée :** à case et graine égales, it3 meurt 12 pts de plus que v5 dans les deux jeux de jumeaux (67/30 et 80/44 sur 300). Ce reste ne vient pas de l'apparition. Pour savoir où il naît, on joue deux parties jumelles et on compare les courbes de terres. Le **décrochage** est le premier moment où l'élève a moins de la moitié des terres de son jumeau pendant 100 décisions. On étiquette avec un poids fort les 100 décisions AVANT ce moment, plus un DAgger normal ailleurs. Différences : RewindDAgger part de la mort et recule ; ForkDAgger compare l'élève à lui-même ; STR-161 compare l'élève à son propre pic. Ici la référence est ce que le professeur a obtenu depuis le même départ, donc une position pauvre ne déclenche rien à elle seule. Pas de snapshot à restaurer.
+
+**Premier test, sur bruts publiés, sans partie neuve :**
+
+| jumeaux it3 / v5, 300 paires | morts de l'élève | alerte ≥ 100 décisions avant la mort | élève vivant | fausses alertes | précision |
+|---|---|---|---|---|---|
+| case tirée (A1/B1) | 75 | 53 | 225 | 77 | 41 % |
+| case d'it3 (A0/B2) | 100 | 71 | 200 | 86 | 45 % |
+
+Quand l'élève meurt et pas v5, le décrochage tombe en médiane 276 et 222 décisions avant la mort. **Lecture honnête :** la précision n'est pas meilleure que celle du déclencheur de STR-161 (≈ 45 %, sur it5). TwinDAgger est donc mauvais comme garde-fou en direct (il lui faut en plus un jumeau, impossible en vraie partie). Il ne vaut que pour choisir des données d'entraînement, où une fausse alerte coûte seulement des étiquettes.
+
+**Deuxième test, avant tout entraînement :** sur 30 décrochages d'it5, comparer le taux de désaccord élève/professeur dans les 100 décisions avant l'alerte et dans des fenêtres tirées au hasard à la même phase des mêmes parties. **Abandon** si le rapport des taux est sous 1,3 : la fenêtre ne contiendrait rien de plus à apprendre. Coût : 60 parties environ (30 paires de jumeaux qui décrochent, plus celles qui ne décrochent pas), aucun entraînement.
+
+**Si ça passe (à préenregistrer) :** it5 + TwinDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune aux deux bras, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus). **Prérequis :** `pretrain.py` ne sait pas pondérer une fenêtre de décisions (STR-143).
+
+**Limites :** mesuré sur it3, pas it5 ; après quelques décisions les deux parties divergent, donc le jumeau est un repère bruité et non un contrefactuel exact ; v5 est ici le jumeau alors que les étiquettes it6 viennent de sam_pression ; seuils 50 % et 100 décisions choisis à la main (à 70 %, davantage d'alertes et davantage de fausses). Aucune partie jouée, aucun gain promis.
