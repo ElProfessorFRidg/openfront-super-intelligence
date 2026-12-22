@@ -3012,3 +3012,46 @@ Différence avec PassationDAgger (STR-180) : K y est une décision tirée au has
 **Pour lire S1 sans le changer :** si OPEN sort ABANDON ou AMBIGU à cause de la survie mais gagne nettement plus que v5, l'étiquette reste celle du plan, et la bonne suite est PALIER, pas l'enterrement de l'hybride. Une mort et un « autre vainqueur » sont deux défaites : perdre 9 pts de survie en gagnant 13 pts de victoires n'est pas un recul sur l'objectif de gagner.
 
 **Limites :** analyse exploratoire faite après D2bis. it5 atteint les grandes tailles dans des parties qu'il a lui-même bien menées, ce qui peut gonfler ses chiffres. Un modèle qui ajoute la position d'apparition extrapole trop pour être utilisable (90 % et 58 %). La taille est mesurée toutes les 25 décisions. GUARD n'est pas prévu ici. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-183 — Les trous de bombe restent vides : la première MIRV irradie ≈ 131 000 cases en NorthAmerica et, 150 décisions plus tard les retombées n'ont baissé que de ≈ 10 %, alors que v5 a retrouvé ses troupes ; son ordre d'expansion neutre est plafonné à 8 500 troupes, un dosage calculé pour de la terre propre ; méthode inventée « DécontaminDAgger »
+
+**Références :** main-vl3jm6 `68f418610224b46d3c228560e25fb90f61eb13dc` : `reports/e2/ctrl.json` et ses 360 journaux `ctrl.json.events/` (témoin E2 = v5, verdict publié) ; `ofsi/rl2/teacher_v5.py` (`NEUTRAL_SAT`) ; `ofsi/rl2/teacher_v2.py` (étape 2) ; `ofsi/rl2/teacher_e2.py` (`_pression`) ; `adapter/ticks.mts` l. 233-262 (copie de la formule d'attaque du moteur) ; `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` § 1.2 et 1.3. **Apparentées :** STR-169 (réserve non dépensée), STR-172 (bombes A gaspillées), E2 et E4 (éviter ou intercepter la MIRV). Ces travaux portent sur l'avant de la frappe ; aucune note trouvée sur la reprise des cases irradiées après. **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**Faits recalculés (360 parties de v5, échantillons tous les 100 ticks).**
+
+| première MIRV reçue, médianes | NorthAmerica | Europe |
+|---|---|---|
+| parties touchées au moins une fois | 134 / 180 | 132 / 180 |
+| tick de la première frappe | 10 837 (décision ≈ 540) | 16 447 (≈ 820) |
+| frappes suivies au moins 3 000 ticks | 130 | 124 |
+| hausse des retombées à la frappe | 131 057 cases | 234 741 cases |
+| ma part de la terre totale : avant, juste après, +3 000 ticks | 33,7 %, 25,2 %, 31,2 % | 44,1 %, 34,0 %, 36,3 % |
+| part irradiée : avant, juste après, +3 000 ticks | 3,5 %, 15,0 %, 13,6 % | 4,3 %, 14,3 %, 12,1 % |
+| mes troupes : avant, juste après, +500, +3 000 ticks | 10,8 M, 1,2 M, 5,6 M, 13,6 M | 29,1 M, 1,5 M, 7,8 M, 19,1 M |
+
+Les troupes reviennent, les trous restent : entre juste après la frappe et +3 000 ticks, les retombées ne baissent que de 10 % (NorthAmerica) et 15 % (Europe) en médiane. v5 regrossit donc surtout ailleurs, et partie par partie il lui manque encore ≈ 16 % de ses cases d'avant la frappe (Europe : ≈ 18 %). En ajoutant les nouvelles bombes tombées entre-temps, tous les joueurs réunis en reprennent ≈ 30 % en 3 000 ticks (NorthAmerica) et ≈ 28 % (Europe). C'est une estimation, faite sur toutes les frappes reçues. Le journal ne dit pas qui reprend.
+
+**La cause probable, lue dans le code.** Sur terre neutre, une case de plaine coûte 80 / 5 = 16 troupes. Si elle est irradiée, coût et lenteur sont multipliés par `falloutDefenseModifier`. Une source secondaire (openfront.fyi) donne `5 − 2 × part irradiée`, donc ≈ 4,7 ici, et dit que les retombées ne disparaissent que par conquête. **À vérifier dans le moteur vendorisé, je n'y ai pas accès.** Alors :
+- un ordre neutre de v5 (8 500 troupes au maximum) prend ≈ 113 cases irradiées au lieu de ≈ 531 propres ;
+- même un ordre à chacune des 150 décisions suivantes ne reprendrait que ≈ 17 000 cases sur 131 000 ;
+- la vitesse ne sature plus à 6 600 troupes mais vers 31 000 ;
+- et cet ordre n'est émis que si aucun joueur n'est attaquable à 1,5 contre 1. `sam_pression`, professeur d'it5 et d'it6, garde le même ordre neutre : son ajout « pression » ne vise que des joueurs.
+
+L'élève apprend donc à laisser ces trous vides, et plus de DAgger avec le même professeur ne le corrigera pas.
+
+**DécontaminDAgger (méthode inventée, hypothèse).** Corriger l'étiquette du professeur dans une seule situation, reconnaissable avec ce que l'agent voit déjà.
+1. **Détecteur :** `win.landTiles` (terre hors retombées) perd au moins 3 % de la terre totale ET mes cases perdent au moins 10 % entre deux décisions. L'état « contaminé » dure 200 décisions.
+2. **Étiquette corrigée :** dans cet état, sans attaque entrante et avec troupes ≥ 0,42 × maximum, `ATTACK_NEUTRAL` avec le surplus au-dessus de 0,42 × maximum, borné à 10 % des troupes, au lieu de 8 500.
+3. **Collecte :** l'élève joue, on ne sur-pondère que ces fenêtres ; partout ailleurs, étiquettes inchangées.
+
+Différence avec SafeDAgger : le détecteur ne dit pas « l'élève va se tromper », il dit « ici le professeur se trompe ».
+
+**Ce qui plaide contre.** Reprendre 131 000 cases coûterait ≈ 10 M de troupes en plaine, soit presque toute la réserve regagnée en 3 000 ticks. Attaquer un joueur faible coûte moins par case. L'avantage est ailleurs : pas de défenseur, pas de nouvelle hostilité, pas de seuil de 1,22 contre 1. Le gain possible est borné. En figeant le reste de la partie, v5 qui récupère 25 % de toutes les retombées franchirait le seuil de victoire au moins une fois dans 5 des 101 défaites « autre vainqueur » de NorthAmerica et 7 des 86 d'Europe ; avec 50 %, dans 9 et 16. Et les gagnants regagnent plus que les perdants (NorthAmerica : 34,4 % contre 28,8 % de la terre à +3 000 ticks), mais cela ne prouve pas que regagner fait gagner.
+
+**Premier test, pas cher, sans entraînement :** 20 graines NorthAmerica du témoin E2 où v5 reçoit une MIRV, rejouées à l'identique jusqu'à la frappe, puis deux suites de 150 décisions : v5, et v5 + règle 2. Mesurer cases, troupes et retombées à +150. Lire d'abord la vraie valeur du multiplicateur dans le moteur. **Abandon** si la règle ne rend pas au moins 5 % de la terre totale de plus que v5 en médiane, ou si les troupes finales tombent sous la moitié de celles de v5.
+
+**Deuxième test, seulement si le premier passe :** v5 contre v5 + règle, 540 graines neuves, horizon ≥ 6 000, quatre issues séparées, PR #16 fusionnée. La borne ci-dessus annonce au mieux quelques points de victoires : 540 paires peuvent ne pas suffire, donc décider avant si l'on accepte un résultat « non conclu ».
+
+**Piste écartée au passage, pour ne pas la refaire.** Les retombées baissent aussi le nombre de cases à posséder pour gagner. Idée : le meneur bombarde les terres du rival à la bombe H pour franchir le seuil plus tôt. Une bombe H qui explose irradie ≈ 17 000 cases (médiane NorthAmerica), mais 5 bombes ou moins n'auraient suffi que dans 7 défaites sur 101 (Europe : 3 sur 86). À ces moments l'agent avait 0,4 à 5 M d'or, pour 5 M la bombe, et 72 % des bombes H lancées en NorthAmerica n'explosent pas. Trop cher.
+
+**Limites :** analyse exploratoire sur v5, pas sur it5, dont les journaux d'événements n'existent pas. E2 est antérieur à `sam_pression`. Médianes calculées séparément à chaque instant. Le cas « gagné / perdu » est une corrélation. Aucun gain promis.
