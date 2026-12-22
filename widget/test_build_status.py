@@ -107,5 +107,17 @@ class StaleHandWrittenFile(Base):
         st = self.run_build(); self.assertEqual((st["state"], st["run"]["name"], st["at"]), ("run", "dagger_it6", iso(at)))
 
 
+class Verdicts(Base):
+    def test_more_wins_but_worse_survival_keeps_the_control(self):
+        """D2bis : it5 gagne plus mais meurt plus. v5 reste la reference, et l'experience s'affiche (nom « d2bis », bras A/B)."""
+        d = self.work / "reports" / "d2bis"; d.mkdir(parents=True)
+        (d / "verdict.json").write_text(json.dumps({"verdict": "A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE : x", "survie_pire": True, "bras": {"A": "spawngreedy:runs/_snap/spawn_it5_last.pt", "B": "teacher5"},
+            "primaire_victoires_A_vs_B": {"diff_pts": 3.98}, "secondaires": {"survie_A_vs_B": {"diff_pts": -19.26, "rejet_holm": True}},
+            "descriptif": {"cellules": {"NorthAmerica-20": {"n": 540, "victoires_A": 180, "victoires_B": 162}}}}))
+        self.commit_main(); st = self.run_build()
+        self.assertEqual((st["src"], st["keep"], st["other"], st["wins"][0]["w"]), ("D2bis", "v5", "it5", 162))
+        self.assertEqual((st["past"][0]["x"], st["past"][0]["ok"], st["curve"][0]["x"]), ("D2bis", False, "D2bis")); self.assertIn("it5 ne bat pas v5", st["past"][0]["t"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -38,9 +38,18 @@ def arms_of(v):
     The tested arm replaces the control only on success: SUCCES ... or <ARM>_MEILLEUR."""
     key = next((k for k in v if k.startswith("primaire_victoires_") and "_vs_" in k), "")
     a, _, b = key[len("primaire_victoires_"):].partition("_vs_")
-    name = lambda x: {"temoin": "témoin", "pression": "sam_pression"}.get(x, x).replace("_", " ")
+    # D2 and later call the arms A and B and name the agents apart: {"A": "spawngreedy:.../spawn_it5_last.pt", "B": "teacher5"}
+    agents = v.get("bras") if isinstance(v.get("bras"), dict) else {}
+
+    def name(x):
+        ag = str(agents.get(x) or "")
+        m = re.search(r"_(it\d+)_", ag) or re.fullmatch(r"teacher(\d+)", ag)
+        if m:
+            return m[1] if m[1].startswith("it") else "v" + m[1]
+        return {"temoin": "témoin", "pression": "sam_pression"}.get(x, x).replace("_", " ")
     txt = str(v.get("verdict", "")).upper()
-    won = txt.startswith("SUCC") or (bool(a) and txt.startswith(a.upper() + "_MEILLEUR"))
+    # the exact class only: A_MEILLEUR_VICTOIRES_MAIS_SURVIE_PIRE is NOT a win (the control stays the reference)
+    won = txt.startswith("SUCC") or (bool(a) and bool(re.match(re.escape(a.upper()) + r"_MEILLEUR(?!_)", txt)) and not v.get("survie_pire"))
     cells = cells_of(v)
     one = next(iter(cells.values()), {})
     ka, kb = (f"victoires_{a}", f"victoires_{b}") if f"victoires_{a}" in one else ("victoires_bras", "victoires_temoin")
@@ -62,7 +71,12 @@ def show(ref, path):
 def seq(x):
     """Order of the experiments: the E series (E1, E2, ... E6), then the D series (D1, ...) that came after it.
     File dates cannot order them: several verdicts were re-written on the same day."""
-    return ({"E": 0, "D": 1}.get(x[:1].upper(), 2), int(re.sub(r"\D", "", x) or 0))
+    return ({"E": 0, "D": 1}.get(x[:1].upper(), 2), int(re.sub(r"\D", "", x) or 0), x.lower().endswith("bis"))
+
+
+def xname(x):
+    """d2bis -> D2bis"""
+    return x[:1].upper() + x[1:].lower()
 
 
 def ctime(ref, path=None):
@@ -153,6 +167,14 @@ def apply_coordinator(st, snap, now):
         st["state"], st["run"] = snap["state"], snap["run"]
         if snap["now"]:
             st["now"] = snap["now"]
+        run = st["run"]
+        if run and run.get("total"):
+            # expected end from what is really left and the measured rate (the coordinator only counts the tasks already submitted)
+            left, rate = run["total"] - run.get("done", 0), run.get("rate", 0)
+            run.pop("eta", None)
+            run.pop("end", None)
+            if left > 0 and rate > 0:
+                run["eta"] = run["end"] = int((parse_iso(snap["at"]) + left / rate * 3600) * 1000)
     else:
         st["state"], st["run"] = "idle", None
     st["live_src"] = {"src": snap.get("src"), "age_min": round(max(age, 0) / 60), "stale": age > STALE_S}
@@ -307,6 +329,10 @@ def main():
         st["run"] = None  # an old telemetry file is a past run, not the current one
         st["state"] = "idle"
         tele_now = None
+        # nothing of that past run is "now": its rates, step, provisional wins, name and decision rule go too
+        exp, errs, st["live"] = None, 0, []
+        st.pop("health", None)
+        st.pop("step", None)
 
     # journal
     journal = show(ref, "docs/JOURNAL.md") or ""
@@ -349,7 +375,7 @@ def main():
                 return k
             m, b = k.rsplit("-", 1)
             return f"{abbr(m)} {b}" if several else f"{b} bots"
-        st["src"] = vf.split("/")[1].split("_")[0].upper()[:4]
+        st["src"] = xname(vf.split("/")[1].split("_")[0])[:6]
         # the ring shows the version KEPT after this verdict (the tested arm only if it won), the white mark the other one
         bras, temoin, won, ka, kb = arms_of(v)
         kk, ok_ = (ka, kb) if won else (kb, ka)
@@ -391,7 +417,7 @@ def main():
     # every finished experiment: its verdict in a few words
     past = []
     for f in verdicts:
-        m = re.match(r"reports/([a-z]\d+)/verdict\.json$", f)
+        m = re.match(r"reports/([a-z]\d+(?:bis|ter)?)/verdict\.json$", f)
         if not m:
             continue
         try:
@@ -403,13 +429,20 @@ def main():
         a, b, ok, _, _ = arms_of(json.loads(show(ref, f) or "{}"))
         detail = f"{a} {'>' if ok else 'contre'} {b}"
         verdict_word = "succès" if ok else ("en baisse" if "PIRE" in txt.upper() else "non confirmé")
-        past.append({"x": m[1].upper(), "ok": ok, "t": cut(verdict_word + (", " + detail if detail else ""), 52)})
+        vj = json.loads(show(ref, f) or "{}")
+        dv = next((x for k, x in vj.items() if k.startswith("primaire_victoires_") and isinstance(x, dict)), {}).get("diff_pts")
+        ds = next((x for k, x in (vj.get("secondaires") or {}).items() if k.startswith("survie") and isinstance(x, dict)), {}).get("diff_pts")
+        if vj.get("survie_pire") and dv is not None and ds is not None:
+            verdict_word, detail = f"{a} ne bat pas {b}", f"victoires {dv:+.0f} pts, survie {ds:+.0f}".replace("-", "−")
+        past.append({"x": xname(m[1]), "ok": ok, "t": cut(verdict_word + (", " + detail if detail else ""), 52)})
     st["past"] = sorted(past, key=lambda p: seq(p["x"]), reverse=True)[:5]
 
     # latest journal entries, with their UTC date
     st["log"] = []
-    for h in re.findall(r"^#{2,3} (\d{4}-\d\d-\d\d)(?: (\d\d:\d\d) UTC)? — (.+)$", journal, re.M)[-4:][::-1]:
-        st["log"].append({"d": f"{h[0][8:10]}/{h[0][5:7]}" + (f" {h[1]}" if h[1] else ""), "t": cut(re.sub(r"\([^)]*\)", "", h[2]).strip(), 44)})
+    # titles are "## 2026-12-17 06:00 UTC — ..." or, since 17/12, "## 21/12 15:45 UTC — ..."
+    ents = re.findall(r"^#{2,3} (?:\d{4}-(\d\d)-(\d\d)|(\d\d)/(\d\d))(?: ~?(\d\d:\d\d) UTC)? — (.+)$", journal, re.M)
+    for m1, d1, d2, m2, hm, title in ents[-4:][::-1]:
+        st["log"].append({"d": f"{d1 or d2}/{m1 or m2}" + (f" {hm}" if hm else ""), "t": cut(re.sub(r"\([^)]*\)", "", title).strip(), 44)})
 
     # newest strategy notes (review/strategy-notes branch)
     notes = ""
@@ -473,7 +506,7 @@ def main():
         def readable(pa):
             if not pa.endswith(".json") or re.search(r"partial|ident|verdict", pa):
                 return False
-            m = re.match(r"reports/([^/]+)/", pa) or re.match(r"benchmarks/([a-z]\d+)_", pa)
+            m = re.match(r"reports/([^/]+)/", pa) or re.match(r"benchmarks/([a-z]\d+(?:bis|ter)?)_", pa)
             return not m or m[1] in done  # an experiment without its verdict stays blind
         blobs = [(a_.split()[2], b_) for a_, b_ in ls if readable(b_)]
         proc = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -515,7 +548,7 @@ def main():
     # the curve: overall win rate of each experiment's arm and its control, oldest first
     curve = []
     for f in verdicts:
-        m = re.match(r"reports/([a-z]\d+)/verdict\.json$", f)
+        m = re.match(r"reports/([a-z]\d+(?:bis|ter)?)/verdict\.json$", f)
         if not m:
             continue
         try:
@@ -529,7 +562,7 @@ def main():
         cells = [c for k, c in cells.items() if k.startswith("NorthAmerica")]
         n = sum(c["n"] for c in cells)
         if n:
-            curve.append({"x": m[1].upper(), "a": round(100 * sum(c.get(kk, 0) for c in cells) / n, 1),
+            curve.append({"x": xname(m[1]), "a": round(100 * sum(c.get(kk, 0) for c in cells) / n, 1),
                           "b": round(100 * sum(c.get(ok_, 0) for c in cells) / n, 1), "n": n})
     st["curve"] = sorted(curve, key=lambda p: seq(p["x"]))[-6:]
 

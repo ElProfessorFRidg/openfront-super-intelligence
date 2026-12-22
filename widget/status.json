@@ -1,41 +1,22 @@
 {
-  "at": "2026-12-17T13:21:46+00:00",
-  "state": "idle",
-  "phase": "D1 : distillation neuronale du professeur",
-  "now": "D1 : coordinateur · fichiers collecte 26 · ckpt BC 12",
+  "at": "2026-12-22T09:48:36+00:00",
+  "state": "run",
+  "phase": "D2bis terminé : it5 ne bat pas v5",
+  "now": "dagger_it6 · 1310000/300000 décisions",
   "next": [
     "Garde-fou de survie ou diversité d'apparition",
     "It6"
   ],
-  "errors": [
-    {
-      "t": "Survie en baisse : -19,26 pt (D2BIS)",
-      "open": true
-    }
-  ],
+  "errors": [],
   "run": {
-    "name": "D1 éval it3",
-    "done": 1058,
-    "total": 1080,
-    "rate": 88,
-    "unit": "parties",
-    "per": "/h",
-    "eta": 1797514560000,
-    "end": 1797514560000
+    "name": "dagger_it6",
+    "done": 1310000,
+    "total": 300000,
+    "rate": 93333,
+    "unit": "décisions",
+    "per": "/h"
   },
   "wins": [
-    {
-      "d": "20 bots",
-      "w": 180,
-      "n": 540
-    },
-    {
-      "d": "100 bots",
-      "w": 159,
-      "n": 540
-    }
-  ],
-  "ref": [
     {
       "d": "20 bots",
       "w": 162,
@@ -47,21 +28,57 @@
       "n": 540
     }
   ],
+  "ref": [
+    {
+      "d": "20 bots",
+      "w": 180,
+      "n": 540
+    },
+    {
+      "d": "100 bots",
+      "w": 159,
+      "n": 540
+    }
+  ],
   "hist": [],
   "maps": [
     {
       "m": "NorthAmerica",
-      "w": 339,
+      "w": 296,
       "n": 1080
     }
   ],
-  "src": "D2BI",
-  "split": [],
+  "src": "D2bis",
+  "split": [
+    {
+      "a": "it5",
+      "n": 1080,
+      "win": 339,
+      "other": 384,
+      "dead": 357,
+      "cut": 0,
+      "else": 0
+    },
+    {
+      "a": "v5",
+      "n": 1080,
+      "win": 296,
+      "other": 635,
+      "dead": 149,
+      "cut": 0,
+      "else": 0
+    }
+  ],
   "past": [
+    {
+      "x": "D2bis",
+      "ok": false,
+      "t": "it5 ne bat pas v5, victoires +4 pts, survie −19"
+    },
     {
       "x": "D2",
       "ok": false,
-      "t": "en baisse, A contre B"
+      "t": "it4 ne bat pas v5, victoires −4 pts, survie −23"
     },
     {
       "x": "D1",
@@ -77,45 +94,40 @@
       "x": "E5",
       "ok": true,
       "t": "succès, sam pression > sam"
-    },
-    {
-      "x": "E4",
-      "ok": true,
-      "t": "succès, sam > v5"
     }
   ],
   "log": [
     {
-      "d": "17/12 06:00",
-      "t": "Demande d'Aubin : mode de calcul par tâche"
+      "d": "21/12 15:45",
+      "t": "D2bis terminé : it5 ne bat pas v5"
     },
     {
-      "d": "17/12 05:45",
-      "t": "D1 : noms de sortie uniques par paquet"
+      "d": "20/12 23:20",
+      "t": "Fin de la coupure coordinateur"
     },
     {
-      "d": "17/12 04:45",
-      "t": "D1 : paquets MSI de la cellule 100 bots"
+      "d": "20/12 19:30",
+      "t": "Serveur du coordinateur injoignable depuis"
     },
     {
-      "d": "17/12 03:55",
-      "t": "D1 : MSI a joué sur GPU"
+      "d": "20/12 07:05",
+      "t": "INCIDENT SÉCURITÉ : jeton admin"
     }
   ],
   "notes": [
     {
-      "id": "STR-167",
-      "t": "Postes de défense",
+      "id": "STR-173",
+      "t": "Contre-attaquer annule l'attaque",
       "s": ""
     },
     {
-      "id": "STR-166",
-      "t": "Derniers coups contre it5 et v5",
+      "id": "STR-172",
+      "t": "L'or « gardé » par hold",
       "s": ""
     },
     {
-      "id": "STR-165",
-      "t": "Méthode inventée « TwinDAgger »",
+      "id": "STR-171",
+      "t": "Le professeur pose ses villes",
       "s": ""
     }
   ],
@@ -126,11 +138,7 @@
     "acceptee": 43,
     "validee_experimentalement": 1
   },
-  "rule": [
-    "IT4_MEILLEUR si p ≤ 0,05 et « it4 seul » > « it3 seul »",
-    "IT4_PIRE si p ≤ 0,05 dans l'autre sens",
-    "Sinon NON CONFIRMÉ, qui n'est pas une égalité"
-  ],
+  "rule": [],
   "proof": {
     "PARTIEL": 3,
     "NON FAIT": 1,
@@ -210,6 +218,12 @@
       "a": 27.7,
       "b": 23.9,
       "n": 1080
+    },
+    {
+      "x": "D2bis",
+      "a": 27.4,
+      "b": 31.4,
+      "n": 1080
     }
   ],
   "prs": [
@@ -245,58 +259,44 @@
     }
   ],
   "coord": {
-    "up": true,
-    "workers": [
-      {
-        "m": "MSI",
-        "on": true,
-        "t": "dagger_it6_s827"
-      },
-      {
-        "m": "cloud-principal",
-        "on": true,
-        "t": "dagger_it6_s824"
-      },
-      {
-        "m": "sti2d-port23",
-        "on": false,
-        "t": ""
-      },
-      {
-        "m": "sti2d-port22",
-        "on": false,
-        "t": ""
-      },
-      {
-        "m": "enjsoc-2022-p23",
-        "on": false,
-        "t": ""
-      }
-    ],
-    "tasks": {
-      "cancelled": 175,
-      "failed": 27,
-      "ready": 11,
-      "running": 6,
-      "succeeded": 488
-    }
+    "up": true
   },
-  "keep": "A",
-  "other": "B",
-  "step": "D1 · éval it3 (2/2)",
-  "live": [],
-  "health": {
-    "rates": [
-      94,
-      72,
-      66,
-      88,
-      66,
-      44,
-      110,
-      117
-    ],
-    "gaps": 0,
-    "last": 1797513660000
-  }
+  "keep": "v5",
+  "other": "it5",
+  "live_src": {
+    "src": "endpoint",
+    "age_min": 0,
+    "stale": false
+  },
+  "co_tasks": {
+    "ready": 12,
+    "running": 4,
+    "succeeded": 131,
+    "failed": 0,
+    "cancelled": 0
+  },
+  "co_machines": {
+    "online": 1,
+    "busy": 1,
+    "idle": 0
+  },
+  "co_interruptions_24h": 7,
+  "co_autonomy": {
+    "mode": "auto",
+    "paused": 0
+  },
+  "co_experiments": [
+    {
+      "id": "dagger_it6",
+      "state": "run",
+      "ready": 12,
+      "running": 4,
+      "done": 1310000,
+      "total": 300000,
+      "unit": "décisions",
+      "rate": 93333,
+      "eta": 1797939088000
+    }
+  ],
+  "live": []
 }
