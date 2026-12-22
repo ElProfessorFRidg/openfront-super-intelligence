@@ -2599,3 +2599,57 @@ Détecteur, sans apprentissage : deuxième, ≥ 25 % des terres, overtime commen
 **Ce qui plaide contre :** attaquer le meneur ouvre l'autre flanc, et un tiers peut en profiter. Ses troupes se régénèrent pendant l'attaque. Dans bg78000114, 14 transports suivis sur 19 ont coulé. v5, deuxième et perdant, n'a pas ce profil : réserve médiane 0,47 et 0,74 dans ses deux parties. Chez lui, le problème n'est donc pas surtout la thésaurisation.
 
 **Limites :** 24 rejeux, 6 graines choisies pour un diagnostic, it3 et non it5 ; les points d'une même partie ne sont pas indépendants et 3 parties portent presque tout. Le suivi ne note pas les bateaux en route comme des attaques (mais leurs troupes sont déjà retirées de la réserve, qui reste à ≈ 95 %). Il ne dit pas non plus si le meneur est un allié. Aucune cause prouvée, aucune partie jouée, aucun gain promis. Ne touche ni à la collecte it6 en cours ni à un verdict publié.
+
+## 2026-12-22 — STR-170 — Collecte DAgger : chaque tâche jette ses parties encore en cours quand elle atteint 10 000 décisions, et ce sont surtout les longues ; ≈ 13 à 15 % du calcul est perdu et les parties courtes, donc les morts, sont un peu surreprésentées (simulation sur les durées de D2bis)
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `ofsi/rl2/collect_v2.py` l. 66 (`while n < a.decisions`), l. 95 (`n += len(E)` seulement quand une partie se termine), l. 97 et 99 (`flush` n'écrit que les parties finies) ; mêmes lignes dans `release/v34-d2` `0fabd38f`, la version qui joue it6 ; `distributed/campaigns/dagger_it6.json` sur `feat/coord-autonome` `6dd8da58` (`--decisions 10000`, `--envs 4`) ; durées et issues : `benchmarks/d2bis_it5_n1080.json` et `d2bis_v5_n1080.json` (verdict publié, champ `end`). **Apparentées :** STR-144 et STR-153 (volume chargé par le BC), STR-159 et STR-163 (plafond dépassé). **Ce qui est nouveau :** aucune note ne regarde les parties qui n'arrivent jamais dans les shards.
+
+**Le mécanisme (lu dans le code) :** quatre parties tournent en même temps. Le compteur `n` ne monte qu'à la fin d'une partie. Dès qu'il passe 10 000, la boucle s'arrête et les parties encore en cours sont abandonnées, sans trace dans `meta_*.json`. Une partie longue a plus de chances d'être en cours au moment de la coupure. C'est un biais de longueur classique.
+
+**Simulation (6 000 tâches fictives, 4 parties en parallèle, durées et issues tirées au hasard dans D2bis) :**
+
+| | it5 joue seul | v5 joue seul |
+|---|---|---|
+| parties gardées / jetées par tâche | 11,8 / 3,0 | 9,7 / 3,0 |
+| décisions jouées puis jetées | 13,3 % | 15,0 % |
+| morts : vraie part → part dans les données gardées | 33,1 → 35,6 % | 13,8 → 15,6 % |
+| victoires : vraie part → part gardée | 31,4 → 30,4 % | 27,4 → 26,9 % |
+| part de morts parmi les jetées | 21,4 % | 8,5 % |
+| durée moyenne : toutes / gardées / jetées | 923 / 894 / 1 048 | 1 113 / 1 092 / 1 180 |
+
+La vraie collecte mélange les deux (β = 0,5), donc ces deux colonnes ne sont que des repères.
+
+**Portée, sans exagérer :** le biais de contenu est petit (2 à 3 pts de morts). Il n'explique ni D2 ni D2bis, et aucune éval n'est touchée : `eval_big` joue une liste fixe de graines. Le coût, lui, est réel. Pour les 108 tâches finies à 06:58 UTC, ça fait ≈ 320 parties et ≈ 165 000 à 190 000 décisions jouées pour rien (estimation). Et le trou tombe surtout sur les fins de parties longues, c'est-à-dire là où STR-162 et STR-169 cherchent des exemples.
+
+**Proposition :** après la collecte it6 (ne rien changer en cours de route), arrêter de LANCER des parties quand `n` atteint la cible, mais finir celles qui tournent. La décision de lancer ne dépend alors que du passé, et le biais disparaît : dans la même simulation, les morts reviennent à la part vraie, à 0,2 pt près. Les dernières parties tournent avec moins de 4 environnements, donc la fin de tâche est moins remplie. Autre option : des tâches de 40 000 décisions, qui divisent la perte par ≈ 4 sans toucher au code. En attendant, noter dans `meta_*.json` le nombre de parties abandonnées et leur durée atteinte.
+
+**Test :** environnement factice à durées connues (moitié 100 décisions, moitié 1 000). Avant : part des longues sous 50 % dans les shards. Après : 50 % aux erreurs d'échantillonnage près. Sur la vraie collecte, comparer la durée moyenne par tâche dans les `meta_*.json` d'it6 avec celle de tâches lancées après la correction, mêmes réglages.
+
+**Critère :** corrigé si le test factice passe et si aucune tâche n'abandonne de partie. **Limites :** simulation avec des durées d'éval (élève glouton pour l'apparition), pas avec les shards it6, qui ne sont pas publiés ; aucune issue it6 lue. Bug mineur, pas de PR.
+
+## 2026-12-22 — STR-171 — Le professeur pose ses villes, usines et ports à pile ou face parmi 16 cases : pour l'imitation c'est du bruit, mais c'est aussi une expérience randomisée déjà payée ; méthode inventée « HasardDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `ofsi/rl2/teacher_v2.py` l. 95 (`self.rng.choice(list(sl))`) ; `ofsi/rl2/collect_v2.py` (champs `src`, `x_types`, `x_ptrs`, `bank`, `ptr_mask`, `units`) ; `ofsi/rl2/space.py` l. 74 et 147 ; `ofsi/rl2/pretrain.py` (`spawn_group_delta`) ; `reports/diag_northamerica/replay/trace_*_v5_*.jsonl` ; `benchmarks/d2bis_v5_n1080.json` (`ledger`) ; `reports/it5/bc_it5.log`. **Apparentées :** STR-048 (perte de groupe, limitée à l'apparition), STR-143, STR-153, STR-170. **Déjà connu :** le hasard du placement et l'absence de signal à imiter (`docs/JOURNAL.md` : top-1 0,075 contre 0,062 au hasard pour les villes) ; le professeur v6, qui préfère l'intérieur, fait 10 victoires contre 10 sur 30 et 25 survies contre 26. `docs/DIAGNOSTIC_NORTHAMERICA.md` a déjà utilisé le tirage de la case d'APPARITION comme expérience naturelle. **Ce qui est nouveau :** faire pareil pour les constructions, à partir des shards DAgger, et en tirer des étiquettes.
+
+**Deux mesures :**
+1. *Combien de bruit dans la perte ?* Dans D2bis, v5 demande 208 216 villes, usines, ports et silos en 1 202 510 décisions, soit 0,173 par décision. Avec 16 candidats, chaque emplacement coûte ln 16 = 2,77 nats que personne ne peut apprendre : ≈ 0,48 nat par décision. Dans les 12 rejeux de v5 de `diag_northamerica`, c'est 540 en 6 000 décisions, soit ≈ 0,25. La validation finale d'it5 est à 1,658. Les mélanges d'états diffèrent, donc ce n'est qu'un ordre de grandeur : peut-être 15 à 30 % de cette perte est un plancher. Les postes de défense ne sont pas comptés (le tirage y est limité aux cases de frontière).
+2. *Le tirage est-il bien uniforme ?* 236 villes des 6 rejeux natifs de v5 : khi-deux 21,4 pour 15 degrés de liberté (p ≈ 0,12). Compatible avec le hasard, sur peu de données.
+
+**L'idée :** quand le professeur tire au sort, la probabilité de chaque case est connue exactement (1/16). Pas besoin de modèle pour corriger un biais de sélection : parmi les 16 candidats, le choix de la case ne dépend de rien, ni du danger, ni de l'état de la partie. Les collectes DAgger contiennent déjà ces tirages. Pour it6, 1 080 000 décisions, la moitié jouées par le professeur : de l'ordre de 40 000 à 80 000 villes tirées au sort (estimation à partir des deux fréquences ci-dessus ; `sam_pression` en pose moins quand il mène). Et c'est un usage possible du surplus d'it6, que le BC ne sait pas charger en RAM (STR-144).
+
+**HasardDAgger (méthode inventée, hypothèse).** On sépare les étiquettes en deux. Là où le professeur a une raison (type d'action, cible, dose), DAgger normal. Là où il est indifférent :
+1. On ne l'imite plus : perte de groupe sur tout l'ensemble des candidats, comme STR-048 mais pour les constructions.
+2. On lit ses tirages comme des essais. Pour chaque ville posée par le professeur (`src` = 0), issue locale : est-elle encore à moi 200 décisions plus tard ? On régresse cette issue sur (traits de la case tirée − moyenne des 16 candidats) : frontière, côte, rail, relief, distance à la nation la plus forte. Le regroupement se fait par partie.
+3. Si un trait compte vraiment, l'étiquette devient la meilleure case selon cette mesure. Sinon, on garde l'indifférence.
+
+Différence avec les autres variantes : aucune partie nouvelle, aucun état à restaurer, aucun détecteur de danger. Le signal vient du hasard du professeur lui-même. Parenté : Abdulkadiroglu, Angrist, Narita et Pathak (https://arxiv.org/abs/2101.01093) exploitent les tirages au sort d'un algorithme d'affectation pour mesurer un effet causal. Joshi et al. (https://arxiv.org/abs/2510.15464) montrent que le maximum de vraisemblance peut échouer quand plusieurs réponses sont bonnes et que l'expert n'en montre qu'une. Ni l'un ni l'autre ne porte sur un jeu ou sur DAgger.
+
+**Premier test pas cher, sans partie ni entraînement :** sur les shards it6 existants, moitié des graines pour chercher, moitié pour confirmer.
+- *Contrôle 0 :* l'indice tiré est-il uniforme et sans lien avec les traits des candidats ? Sinon, on arrête là.
+- *Mesure :* survie de la ville à 200 décisions, selon chaque trait. **Abandon** si aucun trait ne donne au moins 5 pts d'écart, de même signe et hors de zéro (IC95 par partie) sur la moitié de confirmation.
+
+**Si ça passe (à préenregistrer) :** v5 contre v5 + placement appris, 270 paires neuves, NorthAmerica 20/100 bots, horizon ≥ 6 000, quatre issues séparées, morts et victoires en garde. Puis seulement un élève. Un résultat nul est plausible, puisque v6 n'a rien donné.
+
+**Variante sans risque de fausse piste, à prendre de toute façon :** la perte de groupe seule. Elle ne promet pas un meilleur jeu, mais elle enlève du bruit de gradient et rend `val_total` plus lisible (STR-144 s'en sert pour décider d'arrêter ou non).
+
+**Limites :** une ville qui survit n'est pas une partie gagnée. `units` ne garde que 48 unités, donc des villes tardives sortent du champ sans être perdues : il faut les exclure, pas les compter comme détruites. Les 16 candidats ne couvrent pas tout le territoire. Une ville refusée par le moteur (or déjà dépensé dans la même décision) doit être écartée sur ce critère seul. Des villes d'une même partie ne sont pas indépendantes : ≈ 1 200 parties, pas 60 000 essais. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
