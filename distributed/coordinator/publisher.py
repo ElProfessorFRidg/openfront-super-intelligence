@@ -11,7 +11,7 @@ ACK DISTANT VERIFIE (CTRL-11/13) : apres la poussee, on relit le distant (`ls-re
 le contenu attendu AVANT de passer `published`. Etats : pending (local) -> pushed (poussee acceptee) -> published (verifie sur le distant) ; sinon `unverified` (nouvel essai borne
 a MAX_VERIFY_ATTEMPTS) puis `failed`. Les autres etats : quarantined, conflict.
 Claude integre ensuite les resultats utiles dans la PR #1 (branche principale de travail) : la publication automatique n'ecrit JAMAIS sur la branche de la PR."""
-import base64, os, re, subprocess, time, pathlib, json, shutil
+import base64, os, re, subprocess, time, pathlib, json, shutil, threading, urllib.request, urllib.error
 from . import privacy
 
 
@@ -23,7 +23,8 @@ class Publisher:
     def __init__(self, store, remote, branch, token, workdir, interval=300, author="ofsi-coordinator <ofsi-coordinator@users.noreply.github.com>"):
         self.s, self.remote, self.branch, self.token, self.dir, self.interval = store, remote, branch, token, pathlib.Path(workdir), interval
         self.author = author; self.gate = privacy.Gate(); self.visibility_fn = None      # injectable (tests) ; None = deduit de l'URL GitHub
-        self.last_visibility = None
+        self.last_visibility = None; self._lock = threading.Lock(); self.dispatch_event = os.environ.get("OFSI_WIDGET_DISPATCH_EVENT", "ofsi-telemetry"); self._dispatched = 0.0
+        self.dispatch_min_s = float(os.environ.get("OFSI_WIDGET_DISPATCH_MIN_S", "900")); self.dispatch_fn = None      # injectable (tests)
 
     def _slug(self):
         m = re.match(r"https://(?:[^@/]+@)?github\.com/([^/]+/[^/.]+)", self.remote or ""); return m.group(1) if m else None
@@ -45,7 +46,9 @@ class Publisher:
             extra = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": f"Authorization: Basic {cred}"}
         env = {**os.environ, **extra, "GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": self.author.split(" <")[0], "GIT_AUTHOR_EMAIL": self.author.split("<")[1].rstrip(">"),
                "GIT_COMMITTER_NAME": self.author.split(" <")[0], "GIT_COMMITTER_EMAIL": self.author.split("<")[1].rstrip(">")}
-        r = subprocess.run(["git", *cfg, "-C", str(self.dir), *args], capture_output=True, text=True, env=env, timeout=300)
+        # UTF-8 EXPLICITE : sans cela Windows decode la sortie de git avec la page de code locale (cp1252) et un fichier accentue (telemetrie : « décisions »)
+        # n'est jamais relu a l'identique -> `unverified` (CI Windows de la PR #14)
+        r = subprocess.run(["git", *cfg, "-C", str(self.dir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
         if check and r.returncode != 0: raise RuntimeError(f"git {args[0]} : {(r.stderr or r.stdout).strip()[-500:]}".replace(self.token or "\0", "***"))
         return r
 
@@ -78,10 +81,37 @@ class Publisher:
         r = self._git("ls-remote", "origin", f"refs/heads/{self.branch}", check=False); return r.returncode == 0 and not r.stdout.strip()
 
     def flush(self):
+        """Une seule publication a la fois (boucle periodique + declenchement apres chaque instantane de telemetrie) ; un second appel concurrent rend la main sans attendre."""
+        if not self._lock.acquire(blocking=False): return {"busy": True}
+        try: return self._flush()
+        finally: self._lock.release()
+
+    def notify_widget(self, written):
+        """Apres un instantane de telemetrie VERIFIE sur le distant : declenche le workflow du widget (repository_dispatch, au plus une fois par `dispatch_min_s`).
+        Jamais bloquant ni fatal : l'endpoint public du coordinateur reste la source temps reel, status.json n'est que le repli."""
+        if not any(r["path"].endswith("/telemetrie.json") for r in written) or time.time() - self._dispatched < self.dispatch_min_s: return False
+        slug = self._slug()
+        if not slug and not self.dispatch_fn: return False
+        self._dispatched = time.time()
+        try:
+            if self.dispatch_fn: return bool(self.dispatch_fn(slug, self.dispatch_event))
+            req = urllib.request.Request(f"https://api.github.com/repos/{slug}/dispatches", data=json.dumps({"event_type": self.dispatch_event}).encode(), method="POST",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "ofsi-coordinator", "Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
+            with urllib.request.urlopen(req, timeout=15) as r: return r.status in (200, 204)
+        except (urllib.error.URLError, OSError, ValueError, TimeoutError) as e:
+            with self.s.tx() as db: self.s.event(db, "widget_dispatch_failed", "warning", why=str(e)[:200].replace(self.token or "\0", "***"))
+            return False
+
+    def _flush(self):
+        if self._slug() and not self.token:       # depot GitHub sans jeton : la poussee echouerait a chaque essai (une erreur toutes les 5 min) ; un seul evenement par heure, la file reste en attente
+            if time.time() - getattr(self, "_warned", 0) > 3600:
+                self._warned = time.time()
+                with self.s.tx() as db: self.s.event(db, "publish_unconfigured", "warning", attention=True, why="OFSI_GITHUB_TOKEN absent : publication GitHub en attente (la file est conservee)")
+            return {"blocked": "jeton GitHub absent"}
         with self.s.tx() as db:       # essais epuises : etat final visible, plus de nouvelle tentative automatique
             for r in db.execute("SELECT id,path FROM publish WHERE status IN ('unverified','pushed') AND attempts>=?", (MAX_VERIFY_ATTEMPTS,)).fetchall():
                 db.execute("UPDATE publish SET status='failed' WHERE id=?", (r["id"],)); self.s.event(db, "publish_failed", "error", attention=True, path=r["path"], why="vérification distante impossible après essais bornés")
-        rows = self.s.q("SELECT id,path,content FROM publish WHERE status IN ('pending','unverified','pushed') ORDER BY id LIMIT 500")
+        rows = self.s.q("SELECT id,path,content,mode FROM publish WHERE status IN ('pending','unverified','pushed') ORDER BY id LIMIT 500")
         if not rows: return {"published": 0}
         vis = self.check_visibility()
         if vis == "unknown":
@@ -91,6 +121,11 @@ class Publisher:
         for r in rows:       # porte de publication : tout ce qui ressemble a un secret / chemin local / adresse privee est mis en QUARANTAINE, jamais pousse
             g = self.gate.check(r["path"], r["content"])
             if g["verdict"] == "ok": clean.append(r); continue
+            if g["verdict"] == "withhold":        # issue de partie d'une experience sans verdict libere : retenu (pas une fuite de secret), repris si l'experience est liberee
+                with self.s.tx() as db:
+                    db.execute("UPDATE publish SET status='withheld', verdict=?, error=? WHERE id=?", (json.dumps(g["findings"], ensure_ascii=False), "issue de partie : retenu (expérience sans verdict libéré)", r["id"]))
+                    self.s.event(db, "publish_withheld", "info", path=r["path"], rules=["game_outcome"])
+                continue
             with self.s.tx() as db:
                 db.execute("UPDATE publish SET status='quarantined', verdict=?, error=? WHERE id=?", (json.dumps(g["findings"], ensure_ascii=False), "contenu sensible détecté : non publié", r["id"]))
                 self.s.event(db, "publish_quarantined", "error", attention=True, path=r["path"], rules=sorted({f["rule"] for f in g["findings"]}), where=[f["where"] for f in g["findings"]][:5])
@@ -102,9 +137,11 @@ class Publisher:
                 p = self.dir / r["path"]
                 if ".." in pathlib.PurePosixPath(r["path"]).parts: conflicts.append((r, "chemin interdit")); continue
                 if p.exists():
-                    if p.read_text(encoding="utf-8") == r["content"]: written.append(r); continue
-                    conflicts.append((r, "fichier existant avec un contenu différent (jamais écrasé)")); continue
-                p.parent.mkdir(parents=True, exist_ok=True); p.write_text(r["content"], encoding="utf-8"); written.append(r)
+                    if p.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") == r["content"]: written.append(r); continue
+                    if r.get("mode") != "replace": conflicts.append((r, "fichier existant avec un contenu différent (jamais écrasé)")); continue      # seuls les instantanes de telemetrie se remplacent
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with open(p, "w", encoding="utf-8", newline="\n") as fh: fh.write(r["content"])          # fins de ligne LF sur toutes les plateformes (pas de CRLF ecrit par Windows)
+                written.append(r)
             for r, why in conflicts:
                 with self.s.tx() as db:
                     db.execute("UPDATE publish SET status='conflict', error=? WHERE id=?", (why, r["id"])); self.s.event(db, "publish_conflict", "warning", attention=True, path=r["path"], why=why)
@@ -139,6 +176,7 @@ class Publisher:
                     db.executemany("UPDATE publish SET status='unverified', attempts=attempts+1, error=? WHERE id=?", [(why[:300], r["id"]) for r in written])
                     self.s.event(db, "publish_unverified", "warning", attention=True, commit=sha, why=why[:300], files=len(written))
             if not ok: return {"published": 0, "unverified": len(written), "why": why, "commit": sha}
+            self.notify_widget(written)
             return {"published": len(written), "commit": sha, "conflicts": len(conflicts)}
         except Exception as e:
             with self.s.tx() as db: self.s.event(db, "publish_error", "error", attention=True, error=str(e)[:800])

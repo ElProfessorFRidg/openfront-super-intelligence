@@ -16,6 +16,7 @@ from .manual import placement
 
 ENGINE_FREE_SCRIPTS = {"distributed/worker/self_update.py"}
 from . import incidents, privacy
+from . import constraints as C
 from ..common import slots as SL
 from ..common import device_mode as DM
 
@@ -79,7 +80,7 @@ class Planner:
                 policy = self._placement(db, t.get("placement"))
                 pw = sorted(str(x) for x in ((t.get("placement") or {}).get("workers") or [])) if isinstance(t.get("placement"), dict) else []
                 fp = fingerprint({k: t.get(k) for k in ("kind", "params", "version", "inputs", "init_from", "deps", "replica", "env")} | {"exp": eid if t.get("unique_per_experiment", True) else ""}
-                                 | ({"workers": pw} if pw else {}) | ({"device_mode": mode} if mode else {}))      # meme tache pour deux PC differents : deux taches ; sans device_mode : empreinte historique
+                                 | ({"workers": pw} if pw else {}) | ({"device_mode": mode} if mode else {}) | ({"constraints": C.fingerprint_part(policy)} if C.fingerprint_part(policy) else {}))      # meme tache pour deux PC differents : deux taches ; sans device_mode : empreinte historique
                 dup = db.execute("SELECT id FROM tasks WHERE (fingerprint=? AND status NOT IN ('failed','cancelled')) OR id=?", (fp, t.get("id") or "")).fetchone()   # renvoyer une tache echouee la relance
                 if dup: out["duplicates"].append(dup["id"]); continue
                 tid = t.get("id") or ("t_" + secrets.token_hex(5)); deps = list(t.get("deps", []))
@@ -200,7 +201,7 @@ class Planner:
     # =====================================================================  attribution
     def _placement(self, db, value):
         policy = placement(value)
-        for wid in policy["workers"]:
+        for wid in list(policy["workers"]) + list(policy.get("allow") or []):
             if not db.execute("SELECT 1 FROM workers WHERE id=? AND revoked=0", (wid,)).fetchone():
                 raise ValueError(f"PC indisponible ou révoqué : {wid}.")
         return policy
@@ -208,17 +209,52 @@ class Planner:
     def _candidate(self, db, t, w, cap, exp_prio, gpu_backlog, running_ids, now, *, respect_placement=True):
         nb = (t.get("not_before") if isinstance(t, dict) else t["not_before"]) or 0          # un brouillon de tache (apercu de placement) n'a pas ce champ
         if nb > now: return None, None, f"reprise différée (backoff {dur_fr(nb - now)}, dernière erreur : {(t.get('error_class') if isinstance(t, dict) else t['error_class']) or 'inconnue'})"
-        targets = L(t["placement"], {}).get("workers", [])
-        if respect_placement and targets and w["id"] not in targets:
-            return None, None, "Tâche réservée à d’autres PC"
+        policy = L(t["placement"], {})
+        if respect_placement:
+            ok, reason = C.eligible(policy, w["id"], cap, self._tags(db, w["id"]))
+            if not ok: return None, None, reason
+            bound = self._bound(db, t, policy)
+            if bound and bound.get("worker") and bound["worker"] != w["id"]:
+                return None, None, f"{'paquet apparié ' + policy['group'] if policy.get('group') else 'tâche déjà commencée'} : lié à la machine {self._worker_name(db, bound['worker'])} (jamais séparé pour remplir une machine)"
         ok, reason = self._fit(t, cap, w)
         if not ok:
             return None, None, reason
-        vid, reason = self._resolve_version(db, t, w)
+        bound_version = (bound or {}).get("version") if respect_placement and policy.get("group") and policy.get("same_version", True) else None
+        vid, reason = self._resolve_version(db, {**t, "version": bound_version} if bound_version else t, w)
         if not vid:
-            return None, None, reason
+            return None, None, (f"paquet apparié : version {bound_version} du paquet indisponible sur cette machine ({reason})" if bound_version else reason)
         score, reason = self._score(db, t, w, cap, exp_prio, gpu_backlog, running_ids, now)
         return score, vid, reason
+
+    # ---------------------------------------------------------------------  contraintes : etiquettes de machine, liens de paquet (constraints.py)
+    def _tags(self, db, worker_id):
+        """Etiquettes de classe posees par l'administrateur (kv `worker.tags`), en plus des classes detectees (gpu/cpu, systeme)."""
+        return (_kv_read(db, "worker.tags", {}) or {}).get(worker_id, [])
+
+    def _worker_name(self, db, worker_id):
+        r = db.execute("SELECT name FROM workers WHERE id=?", (worker_id,)).fetchone()
+        return (r["name"] if r else None) or worker_id
+
+    def _bound(self, db, t, policy):
+        """Lien en vigueur : paquet apparie (meme experience + meme `group`) ou tache `sticky` deja commencee. -> {"worker", "version", ...} ou None."""
+        if policy.get("group"):
+            b = _kv_read(db, C.group_key(t["experiment_id"], policy["group"]))
+            if not b: return None
+            return {**b, "worker": b.get("worker") if policy.get("same_machine", True) else None}
+        if policy.get("sticky"):
+            b = _kv_read(db, C.sticky_key(t["id"]))
+            return b or None
+        return None
+
+    def _bind(self, db, t, w, vid, now):
+        """Au premier claim d'un membre : le paquet (ou la tache sticky) est LIE a cette machine et a cette version, jusqu'a la fin ou a une liberation tracee du pilote."""
+        policy = L(t["placement"], {})
+        if policy.get("group"):
+            k = C.group_key(t["experiment_id"], policy["group"])
+            if not _kv_read(db, k):
+                _kv_put(db, k, {"worker": w["id"], "version": vid, "t": now, "first_task": t["id"], "experiment": t["experiment_id"]})
+                self.s.event(db, "group_bound", task=t["id"], worker=w["id"], experiment=t["experiment_id"], group=policy["group"], version=vid)
+        if policy.get("sticky") and not _kv_read(db, C.sticky_key(t["id"])): _kv_put(db, C.sticky_key(t["id"]), {"worker": w["id"], "version": vid, "t": now})
 
     def _availability(self, w, busy, now):
         """`busy` : {worker: nombre de taches actives}. Multi-slots : une machine n'est « busy » que si tous ses emplacements sont pris."""
@@ -271,6 +307,70 @@ class Planner:
             rows.sort(key=lambda w: (not w["eligible"], order[w["state"]], -(w["score"] or 0),
                                      w["estimated_seconds"] or 0, w["id"]))
             return {"workers": rows, "placement": policy}
+
+    def eligible_machines(self, t, now=None, ignore_pin=False):
+        """Machines EN LIGNE (ni perdues, ni en pause, ni en quarantaine, sans arret demande) qui satisferaient TOUTES les contraintes de la tache (placement, paquet,
+        materiel, version). `ignore_pin=True` : hypothese « epinglage leve » (les autres contraintes restent). -> (ids, {id: raison du refus}). Lecture seule."""
+        now = now or time.time(); policy = L(t["placement"], {}) if isinstance(t["placement"], str) else dict(t["placement"] or {})
+        if ignore_pin and policy.get("workers") and not policy.get("pin_released"): policy = C.release(policy, now, policy["workers"], "hypothèse")
+        tt = {**t, "placement": J(policy)}
+        with self.s.lock:
+            db = self.s.db; ok, why = [], {}
+            exp = db.execute("SELECT priority FROM experiments WHERE id=?", (t["experiment_id"],)).fetchone()
+            for w in db.execute("SELECT * FROM workers WHERE revoked=0"):
+                w = dict(w)
+                if C.worker_lost(w, now): why[w["id"]] = "hors ligne"; continue
+                if w["paused"]: why[w["id"]] = "en pause"; continue
+                if (w["quarantine_until"] or 0) > now: why[w["id"]] = "en quarantaine"; continue
+                if w["command"] in ("stop", "restart"): why[w["id"]] = "arrêt demandé"; continue
+                score, _, reason = self._candidate(db, tt, w, self._capacity(w), exp[0] if exp else 0, False, set(), now)
+                if score is None: why[w["id"]] = reason
+                else: ok.append(w["id"])
+            return ok, why
+
+    # ---------------------------------------------------------------------  actions du pilote sur le placement (tracees par pilot.py, annulables)
+    def release_pins(self, task_ids, why, now=None):
+        """Leve l'epinglage nominatif de ces taches NON demarrees (les autres contraintes restent). -> {tache: ancienne politique} pour l'annulation."""
+        now = now or time.time(); before = {}
+        with self.s.tx() as db:
+            for tid in task_ids:
+                t = db.execute("SELECT placement,status,experiment_id FROM tasks WHERE id=?", (tid,)).fetchone()
+                if not t or t["status"] not in ("ready", "waiting", "held", "suspended", "blocked"): continue
+                pol = L(t["placement"], {})
+                if not C.pins(pol): continue
+                before[tid] = pol
+                db.execute("UPDATE tasks SET placement=?, updated=? WHERE id=?", (J(C.release(pol, now, pol["workers"], why)), now, tid))
+            if before: self.s.event(db, "pin_released", "warning", attention=False, tasks=sorted(before), why=why[:200], **{"from": sorted({w for p in before.values() for w in p["workers"]})})
+            self._refresh(db)
+        return before
+
+    def restore_placements(self, before):
+        """Annulation : remet l'ancienne politique des taches qui n'ont pas demarre depuis. -> liste des taches restaurees."""
+        done = []
+        with self.s.tx() as db:
+            for tid, pol in (before or {}).items():
+                t = db.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()
+                if not t or t["status"] not in ("ready", "waiting", "held", "suspended", "blocked"): continue
+                db.execute("UPDATE tasks SET placement=?, updated=? WHERE id=?", (J(pol), time.time(), tid)); done.append(tid)
+            if done: self.s.event(db, "pin_restored", "info", tasks=sorted(done))
+        return done
+
+    def release_group(self, experiment_id, group, why):
+        """Delie un paquet apparie (la machine liee est perdue et AUCUN membre n'a commence) : le prochain claim relie le paquet a une autre machine. -> ancien lien ou None."""
+        with self.s.tx() as db:
+            k = C.group_key(experiment_id, group); old = _kv_read(db, k)
+            if not old: return None
+            started = db.execute("SELECT COUNT(*) n FROM tasks WHERE experiment_id=? AND (started IS NOT NULL OR status='succeeded') AND placement LIKE ?", (experiment_id, f'%"group": "{group}"%')).fetchone()["n"]
+            if started: raise ValueError("un membre du paquet a déjà commencé : le paquet ne peut pas être délié automatiquement")
+            db.execute("DELETE FROM kv WHERE k=?", (k,))
+            self.s.event(db, "group_released", "warning", experiment=experiment_id, group=group, why=why[:200], **{"from": old.get("worker")})
+            return old
+
+    def restore_group(self, experiment_id, group, old):
+        with self.s.tx() as db:
+            k = C.group_key(experiment_id, group)
+            if _kv_read(db, k): return False                                                  # deja relie ailleurs : on ne touche plus
+            _kv_put(db, k, old); self.s.event(db, "group_restored", "info", experiment=experiment_id, group=group); return True
 
     def _capacity(self, w):
         hw, lim = L(w["hw"], {}), L(w["limits"], {})
@@ -530,6 +630,7 @@ class Planner:
             db.execute("UPDATE tasks SET status='leased', lease_id=?, lease_worker=?, lease_expires=?, resolved=?, updated=?, control='' WHERE id=?",
                        (lease, worker_id, time.time() + LEASE_S, J(resolved), time.time(), t["id"]))
             db.execute("UPDATE workers SET idle_reason='' WHERE id=?", (worker_id,))
+            self._bind(db, t, w, vid, now)
             self.s.event(db, "decision", task=t["id"], worker=worker_id, experiment=t["experiment_id"], score=round(s, 4), why=why, version=vid,
                          alternatives=[{"task": x[1]["id"], "score": round(x[0], 4), "why": x[3]} for x in scored[1:4]],
                          not_eligible={k: v[:5] for k, v in rejected.items()})

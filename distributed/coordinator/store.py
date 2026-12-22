@@ -55,6 +55,7 @@ MIGRATIONS = [("tasks", "env", "TEXT DEFAULT '{}'"),
               ("workers", "quarantine_until", "REAL NOT NULL DEFAULT 0"), ("workers", "trips", "INTEGER NOT NULL DEFAULT 0"),
               ("publish", "verdict", "TEXT NOT NULL DEFAULT ''"),
               ("publish", "attempts", "INTEGER NOT NULL DEFAULT 0"), ("publish", "verified_t", "REAL"),
+              ("publish", "mode", "TEXT NOT NULL DEFAULT 'append'"),          # 'replace' : instantane de telemetrie (le fichier est REMPLACE a chaque publication) ; colonne ignoree par l'ancienne version
               ("results", "digest", "TEXT NOT NULL DEFAULT ''"),               # STR-077C : idempotence liee au contenu (lignes anciennes : '' = non verifie)
               ("tasks", "device_mode", "TEXT NOT NULL DEFAULT ''"),          # mode de calcul par tache ('' = historique, derive de req.gpu / params.device)
               ("tasks", "device_used", "TEXT NOT NULL DEFAULT ''")]          # peripherique REELLEMENT vu par le processus de la tache (heartbeat / resultat)
@@ -335,9 +336,13 @@ class Store:
         db.execute("INSERT OR IGNORE INTO private_refs(sha,backend,state,size,t) VALUES(?,?,?,?,?)", (sha, "primary", "local", len(data), now)); return sha
 
     # ---------- publication GitHub (file persistante) ----------
-    def enqueue_publish(self, db, path, obj):
-        """Chemins UNIQUES (identifiants d'experience, de tache et de resultat) : jamais d'ecrasement ; un doublon exact est ignore."""
-        db.execute("INSERT OR IGNORE INTO publish(path,content,created) VALUES(?,?,?)", (path, J(obj, indent=1, ensure_ascii=False, sort_keys=True), time.time()))
+    def enqueue_publish(self, db, path, obj, replace=False):
+        """Chemins UNIQUES (identifiants d'experience, de tache et de resultat) : jamais d'ecrasement ; un doublon exact est ignore.
+        replace=True (instantanes de telemetrie, `reports/<exp>/telemetrie.*`) : UNE ligne par chemin, remise en attente quand le contenu change ; une chaine est ecrite telle quelle (markdown)."""
+        content = obj if isinstance(obj, str) else J(obj, indent=1, ensure_ascii=False, sort_keys=True)
+        if not replace: db.execute("INSERT OR IGNORE INTO publish(path,content,created) VALUES(?,?,?)", (path, content, time.time())); return
+        db.execute("INSERT INTO publish(path,content,created,mode) VALUES(?,?,?,'replace') ON CONFLICT(path) DO UPDATE SET content=excluded.content, created=excluded.created, status='pending', "
+                   "commit_sha=NULL, error=NULL, verdict='', attempts=0, verified_t=NULL WHERE publish.mode='replace' AND publish.content<>excluded.content", (path, content, time.time()))
 
 
 def _hw_summary(hw):

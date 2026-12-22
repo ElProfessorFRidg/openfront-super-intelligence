@@ -49,6 +49,9 @@ def worker_response(app, worker_id, resp):
     w = s.q1("SELECT live FROM workers WHERE id=?", (worker_id,)); lv = L(w["live"], {}) if w else {}
     if not lv: return
     row = {k: _num(lv.get(k)) for k in ("load1", "ram_avail_gb", "disk_free_gb")}
+    from . import ext_sensors as SN
+    tc = SN.latest(app, worker_id, now).get("temp_c")
+    if tc is not None: row["temp_c"] = tc
     for k in ("gpu_util", "vram_free_gb"):
         if isinstance(lv.get(k), list): row[k] = [_num(x) for x in lv[k][:8]]
     tasks = [r["id"] for r in s.q("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,))]

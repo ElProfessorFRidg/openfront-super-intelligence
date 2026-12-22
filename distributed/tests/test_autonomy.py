@@ -20,6 +20,7 @@ class Retarget(unittest.TestCase):
     def test_equal_compat_proven_dry_then_auto_with_trace_and_undo(self):
         add_version(self.app, "v_old", "revoked", dict(VER["compat"]), 0)
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old")]})
+        pilot.set_config(self.s, mode="dry")                  # le mode par defaut est `auto` depuis feat/coord-autonome : `dry` est explicite
         r = pilot.tick(self.app); self.assertEqual(r["applied"], 0)
         d = self.s.q1("SELECT * FROM decisions WHERE kind='retarget_version'"); self.assertEqual(d["applied"], 0); self.assertIn("v_test1", d["reason"]); self.assertIn("dry-run", d["reason"])
         self.assertEqual(self.s.q1("SELECT version FROM tasks WHERE id='t1'")["version"], "v_old")
@@ -59,7 +60,7 @@ class DiagSupervision(unittest.TestCase):
         X.route_result(self.app, {"body": {"correlation_id": cid, "results": results, **({"repair": repair} if repair else {})}, "worker": self.w})
 
     def test_dry_only_proposes(self):
-        inc = self.fail("t1"); pilot.tick(self.app)
+        inc = self.fail("t1"); pilot.set_config(self.s, mode="dry"); pilot.tick(self.app)
         d = self.s.q1("SELECT * FROM decisions WHERE kind='diag_chain'"); self.assertEqual(d["applied"], 0); self.assertIn("dry-run", d["reason"]); self.assertEqual(d["subject"], f"incident:{inc['seq']}")
         self.assertIsNone(self.s.kv_get(f"diag.chain.{inc['seq']}")); self.assertEqual(self.s.kv_get("diag.open", {}), {})
 

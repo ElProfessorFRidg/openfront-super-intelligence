@@ -45,6 +45,14 @@ export function gamesLine(w) {
   if (!w.gph && !w.today && !w.running) return h`<div class="sub" data-gph="${w.id}">Parties : aucune terminée aujourd’hui</div>`;
   return h`<div class="sub" data-gph="${w.id}" title="Parties terminées : 60 dernières minutes ; 15 dernières minutes × 4 ; depuis minuit (heure de Paris) ; jouées en parallèle maintenant">Parties : <b>${fr1(w.gph)}/h</b> · 15 min : ${fr1(w.gph15)}/h · aujourd’hui ${w.today}${w.running ? ' · ' + w.running + ' en parallèle' : ''}${w.last_game ? ' · dernière ' + ago(w.last_game) : ''}</div>`;
 }
+/* Mesures envoyees par le PC toutes les ~5 s (ext_sensors). Rien si la derniere a plus de 30 s : jamais une temperature figee. */
+export function sensorsLine(w) {
+  const lv = w.live || {}; if (!w.online || lv.sensors_t == null) return '';
+  const t = lv.temp_c, hot = t >= 95 ? ' (très chaud)' : t >= 85 ? ' (chaud)' : '';
+  const parts = [t != null ? `<b>${Math.round(t)} °C</b>${hot}` : '', lv.ghz ? Math.round(lv.ghz) + ' GHz cumulés' : '', lv.ram_avail_gb != null ? esc(num(lv.ram_avail_gb)) + ' Go de RAM libre' : '',
+    lv.commit_pct != null ? 'mémoire réservée ' + Math.round(lv.commit_pct) + ' %' : '', lv.disk_free_gb != null ? 'disque ' + Math.round(lv.disk_free_gb) + ' Go libres' : ''].filter(Boolean);
+  return raw(`<div class="sub" data-sensors="${esc(w.id)}" title="Mesuré par le PC toutes les 5 s environ">En direct : ${parts.join(' · ')}</div>`);
+}
 const stFam = st => st === 'offline' ? '' : st === 'paused' || st === 'stopping' ? 'w-warn' : st === 'busy' || st === 'partial' ? '' : 'w-ac';
 /* Tuile machine : etat (forme + mot), interrupteur de pause, nom, raison, jauges, tache en cours. Le « … » ouvre le menu (data-act=pc-menu), l'interrupteur appelle workerControl via app.js (data-act=pc-sw). */
 export function machineCard(w, { write = false } = {}) {
@@ -68,7 +76,7 @@ export function machineCard(w, { write = false } = {}) {
     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? '' : raw('<span class="badge err">Moteur absent</span>')}${w.canary ? raw('<span class="badge info">Versions en essai</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
     ${raw(g)}
     ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row u-between"><span class="nm">${taskTitle(t)}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
-    ${gamesLine(w)}
+    ${sensorsLine(w)}${gamesLine(w)}
   </article>`;
 }
 export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);   // un seul message court, jamais de paragraphe d'aide
