@@ -2457,3 +2457,32 @@ Quand l'élève meurt et pas v5, le décrochage tombe en médiane 276 et 222 dé
 **Si ça passe (à préenregistrer) :** it5 + TwinDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune aux deux bras, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus). **Prérequis :** `pretrain.py` ne sait pas pondérer une fenêtre de décisions (STR-143).
 
 **Limites :** mesuré sur it3, pas it5 ; après quelques décisions les deux parties divergent, donc le jumeau est un repère bruité et non un contrefactuel exact ; v5 est ici le jumeau alors que les étiquettes it6 viennent de sam_pression ; seuils 50 % et 100 décisions choisis à la main (à 70 %, davantage d'alertes et davantage de fausses). Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-166 — Derniers coups contre it5 et v5 : dans 173 morts d'it5 sur 190 où l'attaque finale est visible depuis son début, la nation qui attaque a plus de troupes que le MAXIMUM que l'élève peut stocker ; à ce stade, garder ses troupes (P4) ne peut plus suffire ; méthode inventée « PlafondDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `benchmarks/d2bis_it5_n1080.json` (blob 447d362a), `benchmarks/d2bis_v5_n1080.json` (blob 48897385), champs `end`, `fin_trace` (14 dernières décisions : `tiles`, `troops`, `maxTroops`, `inc_troops`, `inc_from`) ; `ofsi/rl2/eval_big.py` l. 140 et 155-156 ; `adapter/state2.mts` (`self.maxTroops`, et par voisin `troops`, `border`, `allied`) ; `docs/ACADEMIE_PROFESSEURS.md` § 4.1 (E4, E6, P4). Verdict D2bis publié, issues lues dans `end`. **Apparentées :** STR-158 (émulateur de ciblage), STR-160 (RewindDAgger, ThreatDAgger), STR-161 (forme des morts, précision ≈ 45 % du déclencheur « perte de terrain »). **Ce qui est nouveau :** aucune note ne compare la force de l'attaquant au plafond de troupes de l'élève.
+
+**Méthode de comptage :** morts (`dead`) dont le premier pas de `fin_trace` est sans attaque entrante, et où une attaque apparaît ensuite. Force de l'attaquant = troupes envoyées + troupes restantes, au premier pas où l'attaque est visible (le plus fort s'il y en a plusieurs). Plafond = `maxTroops` de l'élève au pas juste avant.
+
+| morts, attaque finale vue depuis son début | it5 | v5 |
+|---|---|---|
+| nombre (sur toutes les morts) | 190 / 357 | 81 / 149 |
+| attaquant plus fort que le plafond de l'élève | 173 | 76 |
+| attaquant plus fort que 1,67 × ce plafond | 156 | 73 |
+| rapport force / plafond, médiane (quartiles) | 6,1 (2,3 ; 12,1) | 7,2 (3,2 ; 17,7) |
+| réserve de l'agent déjà ≥ 70 % du plafond | 124 | 60 |
+| les deux : réserve ≥ 70 % et attaquant au-dessus du plafond | 117 | 58 |
+
+Le résultat ne vient pas seulement des miettes de fin : avec au moins 5 000 cases juste avant le coup, it5 donne 60/66 (43 réserves ≥ 70 %) et v5 34/37. Exemple bg84000008 : 27 924 cases, 1,99 M de troupes pour un plafond de 2,03 M, 338 649 d'or non dépensé ; une seule nation envoie 8,3 M, et tout est fini cinq décisions plus tard.
+
+**Ce que ça dit :** (a) dans ces fins, l'élève n'a pas « trop dépensé » : il est souvent plein. (b) Selon E6, une nation Medium peut viser `weakest` dès que j'ai moins de troupes qu'elle. Quand ses troupes dépassent mon plafond, aucune épargne ne me fait sortir de ce filtre. La règle P4 (« autant que la voisine la plus forte ») devient alors impossible à tenir, et pas seulement coûteuse. Restent : relever le plafond (cases, villes), une alliance, ou ne pas être le plus faible de ses voisins (STR-158). (c) v5 meurt de la même façon. Ses étiquettes dans ces états ne sont donc pas une référence sûre.
+
+**Ce que ça ne dit pas :** une attaque plus grosse que le plafond n'est pas forcément perdue (coûts de combat, postes de défense). Le constat porte sur la FIN de la chute : la moitié des 190 tenaient moins de 2 717 cases juste avant, loin de leur pic (STR-161). Et surtout, `fin_trace` n'est gardée que pour les morts : on ignore combien de survivants vivent à côté d'une nation plus forte que leur plafond. C'est la première chose à mesurer.
+
+**PlafondDAgger (méthode inventée, hypothèse).** Détecteur sans apprentissage, lu dans l'observation : R = troupes de la nation frontalière non alliée la plus forte / mon `maxTroops`. Trois régimes : R < 1, DAgger normal ; R entre 1 et un seuil r*, zone utile ; R > r*, on n'étiquette plus rien (cul-de-sac probable, les étiquettes n'y apprennent rien). Dans la zone utile, le professeur n'est plus l'autorité : depuis un état sauvegardé, trois plans sur 100 décisions, « relever le plafond » (villes, terres faibles), « alliance d'abord », « professeur normal », et on étiquette avec le plan qui fait le plus baisser R, seulement si l'écart dépasse un seuil fixé avant. Différences : ThreatDAgger prédit QUI est visé et rend la main au professeur ; RewindDAgger cherche le point de non-retour après la mort ; ici le signal est un rapport de forces, disponible avant l'attaque, et il dit aussi où NE PAS dépenser d'étiquettes. Parenté : les états « dead-end » de Fatemi et al. (ICML 2019, https://proceedings.mlr.press/v97/fatemi19a.html), appris par une fonction de valeur en RL, pas lus dans les règles d'un jeu.
+
+**Premier test pas cher, sans entraînement :** rejouer 60 graines du bloc bg84 avec it5 en notant R toutes les 25 décisions (ajout de diagnostic seulement), 30 morts et 30 survies tirées au hasard. Pour chaque seuil de R, compter les parties où il est dépassé pendant 100 décisions de suite, au moins 100 décisions avant la fin. **Abandon** si aucun seuil n'atteint à la fois 60 % des morts détectées et moins de 30 % de fausses alertes chez les survivants : R serait alors aussi banal que la perte de terrain. Le seuil retenu devra être confirmé sur d'autres graines.
+
+**Si ça passe (à préenregistrer) :** it5 + PlafondDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus), quatre issues séparées. **Prérequis :** restauration d'états dans la collecte (STR-160).
+
+**Limites :** descriptif, exploratoire, NorthAmerica Medium ; 167 morts d'it5 sur 357 sont hors du tableau (attaque déjà en cours, aucune attaque visible, ou trace trop courte) ; deux blocs de morts non appariés ; E6 vient de la documentation du projet, non relu dans le moteur ici. Aucune partie jouée, aucun gain promis.
