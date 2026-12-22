@@ -3340,3 +3340,82 @@ Les 18 accords arrivent en 1 à 4 décisions, sauf un en 10. La médiane de STR-
 **À garder en tête en lisant le verdict :** la prévision d'OPEN écrite avant (STR-182), les parties coupées à 2 500 décisions comptées à part, et la PR #16 qui devient fusionnable une fois le verdict commité.
 
 **Hors S1 :** au même moment, la collecte it6 est à 1 810 000 décisions, avec 1 960 000 engagées contre 1 810 000 une heure plus tôt. Le soumetteur de STR-176 alimente donc encore la file.
+
+## 2026-12-22 — STR-193 — S1 jugé : la prévision d'OPEN tenait (+9,3 pts de victoires, −7,8 de survie, AMBIGU), mais une de ses raisons ne tient pas ; OPEN et v5 sont une vraie fourche au même état, 270 fois sur 270 ; l'ouverture de v5 fait presque disparaître le surplus de morts d'avant 800, le reste vient de petits empires après 800 ; prochain test sans une ligne de code : `open5:800` ; méthode inventée « TronçonDAgger »
+
+**Références :** main-vl3jm6 `261f4c720c039712caa3721cfc53fc1ab55b2bf0` : `reports/s1/verdict.json`, `reports/s1/bruts/` (72 fichiers, SHA256SUMS vérifiés), `ofsi/rl2/s1_verdict.py`, `ofsi/rl2/hybrid_agent.py` ; `benchmarks/d2bis_{it5,v5}_n1080.json`. **Apparentées :** STR-181 (contrôle demandé), STR-182 (prévision et PalierDAgger), STR-179, STR-152, STR-162, STR-180. Analyse faite APRÈS le verdict, donc exploratoire. Aucune partie jouée.
+
+**Verdict vérifié.** `s1_verdict.py` relancé sur les bruts redonne `verdict.json` à l'octet près. 1 080 parties, même adaptateur, aucune coupée par l'horizon (la plus longue : 1 654 décisions sur 2 500). `end` lu partie par partie :
+
+| bras (270 parties) | victoires | autre vainqueur | morts | survie |
+|---|---|---|---|---|
+| it5 | 76 | 101 | 93 | 176 |
+| v5 | 79 | 158 | 33 | 237 |
+| OPEN | 104 | 112 | 54 | 216 |
+| GUARD | 103 | 103 | 64 | 206 |
+
+- OPEN contre v5 : victoires +9,26 pts [1,98 ; 16,40], 63 paires contre 38, p = 0,017, Holm 0,048. Survie −7,78 [−13,29 ; −2,31], 18 contre 39, p = 0,0075.
+- Erreurs groupées par graine de v5 (15 groupes, demande de STR-181) : t = 3,37 et −2,72. La répétition des graines ne crée pas ces écarts.
+- GUARD : ABANDON de justesse. Survie −11,5 pts pour un seuil à −10, IC95 [−18,2 ; −4,7]. Contre tous les v5 publiés (D2, D2bis, S1 : 2 089 survies sur 2 430), l'écart serait −9,7. L'étiquette reste celle du plan, mais elle ne prouve pas que GUARD est mauvais.
+- OPEN et GUARD ne se distinguent pas (64 paires contre 63 en victoires).
+
+**La prévision de STR-182, écrite avant :** survie 77,5 %, victoires 40,0 %. Observé : 80,0 % et 38,5 %. Son critère d'abandon (moins de +3 pts de victoires) n'est pas atteint.
+
+**Fait nouveau, la fourche est exacte.** Les 12 premières mesures de `tuiles_hist` (décisions 25 à 300) et la case d'apparition sont identiques entre OPEN et v5 sur les 270 graines. Les 3 morts d'avant 300 sont les mêmes, à la même décision. OPEN contre v5 mesure donc l'effet d'it5 À PARTIR DU MÊME ÉTAT, sans biais de sélection.
+
+**Ce que ça corrige dans STR-182.** Elle disait que l'horloge était un mauvais relais parce qu'it5 meurt surtout avec un petit empire à 300. Avec la fourche exacte :
+
+| cases à la décision 300 | graines | morts OPEN / v5 | victoires OPEN / v5 |
+|---|---|---|---|
+| moins de 75 000 | 86 | 24 / 22 | 23 / 16 |
+| 75 000 et plus | 181 | 27 / 8 | 81 / 63 |
+
+Rien ne montre que confier un petit empire à it5 coûte des morts. L'écart entre les deux lignes n'est pas démontré non plus (−8,2 pts, IC95 [−19 ; 3], permutation p = 0,20). Dans D2bis, les petits empires d'it5 mouraient plus (41 % contre 24 %) sans doute en partie parce que c'étaient SES petits empires, nés d'une mauvaise ouverture. PALIER à 200 000 cases, recalculé sur S1 : survie −5,1 pts [−10,3 ; −0,1], victoires +10,4 [4,7 ; 15,7], au lieu de −2,9 et +14,3. Il tombe pile sur le seuil de −5.
+
+**Où it5 perd encore.** Morts rapportées aux parties encore en jeu :
+
+| période | OPEN | v5 (S1) | it5 (D2bis) | v5 (D2bis) |
+|---|---|---|---|---|
+| décisions 301 à 800 | 23 / 267 (9 %) | 18 / 267 (7 %) | 202 / 1 019 (20 %) | 75 / 1 067 (7 %) |
+| après 800 | 28 / 207 (14 %) | 12 / 230 (5 %) | 94 / 735 (13 %) | 61 / 950 (6 %) |
+
+Avec l'ouverture de v5, le surplus de morts d'avant 800 disparaît presque. Celui d'après 800 est le même que chez it5 seul. Et ces morts tardives viennent d'empires déjà petits :
+
+| cases à la décision 800 | OPEN : parties, victoires, morts | v5 : parties, victoires, morts |
+|---|---|---|
+| moins de 100 000 | 38, 0, 20 | 22, 1, 10 |
+| 100 000 à 200 000 | 33, 3, 7 | 25, 0, 2 |
+| 200 000 et plus | 136, 72 (53 %), 1 | 183, 66 (36 %), 0 |
+
+Lecture proposée : entre 300 et 800, it5 laisse fondre plus d'empires (71 sous 200 000 cases contre 47), et ils meurent ensuite. Une fois gros, il ne meurt presque plus et semble mieux conclure. Attention : à 800 les deux groupes ne sont plus la même sélection, donc 53 % contre 36 % peut être en partie un effet de tri.
+
+**Test le plus utile : `open5:800:<it5>`, sans code.** `Open5Agent` prend déjà K en argument. 18 tâches de 15 parties sur les mêmes graines bg85000001–270, même version `dee251fbeed4`, mêmes paquets. S1 a tourné à ≈ 9 tâches par heure, donc ≈ 2 h de MSI (estimation). Les parties de v5 finies avant 800 doivent ressortir à l'identique : contrôle gratuit.
+- **Prévision écrite maintenant** (issues d'OPEN à taille égale à 800, 3 tranches, bootstrap par groupe) : ≈ 111 victoires, +11,9 pts contre v5 [5,8 ; 18,1] ; ≈ 39 morts, −2,3 pts de survie [−5,7 ; 0,9].
+- **Si les victoires sortent sous +4 pts contre v5 :** le « il conclut mieux » était du tri. On arrête les relais tardifs.
+- **Si victoires ≥ +5 et survie ≥ −5 :** le problème est bien le tronçon 300 à 800. Bloc neuf ensuite, horizon ≥ 6 000, PR #16 fusionnée, tous les bras rejoués.
+- v5 déciderait ≈ 69 % des coups : diagnostic et hybride, pas une preuve de force neuronale. Mêmes graines que S1 : exploratoire, jamais une confirmation.
+
+**Piège :** la PR #16 est fusionnable maintenant que S1 est jugé, mais elle change la graine de v5. Pour refaire une fourche sur S1 après la fusion, il faut `OFSI_TEACHER_SEED=game` et les mêmes paquets de 15. Sinon ce n'est plus le même début de partie.
+
+**TronçonDAgger (méthode inventée, hypothèse).** DAgger met l'étiquette du professeur partout, y compris là où l'élève fait mieux que lui. Ici on mesure d'abord, avec des fourches exactes à plusieurs K (300, 500, 800), l'effet de l'élève par tronçon et par taille. Puis :
+1. tronçon où l'élève fait pire : étiquettes du professeur, poids fort ;
+2. tronçon où il fait mieux : ses propres actions, prises dans ses parties gagnées, comme cible ;
+3. tronçon non tranché : perte DAgger habituelle.
+
+Différences : SafeDAgger regarde l'écart d'action, pas l'effet sur la partie. RewindDAgger (STR-160) cherche un point par mort. PassationDAgger (STR-180) tire K au hasard sans rien mesurer. Parenté : Expert Intervention Learning (Spencer et al., Autonomous Robots 2021) garde les actions de l'élève quand l'expert n'intervient pas ; ici l'« intervention » est décidée par une mesure, pas par un humain. Comparer deux suites depuis le même état avec les mêmes tirages est aussi le principe de la variante « vine » de TRPO (Schulman et al., 2015). **Abandon avant tout entraînement** si `open5:800` ne sépare pas les tronçons (victoires sous +4 pts).
+
+**Limites :** NorthAmerica Medium, 270 graines, découpes par taille et par période choisies après coup. Les morts « après 800 » portent sur les parties survivantes, pas sur une fourche. Après 300, les deux suites ne partagent plus les mêmes tirages en pratique. Aucun gain promis.
+
+## 2026-12-22 — STR-194 — Collecte it6 : plafond passé de 300 000 à 5 000 000 décisions, et l'heure de fin affichée est fausse d'environ quatre jours, car le coordinateur ne compte que la file
+
+**Références :** feat/coord-autonome `8274ae385e80899a37977e3e5536247e98cc675d` : `distributed/coordinator/ext_telemetry.py` (calcul de `remaining` et `eta`), `distributed/campaigns/dagger_it6.json` version 2, `docs/JOURNAL.md` (« Quatrième déploiement »). Compteurs publics lus à 22:58:22 UTC, aucune issue. **Apparentées :** STR-144, STR-174, STR-176, STR-178.
+
+**Fait 1, la fin affichée.** Le widget donne 1 890 000 / 5 000 000 décisions, 30 000 par heure, fin le 23/12 vers 04:18 UTC. Or il reste 3 110 000 décisions, soit ≈ 104 h à ce débit : vers le 27/12 au matin. Dans le code, `total` prend le plafond de la campagne, mais `remaining` additionne seulement les tâches prêtes ou en cours (16 × 10 000 = 160 000). Correctif : `remaining = max(remaining, total - done)` quand une campagne active n'est pas arrêtée. Test : campagne à 5 000 000, 1 890 000 faites, 16 tâches vivantes, la fin doit tomber à ≈ 104 h et non 5 h. Défaut d'affichage seulement, aucun résultat touché.
+
+**Fait 2, à quoi servent ces décisions.** Le journal dit que le plafond a été relevé sur délégation d'Aubin, pour que les machines ne restent pas vides. Mais le BC d'it5 n'a pu charger que 8 graines sur 30 (STR-144), et it6 en a déjà 1 890 000. Sans la rotation de STR-178, presque tout resterait sur le disque. Et S1 vient de montrer qu'it5 perd surtout des empires entre 300 et 800 (STR-193) : une collecte uniforme de plus ne vise pas ça.
+
+**Fait 3, le disque du serveur.** 20,4 Go libres notés au déploiement de 22:46 à 22:50, 16,6 lus à 22:58, 16,5 à 23:00. Cause inconnue, peut-être le déploiement. À 1 Go par million de décisions, la collecte seule en prendrait ≈ 3. Mais ce matin le serveur a refusé des résultats sous 8 Go libres, pour une cause extérieure jamais identifiée. À relire dans quelques heures.
+
+**Proposition :** passer `open5:800` (STR-193) devant la collecte, par la priorité, comme S1. ≈ 2 h de MSI pour une réponse, contre ≈ 60 000 décisions de plus. Puis décider du plafond selon ce que l'entraînement it6 saura vraiment charger.
+
+**Limites :** le débit varie (17 000 à 30 000 par heure selon l'heure), donc la fin réelle aussi : 4 à 8 jours. Je n'ai pas exécuté le correctif.
