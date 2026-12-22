@@ -16,10 +16,9 @@ Décision d'Aubin (22/12) : choix de l'expérience délégué, protocole habitue
 
 ## 3. Graines et exécution
 - **Bloc neuf bg85000001–270** (réservé `s1_criblage_hybrides`), NorthAmerica Medium, 135 × 20 bots puis 135 × 100 bots, horizon 2500, CPU.
-- A et B sur le MSI (coordinateur, version approuvée 0fabd38ff740, paquets de 15). OPEN et GUARD en local dans le conteneur cloud (code neuf, non publié sur les machines) : `ops/s1/run_local.sh`.
-- **Écart au protocole D2** : les hybrides et leurs références ne sont pas joués sur la même machine. Couvert par l'identité technique exigée : A et B rejoués sur le MSI (bg99990001-04) doivent donner les mêmes issues que le pipeline local ; sinon aucun verdict.
-- Identité du code hybride : `open5` toujours actif = `teacher5`, `guard5` jamais actif = it5, issues identiques exigées avant le gel.
-- Aucune issue lue avant que les 1 080 parties soient complètes. Reprise à l'identique après un redémarrage du conteneur.
+- **Les quatre bras sur le MSI** (coordinateur, CPU, priorité 60, au-dessus de la collecte), paquets de 15 graines : 18 paquets × 4 bras = 72 tâches (`ops/s1/s1_coord.py`). Version signée **dee251fbeed4** = 0fabd38ff740 + agents hybrides ; agent 3.4 inchangé (autorisation d'Aubin du 22/12 pour toute modification du MSI). Machine perdue : les quatre bras du paquet sont rejoués ensemble ailleurs, choix sur statuts seulement.
+- **Identité technique exigée avant le gel** (graines bg99990001-04, MSI contre pipeline local de D2bis) : A = it5, B = teacher5, `open5` toujours actif = teacher5, `guard5` jamais actif = it5. Une différence = pas de criblage. Fumée des deux candidats sur bg95500001-02 (100 bots) : absence d'erreur seulement.
+- Aucune issue lue avant que les 1 080 parties soient complètes.
 
 ## 4. Décision (une seule analyse, estimations ponctuelles : c'est un criblage)
 - **PROMETTEUR** : survie ≥ v5 − 5 pts **et** victoires ≥ it5 − 3 pts **et** victoires ≥ v5.
