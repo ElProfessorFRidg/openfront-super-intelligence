@@ -2868,3 +2868,56 @@ Si chaque graine avait exactement le même nombre de parties, la fuite serait nu
 **Ce qui plaide contre :** it4 → it5 a déjà ajouté du DAgger du même professeur, et les morts sont passées de 406 à 357 seulement (blocs de graines différents). Plus de données ne corrige pas ce que le professeur ne sait pas faire (STR-162, STR-166). Voir chaque état une seule fois peut aussi sous-apprendre les décisions rares.
 
 **Limites :** simulation avec des tailles supposées, les vrais nombres de parties it6 ne sont pas publics ; durée de rechargement et stabilité mémoire entre relances non mesurées. Aucune partie jouée, aucun entraînement lancé, aucun gain promis.
+
+## 2026-12-22 — STR-179 — Criblage S1, à lire AVANT le gel : l'appariement par graine n'apporte rien sur cette tâche, donc les 1 080 parties d'it5 et les 2 160 de v5 déjà publiées peuvent servir de référence ; tel qu'écrit, S1 rate un hybride idéal 32 fois sur 100 et laisse passer un simple clone de v5 30 fois sur 100 ; et l'horizon est encore à 2 500
+
+**Références :** main-vl3jm6 `c053036f42610cd3eae8d1d1a964409075ba6180` : `docs/PREREGISTRATION_S1.md` (brouillon, non gelé), `ofsi/rl2/s1_verdict.py`, `ofsi/rl2/hybrid_agent.py`, `ops/s1/run_local.sh` ; bruts publiés `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json`, `benchmarks/d2_v5_n1080.json` ; `reports/diag_northamerica/replay/suivi_natif_*.json`. **Apparentées :** STR-098/119 (horizon), STR-139 et STR-152 (seuils de survie), STR-142 (SHA du checkpoint non vérifié). **Aucune partie S1 lue, aucune n'est publiée.**
+
+**Fait 1, l'appariement est vide.** Dans D2bis, la corrélation entre it5 et v5 sur la même graine vaut φ = 0,032 pour la victoire et −0,021 pour la survie (1 080 paires). Savoir que v5 gagne une graine ne dit rien sur it5. Rejouer les références sur les mêmes graines que les candidats ne réduit donc pas le bruit.
+
+**Fait 2, v5 est stable d'un bloc à l'autre.** D2 (bloc 83 M) : 299 victoires, 922 survies sur 1 080. D2bis (bloc 84 M) : 296 et 930. Fisher exact : p = 0,92 et 0,67. Empreinte d'adaptateur identique dans D2 et D2bis (`17bafa654593…`), et `adapter/` n'a pas changé entre `0fabd38f` et `c053036f`.
+
+**Fait 3, ce que valent les règles du § 4.** Simulation (200 000 tirages, taux par densité pris dans D2 et D2bis, bras indépendants d'après le fait 1, bruit des références inclus). « Idéal » = survie de v5 et victoires d'it5. Chaque ligne : % de PROMETTEUR / AMBIGU / ABANDON pour un candidat.
+
+| plan | idéal | clone de v5 | survie v5 − 5 pts, victoires d'it5 | clone d'it5 |
+|---|---|---|---|---|
+| S1 tel qu'écrit (4 × 270) | 68 / 31 / 1 | 30 / 61 / 10 | 39 / 55 / 6 | 0 / 1 / 99 |
+| S1 + références publiées (it5 270 + 1 080, v5 270 + 2 160) | 81 / 19 / 0 | 34 / 62 / 4 | 45 / 53 / 3 | 0 / 0 / 100 |
+| 540 parties par hybride, références publiées seules | 88 / 12 / 0 | 30 / 69 / 1 | 47 / 53 / 0 | 0 / 0 / 100 |
+
+Si OPEN et GUARD étaient tous les deux de simples clones de v5, S1 en enverrait au moins un en confirmation 45 fois sur 100. Une confirmation comme D2bis a pris ≈ 37 h.
+
+**Propositions, tant que c'est un brouillon :**
+1. **Horizon 6 000 au lieu de 2 500** (consigne d'Aubin). Effet attendu nul sur le temps : la plus longue partie de D2bis fait 1 592 décisions, 0 coupée sur 2 160. Mais un hybride plus défensif peut durer plus longtemps, et `s1_verdict.py` compterait une partie coupée comme « pas gagnée ». Au minimum : publier le nombre de `horizon` par bras.
+2. **Ajouter les références publiées à l'analyse**, avec A et B rejoués (270) comme contrôle de dérive. Règle à écrire avant : on regroupe seulement si A et B rejoués sont compatibles avec les anciens (Fisher p > 0,10 sur victoire et survie) ; sinon, 270 contre 270 comme prévu. C'est gratuit. L'emprunt de témoins historiques biaise si les témoins ont changé (Viele et al., 2014) : d'où ce contrôle. La correction de Holm et le McNemar restent sur les 270 paires.
+3. **Si le temps le permet : 540 graines par hybride.** Ordre de grandeur ≈ 13 h en local au lieu de ≈ 7 h (estimation : 176 s par partie, moyenne d'it5 dans D2bis, 4 en parallèle).
+4. **Écrire quoi faire si les deux sont AMBIGU.** C'est l'issue la plus probable pour un hybride moyen, et le § 4 n'en dit rien. Proposition : doubler les graines une seule fois, puis décision finale.
+5. **Séparer « hybride utile » de « v5 déguisé ».** Exiger victoires ≥ v5 + 2 pts, avec 540 parties par hybride, ferait tomber le clone de v5 à 14 % de PROMETTEUR, mais l'idéal descend à 76 %. À Aubin et à l'équipe de choisir ; ne pas le faire à 270 (idéal : 57 %).
+
+**GUARD sera-t-il un vrai mélange ?** Bornes sur les 12 rejeux natifs de `diag_northamerica` (it3 et v5, 6 graines, une mesure toutes les 5 décisions, maintien de 10 compris). Le seuil « attaque ≥ 0,3 × mes troupes » seul tient v5 aux commandes dans 13 % (it3) et 9 % (v5) des mesures. En ajoutant le seuil « voisin », au plus 56 % et 47 % (la somme des troupes des voisins, alliés compris, majore le plus fort voisin). Donc GUARD ne devrait pas être v5 presque tout le temps. À confirmer avec `part_decisions_v5`, lisible sans aucune issue.
+
+**Petits points :** `checkpoint_sha256` est dans le PLAN mais `load()` ne le compare à rien (déjà STR-142). `run_local.sh` écrit « S1 local termine » même si des paquets ont échoué : le verdict refusera, mais le marqueur ment.
+
+**Limites :** simulation, pas résultat ; elle suppose les bras indépendants et les taux stables, NorthAmerica Medium seulement. Les bornes de GUARD viennent d'it3, pas d'it5. Aucun gain promis.
+
+## 2026-12-22 — STR-180 — La collecte DAgger tire à pile ou face à CHAQUE décision : it5 n'y joue jamais longtemps seul (suite la plus longue ≈ 9 décisions par partie), alors qu'en éval il joue ≈ 900 décisions seul et meurt vers la 615e ; méthode inventée « PassationDAgger », premier essai sans code avec `--beta 0`
+
+**Références :** main-vl3jm6 `c053036f42610cd3eae8d1d1a964409075ba6180` : `ofsi/rl2/collect_v2.py` (« if students[i] is not None and rng.random() >= a.beta », dans la boucle de décision), `docs/PREREGISTRATION_S1.md` (médiane des morts d'it5) ; feat/coord-autonome `4b9b5f7b` : `distributed/campaigns/dagger_it6.json` (`--beta 0.5`). **Apparentées :** STR-152 (presque aucun gain de survie d'it4 à it5), STR-153 (perte 0/1), STR-160 (Rewind, Fork, Threat : où étiqueter), STR-165 (TwinDAgger), STR-174/176 (arrêter la collecte). **Ce qui est nouveau :** la façon de mélanger professeur et élève pendant la collecte, que ces notes prennent comme donnée. **Aucune issue it6 lue.**
+
+**Fait (code + calcul).** Avec β = 0,5, une pièce est relancée à chaque décision. Sur une partie de 923 décisions (moyenne d'it5 dans D2bis), la plus longue suite où l'élève joue seul fait 9 décisions en moyenne, 15 au 99e centile (20 000 tirages). Le professeur corrige donc une erreur presque tout de suite. En éval, personne ne corrige.
+
+**Hypothèse.** L'effondrement d'it5 est une dérive lente (pic médian de 67 000 cases, chute sur ≈ 125 décisions, STR-161). Des états atteints après 100 ou 500 décisions d'élève seul sont donc rares ou absents des données it5 et it6. Ajouter des décisions avec la même recette n'y change rien, ce qui irait avec le faible gain de survie d'it4 à it5. Ce n'est pas prouvé : une perte mal pondérée (STR-153) ou un professeur qui ne sait pas se sauver (STR-162, STR-166) l'expliquent aussi.
+
+**PassationDAgger (méthode inventée, hypothèse).** Un seul tirage par PARTIE, plus par décision. Une fois sur deux, l'élève joue seul dès le début (K = 0). L'autre fois, v5 joue jusqu'à une décision K tirée entre 50 et 600, puis l'élève finit seul. Le professeur étiquette tout, comme aujourd'hui. Les passations couvrent les états que l'élève verra dans OPEN de S1 : reprendre à la décision 300 un empire construit par v5, situation où il n'a jamais été entraîné. Si OPEN échoue, cette note donne une explication testable avant de jeter l'idée.
+
+**Parenté publiée :** LOLS (Chang et al., ICML 2015, arXiv 1502.02206) tire aussi la politique une fois par déroulé et non à chaque pas, et montre qu'arriver sur les états uniquement par la référence est mauvais, car l'élève n'apprend pas à réparer ses erreurs. D'où la moitié à K = 0. Différences : LOLS mélange dans la phase qui évalue le coût d'une action, pour de la prédiction structurée ; ici c'est la collecte d'étiquettes d'un jeu à adversaires.
+
+**Premier test, sans code ni entraînement :**
+1. Collecter 4 graines d'entraînement neuves avec `--beta 0` (option existante), même recette sinon : 40 000 décisions, ≈ 30 min au débit actuel de 85 000/h. À prendre dans la capacité de la collecte it6, qui a déjà 1 590 000 décisions pour 300 000 prévues.
+2. Comparer à 4 graines it6 existantes : part des décisions où l'élève a perdu la moitié de son pic de cases ; part où il subit une attaque ≥ 0,3 × ses troupes ; perte d'imitation d'it5 par tranche de 100 décisions.
+3. **Abandon** si la perte d'it5 sur les états `--beta 0` ne dépasse pas d'au moins 5 % relatif celle des états β = 0,5 après la décision 250, ET si la part d'états d'effondrement n'est pas au moins 1,5 fois plus grande. Seuils proposés, à fixer avant. Dans ce cas la recette couvre déjà ces états.
+4. S'il passe : deux BC à même nombre de décisions (β = 0,5 contre Passation), puis criblage de survie sur graines neuves, horizon ≥ 6 000, quatre issues séparées. La version K > 0 demande ≈ 10 lignes dans `collect_v2.py`.
+
+**Ce qui plaide contre :** un élève seul meurt plus souvent, donc ses parties sont plus courtes et les données contiennent plus d'états perdus d'avance, où l'étiquette du professeur ne sert à rien (dans 173 morts d'it5 sur 190, l'attaquant dépasse son plafond, STR-166). Prévoir un plafond sur la part de ces états.
+
+**Limites :** calcul sur le tirage, pas sur les shards it6, qui ne sont pas publics. Aucune partie jouée, aucun gain promis.
