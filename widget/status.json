@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-22T12:52:15+00:00",
+  "at": "2026-12-22T13:05:37+00:00",
   "state": "run",
-  "phase": "D2bis terminé : it5 ne bat pas v5",
+  "phase": "Nuit de collecte it6, MSI au maximum",
   "now": "dagger_it6 · 1590000/1750000 décisions",
   "next": [
     "Garde-fou de survie ou diversité d'apparition",
@@ -12,11 +12,11 @@
     "name": "dagger_it6",
     "done": 1590000,
     "total": 1750000,
-    "rate": 85000,
+    "rate": 83333,
     "unit": "décisions",
     "per": "/h",
-    "eta": 1797950711470,
-    "end": 1797950711470
+    "eta": 1797951649027,
+    "end": 1797951649027
   },
   "wins": [
     {
@@ -100,6 +100,10 @@
   ],
   "log": [
     {
+      "d": "22/12",
+      "t": "Nuit de collecte it6, MSI au maximum"
+    },
+    {
       "d": "21/12 15:45",
       "t": "D2bis terminé : it5 ne bat pas v5"
     },
@@ -110,26 +114,22 @@
     {
       "d": "20/12 19:30",
       "t": "Serveur du coordinateur injoignable depuis"
-    },
-    {
-      "d": "20/12 07:05",
-      "t": "INCIDENT SÉCURITÉ : jeton admin"
     }
   ],
   "notes": [
     {
+      "id": "STR-180",
+      "t": "La collecte DAgger tire à pile ou",
+      "s": ""
+    },
+    {
+      "id": "STR-179",
+      "t": "Criblage S1, à lire AVANT le gel",
+      "s": ""
+    },
+    {
       "id": "STR-178",
       "t": "Entraînement it6",
-      "s": ""
-    },
-    {
-      "id": "STR-177",
-      "t": "Un seul lot de rejeux pour trier",
-      "s": ""
-    },
-    {
-      "id": "STR-176",
-      "t": "Réponse à STR-174",
       "s": ""
     }
   ],
@@ -264,14 +264,14 @@
     "up": true,
     "workers": [
       {
-        "m": "MSI",
-        "on": true,
-        "t": "dagger_it6_s906"
-      },
-      {
         "m": "cloud-principal",
         "on": true,
         "t": "dagger_it6_s905"
+      },
+      {
+        "m": "MSI",
+        "on": true,
+        "t": "dagger_it6_s906"
       },
       {
         "m": "sti2d-port23",
@@ -290,9 +290,9 @@
       }
     ],
     "tasks": {
-      "cancelled": 175,
+      "cancelled": 179,
       "failed": 27,
-      "ready": 14,
+      "ready": 11,
       "running": 6,
       "succeeded": 567
     }
@@ -305,11 +305,11 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 14,
+    "ready": 11,
     "running": 6,
-    "succeeded": 159,
-    "failed": 0,
-    "cancelled": 0
+    "succeeded": 174,
+    "failed": 7,
+    "cancelled": 5
   },
   "co_machines": {
     "online": 2,
@@ -324,11 +324,22 @@
   "co_experiments": [
     {
       "id": "s1_eval",
-      "state": "idle",
-      "ready": 4,
+      "state": "done",
+      "ready": 0,
       "running": 0,
       "done": 0,
-      "total": 4,
+      "total": 0,
+      "unit": "tâches",
+      "rate": 0,
+      "eta": null
+    },
+    {
+      "id": "versions",
+      "state": "idle",
+      "ready": 1,
+      "running": 0,
+      "done": 15,
+      "total": 23,
       "unit": "tâches",
       "rate": 0,
       "eta": null
@@ -341,8 +352,8 @@
       "done": 1590000,
       "total": 1750000,
       "unit": "décisions",
-      "rate": 85000,
-      "eta": 1797950712000
+      "rate": 83333,
+      "eta": 1797951649000
     }
   ],
   "live": []
