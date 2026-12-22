@@ -16,9 +16,13 @@ def main():
     c = sys.argv[1]; ts = list(tasks()); assert len(ts) == 144 and S.VERSION == V.PLAN["version"]
     if c == "submit":
         import subprocess, os
-        f = pathlib.Path("/home/user/ofsi-worker/s1/c1.submit.json"); f.write_text(json.dumps({"experiment": {"id": "c1_eval", "title": "C1 confirmation : OPEN contre v5, NorthAmerica Medium, bloc 86 M, 1 080 paires", "priority": 60}, "tasks": ts}))
-        r = subprocess.run([sys.executable, str(S.D.RELEASE / "distributed/cli/ofsi_dist.py"), "submit", str(f)], env=dict(os.environ, OFSI_COORD_URL=S.D.COORD, OFSI_COORD_TOKEN=os.environ["OPEN_SI_ADMIN_TOKEN"]), capture_output=True, text=True)
-        print(r.stdout[-600:], r.stderr[-600:]); return r.returncode
+        import time
+        for k in range(0, len(ts), 8):             # lots de 8 (~6 Ko, taille habituelle) : le pare-feu du serveur refuse les 106 Ko d'un seul envoi (403 vide). Arret au premier refus ; deja soumis = doublon ignore.
+            f = pathlib.Path("/home/user/ofsi-worker/s1/c1.submit.json"); f.write_text(json.dumps({"experiment": {"id": "c1_eval", "title": "C1 confirmation : OPEN contre v5, NorthAmerica Medium, bloc 86 M, 1 080 paires", "priority": 60}, "tasks": ts[k:k + 8]}))
+            r = subprocess.run([sys.executable, str(S.D.RELEASE / "distributed/cli/ofsi_dist.py"), "submit", str(f)], env=dict(os.environ, OFSI_COORD_URL=S.D.COORD, OFSI_COORD_TOKEN=os.environ["OPEN_SI_ADMIN_TOKEN"]), capture_output=True, text=True)
+            if r.returncode or "HTTP" in r.stdout + r.stderr: print("ARRET au lot", k // 8, r.stdout[-300:], r.stderr[-300:]); return r.returncode or 1
+            time.sleep(2)
+        print("soumis", len(ts)); return 0
     if c == "status":
         n = collections.Counter()
         for t in ts:
