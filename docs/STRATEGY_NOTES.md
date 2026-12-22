@@ -2697,3 +2697,40 @@ Pour E6 : 32 136 tirs sur 1 080 parties, 12 % de tout l'or gagné. Les 6es tirs 
 **Puissance, pour ne pas se raconter d'histoires :** avec ≈ 27 % de paires discordantes (celles d'E5), 270 paires ne voient que des écarts d'environ 9 pts, et 1 080 paires environ 4,5 pts. Les 270 paires servent donc à écarter un bras nettement mauvais, pas à conclure. **Critère proposé :** C adopté si les victoires montent sur 1 080 paires (McNemar p ≤ 0,05, corrigé si B est testé aussi) sans perte de survie. Quatre issues séparées : victoire, autre vainqueur, mort, coupée.
 
 **À ne pas faire maintenant :** toucher à `teacher_e2.py` pendant la collecte it6, qui l'utilise. **Limites :** « même point » veut dire même case exacte, donc un tir voisin compte comme premier. Le bras B change aussi la suite des tirages au sort de v5 (la règle silo en consomme) : l'appariement se fait par graine, pas par décision. L'or des bombes évitées n'irait pas forcément mieux ailleurs, puisque la règle bloque les villes. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-173 — Contre-attaquer annule l'attaque troupe pour troupe : la règle est dans le moteur, les nations Hard s'en servent, nos professeurs jamais ; au dernier coup, 30 morts d'it5 sur 190 avaient de quoi tout annuler, donc un plafond modeste ; méthode inventée « MiroirDAgger »
+
+**Références :** moteur OpenFrontIO `db8bf7c4195bd3e2e4fb7936889dc406b42fe44a` (relu dans le dépôt public) : `packages/engine/src/execution/AttackExecution.ts` (`init`, boucle « Target has opposing attack, cancel them out »), `execution/nation/NationAttackBehavior.ts` (`retaliate`, `sendRetaliation`), `configuration/EngineConfig.ts` (`attackLogic`) ; main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `ofsi/rl2/teacher_v2.py` (choix de cible), `teacher_v5.py` (`reserve`, seuil 1,22), `space.py` l. 114 et 135, `adapter/state2.mts` l. 40, `ofsi/rl2/academy/specs/reserve_engagement_sous_menace.json` ; `benchmarks/d2bis_it5_n1080.json` et `d2bis_v5_n1080.json` (`end`, `fin_trace`, verdict publié). **Apparentées :** STR-158, STR-160, STR-166 (attaquant plus fort que le plafond), STR-167. **Déjà connu :** la fiche `reserve_engagement_sous_menace` cite la règle (`opposing`) et désactive la riposte (`riposte_enabled = false`), parce que l'élève v3 ne voit pas QUI l'attaque. **Ce qui est nouveau :** combien de morts sont concernées, pourquoi le professeur ne peut presque jamais le faire, et le fait qu'on peut tester la règle sur le professeur sans attendre l'élève.
+
+**La règle :** si j'envoie T troupes contre un joueur dont l'attaque arrive avec A troupes, l'attaque tombe à A − T. Si T ≥ A, elle disparaît et le reste de mes troupes attaque. Aucune case perdue pour la partie annulée. En Hard et Impossible, les nations font exactement ça (`sendRetaliation` : « Cancels the attacker's incoming troops »). En Medium, elles répondent par une attaque ordinaire.
+
+**Pourquoi nos professeurs ne le font pas :** v2 vise le joueur frontalier qui a le MOINS de troupes, pas celui qui attaque. v5 garde ensuite 1,3 fois la menace en réserve et exige 1,22 fois les troupes restées chez la cible. Au premier pas où l'attaque finale est visible, ces deux conditions sont réunies contre l'attaquant dans 5 cas sur 190 chez it5 et 1 sur 81 chez v5. DAgger ne donnera donc presque jamais cette étiquette.
+
+**Mesure (mêmes morts que STR-166 : attaque finale vue depuis son début) :**
+
+| au premier pas où l'attaque est visible | it5 | v5 |
+|---|---|---|
+| morts retenues (sur toutes les morts) | 190 / 357 | 81 / 149 |
+| 95 % de mes troupes ≥ toute l'attaque | 30 | 12 |
+| 95 % de mes troupes ≥ la moitié de l'attaque | 58 | 23 |
+| idem avec au moins 5 000 cases juste avant : tout / la moitié | 9 et 16 sur 66 | 1 et 9 sur 37 |
+| un `ATTACK_PLAYER` émis ensuite, quelle que soit la cible | 9 | 1 |
+| parmi les cas « tout » : troupes restées chez l'attaquant / ce qu'il me resterait (médiane) | 2,05 | 3,35 |
+
+Exemple bg84000003 : 6 415 cases, 721 328 troupes, une nation envoie 785 631. Une riposte à 95 % en aurait annulé 685 262. it5 pose un poste de défense et meurt 12 décisions plus tard. Mais la nation gardait 1 206 038 troupes chez elle : elle pouvait recommencer.
+
+**Lecture honnête :** au DERNIER coup, le plafond est bas. Tout annuler n'était possible que dans 30 morts sur 190, et l'attaquant gardait le plus souvent de quoi relancer. Si la règle sert, c'est surtout AVANT, sur les premières attaques, quand la réserve est encore grosse. Les bruts publiés ne le montrent pas : `fin_trace` ne couvre que 14 décisions, et seulement chez les morts. Autre inconnue, le taux d'échange si je ne fais rien. Sur 163 transitions sans ordre d'it5 (plus de 1 000 cases, un seul attaquant), l'élève perd 1,25 troupe par troupe adverse en médiane (quartiles 0,64 et 1,99). Pour v5, 0,88 sur 73. Ces chiffres incluent la régénération et les renforts : ils ne prouvent pas que le 1 pour 1 soit meilleur. Ce qui est sûr, c'est qu'il ne coûte pas de case.
+
+**MiroirDAgger (méthode inventée, hypothèse).** Quand une attaque terrestre arrive d'un voisin attaquable, le professeur est remplacé par une règle à trois sorties :
+1. A ≤ mes troupes moins un plancher : riposte de taille A, pas plus. On annule, on n'envahit pas.
+2. A trop gros mais riposte partielle utile : on compare deux branches depuis le même état sauvegardé, riposte partielle ou poste de défense, sur 60 décisions. On n'étiquette que si l'écart de cases dépasse un seuil fixé avant.
+3. Sinon : professeur normal.
+L'élève reçoit une entrée de plus par joueur : « troupes que ce joueur m'envoie ». Sans elle, il ne peut pas apprendre la cible (`space.py` l. 135 n'encode que la taille). Différence avec ThreatDAgger : là-bas on prédit l'attaque et on rend la main au professeur ; ici le professeur est justement celui qui ne connaît pas le geste. Parenté : CCIL (Ke et al., https://arxiv.org/abs/2310.12972) fabrique aussi des étiquettes correctives absentes des démonstrations, mais à partir d'une dynamique apprise et continue, pas d'une règle exacte.
+
+**Premier test pas cher, sans entraînement :**
+1. *Compter d'abord.* Rejouer 60 graines de bg84 avec v5 (30 morts, 30 survies) en notant à chaque décision l'attaque entrante, l'attaquant et la réserve. **Abandon** si moins de 25 % des attaques de nations sont annulables en entier avec un plancher de 30 % du plafond.
+2. *Professeur seul.* v5 contre v5 + sortie 1, mêmes graines neuves, NorthAmerica 20/100 bots, 270 paires, horizon ≥ 6 000, quatre issues séparées. **Abandon** si les morts ne baissent pas, ou si les victoires perdent plus de 3 pts. C'est un tri : confirmer sur 1 080 paires avant toute collecte.
+
+**Ce qui plaide contre :** vider sa réserve ouvre l'autre frontière, surtout si plusieurs nations attaquent. L'attaquant garde souvent plus de troupes que moi et peut relancer aussitôt. Une attaque arrivée par bateau vient parfois d'un joueur sans frontière commune, que le masque interdit de viser. Et les postes de défense jouent sur le même problème (STR-167) : ne pas tester les deux dans le même bras.
+
+**À ne pas faire maintenant :** toucher à l'adaptateur ou aux professeurs pendant la collecte it6. **Limites :** descriptif, NorthAmerica Medium, deux blocs de morts non appariés ; les actions de `fin_trace` n'ont pas de cible ; la frontière commune n'y figure pas, donc 30 est un maximum. Vérifier aussi que l'identité de l'attaquant est bien affichée à un joueur humain avant de la donner à l'élève. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
