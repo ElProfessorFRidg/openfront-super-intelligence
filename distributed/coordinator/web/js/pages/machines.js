@@ -2,7 +2,7 @@
    Une seule vue par machine : l'ancienne « Vue d'ensemble » est retirée, ses mesures (échecs 24 h, quarantaine) vivent dans l'onglet Performances de la fiche. */
 import { api, state, session, subscribe } from '../api.js';
 import { esc, icon, glyph, paint, clearPaint, toast, favs, ago, dur, num, plural, star, copy } from '../util.js';
-import { machineCard, empty, runtimeState, autostartShort, gamesLine, perfLine } from './shared.js';
+import { machineCard, empty, runtimeState, autostartShort, gamesLine, sensorsLine, perfLine } from './shared.js';
 import { spark, gauge } from '../charts.js';
 import { pcState, pcWord, PC_GLYPH, eventInfo } from '../labels.js';
 import { menu, drawer, dialog, closeAll } from '../ui.js';
@@ -100,7 +100,7 @@ function rowOf(w) {
   return `<article class="card pc mc-row" data-machine="${esc(w.id)}" data-state="${st}">
     <div class="mc-id"><span class="stw ${fam}">${glyph(PC_GLYPH[st]).s}${esc(pcWord(w))}</span><h3>${nameBtn(w)}</h3><div class="why">${reasonOf(w)}</div></div>
     <div class="mc-gauges">${gaugesOf(w)}</div>
-    <div class="mc-games">${gamesLine(w)}</div>
+    <div class="mc-games">${sensorsLine(w)}${gamesLine(w)}</div>
     <div class="mc-acts">${w.online ? `<button class="sw admin-only ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="pc-sw" data-id="${esc(w.id)}" data-on="${on ? 1 : 0}" data-k="sw-${esc(w.id)}" aria-label="Recevoir des tâches : ${esc(w.name)}" ${w.stopping ? 'disabled' : ''}><span class="sw-k"></span></button>` : ''}${star('machines', w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${esc(w.id)}" data-k="m-${esc(w.id)}" aria-label="Actions pour ${esc(w.name)}" aria-haspopup="menu">${icon('more')}</button></div>
     ${engineStrip(w)}</article>`;
 }
@@ -246,7 +246,7 @@ const limitsRows = l => [['Cœurs maximum', l.max_cores], ['RAM allouée', l.max
 function perfHtml(w, o) {
   const mode = String(perfLine(w));
   return `<section class="card"><div class="card-h"><h3>En direct</h3>${session.write ? `<button class="btn sm admin-only" data-do="perf" data-k="perf">${icon('sliders').s}Mode et performances</button>` : ''}</div>
-    ${w.online ? `<div class="mc-gauges mc-gauges-all">${gaugesOf(w, true)}</div>` : `<p class="sub">Hors ligne · vue ${esc(ago(w.last_seen))}</p>`}${mode}${gamesLine(w)}
+    ${w.online ? `<div class="mc-gauges mc-gauges-all">${gaugesOf(w, true)}</div>` : `<p class="sub">Hors ligne · vue ${esc(ago(w.last_seen))}</p>`}${mode}${sensorsLine(w)}${gamesLine(w)}
     ${kv([['Emplacements', w.slots > 1 ? (w.slots - w.free_slots) + '/' + w.slots : ''], ...limitsRows(w.limits || {})])}</section>`;
 }
 function updHtml(w) {

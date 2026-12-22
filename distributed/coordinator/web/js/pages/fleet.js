@@ -14,7 +14,7 @@ export async function hwPanel(el, wid, hours = 24) {
   let D; try { D = await api(`/api/v1/x/machines/${encodeURIComponent(wid)}/hw-history?hours=${hours}`) } catch { el.hidden = true; return }
   const P = D.points; el.hidden = false;
   if (!P.length) { el.innerHTML = String(h`<div class="card-h"><h3>Historique matériel</h3></div>${empty('Aucun échantillon enregistré.', 'server')}`); return }
-  const now = Date.now() / 1000, defs = [['GPU · utilisation (%)', 'var(--s1)', p => p.gpu_util?.[0]], ['GPU · VRAM libre (Go)', 'var(--s2)', p => p.vram_free_gb?.[0]], ['Charge (1 min)', 'var(--s3)', p => p.load1], ['RAM libre (Go)', 'var(--s6)', p => p.ram_avail_gb]]
+  const now = Date.now() / 1000, defs = [['GPU · utilisation (%)', 'var(--s1)', p => p.gpu_util?.[0]], ['GPU · VRAM libre (Go)', 'var(--s2)', p => p.vram_free_gb?.[0]], ['Température (°C)', 'var(--s4)', p => p.temp_c], ['Charge (1 min)', 'var(--s3)', p => p.load1], ['RAM libre (Go)', 'var(--s6)', p => p.ram_avail_gb]]
     .filter(d => P.some(p => typeof d[2](p) === 'number'));
   el.innerHTML = String(h`<div class="card-h"><h3>Historique matériel (${hours} h)</h3><span class="sub">dernier échantillon ${ago(P.at(-1).t)}</span></div>`) + defs.map((d, i) => `<div class="mc-hw-t">${esc(d[0])}</div><div class="chart" data-hw="${i}"></div>`).join('');
   defs.forEach((d, i) => lineChart(el.querySelector(`[data-hw="${i}"]`), P.map(p => [-Math.round((now - p.t) / 60), d[2](p)]).filter(x => typeof x[1] === 'number'), { xLabel: 'min (0 = maintenant)', yLabel: d[0], color: d[1], height: 120 }));
