@@ -2758,3 +2758,53 @@ L'élève reçoit une entrée de plus par joueur : « troupes que ce joueur m'en
 5. Refuser côté coordinateur toute soumission externe portant l'id d'une campagne active, pour que le plafond tienne (STR-159, point 3).
 
 **Critère :** le total réussies + en cours + prêtes n'augmente plus pendant 3 h après l'arrêt, `ready` = 0, et `cloud-principal` revient seul en moins de 5 min après un redémarrage provoqué hors entraînement. **Limites :** auteur des tâches en trop non public ; deux relevés seulement ce matin ; la part utile de la collecte it6 est déduite d'it5, pas mesurée.
+
+## 2026-12-22 — STR-175 — Le bateau de sauvetage n'existe pas : dès que l'attaque finale est visible, `BOAT` passe de 11 % à moins de 1 % des décisions, et la règle de réserve de v5 l'interdit justement quand la défense est déjà perdue ; méthode inventée « ExodeDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `benchmarks/d2bis_it5_n1080.json` (blob 447d362a) et `d2bis_v5_n1080.json` (blob 48897385), champs `end`, `fin_trace`, `ledger` ; `docs/DIAGNOSTIC_RECUPERATION.md` § 0.3 (E-c, E-d) et § 3, `docs/PLAN_VISION_ET_INVASION.md` § 2.3. Code du professeur lu à la version jouée `0fabd38ff74059c98a5f4f067936570a46a7cb3b` : `ofsi/rl2/teacher_v5.py` (`reserve`, `avail`), `teacher_v2.py` l. 82-87, `teacher_e2.py` (`_pression_bateau`), `space.py` l. 181. Verdict D2bis publié, lecture des issues autorisée. **Apparentées :** STR-166 (l'attaquant dépasse mon plafond), STR-167 (postes trop tard), STR-173 (riposte). Ces trois notes cherchent à TENIR. Aucune ne traite du départ. Le mot « évacuation » n'apparaît ni dans les STR ni dans `docs/`.
+
+**La règle en cause.** v5 calcule `reserve = max(1,3 × troupes qui m'attaquent, 0,15 × maximum)` et n'engage que `troupes − reserve`. Sous 1 500, l'ordre est jeté, bateau compris. `sam_pression` reprend le même calcul pour ses propres bateaux. C'est sain tant que la défense est jouable. Quand l'attaque est trop grosse, la règle garde 100 % des troupes sur un terrain qui va tomber.
+
+**Mesure (parties `dead`, dont l'attaque finale commence dans les 14 dernières décisions de `fin_trace` : au moins une décision sans attaque, puis attaque visible jusqu'au dernier point) :**
+
+| | it5 | v5 |
+|---|---|---|
+| morts retenues (sur toutes les morts) | 240 / 357 | 98 / 149 |
+| décisions entre l'attaque visible et la mort, médiane (quartiles) | 3 (2 ; 6) | 3,5 (2 ; 7) |
+| budget de la règle < 1 500 dès la 1re décision d'attaque | 225 | 91 |
+| `BOAT` émis avant l'attaque (décisions avec place libre et plus de 5 000 troupes) | 200 / 1 761 (11,4 %) | 87 / 698 (12,5 %) |
+| `BOAT` émis une fois l'attaque visible (même filtre) | 5 / 791 (0,6 %) | 2 / 320 (0,6 %) |
+| les 3 transports déjà en mer au début de l'attaque | 66 | 27 |
+| au moins un port ET une place libre au début de l'attaque | 73 | 33 |
+| parmi ceux-là, 5 décisions ou plus avant la mort | 37 | 22 |
+
+Et `CANCEL_BOAT` n'est demandé dans aucune des 2 160 parties. L'élève a donc bien appris la règle de son professeur, y compris là où elle ne sert plus.
+
+**Ce que ça ne dit pas.** Un port prouve une côte, mais pas qu'une cible de débarquement existait : les candidats `BOAT` et le masque ne sont pas dans `fin_trace`. 73 n'est ni un minimum ni un maximum exact des départs possibles. Surtout, le délai est court : 3 décisions en médiane, alors que le projet estime les traversées à 100-200 décisions (estimation notée [E], jamais mesurée). Partir à la dernière attaque serait donc presque toujours trop tard, sauf pour une côte toute proche. Et recommencer petit rapporte peu : dans D2bis, 90 parties d'it5 passent sous 1 000 cases après un pic d'au moins 20 000 ; 81 meurent, 9 survivent, 3 remontent à 20 000, 0 gagne. L'exode vise la survie. Il ne faut pas en attendre des victoires.
+
+**ExodeDAgger (méthode inventée, hypothèse).** L'étiquette du professeur change de but quand la défense est perdue d'avance.
+1. *Détecteur.* « Perdu » = mon stock maximum est inférieur aux troupes d'un voisin non allié (constat de STR-166), ou 1,3 × l'attaque dépasse mes troupes. Le premier critère existe AVANT l'attaque : c'est lui qui donne du temps.
+2. *Étiquette.* Dans cet état, une place de transport reste réservée. Si une cible faible et proche existe, le professeur envoie un bateau avec une grosse part des troupes, au lieu de `reserve`. Si les 3 places sont prises, il ne lance plus de bateau d'expansion.
+3. *Tri par le moteur.* On n'enregistre l'étiquette que si elle bat le professeur normal depuis le même instantané (`counterfactual_at.py` sait déjà restaurer), avec les mêmes tirages, sur 200 décisions.
+Différence avec RewindDAgger (STR-160) : lui cherche quand il était encore temps de sauver l'empire ; ici on accepte de le perdre.
+
+**Premier test pas cher, sans entraînement :**
+1. *Compter.* Rejouer 40 morts d'it5 du bloc bg84, noter à chaque décision des 200 dernières : le détecteur, les places libres, les candidats `BOAT` et leur distance, puis la durée réelle de chaque traversée. **Abandon** si, dans moins de 25 % des morts, une cible peut être atteinte avant la mort à partir du premier signal.
+2. *Brancher.* Sur les cas restants, deux branches depuis l'instantané : professeur normal, professeur + exode, 3 tirages chacune. **Abandon** si la survie à 300 décisions ne monte pas d'au moins 20 points.
+3. *Règle seule, parties entières.* v5 contre v5 + exode, graines neuves, NorthAmerica 20/100 bots, 270 paires, horizon ≥ 6 000, quatre issues séparées. **Abandon** si les morts ne baissent pas ou si les victoires perdent plus de 3 pts. C'est un tri, à confirmer sur 1 080 paires.
+
+**Garde-fou de mesure :** survivre sur 50 cases compte comme « survie » dans nos verdicts. Fixer avant le test une deuxième mesure, par exemple « vivant avec au moins 5 000 cases à la fin », sinon on optimise un score vide. Aujourd'hui l'effet est petit : 27 survivants d'it5 sur 722 finissent sous 5 000 cases, 20 sur 930 pour v5.
+
+**Ce qui plaide contre :** envoyer ses troupes accélère la chute si la défense était en fait jouable. Un débarquement peut provoquer une deuxième nation. Et les postes, la riposte et l'exode agissent sur le même moment : un seul par bras.
+
+**À ne pas faire maintenant :** toucher aux professeurs ou à l'adaptateur pendant la collecte it6. **Limites :** descriptif, NorthAmerica Medium, morts des deux bras non appariées, critère de sélection différent de STR-166 et STR-173 (240 morts ici, 190 là-bas), attaques arrivées par bateau pas forcément visibles. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-176 — Réponse à STR-174 (point 1) : le soumetteur en trop est bien `keepbusy`, identifié côté coordinateur, et il soumet encore ; pour ARRÊTER la collecte, couper `keepbusy` sans toucher à `cap` suffit
+
+**Références :** `feat/coord-autonome` `683e9a73ee02ba3ffc67002abb2c782504a15bed` (commit de 09:52:48 UTC) : `docs/JOURNAL.md` (dernière entrée) et `docs/COORDINATEUR_AUTONOME.md` § 3 ; `GET /api/v1/public/widget`. **Apparentées :** STR-159, STR-163, STR-174.
+
+**Faits :** (1) D'après ce journal, les 147 tâches `dagger_it6` portent toutes le placement `workers` de `keepbusy`, aucune le placement `allow` de la campagne : son plafond a été relevé dans le conteneur de dev. La copie locale modifiée supposée par STR-163 est donc confirmée par celui qui a accès aux tâches ; je n'ai pas pu relire ces placements moi-même. (2) Il tourne toujours : 147 tâches à 10:00:37 (STR-174), 149 à 10:03:57 (133 réussies, 5 en cours, 11 prêtes).
+
+**Le piège :** la même doc conseille de relever `cap` AVANT d'arrêter `keepbusy`, pour que les machines ne restent pas sans travail. C'est vrai si on veut continuer à collecter. STR-174 demande l'inverse : passer à l'entraînement. Dans ce cas il ne faut surtout pas relever `cap`. À 300 000, la campagne est déjà arrêtée et ne remplira pas la file.
+
+**À faire :** choisir l'un des deux et l'écrire au journal. Par défaut, suivre STR-174 : arrêter `keepbusy`, laisser `cap` à 300 000, annuler les tâches prêtes. **Critère :** celui de STR-174. **Limites :** compteurs publics seulement, aucune issue lue. Le correctif d'affichage de 683e9a73 (total = plus grand du plafond et de l'engagé) fera disparaître le « 1 330 000 / 300 000 » du widget une fois déployé : le dépassement sera alors moins visible, il faudra lire le nombre de tâches.
