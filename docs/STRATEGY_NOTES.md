@@ -2837,3 +2837,34 @@ Différence avec RewindDAgger (STR-160) : lui cherche quand il était encore tem
 **Quand :** après l'arrêt de la collecte it6 (STR-174, STR-176), pas pendant. Diagnostic en ajout seul, rien à changer dans les professeurs.
 
 **Limites :** descriptif, NorthAmerica Medium ; 117 morts d'it5 et 51 de v5 hors du tableau ; critères simplifiés (pas de position des postes, pas de cible de débarquement connue, frontière commune absente), donc Délai, Miroir et Exode sont des occasions possibles, pas des morts évitables. Miroir compte ici 100 % des troupes sur 240 morts, STR-173 95 % sur 190. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-178 — Entraînement it6 : faire tourner les graines DAgger d'une époque à l'autre permettrait d'utiliser ≈ 1 M de décisions déjà collectées à mémoire constante ; mais le découpage validation de `pretrain.py` fuirait dès la 2e époque, il faut le fixer avant ; méthode inventée « RelaisDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `ofsi/rl2/pretrain.py` (`Data.__init__` l. 154-165, reprise l. 247-255, meilleure validation l. 281, patience l. 293), `perf/run_bc_it5.sh`, `reports/it5/bc_it5.log`, `docs/JOURNAL.md` (19/12 17:10 et 19:55) ; `GET /api/v1/public/widget` du coordinateur. **Apparentées :** STR-144 (a) (chargeur mmap ou par blocs, à écrire), STR-140 (b) (refuser une reprise si les données ont changé), STR-174 point 3 (choisir les graines du BC it6). **Ce qui est nouveau :** un moyen d'utiliser la collecte sans nouveau chargeur, et la mesure du piège que ça déclenche. **Aucune issue lue.**
+
+**Pourquoi maintenant :** à 12:01:09 UTC, la collecte it6 est à 149 tâches réussies, soit 1 490 000 décisions. Le BC it5 n'a pu charger que 8 graines DAgger (81 633 décisions) dans 15,7 Go. Avec la même recette, it6 en utiliserait ≈ 80 000, donc ≈ 5 %.
+
+**RelaisDAgger (méthode inventée, hypothèse).** La base (agrégat it4) reste fixe. À chaque époque, on relance `pretrain.py --resume` avec 8 AUTRES graines it6, prises par numéro. En 12 époques : 96 graines, ≈ 980 000 décisions vues une fois chacune, au lieu de 80 000 vues 12 fois. Même nombre de pas (à peu près), même mémoire. L'état du modèle, l'EMA et l'optimiseur passent déjà d'une époque à l'autre par `resume.pt`. Idée voisine publiée : CorgiPile (Xu et al., arXiv 2206.05830, 2022), qui mélange par blocs au lieu de tout mélanger et annonce une convergence comparable au mélange complet. Différence : CorgiPile revoit toutes les données à chaque époque, pas nous.
+
+**Le piège, vérifié sur la formule du code.** La validation est tirée en mélangeant la liste des épisodes présents. Si le nombre d'épisodes change, tout le tirage change, y compris pour la base. Or `--resume` ne vérifie pas les données. J'ai recopié la formule et simulé 12 époques de relais (3 000 épisodes d'apparition, 297 parties de base, 8 à 14 parties par graine DAgger tirées au hasard ; moyenne de 11 par graine et 297 déduites des lignes « 429 » et « 385 épisodes » du log it5 ; 20 tirages) :
+
+| époque | parties de base en validation déjà vues à l'entraînement, découpage actuel | découpage par hachage de l'épisode |
+|---|---|---|
+| 0 | 0 % | 0 % |
+| 1 | 75 % | 0 % |
+| 2 | 94 % | 0 % |
+| 3 à 11 | 100 % (arrondi) | 0 % |
+
+Si chaque graine avait exactement le même nombre de parties, la fuite serait nulle : un test avec des tailles égales passerait donc à côté. Conséquence concrète : `val_total` baisserait en partie parce que le modèle a déjà vu la réponse, et la « meilleure époque » comme la patience compareraient des jeux de validation différents. Ça ne touche AUCUN résultat publié : it5 a gardé les mêmes données à la reprise (2 878/507 épisodes avant et après).
+
+**À faire avant, petit et testable (rien d'urgent, aucune expérience gelée en cours) :**
+1. Option `--val-split hash` : un épisode va en validation si `sha256(ep)` tombe sous 15 %. Par défaut, comportement inchangé.
+2. Avec `--resume`, écrire dans `resume.pt` l'empreinte `val_eps_sha256` et le mode de découpage. Refuser la reprise si les données changent sans l'option.
+3. Garder 6 graines it6 jamais entraînées comme validation commune aux deux bras.
+4. Test : deux agrégats avec des nombres de parties DIFFÉRENTS ; aucun épisode ne doit passer de l'entraînement à la validation.
+
+**Premier test pas cher :** deux BC de 4 époques, même base, mêmes pas : témoin (8 graines fixes) contre relais (4 × 8 graines). Lire la perte sur les 6 graines communes, surtout entre les décisions 250 et 1 000. Coût ≈ 4 h de BC (≈ 30 min par époque mesurées sur it5), plus les rechargements, non mesurés. **Abandon** si le relais ne baisse pas cette perte d'au moins 2 % relatif (seuil proposé, à fixer avant). S'il passe : 12 époques, puis criblage de survie sur graines neuves, horizon ≥ 6 000, quatre issues séparées. La perte seule ne prouve rien sur le jeu.
+
+**Ce qui plaide contre :** it4 → it5 a déjà ajouté du DAgger du même professeur, et les morts sont passées de 406 à 357 seulement (blocs de graines différents). Plus de données ne corrige pas ce que le professeur ne sait pas faire (STR-162, STR-166). Voir chaque état une seule fois peut aussi sous-apprendre les décisions rares.
+
+**Limites :** simulation avec des tailles supposées, les vrais nombres de parties it6 ne sont pas publics ; durée de rechargement et stabilité mémoire entre relances non mesurées. Aucune partie jouée, aucun entraînement lancé, aucun gain promis.
