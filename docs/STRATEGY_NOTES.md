@@ -2956,3 +2956,59 @@ Si OPEN et GUARD étaient tous les deux de simples clones de v5, S1 en enverrait
 **Test reproductible :** `ofsi/rl2/test_teacher_seed.py` échoue sur `68f41861` (15 graines pour 270 parties) et passe sur `4ef3aa28` (270). **Méthode :** erreurs types groupées, avec la réserve habituelle quand il y a peu de groupes (Cameron et Miller, Journal of Human Resources 2015, https://econpapers.repec.org/RePEc:uwp:jhriss:v:50:y:2015:i:2:p:317-372).
 
 **Limites :** analyse faite après coup. Victoire et survie ne sont pas deux preuves indépendantes. 20 groupes, c'est peu : l'ampleur exacte (1,9 à 2,0) est incertaine, mais la répétition des graines, elle, est certaine. NorthAmerica Medium seulement. Aucune partie jouée.
+
+## 2026-12-22 — STR-182 — Prévision pour OPEN écrite avant le verdict S1 : beaucoup plus de victoires que v5 (≈ 40 % contre 27 %) mais survie trop basse (≈ −9 pts), donc S1 a de bonnes chances de le classer ABANDON ou AMBIGU ; passer la main à 200 000 cases au lieu de la décision 300 perdrait ≈ 3 pts de survie ; méthode inventée « PalierDAgger »
+
+**Références :** main-vl3jm6 `68f418610224b46d3c228560e25fb90f61eb13dc` : `ofsi/rl2/s1_verdict.py`, `ofsi/rl2/hybrid_agent.py`, `docs/PREREGISTRATION_S1.md` ; bruts publiés `benchmarks/d2bis_{it5,v5}_n1080.json`, `d2_{it4,v5}_n1080.json`, `e1e3_{A0,A1,A2,B0,B1,B2}_{NA1,NA2}.json`, `switch300_v5_to_dagger3_n30.json` ; `docs/JOURNAL.md` (« Echange d'agent a etat egal », 02/12). **Apparentées :** STR-039/041 (échange d'agent), STR-164, STR-179, STR-180, STR-181. **Aucune partie S1 lue. Rien ici ne demande de changer le plan gelé.**
+
+**Fait 1, déjà joué une fois.** « v5 joue 300 décisions, puis l'élève » a été testé le 02/12 avec dagger3 sur 30 parties (Europe, NorthAmerica, Asia) : 15 victoires et 27 survies, contre 5 et 18 pour dagger3 seul, 19 et 26 pour v5 seul. Le pré-enregistrement S1 ne le cite pas. Trop petit pour conclure, mais OPEN n'est pas une idée neuve.
+
+**Fait 2, à taille égale it5 meurt plus quand il est petit et gagne plus quand il est grand** (D2bis, parties encore vivantes à la décision 300, `end` lu partie par partie) :
+
+| cases à la décision 300 | bras | parties | victoires | autre vainqueur | morts |
+|---|---|---|---|---|---|
+| moins de 75 000 | it5 | 574 | 137 (24 %) | 203 | 234 (41 %) |
+| moins de 75 000 | v5 | 366 | 84 (23 %) | 193 | 89 (24 %) |
+| 75 000 et plus | it5 | 445 | 202 (45 %) | 181 | 62 (14 %) |
+| 75 000 et plus | v5 | 701 | 212 (30 %) | 442 | 47 (7 %) |
+
+**La prévision.** On prend les empires que v5 a à la décision 300 et on leur donne les issues d'it5 à taille égale (7 tranches de taille ; IC95 par bootstrap, v5 groupé par graine, STR-181). OPEN : survie 77,5 %, soit −8,6 pts contre v5 [−11,7 ; −5,3] ; victoires 40,0 %, soit +12,6 pts [7,9 ; 17,4]. Avec le v5 de D2 à la place : 77,7 % et 40,2 %.
+
+**La méthode est-elle fiable ?** Testée là où la réponse est connue : E1/E3, même agent placé sur d'autres cases d'apparition, 300 parties par bras, 12 prévisions (non indépendantes, les bras sont partagés).
+
+| la main passe | erreur moyenne survie / victoires | erreur maximale survie / victoires |
+|---|---|---|
+| à la décision 300 | 4,6 / 1,8 pts | 9,8 / 7,3 pts |
+| à 100 000 cases | 2,6 / 1,6 pts | 4,2 / 4,3 pts |
+| à 200 000 cases | 1,4 / 2,0 pts | 2,3 / 4,2 pts |
+
+Pour l'élève it3 passant de sa mauvaise case à une bonne, la version « décision 300 » était trop optimiste en survie (+8,1 et +3,9 pts). C'est le sens d'OPEN, donc −8,6 est peut-être encore trop beau. À l'inverse, sur dagger3 la prévision était bien trop basse (77 % et 24 % prévus, 90 % et 50 % observés, 30 parties, trois cartes). Aucun de ces contrôles ne valide proprement un changement d'agent à 1 000 parties.
+
+**Ce que S1 dirait alors d'OPEN** (4 000 tirages, 270 graines, bras supposés indépendants) : PROMETTEUR 17 %, AMBIGU 49 %, ABANDON 34 %. Si la survie réelle est 4 pts plus basse : 2 / 23 / 75. Si elle est 4 pts plus haute : 54 / 40 / 6. L'étiquette dépend donc surtout de quelques points de survie, pas des victoires.
+
+**Le même calcul, mais la main passe à une TAILLE.** v5 joue jusqu'à la première mesure à 200 000 cases ou plus, puis it5 finit seul :
+
+| données | survie contre v5 | victoires contre v5 |
+|---|---|---|
+| it5, v5 de D2bis | −2,9 [−5,1 ; −0,9] | +14,3 [9,1 ; 18,7] |
+| it5, v5 de D2 (autres graines) | −3,2 [−5,4 ; −1,3] | +14,3 [9,6 ; 18,4] |
+| it4, v5 de D2 (autre élève) | −2,2 [−4,0 ; −0,2] | +8,3 [3,1 ; 13,1] |
+
+À 100 000 cases : −4,1 et +15,4. À 300 000 : −2,6 et +14,4. Le choix du seuil compte peu. v5 atteint 200 000 cases dans 926 parties sur 1 080, vers la décision 412 (médiane) ; dans les 154 autres il joue tout. Il garderait environ 45 % des décisions : c'est un hybride, pas une preuve de force neuronale.
+
+**Pourquoi l'horloge est un mauvais relais.** À la décision 300, 366 des 1 067 empires encore vivants de v5 ont moins de 75 000 cases. OPEN les donne à it5 exactement là où it5 meurt le plus.
+
+**PalierDAgger (méthode inventée, hypothèse).** Le relais suit la taille, pas le temps, en jeu comme à la collecte.
+1. En jeu : v5 jusqu'au palier S, puis l'élève, sans retour en arrière.
+2. À la collecte : S tiré par partie parmi 200 000, 100 000, 50 000 et 0 case. L'élève finit seul, le professeur étiquette tout.
+3. On baisse le palier du jeu d'un cran seulement quand la survie de l'élève à ce cran rejoint celle de v5 à taille égale. Le palier atteint devient une mesure de progrès : à 0, l'élève joue seul.
+
+Différence avec PassationDAgger (STR-180) : K y est une décision tirée au hasard, sans regarder l'état. Parenté : LazyDAgger (Hoque et al., 2021, arXiv 2104.00053) a deux seuils pour prendre et rendre la main, mais sur l'écart d'action élève/professeur, pas sur la position dans la partie. La prévision est un « indice de substitution » (NBER w26463) ; elle suppose que la taille résume tout ce que l'ouverture a changé. C'est faux au moins en partie, d'où les erreurs du tableau.
+
+**Premier test, gratuit, au verdict S1 :** comparer OPEN à cette prévision. **Abandon de la piste** si OPEN ne fait pas au moins +3 pts de victoires contre v5 (prévu +12,6, erreur type ≈ 4 pts à 270 graines) : l'avantage d'it5 sur les grands empires ne se transmettrait pas.
+
+**Deuxième test, seulement si le premier passe :** agent `openT5:200000:<it5>` (≈ 10 lignes, calquées sur `Open5Agent`, relais sur `st["self"]["tiles"]`), identités gratuites (S infini = v5, S = 0 après l'apparition = `open5:1`). Bras OPEN, PALIER et v5 sur 540 graines neuves, NorthAmerica 20/100 bots, horizon ≥ 6 000, PR #16 fusionnée, quatre issues séparées. Garder si victoires ≥ v5 + 5 pts ET survie ≥ v5 − 5 pts. Seuil de 200 000 fixé ici, sans balayage. L'entraînement PalierDAgger ne vient qu'après.
+
+**Pour lire S1 sans le changer :** si OPEN sort ABANDON ou AMBIGU à cause de la survie mais gagne nettement plus que v5, l'étiquette reste celle du plan, et la bonne suite est PALIER, pas l'enterrement de l'hybride. Une mort et un « autre vainqueur » sont deux défaites : perdre 9 pts de survie en gagnant 13 pts de victoires n'est pas un recul sur l'objectif de gagner.
+
+**Limites :** analyse exploratoire faite après D2bis. it5 atteint les grandes tailles dans des parties qu'il a lui-même bien menées, ce qui peut gonfler ses chiffres. Un modèle qui ajoute la position d'apparition extrapole trop pour être utilisable (90 % et 58 %). La taille est mesurée toutes les 25 décisions. GUARD n'est pas prévu ici. Aucune partie jouée, aucun gain promis.
