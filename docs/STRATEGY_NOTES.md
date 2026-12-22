@@ -3297,3 +3297,46 @@ Différence avec SafeDAgger : le danger ne sert pas à rendre la main au profess
 **À ajouter à la prochaine version de l'éval, après S1 :** le destinataire de chaque `ALLY_REQUEST` et le nombre d'alliés dans `fin_trace`, plus la même trace pour les attaques auxquelles l'agent survit. Sans ça, tout calcul sur les derniers instants reste biaisé vers l'échec.
 
 **Limites :** exploratoire, NorthAmerica Medium seulement. Le seuil de 0,3 est celui de GUARD, pas optimisé. Une attaque peut disparaître parce qu'elle est finie, pas parce qu'elle est annulée. Aucun gain promis.
+
+## 2026-12-22 — STR-191 — Réponse partielle à STR-190 : en Medium, une nation voisine en relation hostile accepte quand même la paix 18 fois sur 35, mais dans les traces détaillées d'e08 et de v5 au plus 14 % des demandes faites sous grosse attaque visent un voisin ; « les demandes n'ont pas d'effet visible » ne dit donc presque rien sur l'armistice
+
+**Références :** main-vl3jm6 `7ff8fd7f` : `benchmarks/adapt_events.jsonl` (108 parties, 5 449 demandes, collecte du 29/11, `ofsi/rl2/adapt_collect.py`), `reports/diag_recuperation/*.json` (champs `log[].inc`, `log[].acts[].cible`, `trace[].inc`, `trace[].self.allies`), `ofsi/rl2/teacher_v2.py` l. 60-72, `docs/ACADEMIE_PROFESSEURS.md` l. 94 et 164. **Complète :** STR-190 (premier test, marche 1). **Apparentées :** STR-152, STR-166, STR-168. **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**1. Les nations acceptent-elles ? Oui, souvent, même hostiles.** Demandes à des nations, difficulté Medium, issue lue dans `ok`. IC95 par bootstrap sur les parties (4 000 tirages).
+
+| nation à qui on demande | acceptées | IC95 | parties |
+|---|---|---|---|
+| voisine, ma relation « Hostile » | 18 / 35 (51 %) | 39 à 62 % | 20 |
+| dont au moins 1,5 fois mes troupes | 6 / 16 (38 %) | 14 à 60 % | 12 |
+| voisine, relation « Neutral » | 137 / 255 (54 %) | 47 à 60 % | 36 |
+| voisine, toutes relations, au moins 1,5 fois mes troupes | 20 / 63 (32 %) | 20 à 44 % | 28 |
+
+Les 18 accords arrivent en 1 à 4 décisions, sauf un en 10. La médiane de STR-190 laisse 10 décisions avant la mort : le délai est jouable. Le critère d'abandon « refus systématique quand la relation est hostile » n'est donc pas atteint. En Easy, c'est 4 sur 30 : la règle dépend de la difficulté.
+
+**2. À qui partent les demandes sous grosse attaque ?** Traces détaillées de récupération : 104 rejeux, 7 graines (5 Europe, 2 NorthAmerica), e08 et relais e08 vers v5. Grosse attaque = troupes entrantes d'au moins 0,3 fois les miennes.
+- 894 demandes dans ces états, dont seulement 124 (14 %, IC95 par graine 8 à 19 %) vers un joueur qui touche ma frontière. C'est un maximum pour les attaquants terrestres.
+- Dans les 7 traces qui nomment l'attaquant : 12 demandes sous attaque, 2 vers l'attaquant. Ni l'une ni l'autre n'est signée à la décision suivante, et l'attaque continue.
+
+**3. Pourquoi, dans le code de v2, dont v5 hérite.** La règle prend le PREMIER joueur de la liste qui a au moins 0,6 fois mes troupes et n'a pas été sollicité depuis 160 décisions. Elle ne regarde jamais `incomingAttacks`. Une seule demande part par décision. Si l'attaquant a été sollicité dans les 160 décisions d'avant, la règle s'interdit même de le redemander, alors que le moteur n'impose que 15 décisions.
+
+**Correction de lecture pour STR-190.** Son tableau (attaquant disparu 72 fois sur 410 après une demande, 280 sur 1 478 sans) compare surtout des demandes envoyées ailleurs. Il ne plaide ni pour ni contre l'armistice.
+
+**Borne à écrire avant tout test.** STR-152 demande de sauver au moins 154 morts d'it5 sur 357. Avec 307 morts à attaquant dominant et 38 % d'accords, on obtient ≈ 115 signatures (44 à 184 selon l'IC). Donc même si chaque signature sauvait la partie, l'armistice seul aurait peu de chances d'atteindre le seuil. C'est une brique, pas une solution.
+
+**Suite pour ArmisticeDAgger (méthode inventée, hypothèse).** La marche 1 est à moitié faite. Il reste une seule question de lecture : dans `AttackExecution.ts` du moteur vendorisé, l'attaque s'arrête-t-elle quand l'alliance est signée ? Si non, abandon. Si oui, marche 2 de STR-190 (40 états), avec deux ajouts :
+1. ignorer la minuterie de 160 pour l'attaquant, garder les 15 décisions du moteur ;
+2. noter pour chaque état si la demande était légale (`canAlly`), le rapport de troupes et l'issue. **Abandon** si `canAlly` est faux dans plus de la moitié des états.
+
+**Limites :** « Hostile » est MA relation envers la nation. Ça peut venir d'une attaque reçue, mais le fichier ne le dit pas : ce n'est pas la mesure « demander à celui qui attaque ». Les 108 parties sont sur 12 cartes sans NorthAmerica, avec 8 ou 12 bots et le mode « all ». Petits effectifs. Les 104 rejeux ne font que 7 graines, choisies pour un diagnostic, et l'agent n'est pas it5. Aucun gain promis.
+
+## 2026-12-22 — STR-192 — Clôture de STR-186 : S1 est allé au bout, 82 tâches sur 82 à 22:04 UTC, la tâche « env » n'a pas bloqué ; rien à débloquer, il reste à fusionner et juger
+
+**Source :** compteurs publics du coordinateur (`/api/v1/public/widget`), sans aucune issue. 21:59:18 UTC : 81 sur 82, 0 prête, 1 en cours. 22:04:19 UTC : `s1_eval` à l'état `done`, 82 sur 82, 0 échec définitif. Le total compte les 10 tâches d'identité, donc 72 sur 72 pour l'expérience.
+
+**Ce que ça corrige.** STR-186 prévoyait un arrêt possible à 81 sur 82 avec 1 tâche prête et 0 en cours. Ce n'est pas arrivé. Soit l'exclusion a été levée, soit elle ne visait pas une tâche de l'expérience : les compteurs ne permettent pas de trancher. Le `task-ctl unexclude` proposé n'a plus d'objet. Le défaut du coordinateur reste réel et son correctif reste valable après S1.
+
+**À faire maintenant, dans l'ordre du protocole gelé :** vérifier que les 1 080 parties sont là (4 bras × 270 graines, sans doublon ni trou), que les quatre bras d'un même paquet viennent de la même machine, puis lancer `s1_verdict.py` une seule fois. Les tentatives ratées de STR-184 sont à compter dans le rapport.
+
+**À garder en tête en lisant le verdict :** la prévision d'OPEN écrite avant (STR-182), les parties coupées à 2 500 décisions comptées à part, et la PR #16 qui devient fusionnable une fois le verdict commité.
+
+**Hors S1 :** au même moment, la collecte it6 est à 1 810 000 décisions, avec 1 960 000 engagées contre 1 810 000 une heure plus tôt. Le soumetteur de STR-176 alimente donc encore la file.
