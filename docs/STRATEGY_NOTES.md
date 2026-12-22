@@ -2522,3 +2522,39 @@ Différences : RewindDAgger cherche le point de non-retour, ThreatDAgger prédit
 **Si ça passe (à préenregistrer) :** it5 + DélaiDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus), quatre issues séparées. **Prérequis :** restaurer un état avant l'attaque, ou rejouer la partie de façon déterministe jusque-là.
 
 **Limites :** descriptif et exploratoire, NorthAmerica Medium, fenêtre de 14 décisions ; 167 morts d'it5 sur 357 hors du tableau ; durées et bonus lus dans la documentation du projet, non relus dans le moteur ici. STR-164 (tirer la case d'apparition) reste moins cher et passe avant. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-168 — Les alliances ne sont jamais prolongées : dans 24 rejeux sur 24, le nombre d'alliés chute entre les décisions 145 et 200 (1 051 → 486 au total), au moment où les premières alliances arrivent à leurs 3 000 ticks ; `ALLY_EXTEND` est émis 0 fois par v5 et par it5 dans D2bis ; méthode inventée « TrêveDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `reports/diag_northamerica/replay/suivi_*.json` (`allies_n`, `vivants_autres`, `inc_n`, un point toutes les 5 décisions) et `trace_*.jsonl` (ordres et types disponibles) ; `benchmarks/d2bis_it5_n1080.json` (blob 447d362a) et `d2bis_v5_n1080.json` (blob 48897385), champ `ledger` ; `ofsi/rl2/teacher_v2.py` l. 60-67 ; `adapter/state2.mts` l. 75 ; `ofsi/rl2/academy/visibility.py` l. 35 ; `docs/MECHANICS_MATRIX.md` l. 70 et 72. Résultats de ces rejeux et verdict D2bis publiés. **Apparentées :** STR-152 (calendrier des morts), STR-158 (émulateur de ciblage), STR-166, STR-167. **Déjà connu :** les 12 types jamais démontrés, dont `ALLY_EXTEND` (ACADEMIE_PROFESSEURS § 1.4), et l'expiration après 5 minutes. **Ce qui est nouveau :** la courbe des alliés dans le temps, la chute à l'échéance, et le lien avec la minuterie du professeur.
+
+**Mesure (24 rejeux NorthAmerica Medium, 12 à 20 bots et 12 à 100 bots : it3 et v5, chacun sur sa case et sur celle de l'autre, 6 graines) :**
+
+| décision | 100 | 145 | 160 | 175 | 200 | 250 |
+|---|---|---|---|---|---|---|
+| alliés, médiane | 46,5 | 44 | 39 | 30 | 20 | 20,5 |
+| autres joueurs vivants, médiane | 75 | 58 | 53 | 49 | 46 | 40 |
+
+De la décision 145 à 200, la somme des alliés passe de 1 051 à 486 (−565), celle des autres vivants de 1 390 à 1 093 (−297). Même si tous les joueurs éliminés avaient été des alliés, il reste au moins 268 alliances perdues avec un joueur encore vivant. La baisse a lieu dans les 24 parties, chez v5 comme chez it3.
+
+**Mécanisme :**
+1. Une alliance dure 3 000 ticks, soit ≈ 150 décisions. Les premières sont signées juste après l'apparition (tick ≈ 200), donc elles tombent à partir de la décision ≈ 150.
+2. Le professeur ne redemande pas au même joueur avant **160 décisions** (`self.asked`), et une seule demande part par décision. La minuterie est plus longue que l'alliance : le trou est écrit dans la règle. Dans les rejeux, l'écart entre deux demandes au même joueur a une médiane de 160 à 185,5 décisions selon la partie pour v5 sur sa case.
+3. La redemande ne rattrape pas la perte. v5 sur sa case demande à 362 joueurs avant la décision 100, puis à 161 d'entre eux entre 101 et 300. Le nombre d'alliés reste vers 20.
+4. `ALLY_EXTEND` était disponible dans 11 630 des 11 763 décisions tracées et n'a jamais été émis. Dans D2bis : 0 pour it5 et 0 pour v5, sur 1 080 parties chacun (117 518 et 128 999 `ALLY_REQUEST`).
+5. L'élève ne peut pas voir l'échéance : `allianceInfo` sort de l'adaptateur, mais `visibility.py` le note « fourni, non encodé ».
+
+**Lecture, à prendre comme une hypothèse :** 79 % des morts d'it5 tombent entre 250 et 1 000 décisions (STR-152), donc après la chute des alliances. L'ordre des événements colle, la cause n'est pas montrée. Au même moment, les nations finissent aussi de manger les bots, et v5 subit la même chute sans mourir autant. Cette chute ne peut donc pas expliquer à elle seule l'écart it5 / v5 ; elle peut expliquer une part des morts communes.
+
+**Ce qui plaide contre :** le profil v4 `diplomat` (prolonger, rejeter, cibler, donner) a fait 12 survies contre 14 sur 18, mais avec 261 `ALLY_REJECT` et des `TARGET_PLAYER`, connus nuisibles. À l'inverse, v3 sans rupture ni ciblage, qui prolonge un allié toutes les 100 décisions, a fait 15/24 contre 9/24 (p = 0,146), avec huit règles changées. La prolongation seule n'a **jamais** été testée. Autre risque : un allié frontalier ne peut pas être attaqué. Tout prolonger peut bloquer la conquête, et `ally_mode=all` montrait déjà −0,201 de territoire [−0,415 ; +0,021].
+
+**TrêveDAgger (méthode inventée, hypothèse).** On corrige l'étiquette du professeur avec une date connue du moteur. Dans les L dernières décisions avant l'échéance d'une alliance, si l'allié est une nation frontalière plus forte que moi, l'étiquette devient `ALLY_EXTEND` vers lui. S'il est plus faible et attaquable, l'étiquette devient « laisser expirer » : fin d'alliance sans statut de traître, donc une cible gratuite. On surpondère cette fenêtre et on ajoute « ticks restants » à l'entrée. Différence avec DélaiDAgger (STR-167) : là, on avance une étiquette que le professeur donne trop tard ; ici, on crée une étiquette qu'il ne donne jamais, et le déclencheur est une échéance exacte, pas une attaque à deviner.
+
+**Premier test pas cher, sans entraînement, en deux temps :**
+1. **La prolongation marche-t-elle ?** 6 graines, v5 contre v5 + « prolonger » (un allié par décision, le plus proche de l'échéance). Mesurer `allies_n` à la décision 200. **Abandon** si la médiane reste sous 30 (20 aujourd'hui) : les nations refusent, ou l'ordre n'a pas d'effet. Ce point est inconnu, le ledger ne sait pas juger `ALLY_EXTEND`.
+2. **Est-ce utile ?** Criblage apparié, 270 paires neuves, v5 contre v5 + prolongation sélective, NorthAmerica 20/100 bots, horizon ≥ 6 000, quatre issues séparées. **Abandon** si les morts ne baissent pas d'au moins 25 % ou si les victoires perdent plus de 3 pts. Avec ≈ 14 % de morts chez v5, 270 paires ne donnent qu'un signal : confirmer sur un bloc neuf.
+
+**Variante encore moins chère, à mettre en troisième bras :** passer la minuterie de 160 à « dès que l'alliance est tombée ». Une ligne, aucun type nouveau.
+
+**Si ça passe (à préenregistrer) :** it5 + TrêveDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, morts en principal, victoires en garde. Ajouter « ticks restants » change la forme de l'entrée : prévoir une compatibilité avec le checkpoint it5, ou tester d'abord sans cette entrée.
+
+**Limites :** 24 rejeux mais seulement 6 graines, choisies pour un diagnostic, donc ni indépendantes ni représentatives. it3 et non it5 : D2bis ne garde pas le nombre d'alliés. La cause des 268 pertes n'est pas tracée une par une (échéance déduite des dates ; une rupture par une nation est possible). Règle d'acceptation des nations non relue. Aucune partie jouée, aucun gain promis.
