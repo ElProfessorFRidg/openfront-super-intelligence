@@ -2653,3 +2653,47 @@ Différence avec les autres variantes : aucune partie nouvelle, aucun état à r
 **Variante sans risque de fausse piste, à prendre de toute façon :** la perte de groupe seule. Elle ne promet pas un meilleur jeu, mais elle enlève du bruit de gradient et rend `val_total` plus lisible (STR-144 s'en sert pour décider d'arrêter ou non).
 
 **Limites :** une ville qui survit n'est pas une partie gagnée. `units` ne garde que 48 unités, donc des villes tardives sortent du champ sans être perdues : il faut les exclure, pas les compter comme détruites. Les 16 candidats ne couvrent pas tout le territoire. Une ville refusée par le moteur (or déjà dépensé dans la même décision) doit être écartée sur ce critère seul. Des villes d'une même partie ne sont pas indépendantes : ≈ 1 200 parties, pas 60 000 essais. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-172 — L'or « gardé » par `hold`, `sam` et `sam_pression` part en bombes A : ≈ 30 tirs par partie chez le professeur d'it5 et it6, dont la moitié retombe pour la 6e fois ou plus sur le même point et se fait intercepter à 98 % ; méthode inventée « SatiétéDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `ofsi/rl2/teacher_v2.py` l. 106-109 (si or > 2,5 M : une bombe toutes les 3 décisions sur le candidat au plus grand `ownerTiles`, sans mémoire) ; `ofsi/rl2/teacher_e2.py` (`_drop_city_spending` retire les villes sous déclenchement, la règle « bombe » reste) ; `ofsi/rl2/teacher_v4.py` l. 74 (mémoire de 20 décisions par point, absente de v5 et de ses dérivés) ; `adapter/state2.mts` (`nukeCands`, 16 premières structures) ; bruts et événements `reports/e2`, `reports/e4`, `reports/e5`, `reports/e6` ; `benchmarks/d2bis_*_n1080.json`. **Apparentées :** STR-137 (sous-investissement hérité de `sam_pression`), STR-162, STR-169, STR-171. **Déjà connu :** `docs/AUDIT_ACTIONS.md` signale que v2 vise la même tuile en boucle, corrigé dans v4 seulement. **Ce qui est nouveau :** la quantité, le coût, le lien avec les bras E2/E4/E5/E6, et ce que ça change dans leur lecture.
+
+**1. La règle « SAM » est aussi une règle « bombes ».** Quand l'agent mène, on lui retire les villes. L'or monte, passe 2,5 M, et la règle « bombe » de v2 se déclenche. Bombes A acceptées par partie (ledger) :
+
+| expérience | témoin | bras |
+|---|---|---|
+| E4 NorthAmerica (540 paires), v5 → `sam` | 5,6 | 42,2 |
+| E4 Europe (540 paires), v5 → `sam` | 1,2 | 47,2 |
+| E2 NorthAmerica (180 paires), v5 → `hold` | 5 | 65 |
+| E2 Europe (180 paires), v5 → `hold` | 1 | 98 |
+| E6 `sam_pression` complet, NorthAmerica (1 080 parties) | | 30,6 |
+
+**2. Où vont ces bombes ?** Une bombe coûte 750 000. Issue des tirs selon leur rang sur le même point exact, dans les journaux d'événements :
+
+| rang du tir sur le point | E4 `sam` : tirs, interceptés | E6 `sam_pression` : tirs, interceptés |
+|---|---|---|
+| 1er | 11 840, 30 % | 7 921, 39 % |
+| 2e à 5e | 10 640, 66 % | 7 903, 72 % |
+| 6e et plus | 21 846, 98 % | 16 262, 98 % |
+
+Pour E6 : 32 136 tirs sur 1 080 parties, 12 % de tout l'or gagné. Les 6es tirs et suivants coûtent ≈ 11 M d'or par partie, sur ≈ 184 M gagnés. Une bombe E6 qui détone retire 352 cases en médiane. (E4 compte 1 088 journaux pour 1 080 parties : quelques parties rejouées.)
+
+**3. Ce que ça change dans les résultats publiés.** Aucun chiffre de verdict n'est faux : je retrouve E2 `sam` contre `hold` (55/28, p = 0,0040) et E4 (166/94, p = 9,4e-6). C'est la lecture qui bouge :
+- `hold` n'a pas testé « garder une réserve ». Dans les 277 journaux du fichier principal, 44 % de tout l'or gagné est parti en bombes. Le résultat négatif d'E2 porte sur « remplacer les villes par des bombes ». La vraie réserve n'a jamais été testée.
+- « À budget égal, le SAM vaut mieux que garder l'or » se lit plutôt « le SAM vaut mieux que ces bombes ». Entre `sam` et `hold`, les bombes changent aussi : 46 contre 82 par partie sur 360 paires.
+- Le gain d'E4 (+6,67 pts) mélange trois changements : moins de villes, plus de SAM, plus de bombes. On ne sait pas lequel paie.
+
+**4. L'élève en hérite sans pouvoir comprendre.** it5 fait accepter 12,9 bombes par partie dans D2bis, v5 5,9. L'observation v3 ne montre ni les SAM ennemis ni les tirs déjà faits sur un point. Les étiquettes d'it6 viennent du même professeur. Je n'ai pas mesuré les répétitions d'it5 : le ledger ne donne pas les points visés.
+
+**Contre-argument à garder en tête :** les premiers tirs passent (61 % dans E6), donc couper toutes les bombes peut coûter des victoires. Chez it5, à 20-45 % des terres à la décision 800, on compte 50 victoires sur 70 avec 30 bombes ou plus, contre 3 sur 51 avec 1 à 9. Ça ne prouve rien dans un sens ni dans l'autre : une partie bien engagée donne aussi plus d'or et plus de temps pour bombarder.
+
+**SatiétéDAgger (méthode inventée, hypothèse).** Une étiquette répétée s'use. Pour chaque couple (type d'action, cible), on suit dans la partie le nombre d'ordres déjà passés, et on mesure sur les journaux le rendement du n-ième. Quand il tombe sous un seuil fixé d'avance, l'étiquette n'est plus imitée : on rappelle le professeur avec cette cible masquée et on enregistre son choix suivant (autre cible, SAM, amélioration ou rien). L'élève reçoit une entrée de plus par candidat : « tirs déjà faits ici ». Sans elle, il ne peut pas distinguer le 1er tir du 20e. Le même compteur peut s'appliquer aux bateaux et aux attaques neutres sans effet. Parenté lointaine : CLIC (Li et al., https://arxiv.org/abs/2502.07645) apprend d'un ensemble d'actions souhaitables plutôt que d'une étiquette unique, mais en robotique continue, avec des corrections humaines.
+
+**Test, du moins cher au plus cher :**
+1. *Sans partie :* sur les shards it6, compter la part des étiquettes `NUKE_Atom Bomb` qui visent un point déjà visé 2 fois ou plus par le professeur dans la partie. **Abandon** de la méthode si c'est moins de 20 %.
+2. *Professeur seul, sans entraînement :* trois bras sur les mêmes graines neuves, NorthAmerica 20/100 bots, horizon ≥ 6 000. A = `sam_pression` complet. B = A avec `"nuke": false` (paramètre déjà présent dans `TeacherV2`, aucun code). C = A avec 2 tirs au plus par point (quelques lignes, comme v4). B dit si les bombes servent, C si les répétitions coûtent.
+3. *Élève :* seulement si C passe, et avec un préenregistrement à part.
+
+**Puissance, pour ne pas se raconter d'histoires :** avec ≈ 27 % de paires discordantes (celles d'E5), 270 paires ne voient que des écarts d'environ 9 pts, et 1 080 paires environ 4,5 pts. Les 270 paires servent donc à écarter un bras nettement mauvais, pas à conclure. **Critère proposé :** C adopté si les victoires montent sur 1 080 paires (McNemar p ≤ 0,05, corrigé si B est testé aussi) sans perte de survie. Quatre issues séparées : victoire, autre vainqueur, mort, coupée.
+
+**À ne pas faire maintenant :** toucher à `teacher_e2.py` pendant la collecte it6, qui l'utilise. **Limites :** « même point » veut dire même case exacte, donc un tir voisin compte comme premier. Le bras B change aussi la suite des tirages au sort de v5 (la règle silo en consomme) : l'appariement se fait par graine, pas par décision. L'or des bombes évitées n'irait pas forcément mieux ailleurs, puisque la règle bloque les villes. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
