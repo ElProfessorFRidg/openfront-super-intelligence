@@ -3255,3 +3255,45 @@ Différence avec SafeDAgger : il choisit QUI joue selon l'erreur de l'élève. I
 **Ce qui plaide contre.** Le seuil de 25 % porte sur une grandeur présente telle quelle dans l'entrée du réseau, et il vaut pendant des centaines de décisions. Une condition de danger est rare, brève, et dépend de plusieurs joueurs. Réussir l'une ne garantit pas l'autre. Et si S1 classe GUARD en ABANDON, la première greffe évidente (« v5 en état fragile ») perd son meilleur argument.
 
 **Limites :** exploratoire, une seule carte et une seule difficulté. it5 et v5 ont les mêmes graines, mais les tranches ne contiennent pas les mêmes parties. E6 et D2 sont sur d'autres blocs. Le pic est connu toutes les 25 décisions. Une partie « au-dessus de 40 % » a aussi passé du temps en dessous. Le `ledger` ne date pas les villes, d'où le test par décision proposé. Aucun gain promis.
+
+## 2026-12-22 — STR-190 — Demander la paix à celui qui est en train de te tuer : dans 307 des 324 morts d'it5 où une grosse attaque est visible, un seul attaquant pèse au moins 80 % des troupes, et selon une doc du jeu une alliance signée arrête l'attaque en cours ; it5 demande déjà des alliances à ce moment-là, mais les bruts ne disent pas à qui ; méthode inventée « ArmisticeDAgger »
+
+**Références :** main-vl3jm6 `7ff8fd7f` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json` (champs `end`, `fin_trace` : `inc_from`, `acts`, `tiles`), verdict publié ; `docs/MECHANICS_MATRIX.md` l. 70 (délai 300 ticks, durée 3 000 ticks) ; `docs/ACADEMIE_PROFESSEURS.md` § 1.5 (demander et accepter partagent le même ordre) ; `ofsi/rl2/teacher_v2.py` l. 61-72. **Apparentées :** STR-168 (prolonger une alliance AVANT l'attaque), STR-173 (annuler l'attaque en contre-attaquant), STR-175 (fuir par bateau), STR-177 (lot commun de rejeux). Aucune ne traite l'alliance PENDANT l'attaque. **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**La règle, à vérifier dans le moteur.** Une documentation non officielle (https://www.mintlify.com/openfrontio/OpenFrontIO/systems/alliances) écrit : « If an alliance is formed while an attack is in progress, the attack immediately retreats with no penalty. » Je n'ai pas relu le moteur vendorisé sur ce point. Je ne sais pas non plus si une nation accepte une demande de sa victime.
+
+**Mesure (14 dernières décisions des parties finies par une mort).** Grosse attaque = une nation dont l'attaque en cours vaut au moins 0,3 fois mes troupes.
+
+| | it5 | v5 |
+|---|---|---|
+| morts | 357 | 149 |
+| avec grosse attaque visible | 324 | 138 |
+| dont un seul attaquant à 80 % ou plus des troupes entrantes, à la première décision visible | 307 | 131 |
+| dont au moins un `ALLY_REQUEST` pendant cette attaque | 205 | 92 |
+| décisions sous grosse attaque | 2 187 | 871 |
+| dont avec `ALLY_REQUEST` | 461 (21 %) | 228 (26 %) |
+| décisions entre la première vue et la fin de trace, médiane | 10 | 10 |
+
+L'attaquant a-t-il disparu 2 décisions plus tard ? it5 : 72 fois sur 410 après une demande, 280 sur 1 478 sans (−1,4 pt, IC95 [−5,9 ; 3,2]). v5 : 52 sur 227 contre 110 sur 532 (+2,2 pts [−5,0 ; 10,3]). Bootstrap par partie, 2 000 tirages, une ligne par attaquant et par décision.
+
+**Ce que ça dit.** Un seul accord suffirait presque toujours à lever la grosse attaque, s'il était possible. Les demandes d'aujourd'hui n'ont pas d'effet visible.
+
+**Ce que ça ne dit PAS.** Que demander la paix ne marche pas. `fin_trace` n'existe que pour les morts : une paix qui aurait sauvé la partie n'est pas dans le tableau. Et le destinataire n'est pas écrit : la demande part peut-être vers quelqu'un d'autre que l'attaquant.
+
+**ArmisticeDAgger (méthode inventée, hypothèse).**
+1. **Déclencheur :** une nation a une attaque en cours d'au moins 0,3 fois mes troupes, et `canAlly` est vrai pour elle.
+2. **Étiquette corrigée :** `ALLY_REQUEST` vers CET attaquant, en premier dans la décision, une seule fois par délai de 300 ticks (15 décisions). Les autres ordres du professeur restent.
+3. **Réserver le tir :** ne pas gaspiller le délai avant. La demande de routine à un voisin fort est à garder si son attaque est probable. Partie optionnelle, à tester après.
+
+Différence avec SafeDAgger : le danger ne sert pas à rendre la main au professeur, il change la cible d'un seul ordre. Le professeur actuel n'a pas de règle connue pour ça, donc recopier mieux ne peut pas l'apprendre.
+
+**Premier test, pas cher, en trois marches. S'arrêter à la première qui échoue.**
+1. **Lecture seule :** dans le moteur vendorisé, vérifier que l'attaque s'arrête à la signature, et lire la règle d'acceptation des nations en Medium. **Abandon** si l'une des deux dit non (par exemple refus systématique quand la relation est hostile).
+2. **40 états de mort restaurés** (`counterfactual_at.py`, à joindre au lot de STR-177), à la première décision où la grosse attaque est visible : demande à l'attaquant contre rien. **Abandon** si moins de 4 attaques sur 40 s'arrêtent dans les 3 décisions.
+3. **Seulement ensuite :** v5 contre v5 + armistice, criblage de survie sur graines neuves, horizon d'au moins 6 000, quatre issues séparées.
+
+**Ce qui plaide contre.** Attaquer dégrade sans doute la relation, donc le refus est probable. Le délai de 300 ticks laisse un seul essai avant la mort. Une paix de 3 000 ticks avec un voisin trois fois plus fort ne fait peut-être que repousser la mort, et bloque aussi mes attaques contre lui. Enfin, débarquer chez une nation rejette ses demandes (E6 de l'Académie).
+
+**À ajouter à la prochaine version de l'éval, après S1 :** le destinataire de chaque `ALLY_REQUEST` et le nombre d'alliés dans `fin_trace`, plus la même trace pour les attaques auxquelles l'agent survit. Sans ça, tout calcul sur les derniers instants reste biaisé vers l'échec.
+
+**Limites :** exploratoire, NorthAmerica Medium seulement. Le seuil de 0,3 est celui de GUARD, pas optimisé. Une attaque peut disparaître parce qu'elle est finie, pas parce qu'elle est annulée. Aucun gain promis.
