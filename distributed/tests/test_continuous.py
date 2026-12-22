@@ -50,7 +50,7 @@ class Equivalence(unittest.TestCase):
         par le coordinateur (hors placement : une liste blanche `allow` au lieu d'un epinglage nominatif)."""
         prod = json.loads(FIX.read_text()); specs, bad = EC.load_specs(EC.DIR); self.assertEqual(bad, {}); sp = specs["dagger_it6"]
         self.assertEqual(sp["allow"], prod["placement"]["workers"], "memes machines autorisees que keepbusy")
-        self.assertEqual((sp["per_task"], sp["cap"], sp["unit"], sp["experiment"]["priority"]), (10000, 300000, "decisions", 30))
+        self.assertEqual((sp["per_task"], sp["cap"], sp["unit"], sp["experiment"]["priority"]), (10000, 5_000_000, "decisions", 30)); self.assertEqual(sp["max_storage_pct"], 80)
         d = tempfile.mkdtemp(prefix="ofsi_eq_"); app = App(d, ""); s = app.store
         try:
             s.add_version({"version": "0fabd38ff740", "commit": "c" * 40, "bundle_sha256": "0" * 64, "compat": {}}, status="approved")
@@ -112,6 +112,15 @@ class Topup(Base):
         st = EC.status(self.app, sp); self.assertEqual((st["next_seed"], st["ready"]), (103, 3))
         pilot.tick(self.app); self.assertEqual(self.ids(), ["camp_test_s100", "camp_test_s101", "camp_test_s102"], "assez de taches pretes : rien de plus")
 
+    def test_handoff_when_the_external_tool_stops(self):
+        """Production le 22/12 : keepbusy (cron) remplit la file bien au-dela de l'ancien plafond ; quand il s'arrete, la campagne prend le relais A LA GRAINE SUIVANTE, sans collision d'identifiant."""
+        sp = spec(cap=1000); self.write(sp); w = self.worker("A")
+        self.p.submit({"experiment": {"id": "exp_camp_test"}, "tasks": [EC.render(sp, k) for k in (100, 101, 102, 103)]})          # soumises « par l'autre outil »
+        for _ in range(3): pilot.tick(self.app)
+        self.assertEqual(len(self.ids()), 4, "file assez pleine : la campagne ne soumet rien tant que l'autre outil alimente")
+        self.finish_all(w); pilot.tick(self.app)                                                                                 # tout est consomme, l'autre outil ne soumet plus
+        ids = self.ids(); self.assertGreater(len(ids), 4); self.assertEqual(ids[4], "camp_test_s104", "reprise a la graine suivante"); self.assertEqual(len(set(ids)), len(ids))
+
     def test_refused_argument_submits_nothing(self):
         sp = spec(recipe={"id": "camp_s{seed}", "kind": "script", "params": {"script": "ofsi/rl2/collect_v2.py", "args": ["--teacher-params", '{"a":1}']}})
         self.write(sp); self.worker("A"); pilot.tick(self.app)
@@ -123,6 +132,15 @@ class Topup(Base):
         for _ in range(6): pilot.tick(self.app)
         d = self.s.q("SELECT * FROM decisions WHERE kind='campaign_topup'"); self.assertEqual(len(d), 1); self.assertFalse(d[0]["applied"])
         self.assertIn("échec", d[0]["reason"]); self.assertIn("w_inconnue", d[0]["reason"]); self.assertEqual(self.ids(), [])
+
+    def test_storage_guard_suspends_then_resumes(self):
+        """Garde-fou : stockage du coordinateur au-dela de la limite -> aucune soumission + evenement (une fois) ; place revenue -> reprise seule."""
+        self.write(spec(cap=10_000)); self.worker("A"); self.s.quota = 100 * 2**20; usage = {"b": 90 * 2**20}; self.s.used_bytes = lambda: usage["b"]
+        for _ in range(3): pilot.tick(self.app)
+        self.assertEqual(self.ids(), []); ev = self.s.q("SELECT data, attention FROM events WHERE type='campaign_storage_guard'"); self.assertEqual(len(ev), 1); self.assertTrue(ev[0]["attention"]); self.assertIn("90 % du quota", ev[0]["data"])
+        self.assertEqual(self.s.kv_get("campaign.camp_test")["stopped"], "storage")
+        usage["b"] = 10 * 2**20; pilot.tick(self.app); self.assertGreaterEqual(len(self.ids()), 2); self.assertNotIn("stopped", self.s.kv_get("campaign.camp_test"))
+        self.assertTrue([x for x in EC.validate({**spec(), "max_storage_pct": 5}) if "max_storage_pct" in x], "pourcentage hors bornes refuse"); self.assertEqual(EC.validate({**spec(), "max_storage_pct": 70}), [])
 
     def test_invalid_spec_is_reported_not_loaded(self):
         (self.camp / "bad.json").write_text(json.dumps({"schema": "x"})); (self.camp / "bad2.json").write_text("{")

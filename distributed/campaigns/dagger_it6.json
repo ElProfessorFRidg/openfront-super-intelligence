@@ -1,10 +1,10 @@
 {
  "schema": "ofsi-campagne-continue/1",
  "id": "dagger_it6",
- "version": 1,
+ "version": 2,
  "enabled": true,
  "title": "DAgger it6 : démonstrations sam_pression, élève it5",
- "note": "Remplace ops/keepbusy (cron externe). Recette it6 relevée telle qu'exécutée en production le 21/12 (tâche dagger_it6_s749) ; ce sont des données d'entraînement, aucune évaluation, aucune issue lue.",
+ "note": "Remplace ops/keepbusy (cron externe). Recette it6 relevée telle qu'exécutée en production le 21/12 (tâche dagger_it6_s749) ; ce sont des données d'entraînement, aucune évaluation, aucune issue lue. Plafond 5 000 000 décisions (décidé le 22/12 sur délégation d'Aubin : 1 Go d'artefacts par million de décisions mesuré, 3,45 Go / 10 Go de quota utilisés, donc ~6,8 Go au plafond) ; garde-fou max_storage_pct 80 % du quota.",
  "experiment": {
   "id": "dagger_it6",
   "title": "DAgger it6 : démonstrations sam_pression, élève it5",
@@ -100,12 +100,13 @@
  },
  "per_task": 10000,
  "unit": "decisions",
- "cap": 300000,
+ "cap": 5000000,
  "min_ready": 2,
  "max_ready": 8,
  "max_per_tick": 3,
  "allow": [
   "w_40f01106",
   "w_b820a1a1"
- ]
+ ],
+ "max_storage_pct": 80
 }

@@ -4,13 +4,15 @@ Une campagne continue = une experience dont le coordinateur soumet LUI-MEME les 
   recette        modele de tache versionne dans le depot (`distributed/campaigns/<id>.json`), `{seed}` substitue dans toutes les chaines ;
   graines        seeds.start / seeds.step ; la prochaine graine est deduite des taches DEJA presentes (aucun compteur a perdre, aucune graine reutilisee) ;
   plafond        `cap` (en `unit`, ex. 300 000 decisions) : au plafond la campagne s'ARRETE seule et lève l'evenement `campaign_cap_reached` ; relever `cap` dans le fichier la reprend ;
+  garde-fou disque  `max_storage_pct` (defaut 80) : au-dela de ce pourcentage du quota d'artefacts du coordinateur, ou si le disque du serveur approche sa reserve, la campagne s'arrete
+                 (evenement `campaign_storage_guard`) au lieu de remplir le VPS partage ; elle reprend seule quand la place revient ;
   priorite       celle de l'experience (basse par defaut) ; les evaluations pre-enregistrees passent devant ;
   workers        `allow` : liste blanche (consentement) -> `placement.allow` des taches ; `classes` / `avoid` aussi possibles ; aucun epinglage.
 Controle des arguments identique a keepbusy : chaque argument, sortie et script passe par le filtre du worker (`runners._safe`) AVANT soumission ; un refus = rien n'est soumis.
 La soumission est une action du pilote (`campaign_topup`) : elle suit le mode (off / dry / auto), la PAUSE globale et peut etre ANNULEE (les taches pas encore demarrees sont annulees).
 Elle n'use pas le budget horaire des autres actions (elle est bornee par `max_per_tick` et par le plafond). Adoption : une campagne dont les taches existent deja (migration
 depuis keepbusy) reprend a la graine suivante sans rien resoumettre. Aucune issue de partie n'est lue ni stockee ici : seulement des nombres de taches."""
-import copy, json, pathlib, re, time
+import copy, json, pathlib, re, shutil, time
 from .store import J, L
 
 DIR = pathlib.Path(__file__).resolve().parents[1] / "campaigns"
@@ -55,6 +57,7 @@ def validate(spec):
             continue
         if type(spec[k]) is not int or not lo <= spec[k] <= hi: e.append(f"{k} : entier entre {lo} et {hi} attendu")
     if spec.get("min_ready", 2) > spec.get("max_ready", 100): e.append("min_ready > max_ready")
+    if "max_storage_pct" in spec and (type(spec["max_storage_pct"]) is not int or not 10 <= spec["max_storage_pct"] <= 95): e.append("max_storage_pct : entier entre 10 et 95 attendu")
     for k in ("allow", "avoid"):
         v = spec.get(k)
         if v is not None and (not isinstance(v, list) or any(not isinstance(x, str) or not WORKER_RE.fullmatch(x) for x in v)): e.append(f"{k} : liste d'identifiants de machine attendue")
@@ -117,6 +120,18 @@ def status(app, spec, now=None):
             "room": max(0, (spec["cap"] - committed) // per)}
 
 
+def storage_guard(app, spec):
+    """Raison de ne PAS soumettre (stockage du coordinateur ou disque du VPS partage presque pleins), ou None. Mesure reelle, jamais estimee."""
+    s = app.store; pct = spec.get("max_storage_pct", 80)
+    try: used, quota = s.used_bytes(), s.quota
+    except Exception: used, quota = 0, 0
+    if quota and used / quota * 100 >= pct: return f"stockage du coordinateur à {used / quota * 100:.0f} % du quota (limite {pct} %)"
+    try: free = shutil.disk_usage(s.dir).free
+    except OSError: return None
+    if free < s.min_free + 4 * 2**30: return f"disque du serveur : {free / 2**30:.1f} Go libres (réserve {s.min_free / 2**30:.0f} Go + 4 Go de marge)"
+    return None
+
+
 def _free_slots(snap, spec):
     allow = set(spec.get("allow") or []); avoid = set(spec.get("avoid") or [])
     return sum(w["free_slots"] for w in snap["workers"] if w["state"] in ("free", "partial") and (not allow or w["id"] in allow) and w["id"] not in avoid)
@@ -137,7 +152,14 @@ def observe(app, snap, cfg, now):
                 with s.tx() as db: s.event(db, "campaign_cap_reached", "warning", experiment=spec["experiment"]["id"], attention=True, campaign=cid, cap=spec["cap"], unit=spec.get("unit"),
                                           committed=st["committed"], message=f"campagne {cid} : plafond atteint ({st['committed']}/{spec['cap']} {spec.get('unit', '')}), arrêt automatique — relever `cap` ou changer de recette")
             continue
-        if state.get("stopped") == "cap": s.kv_set(f"campaign.{cid}", {k: v for k, v in state.items() if k != "stopped"})      # plafond releve : reprise
+        if state.get("stopped") == "cap": s.kv_set(f"campaign.{cid}", {k: v for k, v in state.items() if k != "stopped"}); state = _state(s, cid)      # plafond releve : reprise
+        why = storage_guard(app, spec)
+        if why:
+            if state.get("stopped") != "storage":
+                s.kv_set(f"campaign.{cid}", {**state, "stopped": "storage", "t_storage": now})
+                with s.tx() as db: s.event(db, "campaign_storage_guard", "warning", experiment=spec["experiment"]["id"], attention=True, campaign=cid, why=why, message=f"campagne {cid} suspendue : {why}")
+            continue
+        if state.get("stopped") == "storage": s.kv_set(f"campaign.{cid}", {k: v for k, v in state.items() if k != "stopped"})              # place revenue : reprise
         want = max(spec.get("min_ready", 2), min(spec.get("max_ready", 8), _free_slots(snap, spec)))
         if st["ready"] >= want: continue
         n = min(want - st["ready"] + 1, spec.get("max_per_tick", 3), st["room"]); step = spec["seeds"].get("step", 1)
