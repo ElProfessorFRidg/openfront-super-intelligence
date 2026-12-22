@@ -20,7 +20,7 @@ def agent_files(spec):
     return sorted({t for t in re.split(r"[:|]", spec) if t and os.path.isfile(t)})
 
 
-PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_PARAMMASK": "1", "OFSI_NSTART_FIX": "1"}
+PERF_DEFAULTS = {"OFSI_FAST": "1", "OFSI_FASTINF": "1", "OFSI_PACKENC": "1", "OFSI_NATIVE": "", "OFSI_NATIVE_PATH": "", "OFSI_MAPCACHE_LEGACY": "", "OFSI_DAEMON": "", "OFSI_INFER_THREADS": "", "OFSI_RNG_LEGACY": "", "OFSI_MASKSTOP": "1", "OFSI_DECODE_SEED": "hash", "OFSI_TEACHER_SEED": "hash", "OFSI_PARAMMASK": "1", "OFSI_NSTART_FIX": "1"}
 OPTIN_FLAGS = {"OFSI_MASKFIX": "0"}            # drapeaux enregistres dans `perf.flags` seulement s'ils different de leur defaut (manifeste par defaut inchange)
 
 

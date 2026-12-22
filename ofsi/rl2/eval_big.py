@@ -110,27 +110,27 @@ def play(job):
                 from ofsi.rl2.teacher_v2 import TeacherV2
                 from ofsi.rl2.planner import Planner, HierPlanner
                 cj = json.loads(agent.split(":", 1)[1]) if ":" in agent else {}; prm = {"ally_mode": "threats", **cj.get("params", {})}
-                ag = TeacherAgent(TeacherV2, spec["_id"], **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
+                ag = TeacherAgent(TeacherV2, teacher_seed(spec), **prm); planner = (Planner if agent.startswith("planner") else HierPlanner)(prm, **cj.get("pl", {}))
             elif agent.startswith("teacher6"):                         # TeacherV6 = v5 + placement deterministe ; "teacher6" | "teacher6:<json>"
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v6 import TeacherV6
-                ag = TeacherAgent(TeacherV6, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+                ag = TeacherAgent(TeacherV6, teacher_seed(spec), **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
             elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v5 import TeacherV5
-                ag = TeacherAgent(TeacherV5, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+                ag = TeacherAgent(TeacherV5, teacher_seed(spec), **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
             elif agent.startswith("teacher4"):                         # TeacherV4 (modules de mecaniques) : "teacher4" (tous) | "teacher4:<json>" (ex. {"mods":"sam,warship"})
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v4 import TeacherV4
-                ag = TeacherAgent(TeacherV4, spec["_id"], **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
+                ag = TeacherAgent(TeacherV4, teacher_seed(spec), **{"ally_mode": "threats", **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {})})   # meme base que le professeur de reference (ally_mode threats)
             elif agent == "teacher_none":                               # ancien professeur des demonstrations (ally_mode none) : alias SANS accolades (le coordinateur refuse les arguments avec { })
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v2 import TeacherV2
-                ag = TeacherAgent(TeacherV2, spec["_id"])
-            elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
+                ag = TeacherAgent(TeacherV2, teacher_seed(spec))
+            elif agent == "teacher": ag = make_agent("teacher_threats", seed=teacher_seed(spec))
             elif agent.startswith(("open5:", "guard5:")):             # hybrides eleve + v5 (docs/PREREGISTRATION_S1.md) ; memes graines que "teacher5" et "spawngreedy:"
-                from ofsi.rl2.hybrid_agent import make_hybrid; ag = make_hybrid(agent, spec["_id"], decode_seed(spec))
-            elif agent == "random": ag = make_agent("random", seed=spec["_id"])
+                from ofsi.rl2.hybrid_agent import make_hybrid; ag = make_hybrid(agent, teacher_seed(spec), decode_seed(spec))
+            elif agent == "random": ag = make_agent("random", seed=teacher_seed(spec))
             else: ag = make_agent(agent, seed=decode_seed(spec))      # graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
         if agent.startswith("switch:"):                              # STR-039/041 : echange d'agent a etat egal : "switch:<K>:<agentA>|<agentB>" = A jusqu'a la decision K (compteur d'appels), puis B ; memes graines, meme debut de partie
@@ -198,6 +198,13 @@ def decode_seed(spec):
     if m == "0": return 0
     if m == "game": return spec["_id"]
     return int(hashlib.sha256(("ofsi-decode-v1|" + str(spec["_seed"])).encode()).hexdigest()[:8], 16)
+
+def teacher_seed(spec):
+    """Graine du PROFESSEUR scripte d'une partie (STR-181). `_id` repart a 1 a chaque appel d'eval_big : une campagne en paquets de 20 (D2, D2bis) rejouait donc 20 flux aleatoires de v5 au lieu de 1 080.
+    OFSI_TEACHER_SEED : "hash" (DEFAUT) = empreinte versionnee de la graine MOTEUR (commune aux bras compares, independante du decoupage) ; "game" = ancien comportement (`_id`), pour rejouer les bruts existants."""
+    if os.environ.get("OFSI_TEACHER_SEED", "hash") == "game": return spec["_id"]
+    return int(hashlib.sha256(("ofsi-teacher-v1|" + str(spec["_seed"])).encode()).hexdigest()[:8], 16)
+
 
 def specs(maps, bots, diffs, games, seed0, nations=None):
     """nations : None/"default" = nations de la carte (cle ABSENTE de la spec : specs des plans anterieurs inchangees) ; "disabled" ou un entier = cle `nations` ajoutee."""
