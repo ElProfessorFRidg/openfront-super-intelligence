@@ -1,22 +1,22 @@
 {
-  "at": "2026-12-22T13:39:21+00:00",
+  "at": "2026-12-22T16:42:33+00:00",
   "state": "run",
   "phase": "Nuit de collecte it6, MSI au maximum",
-  "now": "dagger_it6 · 1640000/1780000 décisions",
+  "now": "s1_eval · 27/82 tâches",
   "next": [
     "Garde-fou de survie ou diversité d'apparition",
     "It6"
   ],
   "errors": [],
   "run": {
-    "name": "dagger_it6",
-    "done": 1640000,
-    "total": 1780000,
-    "rate": 81667,
-    "unit": "décisions",
+    "name": "s1_eval",
+    "done": 27,
+    "total": 82,
+    "rate": 4,
+    "unit": "tâches",
     "per": "/h",
-    "eta": 1797952932403,
-    "end": 1797952932403
+    "eta": 1798007253000,
+    "end": 1798007253000
   },
   "wins": [
     {
@@ -118,18 +118,18 @@
   ],
   "notes": [
     {
-      "id": "STR-180",
-      "t": "La collecte DAgger tire à pile ou",
+      "id": "STR-183",
+      "t": "Les trous de bombe restent vides",
       "s": ""
     },
     {
-      "id": "STR-179",
-      "t": "Criblage S1, à lire AVANT le gel",
+      "id": "STR-182",
+      "t": "Prévision pour OPEN écrite avant",
       "s": ""
     },
     {
-      "id": "STR-178",
-      "t": "Entraînement it6",
+      "id": "STR-181",
+      "t": "v5 a joué D2 et D2bis avec 20",
       "s": ""
     }
   ],
@@ -230,6 +230,11 @@
   ],
   "prs": [
     {
+      "n": 16,
+      "t": "fix(eval_big) : v5 rejoue 20 flux aléatoires",
+      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/16"
+    },
+    {
       "n": 14,
       "t": "Coordinateur autonome : contraintes",
       "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/14"
@@ -253,25 +258,20 @@
       "n": 5,
       "t": "Workers Windows : moteur",
       "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/5"
-    },
-    {
-      "n": 2,
-      "t": "Calcul distribué : coordinateur VPS",
-      "u": "https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/2"
     }
   ],
   "coord": {
     "up": true,
     "workers": [
       {
-        "m": "MSI",
-        "on": true,
-        "t": "dagger_it6_s911"
-      },
-      {
         "m": "cloud-principal",
         "on": true,
-        "t": "dagger_it6_s905"
+        "t": "dagger_it6_s917"
+      },
+      {
+        "m": "MSI",
+        "on": true,
+        "t": "s1_OPEN_p06"
       },
       {
         "m": "sti2d-port23",
@@ -292,9 +292,9 @@
     "tasks": {
       "cancelled": 179,
       "failed": 27,
-      "ready": 81,
+      "ready": 57,
       "running": 5,
-      "succeeded": 583
+      "succeeded": 607
     }
   },
   "keep": "v5",
@@ -305,18 +305,18 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 81,
+    "ready": 57,
     "running": 5,
-    "succeeded": 190,
-    "failed": 7,
-    "cancelled": 5
+    "succeeded": 198,
+    "failed": 0,
+    "cancelled": 4
   },
   "co_machines": {
     "online": 2,
     "busy": 2,
     "idle": 0
   },
-  "co_interruptions_24h": 7,
+  "co_interruptions_24h": 17,
   "co_autonomy": {
     "mode": "auto",
     "paused": 0
@@ -324,36 +324,25 @@
   "co_experiments": [
     {
       "id": "s1_eval",
-      "state": "idle",
-      "ready": 72,
-      "running": 0,
-      "done": 10,
+      "state": "run",
+      "ready": 51,
+      "running": 4,
+      "done": 27,
       "total": 82,
       "unit": "tâches",
-      "rate": 2,
-      "eta": 1798101971000
-    },
-    {
-      "id": "versions",
-      "state": "done",
-      "ready": 0,
-      "running": 0,
-      "done": 16,
-      "total": 23,
-      "unit": "tâches",
-      "rate": 0,
-      "eta": null
+      "rate": 4,
+      "eta": 1798001753000
     },
     {
       "id": "dagger_it6",
       "state": "run",
-      "ready": 9,
-      "running": 5,
-      "done": 1640000,
+      "ready": 6,
+      "running": 1,
+      "done": 1710000,
       "total": 1780000,
       "unit": "décisions",
-      "rate": 81667,
-      "eta": 1797952933000
+      "rate": 56667,
+      "eta": 1797962200000
     }
   ],
   "live": []
