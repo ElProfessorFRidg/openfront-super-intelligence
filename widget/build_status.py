@@ -7,6 +7,11 @@ It reads the most recently active branch (or WIDGET_BRANCH if set):
 - docs/JOURNAL.md                          -> phase, latest activity, next steps
 - the newest reports/*/verdict.json        -> wins per cell, reference, maps, open issues
 Fields it cannot find are kept from the previous status.json.
+
+Live state comes from the COORDINATOR's own telemetry (written by the coordinator every 5 minutes, nobody types it):
+1. GET <OFSI_COORD_URL>/api/v1/public/widget (public, read-only, numbers only), then
+2. reports/coordinateur/widget.json on the telemetry branch (OFSI_TELEMETRY_BRANCH, default ofsi-distributed-results), published by the coordinator.
+"at" is the time of THAT snapshot. A snapshot (or an old reports/*telemetrie* file) older than STALE_S (2 h) is never shown as a running run: state "idle", run null.
 """
 import collections
 import json
@@ -17,6 +22,7 @@ import sys
 from datetime import datetime, timezone
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "status.json")
+STALE_S = 2 * 3600  # a telemetry snapshot older than this is not "now": never displayed as a run in progress
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # git runs from the repo root
 
 
@@ -88,6 +94,73 @@ def abbr(name):
     return "".join(caps) if len(caps) >= 2 else name[:3]
 
 
+def parse_iso(s):
+    """ISO 8601 UTC string -> epoch seconds, or 0."""
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+
+
+WIDGET_NUM = ("done", "total", "rate", "eta", "end")
+
+
+def sane_widget(d):
+    """Keep only what the widget shows, with the expected types (a malformed document is ignored, never half-applied)."""
+    if not isinstance(d, dict) or d.get("state") not in ("run", "idle", "done") or not parse_iso(d.get("at")):
+        return None
+    run = d.get("run")
+    if run is not None:
+        if not isinstance(run, dict) or not all(isinstance(run.get(k, 0), (int, float)) and not isinstance(run.get(k, 0), bool) for k in WIDGET_NUM):
+            return None
+        run = {k: run[k] for k in ("name", "done", "total", "rate", "unit", "per", "eta", "end") if k in run}
+        run["name"] = str(run.get("name", ""))[:48]
+        run["unit"] = str(run.get("unit", "parties"))[:12]
+        run["per"] = "/h"
+    out = {"at": d["at"], "state": d["state"], "now": str(d.get("now", ""))[:80], "run": run}
+    for k in ("tasks", "machines", "experiments", "interruptions_24h", "autonomy"):
+        if k in d:
+            out[k] = d[k]
+    return out
+
+
+def coordinator_snapshot(url, ref):
+    """Newest live snapshot of the coordinator: public endpoint first, else the document it published. -> dict or None."""
+    import urllib.request
+    best = None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url + "/api/v1/public/widget", headers={"User-Agent": "ofsi-widget"}), timeout=10) as r:
+            best = sane_widget(json.loads(r.read().decode("utf-8")))
+            if best:
+                best["src"] = "endpoint"
+    except Exception as e:
+        print(f"coordinator widget endpoint: {e}", file=sys.stderr)
+    if ref:
+        try:
+            pub = sane_widget(json.loads(show(ref, "reports/coordinateur/widget.json") or "null"))
+        except ValueError:
+            pub = None
+        if pub and (not best or parse_iso(pub["at"]) > parse_iso(best["at"])):
+            best = {**pub, "src": "published"}
+    return best
+
+
+def apply_coordinator(st, snap, now):
+    """Put the coordinator snapshot into status.json. at = the snapshot time; older than STALE_S -> idle, no run."""
+    age = now - parse_iso(snap["at"])
+    st["at"] = snap["at"]
+    if age <= STALE_S:
+        st["state"], st["run"] = snap["state"], snap["run"]
+        if snap["now"]:
+            st["now"] = snap["now"]
+    else:
+        st["state"], st["run"] = "idle", None
+    st["live_src"] = {"src": snap.get("src"), "age_min": round(max(age, 0) / 60), "stale": age > STALE_S}
+    for k in ("tasks", "machines", "interruptions_24h", "autonomy", "experiments"):
+        if k in snap:
+            st["co_" + k] = snap[k]
+
+
 def pick_branch():
     if os.environ.get("WIDGET_BRANCH"):
         return "origin/" + os.environ["WIDGET_BRANCH"]
@@ -126,7 +199,7 @@ def main():
         txt = show(ref, live) or ""
         t_live = ctime(ref, live)
         st["at"] = datetime.fromtimestamp(t_live, timezone.utc).isoformat()
-        fresh = datetime.now(timezone.utc).timestamp() - t_live < 3 * 3600
+        fresh = datetime.now(timezone.utc).timestamp() - t_live < STALE_S
         folder = live.split("/")[1]
         exp = (re.search(r"Télémétrie (\w+)", txt) or [None, None])[1] or folder.split("_")[0].upper()
         if "Pipeline actif" in txt:
@@ -229,6 +302,11 @@ def main():
                         rates.append(round((d1 - d0) / h))
                 if pts:
                     st["health"] = {"rates": rates[-8:], "gaps": gaps, "last": int(pts[-1][0] * 1000)}
+
+    if teles and not fresh:
+        st["run"] = None  # an old telemetry file is a past run, not the current one
+        st["state"] = "idle"
+        tele_now = None
 
     # journal
     journal = show(ref, "docs/JOURNAL.md") or ""
@@ -494,6 +572,16 @@ def main():
     except Exception as e:
         print(f"coordinator: {e}", file=sys.stderr)
     st["coord"] = co
+
+    # live state from the coordinator itself: wins over any hand-written telemetry file
+    try:
+        tref = "origin/" + os.environ.get("OFSI_TELEMETRY_BRANCH", "ofsi-distributed-results")
+        tref = tref if git("rev-parse", "--verify", "-q", tref).strip() else None
+        snap = coordinator_snapshot(url, tref)
+        if snap:
+            apply_coordinator(st, snap, datetime.now(timezone.utc).timestamp())
+    except Exception as e:
+        print(f"coordinator telemetry: {e}", file=sys.stderr)
 
     if errs:
         errors.insert(0, {"t": cut(f"{errs} erreurs isolées sur {exp or 'le run'}", 60), "open": True})

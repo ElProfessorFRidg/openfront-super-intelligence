@@ -8,7 +8,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
-  # backup, in case no pull request is open (GitHub may delay or skip these)
+  # the coordinator publishes its own telemetry (branch ofsi-distributed-results, every 5 min) and then fires this event
+  # (repository_dispatch, at most once per 15 min by default): status.json follows the real state without waiting for a cron
+  repository_dispatch:
+    types: [ofsi-telemetry]
+  # backup, in case no pull request is open (GitHub may delay or skip these: STR-130, 131)
   schedule:
     - cron: "47 * * * *"
   workflow_dispatch:
