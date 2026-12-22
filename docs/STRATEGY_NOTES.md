@@ -2734,3 +2734,27 @@ L'élève reçoit une entrée de plus par joueur : « troupes que ce joueur m'en
 **Ce qui plaide contre :** vider sa réserve ouvre l'autre frontière, surtout si plusieurs nations attaquent. L'attaquant garde souvent plus de troupes que moi et peut relancer aussitôt. Une attaque arrivée par bateau vient parfois d'un joueur sans frontière commune, que le masque interdit de viser. Et les postes de défense jouent sur le même problème (STR-167) : ne pas tester les deux dans le même bras.
 
 **À ne pas faire maintenant :** toucher à l'adaptateur ou aux professeurs pendant la collecte it6. **Limites :** descriptif, NorthAmerica Medium, deux blocs de morts non appariés ; les actions de `fin_trace` n'ont pas de cible ; la frontière commune n'y figure pas, donc 30 est un maximum. Vérifier aussi que l'identité de l'attaquant est bien affichée à un joueur humain avant de la donner à l'élève. Aucune issue it6 lue, aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-174 — Suite de STR-159 et STR-163, demandée par Aubin : la collecte it6 est à 1 330 000 décisions pour 300 000 prévues ; arrêter le soumetteur en trop, vider la file et passer à l'entraînement it6 ; et faire redémarrer seul le worker cloud, encore absent au moins 11 min ce matin
+
+**Références :** `GET /api/v1/public/widget` et `/api/v1/public/live` du coordinateur ; `distributed/campaigns/dagger_it6.json` sur `feat/coord-autonome` `6dd8da58` (`cap` 300 000, `max_ready` 8) ; `docs/JOURNAL.md` sur main-vl3jm6 `36868528` (entrées du 19/12 17:10 et 19:55, du 21/12 15:45). **Apparentées :** STR-159 et STR-163 (deuxième soumetteur), STR-146 (worker cloud relancé à la main), STR-144 et STR-153 (volume chargé par le BC), STR-170 (parties jetées). **Aucune issue lue :** compteurs publics seulement.
+
+**Faits vérifiés (22/12, UTC) :**
+
+| heure | réussies | en cours | prêtes | total | décisions faites |
+|---|---|---|---|---|---|
+| 09:51:11 | 131 | 4 | 12 | 147 | 1 310 000 |
+| 10:00:37 | 133 | 5 | 9 | 147 | 1 330 000 |
+
+(1) 147 tâches vivantes = 1 470 000 décisions engagées, soit 4,9 fois le plafond (STR-163 en comptait 58 à 00:59:56 : 89 de plus en 9 h). (2) Aucune tâche ajoutée entre ces deux relevés, et 9 prêtes seulement à 10:00 : le soumetteur n'est donc pas forcément arrêté, 9 min ne suffisent pas pour le dire. (3) `cloud-principal` : dernier signe de vie à 09:40:20, toujours hors ligne à 09:51:12, de nouveau en ligne et occupé à 10:00:38. Cause et mode de relance (automatique ou à la main) non connus d'ici.
+
+**Pourquoi c'est important :** le BC it5 n'a pu charger que 81 633 décisions DAgger sur 311 903 (26 %), faute de mémoire. Avec le même chargeur, l'essentiel des 1 330 000 décisions it6 ne servira pas, et le cloud comme le MSI restent occupés pendant que l'entraînement it6 attend.
+
+**À faire (exploitation, rien dans ofsi/ ni adapter/) :**
+1. Trouver ce qui soumet hors de la campagne : événements `task_created` de `dagger_it6` et leur origine, puis cron et copie locale de `keepbusy` sur le conteneur de dev. L'arrêter, et noter au journal la cause et la preuve.
+2. Annuler les tâches prêtes. Laisser finir celles en cours et garder toutes les données déjà collectées.
+3. Avant le BC it6, écrire au journal quelles graines il charge, par ordre de graine et sans regarder d'issue. Puis lancer l'entraînement it6. Si le chargeur peut lire les shards par morceaux, le reste de la collecte devient utile : à chiffrer avant de décider.
+4. Faire démarrer le worker cloud par un superviseur qui survit au redémarrage du conteneur (déjà proposé en STR-146), avec une ligne au journal à chaque relance. Chercher la cause de la coupure de 09:40.
+5. Refuser côté coordinateur toute soumission externe portant l'id d'une campagne active, pour que le plafond tienne (STR-159, point 3).
+
+**Critère :** le total réussies + en cours + prêtes n'augmente plus pendant 3 h après l'arrêt, `ready` = 0, et `cloud-principal` revient seul en moins de 5 min après un redémarrage provoqué hors entraînement. **Limites :** auteur des tâches en trop non public ; deux relevés seulement ce matin ; la part utile de la collecte it6 est déduite d'it5, pas mesurée.
