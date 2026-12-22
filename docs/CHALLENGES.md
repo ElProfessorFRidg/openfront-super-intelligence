@@ -119,3 +119,20 @@ proposé (classé) :
 2) **Diversité d'apparition** : désactiver spawngreedy ou utiliser le choix de spawn de v5 avec la politique it5 (ablation spawn contre jeu, STR-099) pour séparer les deux effets ; criblage 270 paires.
 3) **it6** : DAgger sur les graines 724–745 déjà collectées, avec sur-échantillonnage des états qui précèdent une mort ; seulement après 1) ou 2), sur bloc neuf pré-enregistré (D2ter).
 lancé : rien de nouveau (it6 attend l'accord d'Aubin ; les criblages 1 et 2 demandent un pré-enregistrement).
+
+## 22/12 — reports/s1/verdict.json (S1, criblage de deux hybrides it5 + v5, bloc 85 M, 270 graines)
+verdict : **OPEN AMBIGU, GUARD ABANDON**, rien à confirmer selon la règle gelée. OPEN contre v5 : victoires +9,26 pts (63/38, p = 0,0165, Holm 0,0476), survie −7,78 pts (18/39, p = 0,0075, Holm 0,0375). GUARD contre v5 : victoires +8,89, survie −11,48. Contre it5, OPEN gagne +10,37 en victoires et +14,81 en survie.
+contradicteur neuf sur les bruts : chiffres et décisions identiques, aucune objection bloquante.
+objections retenues :
+1. 13 paquets repris après plantage ou suspension, et non rejoués en entier (journal corrigé). Sans les paquets 04 à 07 : mêmes décisions.
+2. Seuils fragiles : bootstrap OPEN AMBIGU 65 %, ABANDON 19 %, PROMETTEUR 16 % ; GUARD ABANDON 65 %.
+3. Gain d'OPEN de +3,0 pts à 20 bots contre +15,6 à 100 bots (interaction p ≈ 0,09, non établie).
+4. Graine de v5 = `_id`, répétée de 1 à 15 à chaque paquet ; commune aux bras.
+5. `s1_verdict.py` ne contrôle pas le SHA du checkpoint (corrigé dans `c1_verdict.py`).
+ce que le résultat NE dit PAS : « OPEN bat v5 » ; un progrès neuronal (31 % des décisions d'OPEN viennent de v5) ; « OPEN > GUARD » ; quoi que ce soit hors NorthAmerica Medium.
+symptômes : **diplomatie / survie** (OPEN échange des défaites vivantes contre des victoires et des morts) ; **retard d'ouverture** d'it5, compatible avec le gain d'OPEN sur it5.
+proposé (classé) :
+1) **C1** : confirmation d'OPEN contre v5, 1 080 paires neuves. Succès : plus de victoires (p < 0,05) et survie non significativement pire. Abandon : tout autre résultat.
+2) **it6** : DAgger avec les données déjà collectées, pour apprendre l'ouverture au lieu de l'emprunter à v5.
+3) **OPEN avec garde-fou tardif** : criblage de 270 paires, seulement si C1 confirme le gain de victoires et la perte de survie.
+lancé : C1 (`c1_eval`, 144 tâches sur le MSI).
