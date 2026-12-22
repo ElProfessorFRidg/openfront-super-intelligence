@@ -2486,3 +2486,39 @@ Le résultat ne vient pas seulement des miettes de fin : avec au moins 5 000 cas
 **Si ça passe (à préenregistrer) :** it5 + PlafondDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus), quatre issues séparées. **Prérequis :** restauration d'états dans la collecte (STR-160).
 
 **Limites :** descriptif, exploratoire, NorthAmerica Medium ; 167 morts d'it5 sur 357 sont hors du tableau (attaque déjà en cours, aucune attaque visible, ou trace trop courte) ; deux blocs de morts non appariés ; E6 vient de la documentation du projet, non relu dans le moteur ici. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-167 — Postes de défense : v5 et it5 n'en demandent aucun avant que l'attaque finale soit visible (0 sur 1 412 décisions observées pour it5), alors qu'un poste met 50 ticks (≈ 2,5 décisions) à se construire ; dans 113 morts d'it5 sur 190 la demande n'arrive jamais ou dans les 3 dernières décisions ; méthode inventée « DélaiDAgger »
+
+**Références :** main-vl3jm6 `36868528909287f71b4bfd5de6d5ec1854905435` : `benchmarks/d2bis_it5_n1080.json` (blob 447d362a), `benchmarks/d2bis_v5_n1080.json` (blob 48897385), champs `end`, `steps`, `tick`, `fin_trace` (`gold`, `units`, `inc_troops`, `acts`) ; `ofsi/rl2/teacher_v2.py` (règle `if threat > self.defend * troops: build("Defense Post", "border")`, `defend` = 0,5, `threat` = attaques entrantes seulement) ; `docs/MECHANICS_MATRIX.md` l. 48 et 52 ; `docs/JOURNAL.md` (« Variantes de PARAMETRES du professeur v2 », 30/11). Verdict D2bis publié, issues lues dans `end`. **Apparentées :** STR-166 (mêmes 190 et 81 morts), STR-160, STR-161, STR-143. **Ce qui est nouveau :** aucune note ne compare le délai de construction d'une défense au moment où elle est demandée.
+
+**Le constat dans le code :** le professeur ne demande un poste que si des troupes attaquent DÉJÀ. La règle est réactive par construction. Selon MECHANICS_MATRIX, un poste prend 50 ticks, et multiplie par 5 les pertes de l'attaquant et par 3 le coût par case dans un rayon de 30. Une décision vaut ≈ 20,2 ticks dans D2bis (médiane, `tick`/`steps`). Le poste arrive donc au mieux à la 3e décision après la demande.
+
+**Mesure :** mêmes morts que STR-166 (l'attaque finale apparaît pendant `fin_trace`, 14 dernières décisions).
+
+| morts, attaque finale vue depuis son début | it5 | v5 |
+|---|---|---|
+| nombre | 190 | 81 |
+| poste demandé avant l'attaque (décisions observées : 1 412 / 603) | 0 | 0 |
+| poste jamais demandé pendant l'attaque | 59 | 17 |
+| première demande avec 3 décisions restantes ou moins | 54 | 23 |
+| première demande avec plus de 3 décisions restantes | 77 | 41 |
+| aucun poste possédé juste avant l'attaque | 72 | 32 |
+| or suffisant pour le poste suivant juste avant l'attaque | 113 | 43 |
+| aucun poste ET or suffisant | 57 | 22 |
+
+Quand la demande existe, elle part en médiane à la décision même où l'attaque devient visible : l'élève a bien appris le réflexe du professeur. Il reste alors 4 décisions en médiane (v5 : 5). Ce n'est pas un défaut d'imitation, c'est l'étiquette qui arrive trop tard. Plus de DAgger avec le même professeur ne peut pas apprendre l'anticipation : aucune étiquette ne la montre.
+
+**Ce que ça ne dit pas :** 118 de ces 190 morts avaient déjà au moins un poste, et sont mortes quand même. La position du poste par rapport au front n'est pas enregistrée. Face à un attaquant très au-dessus du plafond (STR-166, rapport médian 6,1), ×5 sur une zone de rayon 30 peut ne rien changer. `fin_trace` n'existe pas pour les survivants, donc on ne sait pas combien d'entre eux n'en construisent pas non plus en avance. L'effet défensif réel n'a **jamais été mesuré** dans le projet (MECHANICS_MATRIX).
+
+**Résultat négatif voisin, à ne pas oublier :** `defend` 0,3 (réagir plus tôt à une attaque déjà lancée) a donné 9 survies contre 14 sur 18 et −0,264 de territoire [−0,463 ; −0,063]. C'est resté une règle réactive, donc le délai n'a pas été testé. Mais cela prévient que des postes en plus coûtent des villes.
+
+**DélaiDAgger (méthode inventée, hypothèse).** Pour chaque action dont l'effet arrive après un délai connu du moteur (poste 50 ticks, silo 100, ville 20), on ne garde pas l'étiquette là où le professeur la donne. On la RECULE de L décisions (L = délai / ticks par décision, arrondi au-dessus, plus une marge) dans la même trajectoire, si l'action y était légale et payable. L'étiquette tardive est retirée si le délai ne peut plus tenir avant la mort. Pour ne pas apprendre à construire partout, on ajoute autant d'états négatifs : même voisin fort à la frontière, aucune attaque dans les L décisions suivantes. L'élève doit alors deviner l'attaque à partir de ce qu'il voit avant (troupes du voisin, frontière commune, alliance).
+Différences : RewindDAgger cherche le point de non-retour, ThreatDAgger prédit qui est visé et rend la main, PlafondDAgger lit un rapport de forces ; ici c'est la DATE de l'étiquette qui change, selon les durées du moteur. Parenté : décaler les étiquettes pour compenser un délai de calcul existe en conduite autonome (https://arxiv.org/abs/2312.06670), avec un décalage fixe sur toutes les commandes et sans filtre de légalité ; « Improving Policy Learning from Delayed Interventions » (https://arxiv.org/abs/2610.17298) traite l'intervention tardive d'un expert par un coût appris, pas par un décalage.
+
+**Premier test pas cher, sans entraînement, en deux temps :**
+1. **Le poste sert-il à quelque chose à temps ?** Sur 40 états d'it5 pris 4 à 6 décisions avant l'attaque finale (0 poste, or suffisant), rejouer avec et sans un poste posé à la frontière du futur attaquant, même graine. Mesure : décisions survécues et mort dans les 100 décisions. **Abandon** si moins de 8 des 40 parties passent de mort à vivant. C'est un oracle (on connaît l'attaquant) : s'il échoue, aucune version apprise ne peut réussir.
+2. **L'attaque est-elle prévisible ?** Sur 60 parties rejouées avec diagnostic (30 morts, 30 survies), un classifieur simple « attaque majeure dans les 3 à 6 décisions ». **Abandon** si la précision est sous 30 % à 50 % de rappel, car on paierait trop de postes pour rien.
+
+**Si ça passe (à préenregistrer) :** it5 + DélaiDAgger contre it5 + DAgger normal, même nombre de décisions, apparition commune, 540 paires neuves, horizon ≥ 6 000, morts en principal, victoires en garde (pas plus de 3 pts perdus), quatre issues séparées. **Prérequis :** restaurer un état avant l'attaque, ou rejouer la partie de façon déterministe jusque-là.
+
+**Limites :** descriptif et exploratoire, NorthAmerica Medium, fenêtre de 14 décisions ; 167 morts d'it5 sur 357 hors du tableau ; durées et bonus lus dans la documentation du projet, non relus dans le moteur ici. STR-164 (tirer la case d'apparition) reste moins cher et passe avant. Aucune partie jouée, aucun gain promis.
