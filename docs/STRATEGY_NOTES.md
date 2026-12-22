@@ -2921,3 +2921,38 @@ Si OPEN et GUARD étaient tous les deux de simples clones de v5, S1 en enverrait
 **Ce qui plaide contre :** un élève seul meurt plus souvent, donc ses parties sont plus courtes et les données contiennent plus d'états perdus d'avance, où l'étiquette du professeur ne sert à rien (dans 173 morts d'it5 sur 190, l'attaquant dépasse son plafond, STR-166). Prévoir un plafond sur la part de ces états.
 
 **Limites :** calcul sur le tirage, pas sur les shards it6, qui ne sont pas publics. Aucune partie jouée, aucun gain promis.
+
+## 2026-12-22 — STR-181 — v5 a joué D2 et D2bis avec 20 graines aléatoires répétées 54 fois, pas 1 080 : ses parties se ressemblent par graine, et « it5 gagne plus que v5 » passe de p = 0,044 à p = 0,083 ; correctif en PR #16, à fusionner après le verdict S1 ; et deux précisions pour lire S1
+
+**Références :** main-vl3jm6 `68f418610224b46d3c228560e25fb90f61eb13dc` : `ofsi/rl2/eval_big.py` (`_mk`, `specs`), `ops/d2/d2bis_coord.py` l. 204, `ops/s1/s1_coord.py`, `docs/PREREGISTRATION_S1.md` (gelé à 13:36 UTC, `e6ab5054`) ; bruts `benchmarks/d2_v5_n1080.json`, `d2_it4_n1080.json`, `d2bis_v5_n1080.json`, `d2bis_it5_n1080.json`, `reports/d2bis/verdict.json` ; correctif `4ef3aa28cd6b6f123d3d1ee78f1030bc2e3eb65f`, PR #16. **Apparentées :** STR-079 (même défaut sur le décodage des élèves ; elle demandait de vérifier les professeurs, ce qui n'avait pas été fait), STR-171 (ce que v5 tire au sort), STR-152 (seuil de 154 morts), STR-179. **Aucune partie S1 lue.**
+
+**Fait 1, le code.** v5 reçoit `spec["_id"]` comme graine, et `specs()` remet `_id` à 1 à chaque appel d'`eval_big`. D2 et D2bis ont été joués en 54 paquets de 20 par bras : v5 n'a donc eu que 20 graines. La fusion réécrit `spec._id` de 1 à 1080, ce qui cache la répétition. Elle se voit dans `integrite.spec_id`.
+
+**Fait 2, ça compte.** Cette graine décide de la case d'apparition parmi les candidates et de l'emplacement des constructions. Effet de plan = variance réelle entre groupes de même graine, divisée par celle attendue si les parties étaient indépendantes (1 = aucun effet). Permutation, taux centrés par densité :
+
+| bras | parties | victoires | survie |
+|---|---|---|---|
+| v5, D2 | 1 080 | 1,56 (p = 0,034) | 1,45 (p = 0,061) |
+| v5, D2bis | 1 080 | 1,48 (p = 0,056) | 1,53 (p = 0,039) |
+| v5, les deux | 2 160 | 1,86 (p = 0,007) | 2,03 (p = 0,002) |
+| it5, D2bis (témoin, n'utilise pas cette graine) | 1 080 | 1,04 (p = 0,36) | 1,09 (p = 0,29) |
+
+**Fait 3, l'impact sur D2bis.** Écart it5 − v5 recalculé avec des erreurs types groupées par graine de v5 (20 groupes, Student à 19 degrés de liberté) :
+- Victoires : +3,98 pts, IC95 [−0,57 ; 8,54], p = 0,083. Un test exact par changement de signe des 20 groupes donne p = 0,091. Publié : [0,20 ; 7,75], p = 0,044.
+- Survie : −19,26 pts, IC95 [−23,24 ; −15,28]. Rien ne change.
+- La décision tient : v5 reste non battu, à cause de la survie. La phrase « it5 gagne un peu plus » doit devenir « peut-être un peu plus, non démontré ». Le § 1 du pré-enregistrement S1 la dit déjà « fragile ».
+- D2 : décision inchangée (survie d'it4 −23,15 pts). D1 compare deux élèves, donc n'est pas touché. `sel74`, `sel75` et `sel78` ont été joués d'un bloc, donc pas touchés non plus. E4, E5 et E6 : non vérifiés ici.
+
+**Pour S1, sans rien changer au plan gelé :**
+1. 72 tâches de 15 parties, donc 15 graines de v5, 18 fois chacune. Corrélation intra-graine tirée du fait 2 : ≈ 0,008 à 0,010. Effet de plan attendu ≈ 1,15, soit des erreurs types ≈ 7 % plus grandes. Ça ne justifie pas d'arrêter. Ajouter seulement, à titre descriptif après le verdict, les écarts groupés par `integrite.spec_id`.
+2. **Correction de STR-179 :** sa simulation prenait OPEN et v5 indépendants. Or sur une même graine, OPEN reçoit la même graine de v5 que le bras B et joue ses 300 premières décisions avec lui. Le début de partie doit donc être identique, y compris les morts avant la décision 300. L'appariement OPEN contre v5 peut aider, et STR-179 est alors un peu trop pessimiste pour cette comparaison. Contrôle gratuit après le verdict : toute partie du bras B finie à la décision 300 ou avant doit se retrouver à l'identique dans OPEN. Sinon, il y a un problème d'exécution.
+3. **Ce qu'OPEN doit réussir.** Dans D2bis, 61 des 357 morts d'it5 arrivent à la décision 300 ou avant, contre 13 des 149 morts de v5. Remplacer l'ouverture évite donc directement ≈ 48 morts sur 1 080. Il en faut 154 pour tenir « survie ≥ v5 − 5 pts » (STR-152). Les ≈ 106 autres doivent venir de l'empire plus grand laissé à it5. Si OPEN échoue, regarder d'abord les morts après 300.
+4. L'horizon est resté à 2 500 au gel. Compter à part les parties `horizon` de chaque bras au verdict (STR-098, STR-119).
+
+**Avant toute confirmation :** fusionner la PR #16, signer une nouvelle version, puis refaire l'identité MSI contre local. En paquets de 15 sur 1 080 parties, chaque graine de v5 reviendrait 72 fois : effet de plan ≈ 1,6, soit l'équivalent de ≈ 680 parties de v5 au lieu de 1 080.
+
+**Piège pour les rejeux :** pour rejouer une partie de v5 de D2 ou D2bis, prendre `integrite.spec_id` et non `spec._id` du fichier fusionné, avec `OFSI_TEACHER_SEED=game` une fois la PR fusionnée. Sinon on rejoue une autre partie. Ça concerne les premiers tests proposés sur des rejeux de v5.
+
+**Test reproductible :** `ofsi/rl2/test_teacher_seed.py` échoue sur `68f41861` (15 graines pour 270 parties) et passe sur `4ef3aa28` (270). **Méthode :** erreurs types groupées, avec la réserve habituelle quand il y a peu de groupes (Cameron et Miller, Journal of Human Resources 2015, https://econpapers.repec.org/RePEc:uwp:jhriss:v:50:y:2015:i:2:p:317-372).
+
+**Limites :** analyse faite après coup. Victoire et survie ne sont pas deux preuves indépendantes. 20 groupes, c'est peu : l'ampleur exacte (1,9 à 2,0) est incertaine, mais la répétition des graines, elle, est certaine. NorthAmerica Medium seulement. Aucune partie jouée.
