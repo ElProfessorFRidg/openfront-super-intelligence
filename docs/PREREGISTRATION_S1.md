@@ -1,4 +1,6 @@
-# Pré-enregistrement S1 — criblage de deux hybrides it5 + v5 (BROUILLON, gel avant toute partie du bloc 85 M)
+# Pré-enregistrement S1 — criblage de deux hybrides it5 + v5 (GELÉ le 22/12)
+
+Statut : **gelé le 2026-12-22 à 13:40 UTC, avant toute partie du bloc 85 M.** Toute modification ultérieure sera un amendement daté.
 
 Décision d'Aubin (22/12) : choix de l'expérience délégué, protocole habituel. Empreinte du `PLAN` (`ofsi/rl2/s1_verdict.py`) : **284db238f130f0a5a6cc6d8e17fafbb2241a6bf43bb36dbb3a3de1ec4f3ca095**.
 
@@ -17,7 +19,7 @@ Décision d'Aubin (22/12) : choix de l'expérience délégué, protocole habitue
 ## 3. Graines et exécution
 - **Bloc neuf bg85000001–270** (réservé `s1_criblage_hybrides`), NorthAmerica Medium, 135 × 20 bots puis 135 × 100 bots, horizon 2500, CPU.
 - **Les quatre bras sur le MSI** (coordinateur, CPU, priorité 60, au-dessus de la collecte), paquets de 15 graines : 18 paquets × 4 bras = 72 tâches (`ops/s1/s1_coord.py`). Version signée **dee251fbeed4** = 0fabd38ff740 + agents hybrides ; agent 3.4 inchangé (autorisation d'Aubin du 22/12 pour toute modification du MSI). Machine perdue : les quatre bras du paquet sont rejoués ensemble ailleurs, choix sur statuts seulement.
-- **Identité technique exigée avant le gel** (graines bg99990001-04, MSI contre pipeline local de D2bis) : A = it5, B = teacher5, `open5` toujours actif = teacher5, `guard5` jamais actif = it5. Une différence = pas de criblage. Fumée des deux candidats sur bg95500001-02 (100 bots) : absence d'erreur seulement.
+- **Identité technique exigée avant le gel** (graines bg99990001-04, MSI contre pipeline local de D2bis) : A = it5, B = teacher5, `open5` toujours actif = teacher5, `guard5` jamais actif = it5. **Résultat (13:35 UTC) : 8/8 identiques, 16 parties** (`reports/s1/identite/`). Fumée des deux candidats sur bg95500001-02 (100 bots) : absence d'erreur seulement ; vu à cette occasion : v5 y prend 55 à 61 % des décisions de GUARD. Les seuils ne sont pas retouchés ; GUARD est donc à moitié un script.
 - Aucune issue lue avant que les 1 080 parties soient complètes.
 
 ## 4. Décision (une seule analyse, estimations ponctuelles : c'est un criblage)
