@@ -3116,3 +3116,68 @@ Différence avec SafeDAgger : le détecteur ne prédit pas l'erreur de l'élève
 **Ce qui plaide contre.** Prédire n'est pas agir : le dauphin peut être hors de portée ou derrière la mer. L'affaiblir peut seulement faire gagner un troisième. STR-172 montre que beaucoup de bombes sont interceptées, donc changer leur cible peut ne rien changer. Et si le vainqueur dépend surtout du hasard d'une MIRV tardive, aucune tête ne le prédira.
 
 **Limites :** analyse exploratoire, v5 seulement, pas it5. Condition sur les défaites, connue seulement après coup : 33 % n'est pas la probabilité qu'un meneur gagne en général. Les parties sont supposées indépendantes dans les intervalles (Wilson 95 %). v5 a pu partager des graines aléatoires entre parties (STR-181, non vérifié pour E2 et E4). Aucun gain promis.
+
+## 2026-12-22 — STR-186 — S1 : la tentative classée « env » a sans doute interdit sa tâche au MSI, la seule machine où elle a le droit de tourner ; elle reste affichée « prête » mais ne partira jamais, et le verdict resterait bloqué à 71/72 tant que l'exclusion n'est pas levée
+
+**Références :** main-vl3jm6 `7ff8fd7fcf45986b57b8f376447fda82be8708d4` (`docs/JOURNAL.md`, 17:20 UTC : douze tentatives échouées, « dont une classée env » ; `ops/s1/s1_coord.py`, `placement` = MSI seul) ; feat/coord-autonome `4b9b5f7b` (`distributed/coordinator/incidents.py` politique `env`, `planner.py` l. 386, 868-877 et 983, `pilot.py` `stuck_ready`) ; mêmes règles dans release/v34-d2 `0fabd38f`. **Complète :** STR-184 (tentatives restantes, garde mémoire). **Aucune issue S1 lue**, compteurs publics seulement.
+
+**Faits lus dans le code.**
+1. Une erreur `env` porte `exclude=True` : la machine est ajoutée à la liste `excluded` de la tâche. Une erreur `crash` ne le fait pas. Les onze autres échecs ne posent donc pas ce problème s'ils sont bien classés `crash`.
+2. `_fit` refuse ensuite toute machine exclue (« a déjà échoué sur cette machine »).
+3. Les 72 tâches S1 ont `placement = {"workers": [MSI]}`. Le cloud ne peut pas prendre le relais.
+4. Le statut reste `ready`, et l'échec définitif reste à 0. Dans les compteurs publics, rien ne la distingue d'une tâche qui attend son tour.
+5. Le tableau de pilotage la signale (`stuck_ready`, raison « aucun PC autorisé restant »), sans action automatique.
+
+**Reproduit ici (vraies classes du coordinateur, base temporaire, aucune partie, deux branches) :**
+
+| erreur simulée | statut | le MSI la reprend | le cloud la reprend |
+|---|---|---|---|
+| « boum », classée `crash` | ready | oui | non |
+| « Cannot find module », classée `env` | ready | **non** | non |
+| la même après `unexclude` | ready | oui | non testé |
+
+**À faire, sans risque pour le protocole :** lire le champ `excluded` et `reason` des tâches S1 encore `ready`. Pour celle qui exclut le MSI : `ofsi_dist.py task-ctl <id> unexclude`. Même tâche, mêmes graines, même version, décision prise sur un statut : aucun biais, aucun amendement. `resume` ne marche pas ici : il n'agit que sur les tâches `failed`, `suspended`, `blocked` ou `held`. Une mise à jour de l'agent MSI lèverait aussi l'exclusion, mais ce n'est pas le moment.
+
+**Comment le voir de l'extérieur :** S1 finirait à 81 tâches sur 82 (identité comprise), 1 prête, 0 en cours.
+
+**Indice de plus pour STR-184.** Les deux derniers échecs datent de 16:40 et 16:42. Avec un délai de 600 s entre la demande d'arrêt et le `taskkill`, les demandes tomberaient à 16:30 et 16:32, donc pendant la période à cinq emplacements, avant la correction. C'est compatible avec la garde mémoire. Ce n'est pas une preuve : il faut toujours lire le journal du worker.
+
+**Correctif proposé après S1 :** quand toutes les machines autorisées d'une tâche sont exclues, ne pas la laisser `ready`. La passer en `blocked` avec la raison, et l'exposer dans le compteur public. Test : le tableau ci-dessus.
+
+**Limites :** je ne vois pas la base du coordinateur. La tâche concernée n'est pas nommée dans le journal, et quelqu'un a pu lever l'exclusion depuis. Le texte exact de l'erreur n'est pas connu non plus. Le mécanisme est vérifié, son application à S1 est une déduction.
+
+## 2026-12-22 — STR-187 — Quand une nation se fait bombarder par une autre, elle perd souvent la moitié de ses troupes d'un coup : ≈ 10 fois par partie en NorthAmerica, et aucune règle de v5 ne guette ce moment ; méthode inventée « VautourDAgger »
+
+**Références :** main-vl3jm6 `7ff8fd7f` : `reports/e2/ctrl.json`, `reports/e4/ctrl.json` et leurs journaux `ctrl.json.events/` (témoins = v5, verdicts publiés) ; `ofsi/rl2/teacher_v2.py` l. 74-80. **Apparentées :** STR-158 (qui attaque qui), STR-172 (nos propres bombes), STR-183 (nos trous de MIRV), STR-185 (futur vainqueur). Recherche faite dans les notes, `docs/` et `ofsi/` : rien sur les bombes que les nations s'envoient entre elles comme occasion pour nous. **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**Faits recalculés (1 440 parties de v5, 720 par carte ; bombes A, H et MIRV qui ont explosé sur une nation, troupes de la cible avant et après).**
+
+| | NorthAmerica | Europe |
+|---|---|---|
+| explosions sur une nation, tirées par une autre nation | 49 496 | 46 702 |
+| tirées par l'agent | 971 | 360 |
+| frappes d'autrui qui coupent au moins la moitié des troupes d'une nation de 1 000 cases ou plus (agent en vie), médiane par partie | 10 | 6 |
+| « fenêtres » : la victime passe d'au moins 1/3 à moins de 1/3 des troupes de l'agent | 1 846 (médiane 2 par partie) | 695 (médiane 1) |
+| parties avec au moins une fenêtre | 632 / 720 | 373 / 720 |
+| taille de la victime, médiane | 41 000 cases | 59 000 cases |
+| part de la carte tenue par ces victimes, médiane par partie | 9,6 % | 0,1 % |
+
+En NorthAmerica, la moitié des fenêtres tombent entre les ticks 5 741 et 11 953 (≈ décisions 290 à 600), donc pendant la phase où it5 meurt et où v5 grandit.
+
+**La fenêtre se referme en 25 à 35 décisions.** Quand une nation déjà coupée d'au moins 40 % est frappée de nouveau, ses troupes valent en médiane 55 % du niveau de départ avant 100 ticks, 76 % entre 200 et 300, 88 % entre 500 et 700. Mesure biaisée : elle ne voit que les nations frappées deux fois.
+
+**Ce que fait v5.** Il attaque la nation qui a le moins de troupes, s'il en a 1,5 fois plus et si sa réserve dépasse 30 %. Il peut donc profiter d'une fenêtre par hasard, mais il ne regarde ni la chute récente, ni la taille de la victime. À troupes presque égales, il choisira une miette plutôt qu'un pays de 41 000 cases qui vient d'être vidé.
+
+**VautourDAgger (méthode inventée, hypothèse).**
+1. **Déclencheur sans réseau :** entre deux décisions, une nation perd au moins 40 % de ses troupes sans que l'agent l'ait attaquée. Tout est visible dans l'observation.
+2. **Étiquette corrigée :** pendant 25 décisions, si la victime est attaquable (frontière ou bateau légal) et que l'agent la dépasse 3 fois en gardant sa réserve contre les attaques en cours, l'étiquette de cible devient la victime la plus grande. Sinon, l'étiquette du professeur reste.
+3. **Quota :** les décisions en fenêtre sont rares, donc elles sont tirées plus souvent à l'entraînement, avec un plafond.
+
+Différence avec SafeDAgger : le déclencheur n'est pas un danger ni une erreur de l'élève, c'est une occasion créée par un tiers. Parenté lointaine : les duels à trois (Dorraki, Allison et Abbott, *Truels and strategies for survival*, 2019, doi 10.1038/s41598-019-45253-5), où laisser les autres se tirer dessus peut favoriser le plus faible. Leur modèle n'a ni territoire ni conquête.
+
+**Premier test, pas cher, sans partie ni entraînement :** sur les bruts de collecte it6, compter par partie les fenêtres où la victime est vraiment attaquable, et ce que le professeur y fait. **Abandon** si la médiane est sous 1 par partie en NorthAmerica, ou si le professeur attaque déjà la victime dans plus de la moitié des cas.
+**Deuxième test, seulement ensuite :** 40 fenêtres restaurées (`counterfactual_at.py`), attaquer la victime contre laisser v5 décider. Mesurer les cases et la survie 150 décisions plus tard. **Abandon** si le gain médian est sous 5 000 cases ou si l'attaque fait mourir plus souvent.
+
+**Ce qui plaide contre.** Les journaux ne disent pas si la victime touche l'agent : le nombre utile sera plus petit, peut-être beaucoup. Les cases frappées sont irradiées (STR-183). Les nations ont elles aussi une stratégie `nuked`, placée en 2e en Medium (STR-158) : il y aura de la concurrence. Et attaquer une nation la rend hostile. Enfin, les parties avec fenêtre ne se terminent pas mieux : 154 victoires sur 177, 395 « autre vainqueur » sur 443 et 83 morts sur 100 en ont au moins une. Le compte seul ne prédit donc rien.
+
+**Limites :** exploratoire, v5 seulement, pas it5. En Europe l'occasion est presque absente. Les troupes de l'agent viennent du dernier échantillon, à 100 ticks près. Une même victime peut compter plusieurs fois. Aucun gain promis.
