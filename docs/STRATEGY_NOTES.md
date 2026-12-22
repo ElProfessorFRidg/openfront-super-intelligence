@@ -3181,3 +3181,40 @@ Différence avec SafeDAgger : le déclencheur n'est pas un danger ni une erreur 
 **Ce qui plaide contre.** Les journaux ne disent pas si la victime touche l'agent : le nombre utile sera plus petit, peut-être beaucoup. Les cases frappées sont irradiées (STR-183). Les nations ont elles aussi une stratégie `nuked`, placée en 2e en Medium (STR-158) : il y aura de la concurrence. Et attaquer une nation la rend hostile. Enfin, les parties avec fenêtre ne se terminent pas mieux : 154 victoires sur 177, 395 « autre vainqueur » sur 443 et 83 morts sur 100 en ont au moins une. Le compte seul ne prédit donc rien.
 
 **Limites :** exploratoire, v5 seulement, pas it5. En Europe l'occasion est presque absente. Les troupes de l'agent viennent du dernier échantillon, à 100 ticks près. Une même victime peut compter plusieurs fois. Aucun gain promis.
+
+## 2026-12-22 — STR-188 — Traîtres : deux idées naturelles à ne pas coder ; it5 rompt 1 411 alliances dans D2bis mais seulement 17 de ses 357 morts sont dans une partie avec rupture, et une nation traître attaquable n'apparaît que ≈ 2,5 décisions par partie en Medium sur petites cartes ; méthode inventée « TraîtreDAgger », presque abandonnée par son propre premier test
+
+**Références :** main-vl3jm6 `7ff8fd7f` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json`, `reports/e6/complet.json`, `reports/e6/sans_rupture.json`, `reports/e6/verdict.json` (champs `ledger` et `end`, verdicts publiés) ; `data/demos_v3` et `data/demos_v4` (284 parties de professeur) ; `ofsi/rl2/teacher_e2.py` (`_pression_rupture`) ; `ofsi/rl2/space.py` l. 104 ; `docs/ACADEMIE_PROFESSEURS.md` E9. **Apparentées :** STR-158 (stratégie `traitor` des nations), STR-168 (alliances jamais prolongées), STR-187 (fenêtres de bombe). **Aucune donnée S1 lue.** Aucune partie jouée.
+
+**La règle.** Rompre une alliance rend traître pendant 300 ticks (≈ 15 décisions), avec une défense × 0,5 (E9). Le drapeau `traitor` de chaque joueur est dans l'entrée du réseau. Aucun fichier `teacher_*.py` ne le lit.
+
+**Idée 1 : « it5 meurt parce qu'il trahit ». Les données disent non.** v5 ne rompt jamais (0 en 1 080 parties). it5 a appris à rompre chez `sam_pression`, qui le fait quand tous ses voisins sont alliés et qu'il a au moins 60 % de ses troupes.
+
+| fin de partie (champ `end`) | it5, D2bis : parties | avec au moins une rupture | ruptures | `complet`, E6 : parties | avec rupture | ruptures |
+|---|---|---|---|---|---|---|
+| victoire | 339 | 291 | 860 | 405 | 367 | 1 138 |
+| autre vainqueur | 384 | 200 | 529 | 520 | 295 | 745 |
+| mort | 357 | 17 | 22 | 155 | 18 | 31 |
+
+Même si les 17 morts venaient toutes d'une rupture, ça ferait 5 % des morts. E6 l'avait déjà testé chez le professeur en retirant la règle : survie +0,46 pt [−0,55 ; 1,49], victoires 0,0 pt [−2,69 ; 2,69]. La rupture n'explique donc pas l'écart de survie de 19 pts avec v5. À l'inverse, « rompre fait gagner » serait faux aussi : la règle ne se déclenche que chez un joueur déjà fort, d'où les 291 victoires sur 339.
+
+**Idée 2 : taper une nation pendant qu'elle est traître (« TraîtreDAgger », méthode inventée, hypothèse).** Déclencheur exact lu dans l'observation : voisin traître, attaquable, avec au plus 1/1,22 de mes troupes. L'étiquette de cible devient ce voisin tant que dure le statut. Critère d'abandon choisi comme pour STR-187 : moins d'une fenêtre attaquable par partie, ou professeur qui attaque déjà dans plus de la moitié.
+
+Premier test fait sur les démonstrations existantes :
+
+| | demos_v3 | demos_v4 |
+|---|---|---|
+| parties | 148 | 136 |
+| fenêtres de traître (toutes des nations) | 242 | 196 |
+| durée médiane | 15 décisions | 15 décisions |
+| voisin et attaquable | 90 | 70 |
+| en plus assez faible (1,22 fois) | 59 | 42 |
+| le professeur l'attaque déjà pendant la fenêtre | 34 | 21 |
+
+Par difficulté, décisions avec une cible de ce type : Easy 235 en 90 parties, Medium 186 en 74, Hard 22 en 84, Impossible 0 en 36. Soit ≈ 2,5 décisions par partie en Medium, et le professeur attaque déjà un traître dans 41 décisions. Les deux critères d'abandon sont atteints : 101 fenêtres utiles en 284 parties (0,36 par partie), et 55 sur 101 déjà attaquées, sans que le professeur regarde le drapeau. **Conclusion : pas de code ni d'entraînement pour ça sur petites cartes.**
+
+**Ce qui reste ouvert, et le seul test qui vaille.** Ces démonstrations viennent de petites cartes avec 6 à 14 bots. En NorthAmerica il y a bien plus de nations et d'alliances (STR-168 : 44 alliés en médiane à la décision 145), donc peut-être plus de traîtres. Refaire le même comptage sur les données it6 déjà collectées : quelques minutes de lecture, aucune partie. **Abandon définitif** sous 1 fenêtre utile par partie. Au-dessus, comparer sur 40 fenêtres restaurées (`counterfactual_at.py`) attaquer le traître ou laisser le professeur décider.
+
+**Deux conséquences utiles tout de suite.** (1) Le garde-fou de survie d'après S1 n'a pas besoin d'interdire `ALLY_BREAK`. (2) Une règle « le plus faible voisin d'abord » attrape déjà la moitié des traîtres par hasard : tout nouveau déclencheur de cible devrait publier ce chiffre avant d'être codé.
+
+**Limites :** exploratoire. Le `ledger` ne date pas les ruptures : on ne sait pas si une mort a suivi la rupture de près, seulement qu'elles sont dans la même partie, d'où un plafond et pas une cause. Démonstrations de professeurs v2 et variantes, pas d'it5. Seuls 24 joueurs sont listés par décision. Une fenêtre est reconstituée d'une décision à l'autre par la taille du joueur, donc quelques-unes peuvent être coupées en deux. La valeur du bonus de vitesse contre un traître n'a pas été relue dans le moteur (dépôt amont non accessible pendant ce contrôle). Aucun gain promis.
