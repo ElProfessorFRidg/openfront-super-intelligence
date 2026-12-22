@@ -67,7 +67,10 @@ def _experiment(app, e, now, names=False):
         from . import ext_continuous
         camp = ext_continuous.units(app, eid)
     except Exception: camp = None
-    if camp and camp["unit"] == unit: done, total, committed = camp["done"], camp["total"], camp["committed"]
+    if camp and camp["unit"] == unit:
+        # `total` = plafond de la campagne, SAUF si l'experience contient deja plus (taches soumises par un autre outil, ex. le cron keepbusy avec un plafond plus haut) :
+        # jamais « fait > total » (constate en production le 22/12 : 1 310 000 / 300 000 decisions)
+        done, committed = camp["done"], camp["committed"]; total = max(camp["total"], committed)
     else:
         done = sum(q(t) for t in rows if t["status"] == "succeeded"); total = sum(q(t) for t in live_rows); committed = total
     running_ids = [t["id"] for t in rows if t["status"] in RUN]

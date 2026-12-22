@@ -142,6 +142,21 @@ class NoLeak(Base):
         self.assertEqual(privacy.outcome_scan({"run": {"end": 1797904952000, "rank": 3}}), [], "echeance numerique : pas une issue")
         self.assertTrue(privacy.outcome_scan({"win": True}) and privacy.outcome_scan({"vivants_fin": 4}) and privacy.outcome_scan({"survit": 0}), "les vrais champs d'issue restent detectes meme numeriques")
 
+    def test_progress_never_exceeds_total_when_another_tool_submits_beyond_the_cap(self):
+        """Constate en production : la campagne a un plafond de 300 000 mais le cron keepbusy a continue a soumettre (147 taches) -> le widget affichait 1 310 000 / 300 000."""
+        from distributed.coordinator import ext_continuous as EC
+        camp = pathlib.Path(tempfile.mkdtemp(prefix="ofsi_tel_camp_")); old_dir = EC.DIR; EC.DIR = camp
+        try:
+            sp = {"schema": "ofsi-campagne-continue/1", "id": "camp_x", "version": 1, "enabled": True, "title": "t", "experiment": {"id": "camp_x", "priority": 5},
+                  "recipe": {"id": "camp_x_s{seed}", "kind": "script", "params": {"script": "ofsi/rl2/collect_v2.py", "args": ["--decisions", "10", "--seed", "{seed}"]}}, "seeds": {"start": 1, "step": 1}, "per_task": 10, "unit": "decisions", "cap": 20}
+            (camp / "camp_x.json").write_text(json.dumps(sp))
+            self.p.submit({"experiment": {"id": "camp_x"}, "tasks": [{"id": f"camp_x_s{i}", "kind": "script", "params": {"script": "ofsi/rl2/collect_v2.py", "args": ["--decisions", "10", "--seed", str(i)]}} for i in range(1, 7)]})   # 6 taches = 60 > plafond 20
+            for _ in range(5): self.run_one(self.w1)
+            ex = TEL.snapshots(self.app)["experiments"][0]; pr = ex["progress"]
+            self.assertEqual((pr["unit"], pr["done"], pr["committed"]), ("decisions", 50, 60)); self.assertGreaterEqual(pr["total"], pr["done"]); self.assertEqual(pr["total"], 60)
+            w = TEL.widget_payload(self.app); self.assertLessEqual(w["run"]["done"], w["run"]["total"]); self.assertEqual(TEL.widget_violations(w), [])
+        finally: EC.DIR = old_dir; shutil.rmtree(camp, ignore_errors=True)
+
     def test_widget_whitelist_rejects_unknown_fields_and_outcomes(self):
         self.tasks("e", 1); o = TEL.widget_payload(self.app); self.assertEqual(TEL.widget_violations(o), [])
         for mut in (lambda d: d.update(wins=3), lambda d: d["tasks"].update(wins=1), lambda d: d.update(now="C:\\secret\\path"), lambda d: d["experiments"][0].update(machine="MSI"), lambda d: d.update(state="win")):

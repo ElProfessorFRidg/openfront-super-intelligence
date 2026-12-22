@@ -46,6 +46,8 @@ Les alertes créent un événement d'attention (page Interventions).
 - `GET /api/v1/x/continuous` (état), `POST /api/v1/x/continuous/<id>/enable|disable`.
 - Équivalence vérifiée : `test_continuous.Equivalence` compare la ligne stockée à la tâche `dagger_it6_s749` réellement exécutée en production. `dagger_it6.json` est la recette it6 qui tournait (elle n'était pas versionnée).
 
+**⚠ Avant d'arrêter `keepbusy` : fixer le plafond.** Constat du 22/12 (production) : les 147 tâches `dagger_it6` ont toutes le placement de keepbusy (`workers`), aucune celui de la campagne (`allow`) ; keepbusy a continué bien au-delà de 300 000 décisions (1 470 000 engagées, graines 746–892) : son plafond a été relevé dans le conteneur de dev, pas celui de `dagger_it6.json`. La campagne est donc arrêtée au plafond (`stopped: cap`, événement `campaign_cap_reached`) et **n'alimenterait plus la file si keepbusy s'arrêtait** : les machines resteraient sans tâche. Il faut d'abord mettre `cap` au plafond voulu dans `distributed/campaigns/dagger_it6.json` (puis redéployer), ensuite seulement arrêter keepbusy.
+
 **Supprimer le cron externe** (à faire par Aubin APRÈS déploiement et vérification) : créer `/home/user/ofsi-worker/keepbusy/STOP_KEEPBUSY`, retirer la tâche cron de `ops/keepbusy/keepbusy.sh`. Tant que les deux tournent, les graines sont partagées sans doublon (la campagne lit les tâches existantes) mais keepbusy peut soumettre en plus : ne pas laisser les deux.
 
 ## 4. Télémétrie publiée
