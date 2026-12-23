@@ -2418,3 +2418,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Collecte it6 téléchargée : 197 tâches, 2,14 Go, SHA-256 vérifiés. Recette écrite avant lancement (`docs/PREREGISTRATION_IT6.md`) ; l'heure de coupure des données y a été corrigée juste après le lancement (03:15 et non 03:45), sans autre changement.
 - **03:25 UTC — entraînement it6 lancé** sur le cloud : 2 613 841 décisions (it5 : 313 273), 5 539 épisodes d'entraînement et 291 de validation, mémoire 5,3 Go. La collecte cloud continue en priorité basse.
 - **05:03 UTC — entraînement it6 débloqué** : 9 s par pas avec la collecte en parallèle, contre 1,6 s quand elle est en pause. `nice 19` ne servait à rien, car le noyau partage le processeur entre sessions (`sched_autogroup`). Priorité du groupe abaissée : 74 pas en 120 s, collecte toujours active. `ops/cloud_priorite.sh` maintient ce réglage. Entraînement non interrompu, recette inchangée. Environ 1 h de calcul perdue avant le diagnostic.
+
+## 23/12, 12:27 UTC : MSI mis en veille prolongée à la demande d'Aubin
+- Commande `shutdown /h` envoyée par la console à distance. C1 est en pause à 119/144 ; les 4 tâches en cours sont revenues dans la file. Aucune issue lue, protocole C1 inchangé.
+- La collecte et l'entraînement it6 continuent sur le cloud. C1 reprend au réveil du PC.
