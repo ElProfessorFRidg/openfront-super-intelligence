@@ -3684,3 +3684,54 @@ Seuils proposés, à fixer avant de lire. Rien à changer dans C1 ni dans l'entr
 **Limites :** 6 graines seulement pour les rejeux, choisies pour un diagnostic, et it3 au lieu d'it5. Une seule carte. L'identité des voisins alliés n'est pas dans les rejeux. Aucun gain promis.
 
 **Précision sur le titre de STR-201 (ajoutée juste après publication) :** « dans les 24 rejeux » est trop large. Entre les décisions 25 et 175, le blocage figé cumule au moins 55 décisions dans 20 rejeux sur 24, et seulement 10 à 25 dans les 4 autres (it3 sur la case de v5 en bg78000096, 114 et 146 ; v5 sur sa case en bg78000096). Ces quatre-là grandissent tôt et calent plus tard. Les tableaux et les tests proposés ne changent pas.
+
+## 2026-12-23 — STR-202 — it6, à lire avant d'écrire son éval : une « porte de survie » de 240 parties d'it6 seul (≈ 2 h de MSI) peut éviter une éval complète de ≈ 18 h ; it5 l'aurait ratée, et un élève à 5 points de v5 la passe 96 fois sur 100
+
+**Références :** main-vl3jm6 `14885518` : `benchmarks/d2_v5_n1080.json`, `d2bis_v5_n1080.json`, `d2bis_it5_n1080.json`, `reports/s1/bruts/s1_A_*.json` et `s1_B_*.json` (champs `end`, `survit`, `steps`), `docs/PREREGISTRATION_IT6.md`, `docs/PREREGISTRATION_C1.md`. Tous ces résultats sont levés de l'aveugle. **Apparentées :** STR-179 (références publiées réutilisables, appariement sans effet), STR-197 (mesurer l'oubli sur d'autres cartes), STR-200 (moyenne de checkpoints). **Ce qui est nouveau :** un arrêt pour échec, à un seul bras et avec un seuil chiffré, placé avant l'éval d'it6. STR-179 ajoutait les anciennes parties à une comparaison ; ici on ne rejoue ni v5 ni it5 à cette étape. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Pourquoi maintenant.** `PREREGISTRATION_IT6.md` dit que l'éval aura son propre gel. it6 et C1 devraient finir à quelques heures d'écart (estimation). Une éval comme C1, c'est 144 tâches de 15 parties : ≈ 18 h à 8 tâches par heure. Et la survie a fait échouer it4 et it5 contre v5.
+
+**Fait 1, la survie est stable d'un bloc à l'autre (NorthAmerica Medium, moitié 20 bots, moitié 100).**
+
+| joueur | bloc | survie |
+|---|---|---|
+| v5 | D2 | 922 / 1 080 (85,4 %) |
+| v5 | D2bis | 930 / 1 080 (86,1 %) |
+| v5 | S1 | 237 / 270 (87,8 %) |
+| it5 | D2bis | 722 / 1 080 (66,9 %) |
+| it5 | S1 | 176 / 270 (65,2 %) |
+
+Khi-deux sur les trois blocs de v5 : p = 0,59. Fisher sur les deux blocs d'it5 : p = 0,61. v5 regroupé : 2 089 / 2 430, soit 86,0 %. Ces tests supposent des parties indépendantes, ce qui n'est pas tout à fait vrai pour v5 (STR-181).
+
+**La porte.** 240 parties d'it6 seul, sur des graines neuves, 120 à 20 bots et 120 à 100 bots. **Si 183 survies ou moins (76,2 %), on s'arrête : pas d'éval complète d'it6 seul.** Le seuil est le plus grand qui arrête au plus 5 fois sur 100 un élève dont la vraie survie est 81 %, soit v5 − 5 points, la limite de S1.
+
+| vraie survie d'it6 | chance d'être arrêté (binomiale exacte) |
+|---|---|
+| 66,5 % (comme it5) | plus de 99 % |
+| 70 % | 99 % |
+| 75 % | 70 % |
+| 78 % | 28 % |
+| 81 % (v5 − 5 pts) | 4 % |
+| 86 % (comme v5) | moins de 0,1 % |
+
+Avec un écart-type de 1,5 point entre blocs (simulation), l'arrêt à tort à 81 % monte à 6 %, et l'arrêt à 70 % reste à 98 %.
+
+**Le coût d'un arrêt à tort est petit.** Avec 1 080 parties par bras, un élève à 78 % aurait une survie « significativement pire » que v5 presque à coup sûr (≈ 99,8 %, approximation normale), et un élève à 81 % 88 fois sur 100. La règle de C1 dirait donc « v5 non battu » dans les deux cas.
+
+**Ce que la porte ne dit pas.**
+- La passer ne prouve rien. C'est un tri, pas un verdict.
+- Un arrêt ne veut pas dire qu'it6 est inutile. it5 meurt trop seul, mais il gagne souvent quand il survit, et OPEN s'en sert. Après un arrêt, la question devient « it6 à la place d'it5 dans OPEN », avec son propre plan, à décider après le verdict C1.
+- Elle ne voit pas l'oubli hors NorthAmerica (STR-197).
+
+**À écrire dans le gel, avant la première partie :**
+1. Même version de jeu signée, même adaptateur, même réglage d'apparition que pour it5 dans S1. Sinon la référence publiée ne vaut plus, et il faut rejouer v5.
+2. Les 240 graines de la porte ne servent pas au test final.
+3. Publier aussi les victoires et les quatre issues de la porte, sans en tirer de décision.
+4. Horizon ≥ 6 000 (consigne d'Aubin). Les références sont à 2 500, mais aucune de leurs parties n'est coupée et la plus longue fait 1 697 décisions, donc elles restent comparables. Compter `horizon` à part.
+5. Lire la porte une seule fois, les 240 parties finies. Regarder en route et s'arrêter quand ça arrange fausserait le seuil.
+
+**Parenté.** C'est le premier étage du plan en deux étapes de Simon, utilisé en cancérologie : quelques patients, un seul bras, un taux de référence fixé d'avance, et on s'arrête si le traitement paraît inefficace (présenté dans https://pmc.ncbi.nlm.nih.gov/articles/PMC6611508/). Différence : le second étage est ici une vraie comparaison à deux bras, pas la suite du même bras.
+
+**Critère :** la porte est utile si elle arrête un it6 trop fragile. **Abandon de l'idée** si v5 doit être rejoué de toute façon (version changée), car l'économie fond, ou si l'éval d'it6 est déjà gelée autrement.
+
+**Limites :** une seule carte et une seule difficulté. Trois blocs seulement pour juger la stabilité. Débit du MSI lu à 05:04 UTC, pas depuis. Aucun gain promis sur le niveau de l'IA : on gagne du temps de calcul.
