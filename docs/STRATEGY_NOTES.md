@@ -4230,3 +4230,46 @@ Parenté : Tang et al., « A Deep Value-network Based Approach for Multi-Driver 
 **Correctif du registre (mineur, pas de PR) :** compter les bateaux avec `moteur_trans.envoyes`, déjà disponible quand `OFSI_NAVAL_TRACK=1`. À faire après C1.
 
 **Limites :** 6 graines seulement, choisies pour un diagnostic, et 4 bras par graine : ce ne sont pas 24 parties indépendantes. it3 et v5, pas it5. Distance à vol d'oiseau, la vraie route est plus longue. « Jamais partis » = ordres moins envois du moteur, donc un compte par partie, pas ordre par ordre. Je n'ai pas mesuré combien de cases rapporte chaque débarquement : une grande terre lointaine et vide peut valoir 80 décisions d'attente. v5 ne lance un bateau que quand son expansion cale et au plus toutes les 5 décisions, donc une place libérée ne sert pas toujours. Rien ne relie ici les places prises aux défaites. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-215 — Le réservoir déborde : avant la décision 300, l'agent est souvent plein, sans menace, et ses troupes ne repoussent presque plus ; dans l'ouverture c'est la case de départ qui décide, pas l'agent (12 comparaisons sur 12) ; sa seule sortie est alors le bateau, chargé à 0,7 % du stock ; méthode inventée « TropPleinDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `reports/diag_northamerica/replay/suivi_*.json` (`troupes`, `max_troupes`, `inc_n`, un point toutes les 5 décisions) et `trace_*.jsonl` (`types_disponibles`, `intent`), 24 rejeux it3 / v5, 6 graines ; formule de repousse dans `docs/MECHANICS_MATRIX.md` § 5 et en tête de `ofsi/rl2/teacher_v5.py` ; `NEUTRAL_SAT = 8500` au même endroit. **Apparentées :** STR-201 (cage d'alliances : elle explique le blocage, ici j'en mesure le prix et je cherche une sortie), STR-164 (case d'apparition), STR-169 (armée au garage en fin de partie), STR-183 (plafond de 8 500 sur les retombées), STR-214 (places de bateau). Rejeux déjà publiés, analyse exploratoire. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**La règle du moteur.** Les troupes repoussent de (10 + T^0,73 / 4) × (1 − T / max) par tick. C'est au plus haut vers 42 % du maximum, et zéro à 100 %. J'appelle « rendement » la repousse obtenue divisée par la meilleure possible avec le même maximum.
+
+**1. Le rendement, par case de départ.** Décisions 5 à 100, même graine sur chaque ligne :
+
+| graine | case de v5 : v5 | case de v5 : it3 | case d'it3 : v5 | case d'it3 : it3 |
+|---|---|---|---|---|
+| bg78000095 | 0,43 | 0,69 | 0,26 | 0,30 |
+| bg78000096 | 0,86 | 0,89 | 0,43 | 0,58 |
+| bg78000114 | 0,90 | 0,92 | 0,49 | 0,53 |
+| bg78000137 | 0,64 | 0,67 | 0,37 | 0,42 |
+| bg78000146 | 0,87 | 0,96 | 0,32 | 0,44 |
+| bg78000153 | 0,94 | 0,89 | 0,33 | 0,35 |
+
+La case de v5 fait mieux 12 fois sur 12, soit 6 graines sur 6 (test des signes, p = 0,03). À case égale, it3 fait aussi bien ou mieux que v5 11 fois sur 12. Donc ce retard d'ouverture n'est pas une erreur de l'élève dans la suite du jeu : il vient de l'endroit où il apparaît. Ça va dans le sens de STR-164, avec une mesure directe. Entre 100 et 300, l'avantage de la case disparaît : ≈ 0,62 à 0,68 pour les quatre bras.
+
+**2. À quoi ressemble un agent plein.** Avant la décision 300, 520 points sur 1 414 (37 %) sont à plus de 80 % du maximum sans aucune attaque entrante. Dans ces 520 points :
+- un voisin est attaquable 22 fois seulement (4 %) ;
+- sinon, le bateau est possible 119 fois et aucun des deux ne l'est 379 fois (sans doute les places prises de STR-214, non vérifié point par point) ;
+- quand un bateau part dans les 5 décisions, il emporte 8 500 troupes en médiane, soit **0,7 % du stock**. 3 % des 134 bateaux dépassent 10 %.
+
+**3. Ce que coûterait une grosse charge.** Dans ces mêmes points, envoyer 30 % du maximum se rembourse en ≈ 17 décisions en médiane (calcul avec la formule, même maximum, pertes comptées à 100 %, retour arrêté à 97 % du maximum). Un trajet de 700 cases ou plus en dure 82 en médiane (STR-214). Le stock serait donc refait bien avant l'arrivée.
+
+**Pourquoi l'agent ne le fait pas.** v5 règle sa charge sur ce qui suffit pour prendre la côte, max(8 500 ; 1,67 × défenseur). La quantité qu'il a en trop n'entre pas dans le calcul. L'élève recopie.
+
+**TropPleinDAgger (méthode inventée, hypothèse).** Le prix d'une troupe dépend du niveau du réservoir.
+1. *Prix :* pour chaque envoi possible, temps de remboursement = décisions pour revenir au stock actuel. Presque nul près de 100 %, élevé sous 42 %.
+2. *Étiquette :* si stock > 80 %, aucune attaque entrante et aucun voisin attaquable, l'étiquette de charge du bateau monte à la plus grande charge remboursée en moins de 20 décisions, sans descendre sous 50 % du maximum. Le reste de l'étiquette ne bouge pas.
+3. *Poids :* chaque décision compte selon la repousse perdue à cet instant. L'élève apprend surtout là où attendre coûte.
+
+Différence avec EscaleDAgger (STR-214) : là-bas on choisit OÙ aller, ici COMBIEN emporter. Différence avec PorteDAgger (STR-201) : lui évite la cage, ici on s'en sert mieux une fois dedans.
+
+Parenté : Tutuncuoglu et Yener, « Optimum Transmission Policies for Battery Limited Energy Harvesting Nodes » (https://arxiv.org/pdf/1010.6280). Un émetteur à petite batterie rechargée de l'extérieur a intérêt à ne pas la laisser déborder. Différence importante : leur recharge ne dépend pas du niveau, la nôtre si. C'est de la radio, pas une preuve ici.
+
+**Premier test, sans entraînement :** 30 états pleins et enfermés, rejoués depuis le même état, bateau du professeur contre même bateau à charge haute. Mesurer les cases 100 décisions plus tard, et les morts à part. **Abandon** si le gain médian de cases est sous 5 %, ou si la charge haute ajoute 2 morts ou plus. Avant ça, dix minutes de lecture : le moteur limite-t-il la charge d'un transport ? Si oui, l'idée tombe.
+
+**À faire aussi, gratuit :** publier ce rendement d'ouverture avec chaque éval (il suffit de garder `troupes` et `max_troupes` toutes les 25 décisions, à côté de `tuiles_hist`). Il dirait vite si it6 choisit mieux sa case. Pas dans C1, dont le format est gelé.
+
+**Limites :** 6 graines choisies pour un diagnostic, it3 et non it5. Les points d'une même partie se suivent, ce ne sont pas 520 cas indépendants. Un rendement bas peut être la conséquence d'un mauvais coin, pas la cause du retard. Un stock plein sert aussi à dissuader : le vider peut attirer une attaque, d'où le plancher à 50 %. 8 500 troupes suffisent peut-être sur une terre neutre, et le surplus reviendrait alors sans rien rapporter. Seuils (80 %, 50 %, 20 décisions) proposés, pas réglés. Aucun lien mesuré ici avec les victoires. Aucun gain promis. Rien à changer dans C1 ni dans it6.
