@@ -3974,3 +3974,50 @@ Différence avec MiroirDAgger : là-bas on rejoue et on ajoute une entrée, ici 
 **À garder en tête.** Ce codage par la place est fragile : changer le tri dans `state2.mts` changerait en silence ce que voient tous les réseaux existants. À écrire en commentaire à côté de `prio`, et à ne pas toucher tant qu'on compare des checkpoints. Autre conséquence : pour réordonner les joueurs en augmentation de données, il faudrait d'abord ajouter l'entrée explicite.
 
 **Limites :** `fin_trace` ne compte pas les attaques en retraite, alors que le tri les compte : le cas simple est un peu surestimé. Il compte aussi les ordres contre du neutre comme sortants, ce qui joue dans l'autre sens. Un attaquant arrivé par bateau sans frontière commune n'est pas à la place 1, et le décodeur doit s'abstenir. Traces d'e08, pas d'it5. Vérifier qu'un joueur humain voit bien le nom de l'attaquant (déjà demandé par STR-173). Seuils proposés, à fixer avant de lire. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-209 — v5 finit « gros second » dans 3 parties sur 10, OPEN dans 1 sur 10 depuis exactement le même état ; dire qui est le meilleur dépend donc du prix qu'on donne à une défaite en vie : OPEN passe devant v5 si elle vaut moins de ≈ 0,54 victoire ; à lire AVANT le verdict C1 ; méthode inventée « SecondDAgger »
+
+**Références :** main-vl3jm6 `f9840efb` : `reports/s1/bruts/` (72 fichiers), `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/e6/complet.json` (champs `end`, `win`, `survit`, `part_territoire`, `rang`, `tuiles_hist`), `docs/PREREGISTRATION_C1.md` § 3, `ofsi/rl2/vecenv2.py` l. 9 et 59, `perf/run_bc_it6.sh`. **Apparentées :** STR-099 (séparer les issues), STR-138, STR-162 (duel), STR-182 (une mort et un autre vainqueur sont deux défaites), STR-193 (fourche exacte). **Ce qui est nouveau :** le compte des gros seconds dans la fourche S1, et le prix à partir duquel le classement s'inverse. Analyse exploratoire, faite après les verdicts. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Comment on perd en restant en vie.** « Gros second » = vivant, battu par un autre, avec au moins 25 % des terres à la fin.
+
+| NorthAmerica Medium | victoire | gros second | vivant, 2 à 25 % | vivant, moins de 2 % | mort |
+|---|---|---|---|---|---|
+| S1, v5 (270) | 79 | 87 | 63 | 8 | 33 |
+| S1, OPEN (270) | 104 | 25 | 75 | 12 | 54 |
+| D2bis, v5 (1 080) | 296 | 314 | 271 | 49 | 150 |
+| D2bis, it5 (1 080) | 339 | 100 | 221 | 62 | 358 |
+| D2, v5 (1 080) | 299 | 324 | 254 | 45 | 158 |
+| D2, it4 (1 080) | 258 | 122 | 220 | 72 | 408 |
+
+La colonne « mort » compte aussi 2 apparitions ratées pour it4, et une partie par bras dans D2bis où le joueur n'est plus en vie quand un autre gagne (`loss_winner_other` avec `survit` faux). Aucune partie coupée par l'horizon. Deux idées tombent :
+- « La survie de v5 est gonflée par des empires en miettes » : non, 8 cas sur 237 survies dans S1.
+- « La survie de v5, c'est de la solidité utile » : pas seulement. Une grosse part, ce sont des parties où il est grand, second, et battu.
+
+**2. Même état de départ, deux fins.** OPEN et v5 ont le même passé jusqu'à la décision 300 (270 graines sur 270, déjà vu dans STR-193). Sur les 87 graines où v5 finit gros second, OPEN gagne 34 fois, meurt 16 fois et finit gros second 11 fois. Mais sur les 183 autres il gagne au même rythme (70 fois, 38 % contre 39 %). Donc ces 87 parties ne sont pas des parties spéciales qu'OPEN « récupère ». C'est la façon de jouer de v5 après 300 qui fabrique des gros seconds. Écart : −23 points (14 paires contre 76).
+
+**3. Le prix qui inverse le classement.** On compte 1 pour une victoire, 0 pour une mort, et `a` pour une défaite en vie. `a` = 0 : seule la victoire compte. `a` = 1 : c'est la survie du verdict.
+
+| contre v5 | victoires | défaites en vie | passe devant v5 si `a` est sous | IC95 (graines de v5 groupées) |
+|---|---|---|---|---|
+| OPEN (S1, 270) | +25 | −46 | 0,54 | 0,32 à 0,82 |
+| GUARD (S1, 270) | +24 | −55 | 0,44 | 0,18 à 0,68 |
+| it5 (D2bis, 1 080) | +43 | −251 | 0,17 | 0,01 à 0,31 |
+| it4 (D2, 1 080) | −41 | −209 | jamais | — |
+
+**4. Le projet utilise deux prix à la fois.** La récompense de jeu dans `vecenv2.py` donne −1 à la mort ET à la défaite en vie (hors bonus de forme), donc `a` = 0 à la fin de partie. La règle des verdicts refuse un élève dont la survie est significativement pire, même s'il gagne plus. Les deux se défendent. Mais il faut le dire, sinon on entraîne pour une chose et on juge sur une autre. **C'est à Aubin de choisir, pas à une IA.**
+
+**À faire pour C1, sans toucher à la règle gelée.** Un ajout daté, écrit avant le `fetch`, purement descriptif : le tableau du point 1 et le prix du point 3, avec son intervalle groupé par `_id`. L'étiquette du plan reste celle du plan. Prévision écrite maintenant : 27 à 35 % de gros seconds pour v5, 6 à 14 % pour OPEN. Si OPEN dépasse 20 %, la lecture du point 2 est fausse.
+
+**Piège à éviter.** Ne pas « corriger » en récompensant la place ou la part de terres finale. Ça paierait justement la fin de partie de v5 qui ne gagne pas. En classant victoire > gros > petit > mort, OPEN perd plus de paires qu'il n'en gagne contre v5 (89 contre 104, non significatif, p = 0,31).
+
+**SecondDAgger (méthode inventée, hypothèse).** L'imitation apprend autant d'une partie finie gros second que d'une partie gagnée (`--loser-weight 1.0`). Or `sam_pression`, le professeur d'it6, finit gros second 150 fois sur 1 080 dans E6. Idée :
+1. repérer les épisodes finis en vie, sans victoire, avec au moins 25 % des terres ;
+2. baisser le poids de leurs étiquettes, mais seulement dans la fin de partie (décision ≥ 700 et au moins 20 % des terres) ;
+3. laisser le poids normal partout ailleurs, y compris dans les morts, pour garder les gestes de défense.
+
+Différence avec le poids des perdants actuel : lui traite toutes les défaites pareil, sur toute la partie. Différence avec DuelDAgger (STR-162) : là-bas on rejoue des branches, ici on relit les données.
+
+**Premier test, sur les shards it6, sans GPU ni partie :** dans les états de fin de partie, comparer les étiquettes du professeur entre parties gagnées et parties finies gros second, à taille et décision proches : part d'`ATTACK_PLAYER`, dose envoyée, part de « ne rien faire ». Intervalle par épisode. **Abandon** si aucun écart ne dépasse 3 points : le professeur ferait alors la même chose dans les deux cas, l'issue viendrait des rivaux, et changer les poids ne changerait rien. C'est un vrai risque, car le professeur est un script.
+
+**Limites :** une carte, une difficulté. S1 n'a que 270 graines et l'intervalle du prix est large. Seuil de 25 % choisi par moi ; à 15 % ou 35 % l'écart entre v5 et l'élève reste dans le même sens (D2, D2bis et S1). OPEN est un hybride, pas le réseau seul. Dans les données DAgger, l'issue dépend aussi des coups de l'élève. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
