@@ -3928,3 +3928,49 @@ Différences : PlafondDAgger et MiroirDAgger regardent les troupes, ici c'est la
 3. **Seulement ensuite :** v5 avec et sans la règle de siège, graines neuves, une graine de professeur par partie (PR #16), horizon ≥ 6 000, quatre issues séparées.
 
 **Limites :** seuils choisis par moi. L'idée qu'une annexion laisse les troupes vient de la règle lue, pas d'un cas observé dans ces bruts : je n'ai pas de témoin positif. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-208 — « L'élève ne voit pas qui l'attaque » : faux dans la plupart des cas ; le jeton d'attaque est anonyme, mais l'attaquant est rangé en tête de la liste des joueurs (55 fois sur 55 dans les traces) ; les 2,6 M de décisions déjà collectées contiennent donc son nom, sans recollecte ; méthode inventée « RétroDAgger »
+
+**Références :** main-vl3jm6 `f9840efb` : `adapter/state2.mts` (`hot`, `prio`), `ofsi/rl2/space.py` (`player_feat`, jetons `atts`), `ofsi/rl2/model.py` (`slot_pl`), `ofsi/rl2/collect_v2.py` (`pack`), `ofsi/rl2/teacher_v2.py` l. 61-67, `docs/J2_0_AUDIT.md` § 1.6, `ofsi/rl2/academy/specs/reserve_engagement_sous_menace.json`, `reports/diag_recuperation/trace_{1,8,15,17,21,54,58}.json`, `benchmarks/d2bis_{it5,v5}_n1080.json` (`fin_trace`). **Apparentées :** STR-089, STR-173 (MiroirDAgger), STR-190 et STR-191 (ArmisticeDAgger). **Déjà connu :** l'attaque est anonyme dans l'observation, et la liste est triée. **Ce qui est nouveau :** mettre les deux ensemble, le vérifier sur les traces, et ce que ça permet. **Aucune issue de C1 lue, aucune partie jouée, aucun entraînement.**
+
+**Le constat.** `state2.mts` connaît l'attaquant (`from`), `space.py` le jette : le jeton d'attaque ne garde que la taille. La fiche `reserve_engagement_sous_menace` a donc coupé la riposte ciblée, et STR-173 demande une entrée de plus. Mais la liste des joueurs est triée par : frontière commune, puis « en guerre avec moi », puis allié, demande, nation, taille. Un voisin qui m'attaque passe devant tous les autres voisins. Et le réseau connaît la place de chaque joueur (`slot_pl`).
+
+**Vérifié sur les 7 traces qui nomment l'attaquant** (e08, 5 Europe et 2 NorthAmerica, 81 décisions sous attaque) :
+
+| situation | décisions | résultat |
+|---|---|---|
+| un seul joueur en guerre avec moi | 55 | il est à la place 1 : 55 sur 55, et attaquable 55 sur 55 |
+| dont : il n'y serait pas sans l'attaque | 30 | c'est bien le tri qui le place là |
+| plusieurs en guerre | 26 | les premières places sont exactement ces joueurs : 26 sur 26 |
+
+Ces décisions se suivent (43 viennent d'une seule trace), donc ce n'est pas un échantillon de 81 cas indépendants. La preuve est le code ; les traces montrent seulement qu'il fait ce qu'il dit.
+
+**À quelle fréquence le cas est simple.** Dans les 14 dernières décisions des morts de D2bis, parmi les décisions sous attaque, une seule attaque entrante et aucune sortante :
+
+| | décisions sous attaque | cas simple | morts avec au moins un cas simple |
+|---|---|---|---|
+| it5 | 2 371 | 1 882 (79 %) | 318 sur 357 |
+| v5 | 970 | 767 (79 %) | 132 sur 149 |
+
+**Ce que ça change.**
+1. « Invisible en v3 » est trop fort. Quand un seul voisin attaque, le nom est là, codé par la place. Rien ne dit que le réseau s'en sert : aucun professeur ne lui a montré à quoi ça sert.
+2. Une entrée « troupes que ce joueur m'envoie » reste plus propre, surtout avec plusieurs attaquants. Mais elle n'est plus un préalable.
+3. Les données déjà stockées suffisent à la reconstruire : `atts`, `amask`, `players` et `ptr_mask` sont dans chaque shard.
+
+**RétroDAgger (méthode inventée, hypothèse).** DAgger demande de rejouer pour chaque nouveau professeur. Ici on garde les états et on refait seulement les étiquettes :
+1. Décodeur : une attaque entrante, aucun ordre sortant contre un joueur, place 1 frontalière. L'attaquant est la place 1. Sinon on s'abstient.
+2. Une règle locale qui n'a besoin que de l'observation réécrit l'étiquette dans ces états. Exemple : la riposte exacte de STR-173, cible = place 1, dose = taille de l'attaque.
+3. Toutes les autres étiquettes restent celles d'avant.
+
+Différence avec MiroirDAgger : là-bas on rejoue et on ajoute une entrée, ici ni l'un ni l'autre. Différence avec HasardDAgger : là-bas on relit les étiquettes, ici on les remplace. Parenté : Generalized Hindsight (Li, Pinto et Abbeel, https://arxiv.org/abs/2002.11708) réutilise aussi d'anciennes trajectoires, mais en changeant l'objectif, et en apprentissage par renforcement.
+
+**Le piège.** Les états viennent de parties où personne ne ripostait. Ce qui se passe APRÈS une riposte n'y est pas. C'est le défaut classique de l'imitation simple : ça peut donner le premier geste, pas la suite. Il faudra un tour de collecte normal derrière si le premier geste paie.
+
+**Tests, du moins cher au plus cher :**
+1. **Sur les shards it6, quelques minutes, sans GPU :** compter les états décodables, la part où la place 1 est attaquable, et celle où une riposte de taille A laisse 30 % du plafond de troupes. **Abandon** si moins de 0,5 % des décisions passent les trois filtres.
+2. **Le réseau lit-il déjà la place ? Une passe sur la validation, une fois it6 fini.** Dans les états décodables, échanger les joueurs des places 1 et 2 (jetons, banque et masques ensemble), puis comparer les scores de cible de `ALLY_REQUEST` et `ATTACK_PLAYER`. S'ils suivent seulement les caractéristiques du joueur, la place est ignorée et il faudra l'entrée explicite.
+3. **La règle avant l'élève :** v5 contre v5 + riposte, comme l'écrit STR-173 (270 paires, graines neuves, horizon ≥ 6 000, quatre issues séparées). Pas de réétiquetage si le professeur n'y gagne rien.
+
+**À garder en tête.** Ce codage par la place est fragile : changer le tri dans `state2.mts` changerait en silence ce que voient tous les réseaux existants. À écrire en commentaire à côté de `prio`, et à ne pas toucher tant qu'on compare des checkpoints. Autre conséquence : pour réordonner les joueurs en augmentation de données, il faudrait d'abord ajouter l'entrée explicite.
+
+**Limites :** `fin_trace` ne compte pas les attaques en retraite, alors que le tri les compte : le cas simple est un peu surestimé. Il compte aussi les ordres contre du neutre comme sortants, ce qui joue dans l'autre sens. Un attaquant arrivé par bateau sans frontière commune n'est pas à la place 1, et le décodeur doit s'abstenir. Traces d'e08, pas d'it5. Vérifier qu'un joueur humain voit bien le nom de l'attaquant (déjà demandé par STR-173). Seuils proposés, à fixer avant de lire. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
