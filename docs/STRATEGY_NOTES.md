@@ -4384,3 +4384,39 @@ Différence avec DuelDAgger : aucune branche à jouer, et on vise l'avant-croise
 **Premier test, sans partie ni entraînement :** sur ≈ 20 shards it6, dans la zone 600 à 1 200, à part des terres et moment égaux, comparer les étiquettes du professeur entre avancées rapides et lentes (type d'ordre, dose, cible joueur ou neutre). Un petit classifieur sur l'étiquette seule, jugé sur des parties tenues à part. **Abandon** si son AUC est sous 0,55 : la vitesse viendrait alors du voisinage, pas des ordres, et repondérer n'apprendrait rien. **Abandon aussi** si moins de 200 parties entrent dans la zone.
 
 **Limites :** corrélation pour it4 et it5, dont les parties diffèrent de celles de v5 dès l'apparition. Seul S1 part du même état. La section 3 conditionne sur un état atteint à 900, donc les groupes ne sont pas comparables partie par partie. `tuiles_hist` est converti en part avec le total médian du fichier, ≈ quelques points d'erreur. OPEN n'est pas un réseau seul. NorthAmerica Medium seulement, avec l'overtime des parties publiques : sans cette règle, l'écart pourrait être très différent. Gagner vite n'a pas réparé les morts : it5 et OPEN survivent toujours moins que v5. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-218 — Question d'Aubin : « il grandit vite, mais pas assez de villes, pas assez de défense, et il ne finit pas les petits pays à côté » ; villes : non ; défense : trop tard plutôt que trop peu ; petits voisins : le professeur les attaque vite quand il en a le droit, mais 64 % du temps ce sont ses alliés ; méthode inventée « MoissonDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `data/demos_v3` (148 parties du professeur v2 + alliances `threats`, 60 056 décisions, champs `players`, `types`, `ptrs`), `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json` (`ledger`, `tuiles_hist`, `survit`), `ofsi/rl2/teacher_v2.py` (règles 0 et 2), `ofsi/rl2/teacher_e2.py` (`_pression_rupture`), `docs/JOURNAL.md` (STR-001 A/B/C/E différés, « aucun signal quantifié »). **Apparentées :** STR-001A (finir les petits pays), STR-167 (postes trop tardifs), STR-188 (coût de la trahison), STR-189 (villes), STR-201 (PorteDAgger), STR-216. **Ce qui est nouveau :** la première mesure des occasions de finir un voisin faible, que le journal attendait, et la réponse sur les villes chez les empires à croissance rapide. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Villes et postes chez ceux qui grandissent vite.** Tiers à croissance rapide entre les décisions 200 et 300 (STR-216), parties restées sous 25 % des terres. Constructions acceptées par million de cases × décisions :
+
+| | morts : villes | survivants : villes | morts : postes | survivants : postes |
+|---|---|---|---|---|
+| it5, D2bis (54 morts, 43 survivants) | 1,21 | 0,88 | 0,88 | 0,46 |
+| it4, D2 (67 et 36) | 1,23 | 0,92 | 0,95 | 0,45 |
+| v5, D2bis (18 et 27) | 1,10 | 0,85 | 0,67 | 0,33 |
+
+Ceux qui meurent n'ont donc pas construit moins, à terrain tenu égal. Ça ne prouve pas que construire soit inutile : les postes sont posés en réaction à une attaque, donc ils comptent aussi les attaques subies, et un empire qui rétrécit garde son compteur. Le défaut connu de la défense est la date : aucun poste demandé avant que l'attaque finale soit visible (STR-167).
+
+**2. Les petits voisins.** « Faible » = touche ma frontière et a au plus un tiers de mes troupes.
+- Il y en a au moins un dans 21 688 décisions sur 60 056 (36 %).
+- Quand un faible devient attaquable, le professeur l'attaque dans les 5 décisions 1 313 fois sur 1 590 (83 %), et dans les 10 décisions 1 455 fois (92 %). Il ne les oublie pas : sa règle vise justement le plus faible en troupes.
+- Mais sur 45 786 couples voisin faible × décision, 29 080 sont des **alliés** (64 %, IC95 59 à 67 par partie). En Medium : 71 % [65 ; 77]. Presque tous sont des nations (28 696), pas des bots.
+- Dans 5 822 décisions (10 %), tous les voisins faibles sont alliés, le stock dépasse 60 % du maximum et personne ne m'attaque. En Medium : 12 %.
+
+**Lecture.** L'observation d'Aubin est juste, et la cause probable est l'alliance, pas l'inattention. Le professeur s'allie à tout joueur qui a au moins 0,6 fois ses troupes. Il grossit ensuite, le voisin devient petit, et l'alliance le protège jusqu'à l'échéance (≈ 150 décisions). STR-201 l'a vu dans l'ouverture ; ici c'est mesuré sur la partie entière et sur les voisins nettement plus faibles.
+
+**MoissonDAgger (méthode inventée, hypothèse).** On récolte un allié devenu petit, mais seulement quand la trahison coûte peu.
+1. *Occasion :* voisin allié avec au plus un tiers de mes troupes, aucun autre voisin attaquable, stock au-dessus de 60 %, aucune attaque entrante.
+2. *Garde-fou :* rompre rend traître ≈ 15 décisions, défense divisée par deux. On ne rompt donc que si aucune nation voisine non alliée ne dépasse la moitié de mes troupes.
+3. *Étiquette :* `ALLY_BREAK` sur le plus petit, puis `ATTACK_PLAYER` sur lui. Ailleurs, étiquettes normales.
+4. *Poids :* autant d'états « occasion mais garde-fou fermé » que d'états récoltés, pour apprendre aussi quand se retenir.
+
+Différences : PorteDAgger évite de signer l'alliance de trop, ici on en sort. `sam_pression` rompt déjà, mais seulement quand il est premier avec au moins 25 % des terres et que tous ses voisins sont alliés ; E6 n'a rien gagné à cet endroit (0,00 pt). L'essai ici porte sur les empires plus petits.
+
+**Premier test, sans partie :** même comptage sur ≈ 10 shards it6 (it5 joue, NorthAmerica). **Abandon** si l'occasion avec garde-fou ouvert couvre moins de 3 % des décisions avant 600. **Deuxième test :** 60 paires v5 contre v5 + moisson, horizon ≥ 6 000, cases à la décision 400 et morts à part. **Abandon** si le gain médian de cases est sous 10 %, ou s'il y a au moins 4 morts de plus.
+
+**Ce qui plaide contre.** Les alliances sauvent des parties : sans elles, le professeur passait de 1 à 13 morts sur 24. Des modules de règles écrits à la main ont déjà nui à la survie (JOURNAL, 03/12). Des nations pourraient aussi se méfier d'un traître, effet non mesuré.
+
+**Limites :** c'est le professeur v2 sur de petites cartes, pas it5 ni NorthAmerica. La règle de cible et la règle d'alliance sont les mêmes chez v5. « Faible » porte sur les troupes, pas sur la surface. Seuil d'un tiers choisi par moi. Seuls les 24 premiers joueurs listés sont vus. Rien ne relie ici ces occasions aux victoires ni aux morts. Aucun gain promis. Rien à changer dans C1 ni dans it6.
