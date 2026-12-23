@@ -3599,3 +3599,33 @@ Parenté : Lee, Laskey, Tanwani, Aswani et Goldberg (2018, https://arxiv.org/abs
 **À faire d'ici là (exploitation) :** au retour du MSI, donner la priorité à un essai déjà écrit et court (`open5:800`, STR-193), avec son propre gel, plutôt qu'à la suite de la collecte it5. Si la collecte reprend, corriger d'abord la mémoire du professeur si le test de STR-198 est positif. Rien à arrêter maintenant : la collecte cloud est passée en priorité basse et ne gêne plus l'entraînement.
 
 **Limites :** un seul passage de génération mesuré, une seule grandeur, une seule carte. L'heure de fin d'it6 est une estimation. Aucun gain promis.
+
+## 2026-12-23 — STR-200 — Une époque d'it6 ne montre que ≈ 11 % des données, et l'EMA oublie presque tout ce qui date de plus de deux époques ; méthode inventée « TourDAgger » : moyenner les checkpoints sur un tour complet des données, testable sans partie ni entraînement avec les fichiers déjà sauvés
+
+**Références :** main-vl3jm6 `14885518` : `ofsi/rl2/pretrain.py` (`StreamData.train_batches`, `run`), `perf/run_bc_it6.sh`, `docs/PREREGISTRATION_IT6.md`, `reports/it6/donnees.sha256`, `reports/it5/bc_it5.log`, `docs/JOURNAL.md` (leçon « deux checkpoints successifs »). **Apparentées :** STR-003 (EMA), STR-144 (plafond d'époques), STR-178 (RelaisDAgger), STR-197 (dilution, DosageDAgger). **Ce qui est nouveau :** la portée réelle de l'EMA quand une époque n'est plus un tour des données, et un remède après coup. **Aucune issue lue, aucun entraînement ni partie lancé.**
+
+**Ce que dit le code.**
+1. Une « époque » d'it6 = 5 groupes de 60 000 décisions au plus. Avec 1 114 fichiers et 2 613 841 décisions, ça fait 10,5 à 11 % des données (estimation, fichiers supposés de taille proche). Un tour complet prend ≈ 9 époques. Pour it5, une époque était un tour.
+2. L'EMA est à 0,999 par pas, comme pour it5. Avec ≈ 1 020 à 1 090 pas par époque, 64 à 66 % de son poids vient de la dernière époque et 87 à 89 % des deux dernières. Pour it5, ces deux époques couvraient deux fois tout le jeu. Pour it6, elles couvrent ≈ 22 % des fichiers.
+3. Le taux d'apprentissage est constant (3e-4), sans décroissance. Rien ne calme donc les poids à la fin.
+
+Le checkpoint retenu penche donc vers les fichiers tirés juste avant. Le fichier d'apparition multi-cartes, unique, a ≈ 22 % de chances d'être dans les deux époques qui précèdent un checkpoint donné (2 000 tirages, fichiers de taille égale).
+
+**Ce n'est pas un bug.** La recette le dit : « mélange local par groupes ». Je n'ai pas de mesure qui montre que ça coûte quelque chose.
+
+**TourDAgger (méthode inventée, hypothèse).** Quand les données ne tiennent plus en RAM, la fenêtre de moyenne se règle sur le TOUR des données, pas sur un nombre de pas. Version après coup, sans rien réentraîner : `--save-every-epoch` garde `ckpt_eNN.pt`, et ces fichiers contiennent les poids EMA. Il suffit de faire la moyenne simple des 9 derniers. Le réseau n'a que des LayerNorm, donc pas de statistiques à recalculer. Version suivante, si ça marche : fixer l'EMA d'après la longueur du tour, ou tirer chaque groupe en parts égales de chaque collecte.
+
+**Parenté.** Izmailov et al. (2018, https://arxiv.org/abs/1803.05407) moyennent des points d'une même trajectoire à taux constant ou cyclique et généralisent mieux en vision. Différence : leur fenêtre ne dépend pas du fait que chaque époque voit d'autres données.
+
+**Ce qui plaide contre, et c'est sérieux.**
+- Ajroldi, Orvieto et Geiping (https://arxiv.org/abs/2502.06761) trouvent qu'une fenêtre d'environ 1 % du budget suffit. Un tour fait ici ≈ 37 % des 24 époques, donc beaucoup plus. Ils voient aussi un gain faible en généralisation.
+- Si la perte descend encore, moyenner 9 époques ramène en arrière. it5 gagnait encore ≈ 0,01 par époque à la fin.
+- Une meilleure perte ne prouve pas un meilleur jeu : le journal montre deux checkpoints à moins de 0,5 % d'écart qui survivent 43 et 26 fois sur 66.
+
+**Premier test (quelques passes de validation, ni partie ni entraînement), une fois it6 fini :** sur les mêmes 291 épisodes de validation, comparer le checkpoint retenu et la moyenne des 2, 4 et 9 derniers. Donner la perte globale ET la perte par source : `sam_pression` NorthAmerica, v5, apparitions.
+
+**Abandon** si la moyenne sur 9 ne gagne ni 0,5 % sur la perte globale ni 2 % sur la part v5, ou si elle fait moins bien que la moyenne sur 2. Seuils proposés, à fixer avant de lire. Attention : la validation ne compte que ≈ 7 % de décisions v5, donc cette part sera bruitée ; donner l'intervalle par épisode.
+
+**Contrainte de protocole.** Le pré-enregistrement d'it6 fixe « meilleure perte de validation ». La moyenne ne doit donc pas remplacer it6 en douce. Soit elle devient un bras séparé, écrit dans le gel de l'éval AVANT toute partie, soit elle attend it7. Rien à changer dans l'entraînement en cours.
+
+**Limites :** taille des fichiers supposée proche, avancement d'it6 non publié, et si l'arrêt anticipé tombe avant 9 époques utiles, il n'y a pas de tour à moyenner. Aucun gain promis.
