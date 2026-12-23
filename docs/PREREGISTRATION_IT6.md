@@ -5,7 +5,7 @@ it5 a appris sur 313 k décisions, faute de RAM, et sa perte de validation baiss
 
 ## Recette fixée (`perf/run_bc_it6.sh`)
 - Imitation seule, depuis zéro. Même réseau et mêmes réglages qu'it5 : poids des perdants 1,0, EMA 0,999, patience 4, profil v3 / fine / share.
-- Données : agrégat it4, collecte it5 complète (30 tâches), et les tâches it6 réussies au 23/12 vers 03:45 UTC, choisies sur leur seul statut. Empreintes : `reports/it6/donnees.sha256`.
+- Données : agrégat it4, collecte it5 complète (30 tâches), et les tâches it6 réussies au 23/12 vers 03:15 UTC (197 tâches), choisies sur leur seul statut. Empreintes : `reports/it6/donnees.sha256`.
 - 24 époques virtuelles de 5 groupes de 60 000 décisions au plus, environ deux fois les pas d'it5. Mélange local par groupes. Validation : 5 % des épisodes.
 - Checkpoint retenu : **meilleure perte de validation**, jamais choisi sur des parties.
 - Une panne technique relance la même commande (reprise exacte). Aucun changement de recette après lecture d'un résultat.
