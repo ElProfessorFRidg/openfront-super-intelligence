@@ -3735,3 +3735,47 @@ Avec un écart-type de 1,5 point entre blocs (simulation), l'arrêt à tort à 8
 **Critère :** la porte est utile si elle arrête un it6 trop fragile. **Abandon de l'idée** si v5 doit être rejoué de toute façon (version changée), car l'économie fond, ou si l'éval d'it6 est déjà gelée autrement.
 
 **Limites :** une seule carte et une seule difficulté. Trois blocs seulement pour juger la stabilité. Débit du MSI lu à 05:04 UTC, pas depuis. Aucun gain promis sur le niveau de l'IA : on gagne du temps de calcul.
+
+## 2026-12-23 — STR-203 — C1, à lire AVANT le verdict : ne pas croire un écart entre 20 et 100 bots sous ≈ 8 points ; et en regroupant toutes les évals publiées, l'élève perd 6 points de survie de 20 à 100 bots alors que v5 n'en perd presque pas ; méthode inventée « CranDAgger » (la vraie partie publique est à 400 bots)
+
+**Références :** main-vl3jm6 `fd01f832` : `reports/s1/verdict.json` et `reports/s1/bruts/`, `benchmarks/d2_it4_n1080.json`, `d2_v5_n1080.json`, `d2bis_it5_n1080.json`, `d2bis_v5_n1080.json`, `sel78_v5_n270.json`, `reports/e2/ctrl.json`, `reports/e4/ctrl.json`, `reports/d1/verdict.json` (bloc `descriptif`), `docs/PREREGISTRATION_C1.md` § 5, `MISSION.txt` l. 174. Tout est publié et levé de l'aveugle. **Apparentées :** STR-125 (v5 à 23,5 % dans E4), STR-181 et STR-195 (graines répétées de v5), STR-193 (S1 jugé), STR-202 (porte de survie). **Ce qui est nouveau :** la mesure de l'effet du nombre de bots sur l'ensemble des évals, et ce qu'elle change pour lire C1. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Le piège.** Dans S1, OPEN gagne +3,0 points contre v5 à 20 bots et +15,6 à 100 bots (135 paires chacun). On est tenté de dire « OPEN sert surtout à 100 bots ». C1 publiera le même découpage, en descriptif.
+
+**Fait 1, dans S1 cet écart vient du témoin, pas d'OPEN.** OPEN gagne 52 parties sur 135 dans les deux cas. C'est v5 qui passe de 48 à 31. Et la différence des deux gains (12,6 points) n'est pas démontrée : erreur type 7,3, p = 0,09. Ailleurs, v5 gagne 29,3 % à 20 bots (435 / 1 485) contre 35,6 % ici (p = 0,13) : cellule sans doute un peu chanceuse.
+
+**Fait 2, le nombre de bots compte, mais pas pareil pour tous** (NorthAmerica Medium, moyenne pondérée des écarts bloc par bloc, issues lues dans `end`) :
+
+| joueur | parties par densité | victoires 20 → 100 | survie 20 → 100 |
+|---|---|---|---|
+| v5 (E2, E4, sel78, D2, D2bis, S1) | 1 620 | 483 → 396, −5,3 pts (± 1,6 ; p = 0,0007) | 1 401 → 1 383, −1,1 pt (± 1,2 ; p = 0,35) |
+| élèves (it3 et it4 en D1, it4 en D2, it5 en D2bis et S1) | 2 295 | 587 → 503, −3,8 pts (± 1,2 ; p = 0,002) | 1 550 → 1 410, −6,1 pts (± 1,4 ; p ≈ 0,00001) |
+
+(± = une erreur type. Les blocs sont homogènes : Q = 3,5 et 0,9 pour 5 ddl, 3,0 et 1,4 pour 4 ddl.)
+
+Avec plus de bots, v5 gagne moins mais meurt à peine plus. L'élève gagne moins et meurt plus.
+
+**Le « plus » n'est pas encore prouvé.** Différence des deux baisses de survie : 5,0 points, p = 0,008 en regroupant tout. Mais les blocs ne sont pas les mêmes des deux côtés. En ne gardant que les blocs où élève et v5 jouent les mêmes graines (D2, D2bis, S1), il reste 4,1 points, erreur type 2,4, p = 0,09. Découpage choisi après avoir vu les données, et p calculés comme si les parties étaient indépendantes (faux pour v5, STR-181).
+
+**Pour lire C1 (540 paires par densité).** L'erreur type de la différence entre les deux gains de victoires sera d'environ 4 points. Donc :
+1. Sous **≈ 7,9 points** d'écart entre 20 et 100 bots, on n'a rien montré.
+2. Prévision écrite maintenant : si OPEN refait 38,5 % partout et v5 ses taux regroupés, le gain serait ≈ +8,7 à 20 bots et ≈ +14,1 à 100. Cet écart de 5,4 points ne serait détecté que 27 fois sur 100. Le +8,7 et le +14,1 sont probablement trop hauts, parce qu'OPEN a été choisi sur S1.
+3. « Significatif à 100 bots, pas à 20 » n'est pas un résultat. Il faut tester la différence des deux gains (Gelman et Stern, The American Statistician, 2006). Une ligne à ajouter à la publication, en exploratoire, sans toucher au script gelé ni à la règle.
+
+**Pourquoi ça dépasse C1.** Le lobby public officiel est à 400 bots (`MISSION.txt`). Les évals et la collecte it6 sont à 20 et 100. Si la survie de l'élève continue de baisser alors que v5 tient, l'écart sera pire là où ça compte. Personne ne l'a mesuré.
+
+**CranDAgger (méthode inventée, hypothèse).** Le nombre de bots est un cran qu'on règle nous-mêmes, donc un écart entre crans a une cause connue. On s'en sert pour choisir où collecter.
+1. À chaque tour, mesurer élève seul et v5 seul sur quelques parties à 20, 100, 200 et 400 bots.
+2. Pour chaque cran, calculer « survie de v5 moins survie de l'élève ». Un cran où les deux meurent n'apprend rien (le professeur ne sait pas non plus). Un cran où les deux survivent non plus.
+3. Collecter en proportion de cet écart, avec un minimum de 15 % par cran pour ne rien oublier.
+
+Différence avec `realistic.py` : lui monte une échelle fixe de 20 à 400 bots pour le PPO. Ici on suit l'écart au professeur, dans les deux sens, pour DAgger. Parenté : PAIRED (Dennis et al., NeurIPS 2020, https://arxiv.org/abs/2012.02096) choisit des environnements selon l'écart entre deux agents appris. Différence : pas de générateur à entraîner, un seul réglage, et le second agent est un script.
+
+**Tests, du moins cher au plus cher :**
+1. **Gratuit :** dans la porte de survie d'it6 (STR-202, 120 parties à 20 bots et 120 à 100), publier la survie par densité. Trop petit pour trancher seul (erreur type ≈ 6 points), à ajouter au regroupement ci-dessus.
+2. **240 parties à 400 bots**, 120 de l'élève du moment et 120 de v5, graines neuves, horizon ≥ 6 000 avec `horizon` compté à part. À 20 bots l'écart vaut −16 (D2bis) à −21 (S1). **Continuer** si l'écart à 400 bots est de −25 points ou pire. **Abandonner** sinon. Un écart vrai de −17 passerait à tort 8 fois sur 100, un écart vrai de −30 serait vu 80 fois sur 100.
+3. Seulement ensuite, un tour de collecte par crans contre un tour 20/100, à nombre de décisions égal, avec son propre gel.
+
+**Limites :** une carte, une difficulté, deux densités mesurées seulement. Rien ne dit que la pente continue après 100. Les parties à 400 bots sont lentes (5 à 15 décisions par seconde d'après le journal), donc le test 2 coûte plus que 240 parties ordinaires ; durée non mesurée. it3, it4 et it5 sont mélangés dans la ligne « élèves ». La cause de la baisse n'est pas cherchée ici. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+**Remarque annexe sur `fd01f832` :** la matrice de preuves et le registre négatif donnent encore p = 0,044 pour les victoires de D2bis. Corrigé des 20 graines répétées de v5, c'est p = 0,083 (STR-181, PR #16). Le statut NÉGATIF ne change pas, une note à côté du chiffre suffirait.
