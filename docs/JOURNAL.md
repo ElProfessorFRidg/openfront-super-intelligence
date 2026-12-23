@@ -2411,3 +2411,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - **22:19 UTC — capteurs en direct** du MSI déployés sur le coordinateur avec l'accord d'Aubin (`feat/coord-autonome` 4231e8b) : température, processeur, RAM, disque.
 - **23:17 UTC — C1 soumis** (144 tâches), après le commit du gel (1e139bd). Trois envois groupés de 106 Ko refusés par un HTTP 403 vide ; les en-têtes montrent que le refus vient du pare-feu devant le serveur, pas du coordinateur (règle exacte non identifiée, la taille est l'hypothèse). Envoi par lots de 8 tâches : aucun refus. Un test à vide a créé une expérience sans tâche, `exp_4e1daca9` (sans effet).
 - `keepbusy` ne compte plus que les tâches de collecte, pour que le cloud garde du travail pendant C1.
+
+## 23/12 — it6 : entraînement sur des données plus grandes que la RAM
+- Conteneur cloud arrêté vers 01:10 UTC, redémarré à 02:54 ; worker et `keepbusy` relancés. Le MSI n'a pas arrêté C1 (31/144 tâches à 02:55, statuts seulement).
+- `pretrain.py --stream-rows N [--stream-groups G]` : gros champs lus par groupes de fichiers, petits champs en mémoire. Test `ofsi/rl2/test_pretrain_stream.py` sur 5 fichiers réels (10 177 décisions) : un seul groupe = poids et historique **identiques** à l'ancien chargement ; plusieurs groupes = chaque ligne vue une fois, lots égaux ; reprise = exécution d'affilée. Limite : le mélange est local au groupe, pas global. Sans l'option, comportement inchangé.

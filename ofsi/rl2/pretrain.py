@@ -63,7 +63,10 @@ def check_episode_ids(paths, eps_list):
     return dup
 
 
-def load_shards(pattern, oversample=(), outcome_unknown=(), verbose=True):
+BIG_FIELDS = ("bank", "grid", "players", "units", "ptr_mask", "atts")      # ~99 % de la memoire (32 ko sur 33 par decision) : laisses sur disque par --stream-rows
+
+
+def load_shards(pattern, oversample=(), outcome_unknown=(), verbose=True, skip=()):
     """Charge les shards et retourne (D, info). info : paths, row_shard (indice du fichier de chaque ligne), row_oversample (facteur d'echantillonnage d'ENTRAINEMENT par ligne), duplicates.
     `outcome_unknown` (colonne int8 ajoutee a D) : champ du shard s'il existe ; sinon 1 si le shard correspond a un motif `outcome_unknown` ou ressemble a une sortie de collect_spawn ; sinon 0."""
     paths = sorted(glob.glob(pattern))
@@ -81,6 +84,7 @@ def load_shards(pattern, oversample=(), outcome_unknown=(), verbose=True):
     # (la liste des morceaux + la copie concatenee) qui depassait la RAM sur les gros agregats (it5, 19/12).
     lens = [len(s["ep"]) for s in shards]; N = sum(lens); D = {}
     for k in keys:
+        if k in skip: continue
         a0 = shards[0][k]; out = np.empty((N,) + a0.shape[1:], a0.dtype); o = 0
         for s, n in zip(shards, lens):
             a = s[k]
@@ -147,8 +151,8 @@ def spawn_group_stats(D, tol=0.0, min_mass=SPAWN_MIN_MASS):
 
 
 class Data:
-    def __init__(self, pattern, val_frac=0.15, seed=0, oversample=(), outcome_unknown=()):
-        self.D, self.info = load_shards(pattern, oversample=oversample, outcome_unknown=outcome_unknown); self.row_os = self.info["row_oversample"]
+    def __init__(self, pattern, val_frac=0.15, seed=0, oversample=(), outcome_unknown=(), skip=()):
+        self.D, self.info = load_shards(pattern, oversample=oversample, outcome_unknown=outcome_unknown, skip=skip); self.row_os = self.info["row_oversample"]
         if "frac" in self.D and S.FRAC_PROFILE != "v1":           # fractions CONTINUES du professeur v5 -> indice le plus proche de la grille du processus (jamais d'imitation d'une fraction que la grille ne peut pas representer)
             fr = self.D["frac"]; pt = np.isin(self.D["types"], list(S.PARAM_TYPES)); idx = np.abs(S.FRACS[None, None, :] - fr[..., None]).argmin(-1); self.D["params"] = np.where(pt, idx, self.D["params"]).astype(self.D["params"].dtype)
         n = len(self.D["ep"]); eps = np.unique(self.D["ep"]); rng = np.random.default_rng(seed); rng.shuffle(eps)
@@ -172,6 +176,62 @@ class Data:
         if "x_types" in self.D: act["btypes"] = torch.from_numpy(self.D["x_types"][idx].astype(np.int64)).to(dev)          # STR-024 : types REELLEMENT soumis (schema >= 2) pour le modele du monde ; sinon `types` (labels)
         extra = {"fut": torch.from_numpy(self.fut[idx]).to(dev), "fmask": torch.from_numpy(self.fmask[idx]).to(dev), "ret": torch.from_numpy(self.D["ret"][idx]).to(dev), "win": torch.from_numpy(self.D["win"][idx].astype(np.float32)).to(dev), "known": torch.from_numpy((self.D["outcome_unknown"][idx] == 0).astype(np.float32)).to(dev)}     # STR-048 : 0 = issue inconnue (collect_spawn)
         return o, act, extra
+
+
+class _Disk:
+    """Champ volumineux lu dans le tampon courant de StreamData : meme indexation (indices GLOBAUX) que le tableau complet ; IndexError si une ligne n'est pas chargee."""
+    def __init__(self, owner, k): self.o, self.k = owner, k
+    def __getitem__(self, idx):
+        q = self.o.pos[idx]
+        if (q < 0).any(): raise IndexError(f"{self.k} : ligne hors du tampon charge")
+        return self.o.buf[self.k][q]
+
+
+class StreamData(Data):
+    """Donnees plus grandes que la RAM : petits champs en memoire, BIG_FIELDS lus par groupes de shards ENTIERS tires au hasard (au plus `rows` lignes, au moins un shard).
+    Melange : ordre des shards tire a chaque passage, puis permutation des lignes dans le groupe (melange LOCAL, pas global). File des shards restants = `queue` (sauvee dans resume.pt).
+    Si tout tient dans un groupe : memes tirages et memes lots que Data (test_pretrain_stream.py)."""
+    def __init__(self, pattern, rows, **kw):
+        super().__init__(pattern, skip=BIG_FIELDS, **kw); self.rows, self.buf, self.queue = int(rows), {}, []; self.pos = np.full(self.n, -1, np.int32)
+        if self.info["duplicates"]: raise SystemExit("--stream-rows : shards dupliques refuses")
+        rs = self.info["row_shard"]; self.lens = np.bincount(rs, minlength=len(self.info["paths"])); self.off = np.concatenate([[0], np.cumsum(self.lens)])
+        self.files = [np.load(p) for p in self.info["paths"]]
+        for k in BIG_FIELDS: self.D[k] = _Disk(self, k)
+
+    def load(self, ids):
+        self.buf = {}; self.pos.fill(-1); n = int(self.lens[ids].sum()); o = 0; a0 = self.files[ids[0]]
+        for i in ids: self.pos[self.off[i]:self.off[i + 1]] = np.arange(o, o + self.lens[i]); o += self.lens[i]
+        for k in BIG_FIELDS:
+            out = None; o = 0
+            for i in ids:
+                a = self.files[i][k]; out = np.empty((n,) + a.shape[1:], a.dtype) if out is None else out
+                if a.dtype != out.dtype or a.shape[1:] != out.shape[1:]: raise SystemExit(f"--stream-rows : champ {k} heterogene ({self.info['paths'][i]})")
+                out[o:o + len(a)] = a; o += len(a); del a
+            self.buf[k] = out
+
+    def take(self, q):
+        """Retire de la file q un groupe d'au plus `rows` lignes (au moins un shard)."""
+        g, n = [], 0
+        while q and (not g or n + self.lens[q[0]] <= self.rows): i = q.pop(0); g.append(int(i)); n += self.lens[i]
+        return sorted(g)
+
+    def train_batches(self, tr, bs, groups=0):
+        """Lots d'une epoque : tous les shards, ou `groups` groupes seulement (la file continue a l'epoque suivante)."""
+        intr = np.zeros(self.n, bool); intr[tr] = True; done = 0
+        while True:
+            if not self.queue: self.queue = list(range(len(self.lens))) if self.lens.sum() <= self.rows else np.random.permutation(len(self.lens)).tolist()
+            g = self.take(self.queue); self.load(g); rows = np.concatenate([np.arange(self.off[i], self.off[i + 1]) for i in g]); perm = train_epoch_indices(rows[intr[rows]], self.row_os)
+            for i in range(0, len(perm), bs): yield perm[i:i + bs]
+            done += 1
+            if (groups and done >= groups) or (not groups and not self.queue): return
+
+    def val_batches(self, bs):
+        """Validation COMPLETE, dans l'ordre des shards (l'agregat global ne depend pas du decoupage en lots)."""
+        q = list(range(len(self.lens)))
+        while q:
+            g = self.take(q); v = self.va[np.isin(self.info["row_shard"][self.va], g)]
+            if len(v): self.load(g)
+            for i in range(0, len(v), bs): yield v[i:i + bs]
 
 
 class WorldHead(nn.Module):
@@ -207,7 +267,10 @@ def run(a):
     if getattr(a, "spawn_group_loss", False) and S.SPAWNFEAT != "share":
         raise SystemExit(f"--spawn-group-loss REFUSE : OFSI_SPAWNFEAT={S.SPAWNFEAT!r} ; les candidats equivalents sont definis par la part de masse (3e descripteur de la banque spawn), invisible en 'legacy' (~1e-7, nulle en float16) : relancer avec OFSI_SPAWNFEAT=share")
     oversample = parse_oversample(getattr(a, "oversample", None))
-    data = Data(a.data, seed=a.seed, oversample=oversample, outcome_unknown=getattr(a, "outcome_unknown_shards", None) or ()); _lk = (data.D['last'] == 1) & (data.D["outcome_unknown"] == 0); _nu = int((data.D["outcome_unknown"] != 0).sum())
+    stream = int(getattr(a, "stream_rows", 0) or 0); kw = dict(seed=a.seed, oversample=oversample, outcome_unknown=getattr(a, "outcome_unknown_shards", None) or ())
+    if stream and getattr(a, "spawn_group_loss", False): raise SystemExit("--stream-rows et --spawn-group-loss : combinaison non prise en charge")
+    if getattr(a, "stream_groups", 0) and not stream: raise SystemExit("--stream-groups exige --stream-rows")
+    data = StreamData(a.data, stream, **kw) if stream else Data(a.data, **kw); _lk = (data.D['last'] == 1) & (data.D["outcome_unknown"] == 0); _nu = int((data.D["outcome_unknown"] != 0).sum())
     print(f"donnees: {data.n} decisions, episodes train/val = {data.eps_tr}/{data.eps_va} ; victoires dans l'ensemble: {int(data.D['win'][_lk].sum())} / {int(_lk.sum())} episodes a issue connue" + (f" ; {_nu} decisions a issue INCONNUE (exclues des pertes victoire/retour/SSL)" if _nu else ""), flush=True)
     for p, x in oversample:
         hit = [i for i, q in enumerate(data.info["paths"]) if _matches(q, [p])]; nm = int(np.isin(data.info["row_shard"], hit).sum()); print(f"sur-echantillonnage ENTRAINEMENT {p!r} x{x} : {nm} decisions (validation NON dupliquee)", flush=True)
@@ -251,12 +314,15 @@ def run(a):
         model.load_state_dict(R["model"]); opt.load_state_dict(R["opt"]); wh.load_state_dict(R["wh"])
         if ema is not None: ema = {k: v.to(dev) for k, v in R["ema"].items()}
         best, hist, steps_done, start_ep = R["best"], R["hist"], R["steps_done"], R["epoch"] + 1
+        if stream: data.queue = list(R["stream_queue"])
         np.random.set_state(R["np_rng"]); torch.set_rng_state(R["torch_rng"])
         print(f"REPRISE depuis {_rp} : epoques 0..{R['epoch']} deja faites (meilleure {best['epoch']}), reprise a l'epoque {start_ep}", flush=True)
     for ep in range(start_ep, n_ep):
-        model.train(); perm = train_epoch_indices(tr, data.row_os); acc = {}            # sans --oversample : exactement np.random.permutation(tr) (comportement historique)
-        for i in range(0, len(perm), a.bs):
-            idx = np.sort(perm[i:i + a.bs]); L = losses(idx, True); loss = sum(v for v in L.values()); opt.zero_grad(set_to_none=True); loss.backward(); nn.utils.clip_grad_norm_(params, 1.0); opt.step(); steps_done += 1
+        model.train(); acc = {}
+        if stream: batches = data.train_batches(tr, a.bs, int(getattr(a, "stream_groups", 0) or 0))
+        else: perm = train_epoch_indices(tr, data.row_os); batches = (perm[i:i + a.bs] for i in range(0, len(perm), a.bs))      # sans --oversample : exactement np.random.permutation(tr) (comportement historique)
+        for idx in batches:
+            idx = np.sort(idx); L = losses(idx, True); loss = sum(v for v in L.values()); opt.zero_grad(set_to_none=True); loss.backward(); nn.utils.clip_grad_norm_(params, 1.0); opt.step(); steps_done += 1
             if ema is not None:
                 with torch.no_grad():
                     for k, v in model.state_dict().items():
@@ -268,8 +334,8 @@ def run(a):
         if ema is not None: raw = {k: v.detach().clone() for k, v in model.state_dict().items()}; model.load_state_dict(ema)       # validation/sauvegarde sur les poids MOYENNES
         model.eval(); vacc = {}; vg = []
         with torch.no_grad():
-            for i in range(0, len(data.va), a.bs):
-                idx = data.va[i:i + a.bs]; L = losses(np.sort(idx), False)
+            for idx in (data.val_batches(a.bs) if stream else (data.va[i:i + a.bs] for i in range(0, len(data.va), a.bs))):
+                L = losses(np.sort(idx), False)
                 for k, v in L.items(): vacc.setdefault(k, []).append(v.item())
                 if getattr(losses, "stash", None): g = losses.stash; vg = [x + y for x, y in zip(vg, g)] if vg else list(g); losses.stash = None
         vglob = (-vg[0] / vg[1]) if (vg and vg[1] > 1e-9) else None; vunif = (-vg[2] / max(vg[3], 1)) if vg else None            # STR-025 : denominateur nul => perte ponderee INDISPONIBLE (jamais 0)                # perte GLOBALE ponderee et NLL non ponderee (comparables entre ponderations)
@@ -288,7 +354,7 @@ def run(a):
         if getattr(a, "resume", False):                                                # point de reprise (ecriture atomique) : un redemarrage du conteneur ne perd plus que l'epoque en cours
             _rp.parent.mkdir(parents=True, exist_ok=True); _tmp = _rp.with_suffix(".tmp")
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "wh": wh.state_dict(), "ema": ema, "best": best, "hist": hist, "steps_done": steps_done, "epoch": ep,
-                        "np_rng": np.random.get_state(), "torch_rng": torch.get_rng_state()}, _tmp); os.replace(_tmp, _rp)
+                        "stream_queue": data.queue if stream else None, "np_rng": np.random.get_state(), "torch_rng": torch.get_rng_state()}, _tmp); os.replace(_tmp, _rp)
         if a.steps and steps_done >= a.steps: break
         if patience_stop(ep, best["epoch"], a.patience): print(f"arret anticipe : pas d'amelioration de la validation depuis {a.patience} epoques (meilleure : epoque {best['epoch']})", flush=True); break
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -300,6 +366,7 @@ def run(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--method", choices=["bc", "ssl", "both"], required=True); ap.add_argument("--data", default="data/demos_v2/shard_*.npz"); ap.add_argument("--out", required=True)
     ap.add_argument("--epochs", type=int, default=8); ap.add_argument("--bs", type=int, default=256); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--loser-weight", type=float, default=0.0); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--select", choices=["total", "bc", "dyn"], default="total"); ap.add_argument("--d-model", type=int, default=0); ap.add_argument("--layers", type=int, default=0); ap.add_argument("--heads", type=int, default=0); ap.add_argument("--ff", type=int, default=0); ap.add_argument("--wm-win-weight", type=float, default=1.0); ap.add_argument("--allow-unknown-provenance", action="store_true", help="STR-024 : autorise SSL/both sur des shards sans schema 2 (provenance comportementale inconnue)"); ap.add_argument("--dagger-uniform", action="store_true", help="STR-017 : les decisions dont l'action EXECUTEE venait de l'eleve/du bruit (champ `src` > 0 des collectes recentes) ne sont PAS ponderees par l'issue de la partie (elles portent des labels experts sur des etats de recuperation)"); ap.add_argument("--ema", type=float, default=0.0, help="moyenne exponentielle des POIDS (ex. 0,999) : stabilise les checkpoints (variabilite constatee entre epoques voisines) ; la validation et les sauvegardes utilisent les poids moyennes"); ap.add_argument("--save-every-epoch", action="store_true", help="sauvegarde ckpt_eNN.pt a CHAQUE epoque (selection ulterieure par la force de jeu)"); ap.add_argument("--resume", action="store_true", help="reprise exacte a la frontiere d epoque depuis <out>/resume.pt (ecrit a chaque fin d epoque)"); ap.add_argument("--patience", type=int, default=0, help="arret anticipe : N epoques sans amelioration de la validation (0 = desactive)"); ap.add_argument("--steps", type=int, default=0, help="nombre TOTAL de pas d'optimisation (comparaison a budget identique)")
+    ap.add_argument("--stream-rows", type=int, default=0, help="donnees plus grandes que la RAM : lignes chargees a la fois (~33 ko par ligne) ; 0 = tout en memoire (historique)"); ap.add_argument("--stream-groups", type=int, default=0, help="avec --stream-rows : groupes par epoque (validation, sauvegarde et reprise a chaque epoque) ; 0 = passage complet")
     ap.add_argument("--spawn-group-loss", action="store_true", help="STR-048 : pour les decisions SPAWN, -log somme des probabilites des candidats de MEME part de masse que l'etiquette (au lieu de -log p de la tuile arbitraire du professeur v5) ; exige OFSI_SPAWNFEAT=share ; etats legacy : perte standard")
     ap.add_argument("--spawn-group-tol", type=float, default=0.0, help="tolerance |ecart de part de masse| pour l'equivalence (defaut 0 : egalite des valeurs float16 stockees)")
     ap.add_argument("--oversample", action="append", default=[], metavar="MOTIF=X", help="facteur d'ECHANTILLONNAGE en ENTRAINEMENT des shards dont le nom/chemin correspond au motif fnmatch (ex. 'spawn_*=5') ; la validation n'est jamais dupliquee (remplace les liens symboliques x5)")
