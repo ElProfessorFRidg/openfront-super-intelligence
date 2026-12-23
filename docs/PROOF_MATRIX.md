@@ -247,3 +247,18 @@ Cibles §44 (>99 % Easy, >98 % Medium, >95 % Hard en duels comparables) : **non 
 | Audit (amendement 2, 2 × 20 graines rejouées sur l autre machine) | FAIT : 15 identiques / 5 différents dans chaque sens (MSI → cloud et cloud → MSI) | `reports/d1/machines.md` | MSI ne reproduit pas toujours le cloud (GPU bf16 probable) ; verdict inchangé (règle fixée d avance) ; écart cloud/cloud seul +10,13 pts, p = 8,6e-6 |
 | Contradicteur neuf | FAIT : la conclusion tient (recalcul identique ; interaction machine × bras −0,09 pt, IC [−6,8 ; +6,6]) | `docs/CHALLENGES.md` 2026-12-17 | réserves : matériel MSI différent (GPU bf16 probable), audit publié après le verdict, nombre de relances sous-estimé, provenance par partie incomplète |
 | **Progression neuronale (règle § 5)** | **DÉMONTRÉE en NorthAmerica contre it3** : it4 devient le meilleur élève mesuré | ce tableau | ne dit rien contre le professeur `sam_pression` ni contre v5, ni sur d'autres cartes ; le critère MISSION « battre les références » reste NON ATTEINT |
+
+## Mise à jour 2026-12-23 (09:30 UTC) — élèves contre v5 : D2, D2bis, S1
+
+Chiffres recopiés des verdicts ; aucun statut d'intelligence passe à PASS. Cadre commun : carte NorthAmerica, 20 et 100 bots.
+
+| Exigence / question | Mesure | Preuve | Statut |
+|---|---|---|---|
+| D2 : élève it4 > v5 (1 080 paires, bloc 83 M) | victoires −3,80 pts, p = 0,0500 ; survie −23,15 pts, p_holm = 1,4e-33 | `docs/CHALLENGES.md`, registre des résultats négatifs | **NÉGATIF** (survie pire) |
+| D2bis : élève it5 > v5 (1 080 paires, bloc 84 M) | victoires +3,98 pts, p = 0,044 (fragile) ; survie −19,26 pts, p_holm = 3,1e-25 | idem | **NÉGATIF** (survie pire) |
+| S1 : criblage OPEN (v5 ouvre, puis it5), 270 paires, bloc 85 M | victoires 104 contre 79 (+9,26 pts, p_holm = 0,048) ; survie 216 contre 237 (−7,78 pts, p_holm = 0,038) | `reports/s1/verdict.json`, bruts + SHA256SUMS | **AMBIGU** : criblage, jamais une preuve de supériorité |
+| S1 : criblage GUARD (garde-fou v5), 270 paires, bloc 85 M | victoires 103 contre 79 (+8,89 pts, p_holm = 0,048) ; survie 206 contre 237 (−11,48 pts, p_holm = 0,0093) | idem | **ABANDON** |
+| C1 : confirmation OPEN > v5 (1 080 paires, bloc 86 M) | en cours, aucune issue lue | `docs/PREREGISTRATION_C1.md` | **EN COURS** |
+| it6 : entraînement sur 2 613 841 décisions | en cours ; la perte de validation ne prouve aucun gain en jeu | `docs/PREREGISTRATION_IT6.md` | **EN COURS** |
+
+OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, ce ne serait pas un progrès purement neuronal. **« Battre v5 » reste NON DÉMONTRÉ.**
