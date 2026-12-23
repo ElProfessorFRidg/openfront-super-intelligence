@@ -3779,3 +3779,56 @@ Différence avec `realistic.py` : lui monte une échelle fixe de 20 à 400 bots 
 **Limites :** une carte, une difficulté, deux densités mesurées seulement. Rien ne dit que la pente continue après 100. Les parties à 400 bots sont lentes (5 à 15 décisions par seconde d'après le journal), donc le test 2 coûte plus que 240 parties ordinaires ; durée non mesurée. it3, it4 et it5 sont mélangés dans la ligne « élèves ». La cause de la baisse n'est pas cherchée ici. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
 
 **Remarque annexe sur `fd01f832` :** la matrice de preuves et le registre négatif donnent encore p = 0,044 pour les victoires de D2bis. Corrigé des 20 graines répétées de v5, c'est p = 0,083 (STR-181, PR #16). Le statut NÉGATIF ne change pas, une note à côté du chiffre suffirait.
+
+## 2026-12-23 — STR-204 — Après le gros choc : quand un empire de 100 000 cases en perd 30 % d'un coup, OPEN meurt 31 fois sur 130 et v5 14 fois sur 134 ; c'est là que se logent 17 des 21 morts en trop d'OPEN dans S1, et OPEN n'y gagne pas plus que v5 ; prévision écrite avant C1 et méthode inventée « ConvalescenceDAgger »
+
+**Références :** main-vl3jm6 `fd01f832` : `reports/s1/bruts/` (72 fichiers), `benchmarks/d2bis_it5_n1080.json`, `d2bis_v5_n1080.json`, `d2_it4_n1080.json`, `d2_v5_n1080.json`, `reports/e2/ctrl.json` et `ctrl.json.events/`, `ofsi/rl2/hybrid_agent.py`, `docs/PREREGISTRATION_C1.md`. Champs `tuiles_hist`, `end`, `win`, `steps`. Tout est publié et levé de l'aveugle. **Apparentées :** STR-161 (forme des morts), STR-183 (retombées après une MIRV), STR-193 (S1 : l'empire fond entre 300 et 800, puis meurt), STR-196 (choisir qui joue). **Ce qui est nouveau :** la comparaison élève contre v5 à partir du choc, et le fait que l'avantage d'OPEN en victoires est entièrement dans les parties sans choc. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Définition du choc.** Premier moment où l'empire avait au moins 100 000 cases et en a perdu 30 % ou plus entre deux relevés de `tuiles_hist` (25 décisions). Dans le témoin E2, où les MIRV sont journalisées, 67 chocs sur 103 en NorthAmerica tombent sur une MIRV reçue. Les 36 autres ont une autre cause, non cherchée. Le choc ne voit que la moitié des parties où v5 prend une MIRV avec au moins 100 000 cases (66 sur 134) : c'est un détecteur de grosse perte, pas de MIRV.
+
+**Fait 1, S1, mêmes 270 graines (issues lues dans `end`, aucune coupée par l'horizon).**
+
+| bras | avec choc : parties, victoires, autre vainqueur, morts | sans choc : parties, victoires, autre vainqueur, morts |
+|---|---|---|
+| OPEN | 130, 23, 76, **31** | 140, **81**, 36, 23 |
+| v5 | 134, 29, 91, **14** | 136, **50**, 67, 19 |
+| GUARD | 110, 27, 67, 16 | 160, 76, 36, 48 |
+| it5 | 103, 17, 63, 23 | 167, 59, 38, 70 |
+
+OPEN et v5 subissent le choc aussi souvent. Après lui, OPEN meurt 24 % du temps et v5 10 % (Fisher p = 0,005). OPEN a 21 morts de plus que v5 au total, dont 17 après un choc. Et ses 25 victoires de plus viennent toutes des parties sans choc (81 contre 50) ; après un choc il en a plutôt moins (23 contre 29).
+
+**Fait 2, même sens sur d'autres graines.** D2bis : it5 meurt après un choc 103 fois sur 411 (25 %), v5 67 sur 620 (11 %). D2 : it4 93 sur 413 (23 %), v5 59 sur 593 (10 %). J'ai aussi essayé trois tailles (75 000, 100 000, 150 000) et trois pertes (20, 30, 40 %) : OPEN et it5 meurent plus que v5 dans les neuf cas.
+
+**Fait 3, la moitié de l'écart est déjà là au moment du choc.** L'élève sort du choc plus petit : 161 000 cases en médiane pour OPEN, 244 500 pour v5 (D2, D2bis et S1 regroupés). À taille égale après le choc (cinq tranches, bootstrap par partie) :
+
+| contre v5 regroupé (1 347 chocs) | morts, écart brut | morts, à taille égale | victoires, à taille égale |
+|---|---|---|---|
+| OPEN (130) | +13,5 pts | +7,0 [0,0 ; 14,4] | +2,1 [−4,2 ; 8,7] |
+| it5 (514) | +14,1 | +6,9 [2,6 ; 11,2] | +1,8 [−1,8 ; 5,6] |
+| GUARD (110) | +4,2 | −0,9 [−7,3 ; 6,6] | +7,1 [−0,8 ; 15,3] |
+
+GUARD est le seul bras où v5 reprend la main en danger, et le seul où le surplus disparaît. C'est un indice, pas une preuve : v5 jouait 55 à 61 % des coups de GUARD dans l'essai technique (`PREREGISTRATION_S1.md` § 3), et GUARD perd ailleurs.
+
+**Ce qu'on peut espérer, chiffré avant.** Si, après le choc, OPEN avait les issues de v5 à taille égale, S1 aurait donné ≈ 45 morts au lieu de 54 et ≈ 101 victoires au lieu de 104. Soit une survie à −4,4 points de v5 au lieu de −7,8, et +8,2 points de victoires. Ça passe juste sous la limite de −5 de S1. **Ça ne suffit pas à égaler v5**, et l'intervalle va de rien du tout au double.
+
+**Et pour l'élève seul, ce n'est pas le gros problème.** Dans D2bis, 238 des 357 morts d'it5 sont des empires qui n'ont jamais atteint 100 000 cases (v5 : 76 sur 149). Sur les 208 morts en trop, 162 sont là et 36 après un choc. Donc l'ouverture d'abord, la convalescence ensuite.
+
+**Prévision pour C1, écrite avant le verdict.** Sur ≈ 520 chocs par bras, OPEN meurt après un choc plus souvent que v5, de ≈ 13 points en brut et ≈ 7 à taille égale. À calculer une fois C1 publié, en exploratoire, sans toucher au script gelé :
+- **on continue** si l'écart à taille égale est d'au moins 4 points et que son intervalle exclut 0 ;
+- **on abandonne** sous 2 points ;
+- entre les deux, non tranché, et on ne dépense pas de calcul dessus.
+
+**ConvalescenceDAgger (méthode inventée, hypothèse).**
+1. **Détecteur sans apprentissage :** l'agent garde ses cases des 25 dernières décisions. Perte de 30 % ou plus depuis au moins 100 000 cases : convalescence pendant 400 décisions (24 des 31 morts d'OPEN après choc tombent dans ce délai).
+2. **Collecte :** dans cette fenêtre, la moitié des épisodes est jouée par v5 seul (il montre la remontée), l'autre moitié par l'élève seul avec les étiquettes de v5 (il montre ses erreurs). Pas de pile ou face à chaque décision : la remontée se joue sur des centaines de décisions.
+3. **Perte :** poids plus fort dans la fenêtre, étiquettes normales ailleurs. Hors choc, on ne touche à rien, puisque c'est là que l'élève gagne plus que v5.
+
+Différences : SafeDAgger se déclenche sur l'écart entre élève et professeur, ici c'est un événement du jeu. RewindDAgger (STR-160) part d'une mort et remonte le temps ; ici on part du choc, que la partie finisse bien ou mal. ThreatDAgger prévoit l'attaque, ici elle a déjà eu lieu. Parenté : Hu et al., RaC (2025, https://arxiv.org/abs/2509.07953), collecte à part des segments où un robot se rattrape. Différence : chez eux un humain intervient et ramène le robot en arrière, ici le jeu ne revient pas en arrière et le professeur est un script.
+
+**Tests, du moins cher au plus cher :**
+1. **Gratuit :** le calcul sur C1 ci-dessus.
+2. **Gratuit :** compter dans les données it6 la part des décisions prises moins de 200 décisions après un choc. Repère : 7,4 % des décisions d'it5 dans D2bis. Si it6 en a déjà autant et que son éval ne montre plus d'écart après choc, la méthode ne sert à rien.
+3. **≈ 2 h de MSI (estimation), sans entraînement :** OPEN avec retour à v5 pendant 400 décisions après un choc, sur les 270 graines de S1. Les parties d'OPEN sans choc doivent ressortir à l'identique : contrôle gratuit. Il faut une petite variante de `hybrid_agent.py`, à écrire après le verdict C1. À comparer à `open5:800` (STR-193), qui ne demande aucun code et passe donc avant.
+4. L'entraînement seulement si le test 3 enlève au moins 6 des 31 morts sans perdre plus de 4 victoires. Ces seuils servent à trier : sur 270 graines déjà vues, ils ne prouvent rien.
+
+**Limites :** seuil du choc choisi par moi sur des données déjà lues, même si le sens tient pour les neuf réglages. Les parties avec choc ne sont pas un tirage au hasard : les deux bras n'y arrivent pas dans le même état, et la taille n'est qu'une partie de cet état (troupes, villes, voisins manquent). Fisher et bootstrap supposent des parties indépendantes, ce qui n'est pas tout à fait vrai pour v5 (STR-181). v5 lui-même remonte mal (STR-183) : il est moins mauvais, pas bon. NorthAmerica Medium seulement. OPEN et sa variante sont des hybrides, pas une force du réseau seul. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
