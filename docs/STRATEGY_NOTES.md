@@ -3529,3 +3529,39 @@ Parenté : CLEAR (Rolnick et al., NeurIPS 2019, https://arxiv.org/abs/1811.11682
 **Premier test pas cher et abandon :** le contrôle du point 3. Si it6 n'est pas pire qu'it5 d'au moins 3 % relatif sur les cartes hors NorthAmerica (seuil proposé, à fixer avant), il n'y a pas de dilution visible : **abandon** de DosageDAgger. Sinon, un bras dosé contre un bras non dosé, mêmes pas, puis des parties. La perte seule ne prouve rien sur le jeu.
 
 **Limites :** composition déduite des scripts et des journaux, pas des fichiers de données (non publiés). Les ≈ 81 633 décisions viennent de STR-178. Aucun gain promis.
+
+## 2026-12-23 — STR-198 — Dans la collecte DAgger, le professeur note comme FAITS des ordres que l'élève n'a pas joués : après une demande d'alliance seulement étiquetée, il se tait 160 décisions sur ce joueur ; `hybrid_agent.py` corrige déjà ce défaut, `collect_v2.py` non ; méthode inventée « MémoireDAgger », et réserve sur le test `--beta 0` de STR-180
+
+**Références :** main-vl3jm6 `aadfcefb3aebe86063f4581ef4ba897599dabb71` : `ofsi/rl2/collect_v2.py` (l. 71 le professeur étiquette, l. 78 l'élève prend la main), `ofsi/rl2/teacher_v2.py` (l. 64-67 `asked`, l. 82-87 `last_boat`), `ofsi/rl2/hybrid_agent.py` (`Guard5Agent.act`), `docs/ACADEMIE_PROFESSEURS.md` §5. **Apparentées :** STR-168 (alliances jamais prolongées), STR-180 (PassationDAgger). **Ce qui est nouveau :** l'académie dit déjà que ces minuteries sont invisibles pour le réseau et y voit un bruit irréductible. Ici le défaut est autre : en DAgger, la minuterie elle-même est FAUSSE, et ça se corrige. **Aucune issue lue, aucune partie jouée.**
+
+**Fait 1 (code).** À chaque décision, `teachers[i].act(...)` produit l'étiquette ET met à jour sa mémoire : `asked[joueur] = i`, `last_boat = i`. Ensuite, une fois sur deux (β = 0,5), c'est l'action de l'élève qui part au moteur. Rien ne remet la mémoire en arrière. Le professeur croit donc avoir demandé une alliance qui n'est jamais partie, et n'étiquette plus de demande à ce joueur pendant 160 décisions. Pour les bateaux, le silence dure 5 décisions. L'inverse existe aussi : une demande jouée par l'élève n'entre pas dans la mémoire du professeur.
+
+**Fait 2 (code).** Le problème est connu ailleurs dans le dépôt : `Guard5Agent` sauvegarde et restaure `asked`, `pending` et `last_boat` quand les ordres de v5 ne sont pas joués. La collecte ne le fait pas. it6 (étiquettes `sam_pression`, même mémoire héritée de v5) et les collectes DAgger d'avant sont concernés.
+
+**Fait 3 (vrai code du professeur, monde JOUET).** J'ai appelé `TeacherV5` et `TeacherV5E2` (`sam_pression`) pendant 2 000 décisions avec 6 voisins plus forts, toujours d'accord, alliances de 150 décisions, et un élève qui ne demande JAMAIS. C'est le pire cas, pas une mesure de nos données. Les deux professeurs donnent les mêmes chiffres.
+
+| | demandes étiquetées | jouées | décisions muettes alors qu'une demande est possible | alliés en moyenne |
+|---|---|---|---|---|
+| β = 1 (professeur seul) | 78 | 78 | 108 | 5,6 |
+| β = 0,5, code actuel | 78 | 45 | 1 922 | 3,2 |
+| β = 0,5, mémoire restaurée | 157 | 78 | 178 | 5,6 |
+| β = 0, code actuel | 78 | 0 | 1 922 | 0 |
+
+**Pourquoi ça peut compter.** L'étiquette dit « ne demande rien » dans un état où le professeur, s'il savait, demanderait. La collecte montre aussi moins d'états « bien allié » que le professeur n'en produirait.
+
+**Ce qui plaide contre.** it5 demande déjà autant que v5 en éval : 117 518 demandes en 996 673 décisions contre 128 999 en 1 202 510 (D2bis, champ `ledger`). L'élève réel compense donc une partie du défaut, et rien ne prouve que ça coûte des parties. Le volume ne dit pas si les demandes partent au bon moment ni au bon joueur.
+
+**Réserve sur STR-180.** Son premier essai proposait `--beta 0`. Dans ce mode, AUCUNE étiquette n'est jouée, donc la mémoire du professeur est entièrement fausse. L'essai garde son sens pour les états visités et les attaques, mais il faut exclure `ALLY_REQUEST` et `BOAT` de la perte comparée, ou corriger la mémoire avant.
+
+**MémoireDAgger (méthode inventée, hypothèse).** La mémoire du professeur suit ce qui a été JOUÉ, pas ce qu'il a dit. Quand l'élève a la main : restaurer `asked`, `pending`, `last_boat`, puis y inscrire les demandes et bateaux de l'élève. Une dizaine de lignes dans `collect_v2.py`, en option, défaut inchangé. L'horloge `i` et l'historique de cases restent tels quels : ils suivent la partie réelle.
+Parenté : Swamy et al., Sequence Model Imitation Learning with Unobserved Contexts (2022, https://arxiv.org/abs/2208.02225), où l'expert connaît un contexte que l'élève ne voit pas. Différence : chez eux ce contexte est vrai, ici il est faux par construction.
+
+**Premier test, sans partie ni entraînement, sur ≈ 10 shards it6 (champs `types`, `src`, `x_types`, `players` déjà présents) :**
+1. part des étiquettes `ALLY_REQUEST` non jouées : `src` = 1 et pas de demande dans `x_types` ;
+2. part des décisions muettes alors qu'un joueur a `canAlly` et au moins 0,6 fois mes troupes, comparée à des shards du professeur seul, par tranche de 100 décisions.
+
+**Abandon** si (1) est sous 15 % ou si (2) ne dépasse pas 1,2 fois le professeur seul. Seuils proposés, à fixer avant. Sinon : corriger avant la collecte SUIVANTE, puis comparer deux BC à même nombre de décisions.
+
+**Pas de PR :** l'effet réel n'est pas mesuré, aucun résultat publié n'est faux, et rien n'est à arrêter (ni C1, ni l'entraînement it6). La collecte it6 continue vers 5 000 000 : si le test est positif, autant corriger avant d'en produire 3 millions de plus.
+
+**Limites :** les shards ne sont pas publics, donc l'ampleur réelle est non disponible. Ils ne gardent pas l'identifiant des joueurs, d'où un test par taux et non joueur par joueur. Aucun gain promis.
