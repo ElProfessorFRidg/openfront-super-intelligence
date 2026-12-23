@@ -4273,3 +4273,54 @@ Parenté : Tutuncuoglu et Yener, « Optimum Transmission Policies for Battery Li
 **À faire aussi, gratuit :** publier ce rendement d'ouverture avec chaque éval (il suffit de garder `troupes` et `max_troupes` toutes les 25 décisions, à côté de `tuiles_hist`). Il dirait vite si it6 choisit mieux sa case. Pas dans C1, dont le format est gelé.
 
 **Limites :** 6 graines choisies pour un diagnostic, it3 et non it5. Les points d'une même partie se suivent, ce ne sont pas 520 cas indépendants. Un rendement bas peut être la conséquence d'un mauvais coin, pas la cause du retard. Un stock plein sert aussi à dissuader : le vider peut attirer une attaque, d'où le plancher à 50 %. 8 500 troupes suffisent peut-être sur une terre neutre, et le surplus reviendrait alors sans rien rapporter. Seuils (80 %, 50 %, 20 décisions) proposés, pas réglés. Aucun lien mesuré ici avec les victoires. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-216 — « Il s'étend trop vite, donc il s'effondre » : non ; à taille égale à la décision 300, les empires qui viennent de grandir le plus vite meurent moins ensuite (it5 66 sur 315 contre 94 sur 310) ; ne pas coder de frein à l'expansion, regarder plutôt ceux qui calent ; méthode inventée « PanneDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (champs `tuiles_hist`, un point toutes les 25 décisions, `end`, `win`, `survit`) ; `docs/PLAN_EXPERIENCES.md` § 1 (« surextension sans défense efficace », noté comme fait sur un ancien modèle). **Apparentées :** STR-161 (forme des morts), STR-182 (effet de la taille), STR-201 (cage d'alliances, paliers d'ouverture), STR-204 (gros chocs). **Ce qui est nouveau :** la vitesse de croissance, comparée à taille égale. Verdicts D2, D2bis et S1 publiés. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**La question.** Un empire qui avale beaucoup de terrain d'un coup est-il trop étiré, et donc plus fragile ? Si oui, un frein ou une règle « consolide d'abord » aiderait la survie.
+
+**Mesure 1, long terme.** Parties encore en cours à la décision 300 avec au moins 20 000 cases. Cinq tranches de taille, puis trois tiers de croissance dans chaque tranche, entre les décisions 200 et 300. Les tiers ont donc presque la même taille médiane. Morts ensuite :
+
+| bras | tiers lent | tiers moyen | tiers rapide | p, rapide contre lent |
+|---|---|---|---|---|
+| it5, D2bis | 94 / 310 (30 %) | 81 / 314 | **66 / 315 (21 %)** | 0,008 |
+| it4, D2 | 90 / 295 (31 %) | 91 / 295 | **74 / 300 (25 %)** | 0,12 |
+| v5, D2bis | 52 / 341 (15 %) | 33 / 345 | **28 / 345 (8 %)** | 0,004 |
+| v5, D2 | 47 / 340 (14 %) | 39 / 343 | **28 / 345 (8 %)** | 0,020 |
+| it5, S1 | 21 / 75 | 16 / 75 | 20 / 76 | 0,86 |
+| v5, S1 | 9 / 85 | 9 / 85 | 6 / 87 | 0,43 |
+| OPEN, S1 | 17 / 85 | 15 / 85 | 11 / 87 | 0,22 |
+| GUARD, S1 | 12 / 75 | 11 / 77 | 14 / 80 | 0,83 |
+
+(Fisher, non corrigé. Croissance médiane d'it5 : ×1,5 dans le tiers lent, ×3,5 dans le rapide.) Sept bras sur huit vont dans le même sens, GUARD non.
+
+**Mesure 2, court terme.** Entre les décisions 225 et 400, à taille et moment égaux, chance de perdre au moins 30 % de ses cases (ou de mourir) dans les 100 décisions suivantes. « À l'arrêt » = moins de 3 % de variation en 50 décisions, « rapide » = au moins +15 % :
+
+| bras | rapide | à l'arrêt | écart, IC95 |
+|---|---|---|---|
+| it5, D2bis | 10,4 % | 14,5 % | −4,0 pts [−7,8 ; −0,6] |
+| it4, D2 | 11,8 % | 15,7 % | −3,8 [−7,6 ; 0,0] |
+| v5, D2bis | 4,1 % | 5,0 % | −0,8 [−2,5 ; 0,7] |
+| v5, D2 | 4,1 % | 3,6 % | +0,5 [−0,7 ; 1,6] |
+
+(Rééchantillonné par partie pour l'élève, par graine de v5 pour v5.) L'arrêt annonce des ennuis chez l'élève. Chez v5 on ne voit rien de net.
+
+**Ce que ça change.**
+- Pas de frein à l'expansion, ni de règle « consolide avant de t'étendre » justifiée par la survie. Rien dans ces données ne la soutient. La phrase de PLAN_EXPERIENCES ne doit pas être reprise pour it4 et it5.
+- Ça ne dit pas « grandis plus vite et tu survivras ». Un empire qui grandit a sans doute de la place et des voisins faibles. La vitesse est peut-être seulement un signe de bon coin.
+- Côté victoires, pas de bonus : it5 110 (rapide) contre 106 (lent). v5 gagne même moins quand il vient de grandir vite, 86 contre 122 dans D2 et 88 contre 104 dans D2bis. À taille égale, le tiers rapide était plus petit à la décision 200 : avoir eu le terrain plus tôt aide peut-être v5. Non vérifié.
+
+**PanneDAgger (méthode inventée, hypothèse).** L'élève décroche moins en courant qu'en calant, donc on dépense les étiquettes là où il cale.
+1. *Détecteur :* décision « en panne » si l'empire a au moins 20 000 cases, a bougé de moins de 3 % en 50 décisions, et si v5, à la même taille et au même moment, grandit d'habitude. La courbe de référence de v5 se lit dans les 2 160 parties déjà publiées.
+2. *Poids :* décisions en panne comptées ×3 dans la perte, seulement si l'étiquette du professeur propose une action (pas une attente).
+3. *Collecte :* si le détecteur sonne, le professeur prend la main 25 décisions, puis la rend. Il montre comment repartir, et pas seulement quoi faire à un instant.
+
+Différence avec PorteDAgger (STR-201) : lui empêche une cause précise, l'alliance de trop, dans l'ouverture. Ici on part du symptôme, quelle que soit la cause, et surtout après 200.
+
+Parenté : Li, Korkmaz et Bıyık, « Reward-DAgger » (https://arxiv.org/pdf/2610.04054). Un humain reprend la main sur un robot quand la courbe de progrès chute (fenêtre courte) ou stagne (fenêtre longue). Différence : ici pas de modèle de récompense ni d'humain, la courbe est le nombre de cases comparé à celui de v5. Ce sont des robots de manipulation, 20 essais réels par checkpoint, donc pas une preuve pour OpenFront. Les auteurs notent aussi que leur détecteur réagit après coup.
+
+**Premier test, sans partie ni entraînement :** sur ≈ 10 shards it6, comparer les décisions où l'élève a joué (`src`, `x_types`) à l'étiquette du professeur, en panne contre en croissance, à taille et moment égaux. **Abandon** si le désaccord en panne n'est pas au moins 1,25 fois celui en croissance, ou si le professeur attend lui aussi dans plus de 70 % des pannes : il n'aurait alors rien à montrer.
+**Deuxième test, seulement si le premier passe :** 40 états en panne rejoués, 25 décisions de v5 contre 25 de l'élève, cases 100 décisions plus tard et morts à part. **Abandon** si le gain médian est sous 5 %.
+
+**Limites :** corrélation, pas cause. NorthAmerica Medium seulement. Le découpage (décision 300, tiers, 20 000 cases) a été choisi après avoir vu une première version des chiffres. J'ai aussi regardé avec une régression aux décisions 200, 250, 325, 400 et 500 : le signe reste presque toujours le même pour les morts, mais souvent non significatif. v5 n'a que 20 graines aléatoires dans D2 et D2bis (STR-181), donc ses p sont trop optimistes. OPEN et v5 partagent leurs 300 premières décisions dans S1, ces deux lignes ne sont pas indépendantes. Je n'ai pas les troupes, donc la densité de défense elle-même n'est pas mesurée : un effondrement par manque de troupes reste possible au cas par cas. Aucun gain promis. Rien à changer dans C1 ni dans it6.
