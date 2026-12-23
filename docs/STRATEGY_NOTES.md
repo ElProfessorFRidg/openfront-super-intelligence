@@ -4324,3 +4324,63 @@ Parenté : Li, Korkmaz et Bıyık, « Reward-DAgger » (https://arxiv.org/pdf/26
 **Deuxième test, seulement si le premier passe :** 40 états en panne rejoués, 25 décisions de v5 contre 25 de l'élève, cases 100 décisions plus tard et morts à part. **Abandon** si le gain médian est sous 5 %.
 
 **Limites :** corrélation, pas cause. NorthAmerica Medium seulement. Le découpage (décision 300, tiers, 20 000 cases) a été choisi après avoir vu une première version des chiffres. J'ai aussi regardé avec une régression aux décisions 200, 250, 325, 400 et 500 : le signe reste presque toujours le même pour les morts, mais souvent non significatif. v5 n'a que 20 graines aléatoires dans D2 et D2bis (STR-181), donc ses p sont trop optimistes. OPEN et v5 partagent leurs 300 premières décisions dans S1, ces deux lignes ne sont pas indépendantes. Je n'ai pas les troupes, donc la densité de défense elle-même n'est pas mesurée : un effondrement par manque de troupes reste possible au cas par cas. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-217 — it5 et OPEN ne gagnent pas mieux la fin de partie que v5, ils la devancent : avant la décision 1 200, 257 victoires contre 119 (D2bis) et 87 contre 30 (S1, même état de départ) ; après, c'est v5 qui gagne plus ; méthode inventée « ChronoDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (72 fichiers), `reports/e6/complet.json` ; champs `end`, `win`, `steps`, `tick`, `part_territoire`, `tuiles_hist`, `ledger`, `integrite.spec_id`. `docs/DIAGNOSTIC_NORTHAMERICA.md` § 0 (règle d'overtime). **Apparentées :** STR-138 (conversion des survivants), STR-162 (DuelDAgger), STR-193 (`open5:800`), STR-209, STR-211 (seuil lu sur l'heure). **Déjà connu :** l'élève convertit plus souvent quand il survit. **Ce qui est nouveau :** QUAND il gagne. Analyse exploratoire, faite après les verdicts. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Le compte.** NorthAmerica Medium. À la décision 1 200 (tick ≈ 24 200), le seuil de victoire est descendu à ≈ 60 %. Aucune partie coupée par l'horizon dans ces fichiers.
+
+| bras | parties | victoires ≤ 1 200 | victoires > 1 200 | autre vainqueur ≤ 1 200 / après | part médiane des terres à la victoire |
+|---|---|---|---|---|---|
+| D2bis, it5 | 1 080 | **257** | 82 | 259 / 125 | 69 % |
+| D2bis, v5 | 1 080 | **119** | 177 | 307 / 328 | 58 % |
+| D2, it4 | 1 080 | 181 | 77 | 260 / 154 | 69 % |
+| D2, v5 | 1 080 | 109 | 190 | 303 / 320 | 57 % |
+| S1, OPEN | 270 | **87** | 17 | 76 / 36 | 71 % |
+| S1, v5 | 270 | **30** | 49 | 82 / 76 | 57 % |
+| E6, sam_pression (autres graines) | 1 080 | 297 | 108 | 348 / 172 | 68 % |
+
+Écarts appariés, en points, IC95 par grappes de graine de v5 :
+
+| comparaison | victoires ≤ 1 200 | victoires > 1 200 | autre vainqueur ≤ 1 200 |
+|---|---|---|---|
+| it5 − v5 (D2bis, 20 grappes) | +12,8 [9,7 ; 16,0] | −8,8 [−11,9 ; −5,9] | −4,4 [−6,5 ; −2,5] |
+| it4 − v5 (D2, 20 grappes) | +6,7 [3,6 ; 9,4] | −10,5 [−13,2 ; −7,5] | −4,0 [−7,5 ; −0,5] |
+| OPEN − v5 (S1, 15 grappes) | +21,1 [15,6 ; 26,7] | −11,9 [−15,2 ; −8,1] | −2,2 [−9,6 ; 5,2] |
+
+La coupure à 1 200 a été choisie après avoir vu le tableau par tranches. À 1 100, le sens est le même (190 contre 85, 67 contre 19), et à 1 300 aussi (286 contre 172, 98 contre 46).
+
+**2. Ce que ça veut dire.**
+- **Les rivaux gagnent tôt presque aussi souvent contre OPEN que contre v5** (76 et 82 sur 270). OPEN ne les freine pas de façon visible. Il passe avant eux.
+- Quand OPEN gagne avant 1 200, v5, parti du même état à la décision 300, gagne aussi 34 fois sur 87. Il laisse la partie à un autre 49 fois et meurt 4 fois. Une bonne part de l'avance se paie donc en victoires réelles, pas seulement en victoires avancées.
+- v5 compte sur la baisse du seuil : 58 % des terres suffisent à sa victoire médiane, contre 69 % pour it5. Attendre laisse aussi du temps aux autres.
+- **Ce n'est sans doute pas une découverte du réseau.** `sam_pression`, le professeur d'it4 et it5, gagne lui aussi surtout avant 1 200 (297 sur 405), sur d'autres graines.
+
+**3. Où v5 perd son temps.** Parties où l'agent tient 50 à 80 % des terres à la décision 900 :
+
+| bras | parties | gagnées ≤ 1 200 | gagnées en tout | perdent ≥ 10 points de carte entre 900 et 1 000 (parties encore en cours) |
+|---|---|---|---|---|
+| it5, D2bis | 157 | 118 | 136 | 22 / 119 |
+| v5, D2bis | 187 | 53 | 135 | 51 / 164 |
+| OPEN, S1 | 51 | 35 | 42 | 11 / 39 |
+| v5, S1 | 48 | 15 | 36 | 15 / 44 |
+| sam_pression, E6 | 220 | 154 | 185 | 38 / 178 |
+
+À terrain semblable, v5 est surtout lent. Il recule aussi plus souvent. Il ne pose aucun SAM dans ces parties, les autres bras en posent toujours : c'est une cause possible du recul, pas démontrée ici.
+
+**4. À quoi ça sert tout de suite.**
+- **Lecture de C1, en descriptif :** publier les victoires avant et après 1 200, sans toucher à la règle gelée. Prévision écrite avant le verdict : OPEN a au moins 10 points de plus que v5 avant 1 200, et moins de victoires que lui après. Si l'avance d'avant 1 200 disparaît, le +9,3 de S1 était surtout de la chance.
+- **Éval d'it6 :** ajouter ces deux colonnes. Un élève qui gagne plus mais toujours aussi tard n'a pas appris la même chose.
+- **`open5:800` (STR-193) :** si l'avantage d'it5 est sa vitesse entre 800 et 1 200, ce bras doit garder l'essentiel des victoires d'avant 1 200. Sinon, l'avance se prépare entre 300 et 800, et passer la main si tard la perd.
+
+**ChronoDAgger (méthode inventée, hypothèse).** Le professeur montre des avancées lentes et des avancées rapides. On recopie surtout les rapides, sans critique à apprendre.
+1. *Table de rythme :* sur les parties du professeur déjà collectées, pour chaque case (part des terres par tranche de 10 points, décision par tranche de 100), le temps médian pour gagner 5 points de carte de plus.
+2. *Poids :* pour les décisions entre 600 et 1 200 avec au moins 30 % des terres, poids = temps médian / temps réellement mis, borné entre 0,5 et 3. Si les 5 points ne viennent jamais, ou si l'empire meurt dans les 200 décisions, poids 0,5.
+3. *Garde :* avant 600, ou sous 30 % des terres, poids 1. C'est la zone où it5 meurt, et aller vite n'y est pas le sujet.
+
+Différence avec DuelDAgger : aucune branche à jouer, et on vise l'avant-croisement plutôt que le duel. Différence avec le BC filtré par l'avantage : pas de réseau de valeur, la table se lit à l'œil. Parenté : Ranawaka Arachchige et al., « SAIL » (https://arxiv.org/abs/2506.11948), qui exécutent une politique d'imitation plus vite que ses démonstrations, sur des robots. Là-bas on accélère le même geste. Ici on ne peut pas accélérer le jeu, on choisit les gestes qui avancent. Ce n'est pas une preuve pour OpenFront. Pour le comptage : Austin, Lee et Fine, risques concurrents (https://pubmed.ncbi.nlm.nih.gov/26858290/), car gagner, voir gagner un autre et mourir s'excluent.
+
+**Premier test, sans partie ni entraînement :** sur ≈ 20 shards it6, dans la zone 600 à 1 200, à part des terres et moment égaux, comparer les étiquettes du professeur entre avancées rapides et lentes (type d'ordre, dose, cible joueur ou neutre). Un petit classifieur sur l'étiquette seule, jugé sur des parties tenues à part. **Abandon** si son AUC est sous 0,55 : la vitesse viendrait alors du voisinage, pas des ordres, et repondérer n'apprendrait rien. **Abandon aussi** si moins de 200 parties entrent dans la zone.
+
+**Limites :** corrélation pour it4 et it5, dont les parties diffèrent de celles de v5 dès l'apparition. Seul S1 part du même état. La section 3 conditionne sur un état atteint à 900, donc les groupes ne sont pas comparables partie par partie. `tuiles_hist` est converti en part avec le total médian du fichier, ≈ quelques points d'erreur. OPEN n'est pas un réseau seul. NorthAmerica Medium seulement, avec l'overtime des parties publiques : sans cette règle, l'écart pourrait être très différent. Gagner vite n'a pas réparé les morts : it5 et OPEN survivent toujours moins que v5. Aucun gain promis. Rien à changer dans C1 ni dans it6.
