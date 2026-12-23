@@ -3871,3 +3871,60 @@ Différences : DART ajoute un bruit choisi à la main aux coups du professeur, i
 **Contrainte de protocole.** Ne pas changer le décodage d'it6 entre ses deux évals sans le dire : c'est un autre agent, avec son propre gel. Rien à changer dans C1 ni dans l'entraînement it6.
 
 **Limites :** mesure de dose sur it3, 6 graines, une carte ; ni it5 ni it6. Neutre seulement. Seuils proposés, à fixer avant de lire. Aucun gain promis.
+
+## 2026-12-23 — STR-206 — C1 en pause à 119/144, MSI en veille prolongée : au réveil, les 4 parties de tâches en cours sont jetées et rejouées, sans biais ; mais chaque veille use une tentative, et la prochaine fois il vaut mieux descendre à 1 emplacement que suspendre
+
+**Références :** main-vl3jm6 `f9840efb` (`docs/JOURNAL.md`, 23/12 12:27 UTC ; `docs/PREREGISTRATION_C1.md` ; `ops/s1/s1_coord.py`) ; feat/coord-autonome `8274ae38` (`distributed/coordinator/planner.py` : `sweep`, `heartbeat`, `_finish_failure` ; `distributed/worker/worker.py` l. 696, 714-716, 871, agent 3.4) ; `widget/status.json` main `6c8b9273`. **Apparentées :** STR-184 (suspendre finit en `taskkill`), STR-186. **Aucune issue de C1 lue**, statuts seulement. Lecture de code, rien de rejoué, pas d'accès au MSI.
+
+**Ce que le code fait au réveil.**
+1. Le bail dure 120 s. Pendant la veille il expire, la tâche repasse « prête » et son compteur de tentatives prend +1.
+2. La veille prolongée garde les processus. Au réveil ils reprennent, le premier heartbeat reçoit « bail perdu », le worker tue la tâche et efface son dossier. Les parties déjà finies dans ces 4 paquets sont donc perdues et rejouées, mêmes graines.
+3. Chaque emplacement attend la fin de sa tâche avant d'en prendre une autre. On ne risque donc pas 8 tâches à la fois, ni de revivre l'incident mémoire de S1 pour cette raison.
+
+**Coût et biais.** Au plus une tâche par emplacement, soit ≈ 27 min d'horloge au débit actuel (14 tâches entre 11:01 et 12:27, ≈ 9,8 par heure). Pas de biais : le choix ne dépend que de l'heure de la veille. Les tentatives multiples sont à publier, comme le plan le demande.
+
+**Ce qu'il faut surveiller.** Une tâche perdue par bail repart tant qu'elle a moins de 5 tentatives, mais un plantage devient définitif dès la 3e. Deux veilles plus un plantage suffisent donc à mettre une tâche en échec, et le verdict C1 serait refusé pour graines absentes. À vérifier avant le `fetch` : le champ `attempts` des 4 tâches. Si l'une passe en échec, `resume` remet le compteur à zéro.
+
+**La prochaine fois.** Descendre `slots` à 1 dans `limits.json` environ une demi-heure avant : les emplacements en trop s'arrêtent APRÈS leur tâche. On ne perd plus qu'une tâche au lieu de quatre. Ne pas utiliser la suspension : `eval_big` ne lit pas STOP, il serait tué 10 min plus tard et compté comme plantage (STR-184), ce qui est pire qu'une veille.
+
+**Heure de fin affichée.** Le widget garde une fin de C1 à 15:16 UTC alors que la seule machine autorisée dort. La vraie fin est « réveil du MSI + ≈ 2 h 30 à 3 h » (25 tâches restantes, estimation). Proposé : ne plus afficher d'heure quand aucune machine autorisée n'est en ligne.
+
+## 2026-12-23 — STR-207 — L'encerclement : le moteur donne tout un empire d'un coup s'il est entouré par un seul ennemi, sans côte ni terre libre, quelles que soient ses troupes ; ni v5 ni l'élève ne le voient ; mais ce n'est pas ça qui tue it5 (au plus 6 morts sur 357 en portent la trace) ; reste l'attaque, jamais mesurée ; méthode inventée « SiègeDAgger »
+
+**Références :** main-vl3jm6 `f9840efb` : `docs/DIAGNOSTIC_RECUPERATION.md` § 0.3 (règle E-b, lue par l'équipe dans `PlayerExecution.removeClusters` du moteur épinglé), `docs/J2_0_AUDIT.md` § 3.4, `ofsi/rl2/diag_recup.py` (`Probe.enclave`), `adapter/state2.mts` l. 72, `ofsi/rl2/space.py` (`player_feat`), `ofsi/rl2/teacher_v2.py`, `teacher_v4.py`, `teacher_v5.py` ; bruts `benchmarks/d2bis_{it5,v5}_n1080.json`, `d2_{it4,v5}_n1080.json` (`fin_trace`, `end`). **Apparentées :** STR-001 (nettoyer les enclaves, projet général), STR-161, STR-166, STR-204. **Ce qui est nouveau :** aucune STR ne parle de cette règle comme arme ou comme danger, et la mesure de son poids dans les morts. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**La règle.** Si l'amas principal d'un joueur n'a ni côte océanique, ni bord de carte, ni case voisine libre ou d'eau, et qu'UN SEUL joueur non allié l'entoure, tout l'amas passe à ce joueur. Les troupes ne comptent pas. Deux voisins différents, ou un voisin allié, et rien ne se passe. Je n'ai pas relu le moteur moi-même, il n'est pas dans le dépôt.
+
+**Personne ne la voit.** Pour chaque voisin, l'observation dit « on se touche : oui ou non ». Pas la part de son contour que je tiens, ni s'il a une côte, ni combien d'autres voisins il a. Je ne trouve aucune mention d'enclave, de côte ou de contour dans v2, v4 et v5. Donc l'élève ne peut pas l'apprendre d'eux.
+
+**Est-ce que ça tue it5 ? Non, d'après cette trace.** Un combat enlève des troupes en même temps que des cases : dans les grosses chutes, les deux baissent à peu près pareil. Une annexion prend les cases et laisse les troupes. Je cherche donc, dans les 14 dernières décisions, une perte d'au moins 30 % des cases en une décision (départ ≥ 200 cases) avec au moins 90 % des troupes gardées.
+
+| morts | parties | avec une chute « sèche » |
+|---|---|---|
+| D2bis, it5 | 357 | 6 |
+| D2bis, v5 | 149 | 4 |
+| D2, it4 | 406 | 6 |
+| D2, v5 | 158 | 2 |
+| total | 1 070 | 18 (1,7 % ; IC95 1,1 à 2,6) |
+
+Et ces 18 sont un mélange : dans plusieurs, une attaque de l'élève se termine au même moment, donc ses troupes rentrent. À l'inverse, les chutes ≥ 30 % en une décision sont courantes (728 dans les morts d'it5) et coûtent des troupes : ce sont de vraies conquêtes. **Conclusion : pas de garde-fou « ne te fais pas encercler » à coder.**
+
+**Ce que cette mesure ne voit pas :** la toute dernière décision (36 morts d'it5 avaient encore ≥ 1 000 cases au dernier relevé), une annexion mêlée à un combat, et tout ce qui arrive avant les 14 dernières décisions.
+
+**Ce qui reste ouvert : l'attaque.** Contre une nation de l'intérieur, fermer le dernier morceau de contour donnerait le reste sans payer les cases une par une. NorthAmerica a 71 nations au départ. Mais personne n'a compté combien sont vraiment fermables.
+
+**SiègeDAgger (méthode inventée, hypothèse).**
+1. **Compteur de libertés :** pour chaque voisin, trois nombres : part de son contour que je tiens, nombre d'autres voisins, côte ou case libre oui/non. C'est l'équivalent des libertés au go.
+2. **Professeur de siège :** quand un voisin sans côte est tenu à 80 % ou plus et que le reste touche un seul autre joueur, il choisit CE voisin plutôt que le plus faible en troupes. Rien d'autre ne change dans v5.
+3. **Collecte :** étiquettes du professeur de siège seulement dans ces états, étiquettes normales ailleurs. L'élève reçoit les trois nombres en entrée, sinon il verrait deux étiquettes différentes pour le même état.
+
+Limite connue de l'idée : nos ordres d'attaque choisissent un joueur et une dose, pas un endroit du front. On ne peut donc pas viser la brèche, seulement le joueur.
+
+Différences : PlafondDAgger et MiroirDAgger regardent les troupes, ici c'est la forme. PorteDAgger (STR-201) garde un voisin battable, ici on choisit lequel finir. Parenté : Maddison et al. (2014, https://arxiv.org/abs/1412.6564) donnent à leur réseau de go les libertés et le nombre de pierres capturables. Ils disent aussi que leurs résultats seraient qualitativement les mêmes sans ces entrées, donc ce n'est pas un argument de gain.
+
+**Tests, du moins cher au plus cher :**
+1. **Compter les occasions, sans entraînement ni changement de jeu :** 20 parties de v5 rejouées (10 à 20 bots, 10 à 100), relevé toutes les 25 décisions avec la commande `viewer` de `diag_recup.py`, en lecture seule. Pour chaque nation voisine de 5 000 cases ou plus : les trois nombres. **Abandon** si on trouve moins d'une occasion par partie en médiane, ou si les nations concernées sont déjà prises par v5 dans les 50 décisions suivantes dans plus de la moitié des cas.
+2. **Dans le même passage :** compter les annexions réelles entre nations. Si presque aucune n'arrive toute seule en 20 parties, la fenêtre est sans doute trop étroite.
+3. **Seulement ensuite :** v5 avec et sans la règle de siège, graines neuves, une graine de professeur par partie (PR #16), horizon ≥ 6 000, quatre issues séparées.
+
+**Limites :** seuils choisis par moi. L'idée qu'une annexion laisse les troupes vient de la règle lue, pas d'un cas observé dans ces bruts : je n'ai pas de témoin positif. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
