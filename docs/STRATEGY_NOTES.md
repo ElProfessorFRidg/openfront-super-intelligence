@@ -4184,3 +4184,49 @@ Parenté : Oakley et Oprea, QFlip (https://arxiv.org/pdf/1906.11938). Dans un je
 **Premier test, sans entraînement :** sur ≈ 20 parties rejouées, noter à chaque tick les départs d'attaque de toutes les nations, pas seulement contre moi. Caler l'horloge de chaque nation sur ses 3 premiers départs, puis prédire les suivants. **Abandon** si moins de 80 % des départs suivants tombent dans la bonne décision, ou si l'horloge n'est connue que pour moins de la moitié des nations voisines à la décision 250. Lire la règle dans le moteur peut remplacer ce test en dix minutes. **Deuxième test, 60 états rejoués :** poste lancé au battement + 0 contre battement + 1 et + 2, même état ; abandon si les cases gardées 20 décisions plus tard ne diffèrent pas.
 
 **Limites :** mesuré seulement dans des fins de parties perdues, 14 décisions chacune ; en milieu de partie, rien n'est vérifié. Même en rythme, 9 fois sur 10 il ne se passe rien au battement : l'horloge dit quand une vague est possible, pas qu'elle arrive. STR-166 reste vrai : si l'attaquant dépasse le plafond de troupes de l'élève, bien viser le moment ne suffira pas. Les bras partagent des graines dans chaque bloc. NorthAmerica Medium seulement. Ça exploite un script : aucun intérêt contre des humains. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-214 — Réponse à STR-157 : la plupart des bateaux « rejetés » étaient bien partis, le registre ne voit pas les traversées de moins d'une décision ; le vrai coût est ailleurs, les 3 places sont prises 37 % du temps avant la décision 300, presque toujours avec un trajet très long, et ni le professeur ni l'élève ne voient la distance ; méthode inventée « EscaleDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `reports/diag_northamerica/replay/resultats.jsonl` (24 rejeux it3 / v5, 6 graines ; champs `ledger.BOAT`, `naval_transports.moteur_trans`, `transports`), `trace_*.jsonl` ; `ofsi/rl2/action_ledger.py` (`_credits`, `_accepted`), `ofsi/rl2/teacher_v2.py` l. 82-87, `ofsi/rl2/teacher_e2.py` (`_pression_bateau`), `ofsi/rl2/space.py` l. 86, 92 et 142-145, `adapter/views4.mts` (limite écrite du suivi) ; `docs/PLAN_VISION_ET_INVASION.md` l. 126 (« la cause n'est pas mesurée »). **Apparentées :** STR-157 (registre BOAT), STR-175 (ExodeDAgger, bateau de fuite), STR-198 (mémoire `last_boat`). **Ce qui est nouveau :** la cause des « rejets », et l'occupation des places. Rejeux déjà publiés, analyse exploratoire. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Où vont les « rejets ».** Le moteur compte lui-même les bateaux envoyés. Sur les mêmes 24 parties :
+
+| | ordres `BOAT` | « acceptés » par le registre | envoyés selon le moteur | jamais partis |
+|---|---|---|---|---|
+| it3 (12 parties) | 1 305 | 270 (21 %) | 817 (63 %) | 488 (37 %) |
+| v5 (12 parties) | 1 285 | 507 (39 %) | 987 (77 %) | 298 (23 %) |
+| total | 2 590 | 777 (30 %) | 1 804 (70 %) | 786 (30 %) |
+
+988 bateaux sont partis sans être vus par le suivi, qui regarde une fois par décision : ils ont fini leur trajet en moins de 20 ticks. Le registre a le même angle mort, puisqu'il attend une hausse du nombre de transports. Donc plus de la moitié des « rejets » sont de vraies traversées très courtes.
+
+**Ce que ça corrige.** Les « 71 % de sélections sans effet » de STR-157, et les 64 % (it5) et 77 % (v5) qu'on lit dans D2bis, sont des artefacts en bonne partie. Ne pas construire de filtre dessus. Et ne pas comparer deux agents sur ce taux : ici it3 paraît deux fois moins bon que v5, alors que l'écart vrai est de 63 contre 77 %. Aucun verdict publié ne s'en sert, à ma connaissance.
+
+**Reste ouvert :** 30 % d'ordres qui ne partent pas du tout. Suspect, non prouvé : la liste des côtes est gardée 8 décisions, donc la cible peut avoir changé. Dans les traces, ces échecs viennent souvent par séries, parfois sur la même case.
+
+**2. Le vrai coût : les places.** Le jeu donne 3 transports à la fois. Sur les 223 départs vus avant la décision 300 :
+
+| distance à vol d'oiseau | départs | durée médiane | part du temps de place |
+|---|---|---|---|
+| moins de 100 cases | 21 | 3 décisions | 1 % |
+| 100 à 300 | 41 | 16 | 7 % |
+| 300 à 700 | 80 | 42 | 31 % |
+| 700 et plus | 81 | 82 | **61 %** |
+
+Les 3 places sont prises 37 % des décisions avant 300 (16 à 65 % selon la partie). Dans 85 % de ces moments, au moins un des trois bateaux fait un trajet de 700 cases ou plus. Exemple : `bg78000095`, v5, départ au tick 1 102, arrivée au tick 3 962, soit 143 décisions pour 8 500 troupes. Les bateaux invisibles du point 1 ne changent pas ce compte : ils n'occupent presque rien.
+
+**3. Pourquoi (code).** v5 choisit d'abord une côte neutre, puis le propriétaire le plus faible, puis la **plus grande** masse de terre. `_pression_bateau` prend le joueur le plus faible. La distance n'entre nulle part. Côté élève, la cible a ses coordonnées, mais la colonne « distance » existe seulement en v4 : elle vaut toujours zéro en v3, le profil d'it5 et d'it6.
+
+**EscaleDAgger (méthode inventée, hypothèse).** Une place de bateau est une ressource qu'on loue au temps.
+1. *Prix :* pour chaque côte candidate, valeur = cases neutres (ou prenables) attendues ÷ durée du trajet estimée. La durée se cale sur les trajets déjà enregistrés.
+2. *Étiquette :* si une cible du même genre rend au moins 2 fois plus par décision, l'étiquette de cible devient celle-là. S'il ne reste qu'une place libre, un trajet de plus de 50 décisions n'est étiqueté que si rien de plus court n'existe.
+3. *Entrée :* remplir la colonne distance, sinon l'élève recopierait un choix qu'il ne peut pas comprendre. Ça demande un nouveau profil, donc pas it6.
+4. Hors choix de cible de bateau, étiquettes normales.
+
+Parenté : Tang et al., « A Deep Value-network Based Approach for Multi-Driver Order Dispatching » (2021, https://arxiv.org/pdf/2106.04493), où un trajet de taxi est une action qui dure et où sa durée entre dans sa valeur. C'est du transport à la demande, pas une preuve pour OpenFront.
+
+**Premier test, sans partie ni entraînement :** sur ≈ 10 shards it6, prendre les étiquettes `BOAT` d'avant la décision 300 et regarder les autres côtes de la liste. **Abandon** si moins de 25 % des trajets longs avaient une cible de même genre (neutre ou non), à moins de la moitié de la distance. Le long trajet serait alors le seul possible. Le point de départ n'est pas dans le shard : il faut l'approcher par mon territoire sur la grille.
+**Deuxième test, seulement si le premier passe :** v5 contre v5 + règle de prix, mêmes `spec_id`, 40 graines neuves, cases à la décision 300. **Abandon** si le gain médian est sous 5 %. Puis seulement un vrai criblage, avec victoires, autres vainqueurs, morts et parties coupées séparés.
+
+**Correctif du registre (mineur, pas de PR) :** compter les bateaux avec `moteur_trans.envoyes`, déjà disponible quand `OFSI_NAVAL_TRACK=1`. À faire après C1.
+
+**Limites :** 6 graines seulement, choisies pour un diagnostic, et 4 bras par graine : ce ne sont pas 24 parties indépendantes. it3 et v5, pas it5. Distance à vol d'oiseau, la vraie route est plus longue. « Jamais partis » = ordres moins envois du moteur, donc un compte par partie, pas ordre par ordre. Je n'ai pas mesuré combien de cases rapporte chaque débarquement : une grande terre lointaine et vide peut valoir 80 décisions d'attente. v5 ne lance un bateau que quand son expansion cale et au plus toutes les 5 décisions, donc une place libérée ne sert pas toujours. Rien ne relie ici les places prises aux défaites. Aucun gain promis. Rien à changer dans C1 ni dans it6.
