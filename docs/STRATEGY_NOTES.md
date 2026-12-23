@@ -3565,3 +3565,37 @@ Parenté : Swamy et al., Sequence Model Imitation Learning with Unobserved Conte
 **Pas de PR :** l'effet réel n'est pas mesuré, aucun résultat publié n'est faux, et rien n'est à arrêter (ni C1, ni l'entraînement it6). La collecte it6 continue vers 5 000 000 : si le test est positif, autant corriger avant d'en produire 3 millions de plus.
 
 **Limites :** les shards ne sont pas publics, donc l'ampleur réelle est non disponible. Ils ne gardent pas l'identifiant des joueurs, d'où un test par taux et non joueur par joueur. Aucun gain promis.
+
+## 2026-12-23 — STR-199 — Après C1, le MSI repartira collecter pour it5, un élève qu'it6 doit remplacer le même jour ; faut-il changer d'élève ? D'it4 à it5, les empires visités ont peu changé, donc rien ne presse ; méthode inventée « RelèveDAgger », avec une mesure gratuite sur l'éval d'it6
+
+**Références :** main-vl3jm6 `14885518` : `docs/PREREGISTRATION_IT6.md`, `docs/JOURNAL.md` (23/12), `benchmarks/d2_it4_n1080.json`, `d2_v5_n1080.json`, `d2bis_it5_n1080.json`, `d2bis_v5_n1080.json` (champ `tuiles_hist`, un point toutes les 25 décisions) ; feat/coord-autonome `8274ae38` : `distributed/campaigns/dagger_it6.json` (`--student runs/_snap/spawn_it5_last.pt`, `cap` 5 000 000). **Apparentées :** STR-164 (ouverture), STR-194 (plafond), STR-197 (mélange), STR-198 (mémoire du professeur). **Ce qui est nouveau :** personne n'a demandé QUEL élève doit jouer les ≈ 3 millions de décisions restantes, ni mesuré de combien les états changent d'un élève au suivant. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Le fait.** it6 s'entraîne sur les 197 premières tâches. Tout ce qui est collecté après ne peut donc servir qu'au modèle suivant. Or la campagne fait toujours jouer it5. Quand C1 sera fini, le MSI y reviendra tout seul, vers l'heure où it6 sortira. DAgger veut des états visités par l'élève à corriger, et ce ne sera plus it5.
+
+**La mesure.** Taille de l'empire en cases, parties encore en cours à cette décision, NorthAmerica Medium, 1 080 parties par bras. L'écart est celui de Kolmogorov-Smirnov : 0 = mêmes distributions, 1 = rien en commun.
+
+| décision | médiane it4 | médiane it5 | médiane v5 (D2 / D2bis) | écart it4–it5 | écart v5–v5 (bruit) | écart it5–v5 (D2bis) |
+|---|---|---|---|---|---|---|
+| 100 | 12 952 | 14 118 | 29 258 / 27 359 | 0,049 (p = 0,15) | 0,041 | 0,409 |
+| 300 | 65 547 | 76 402 | 104 890 / 102 944 | 0,105 (p = 0,0005) | 0,025 | 0,242 |
+| 500 | 173 560 | 189 162 | 255 591 / 250 710 | 0,047 (p = 0,25) | 0,040 | 0,189 |
+| 800 | 302 774 | 302 137 | 375 597 / 371 584 | 0,056 (p = 0,19) | 0,034 | 0,146 |
+
+p : 2 000 permutations, sans correction pour quatre tests ; celui de 300 y résiste.
+
+**Ce que ça dit.** Sur ce critère, it4 et it5 visitent presque les mêmes tailles d'empire, sauf un peu autour de 300. Les données « it5 » ne sont donc pas à jeter, et il n'y a pas d'urgence à couper la collecte. L'autre lecture est moins bonne : une génération de DAgger de plus n'a presque pas rapproché l'élève de v5 dans l'ouverture (0,443 pour it4 contre v5 dans D2, 0,409 pour it5 dans D2bis). Ça va dans le sens de STR-164 : la case d'apparition pèse, et ajouter des étiquettes au même endroit ne la change pas.
+
+**Ce que ça ne dit pas.** La taille n'est pas tout l'état : alliances, or, voisins et bâtiments peuvent avoir changé. D2 et D2bis sont sur des graines différentes. Et it6 a 8 fois plus de données qu'it5, il peut donc s'éloigner davantage.
+
+**RelèveDAgger (méthode inventée, hypothèse).** La collecte suit une règle écrite au lieu d'un élève fixe : elle change d'élève quand le nouveau visite des états assez différents, et seulement là où ils diffèrent.
+1. À chaque nouvel élève, comparer sa courbe de tailles à celle de l'élève qui collecte, à 100, 300, 500 et 800.
+2. Écart sous le seuil partout : on garde les données et l'élève, la collecte en plus est de la redondance.
+3. Écart au-dessus à une décision : le nouvel élève prend la relève, et les étiquettes autour de cette décision comptent davantage à l'entraînement suivant.
+
+Parenté : Lee, Laskey, Tanwani, Aswani et Goldberg (2018, https://arxiv.org/abs/1811.02184) montrent que la distribution bouge avec la politique et que la convergence de DAgger demande qu'elle ne bouge pas trop vite ; ils ajoutent une régularisation à l'élève. Différence : ici on ne touche pas à l'élève, on s'en sert pour décider qui collecte.
+
+**Premier test, gratuit :** `tuiles_hist` sera dans les bruts de l'éval d'it6. Refaire le même tableau pour it6 contre it5, après le verdict. **Abandon** si l'écart reste sous 0,10 aux quatre décisions : changer d'élève n'apporterait sans doute rien de visible, et continuer à empiler non plus. Au-dessus de 0,15 à au moins une : relever l'élève avant toute nouvelle collecte. Entre les deux : 20 tâches avec chaque élève, puis comparer la perte d'it6 sur les deux lots. Seuils proposés, à fixer avant de lire.
+
+**À faire d'ici là (exploitation) :** au retour du MSI, donner la priorité à un essai déjà écrit et court (`open5:800`, STR-193), avec son propre gel, plutôt qu'à la suite de la collecte it5. Si la collecte reprend, corriger d'abord la mémoire du professeur si le test de STR-198 est positif. Rien à arrêter maintenant : la collecte cloud est passée en priorité basse et ne gêne plus l'entraînement.
+
+**Limites :** un seul passage de génération mesuré, une seule grandeur, une seule carte. L'heure de fin d'it6 est une estimation. Aucun gain promis.
