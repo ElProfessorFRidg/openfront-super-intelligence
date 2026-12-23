@@ -3682,3 +3682,5 @@ Différence avec TrêveDAgger (STR-168) : lui prolonge des alliances utiles, ici
 Seuils proposés, à fixer avant de lire. Rien à changer dans C1 ni dans l'entraînement it6.
 
 **Limites :** 6 graines seulement pour les rejeux, choisies pour un diagnostic, et it3 au lieu d'it5. Une seule carte. L'identité des voisins alliés n'est pas dans les rejeux. Aucun gain promis.
+
+**Précision sur le titre de STR-201 (ajoutée juste après publication) :** « dans les 24 rejeux » est trop large. Entre les décisions 25 et 175, le blocage figé cumule au moins 55 décisions dans 20 rejeux sur 24, et seulement 10 à 25 dans les 4 autres (it3 sur la case de v5 en bg78000096, 114 et 146 ; v5 sur sa case en bg78000096). Ces quatre-là grandissent tôt et calent plus tard. Les tableaux et les tests proposés ne changent pas.
