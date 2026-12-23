@@ -4068,3 +4068,56 @@ Parenté : la méthode « vine » de TRPO (Schulman et al., 2015, https://arxiv.
 **Une question à part pour it6.** Quand it6 sera fini, « v5 joue 300 décisions puis it6 » et « it6 seul » ne répondent pas à la même question : la première dit si la fin de partie a progressé, la seconde si l'ouverture suit. À décider dans le pré-enregistrement d'it6, sur un bloc neuf.
 
 **Limites :** la loi de temps est ajustée sur des parties entières, pas mesurée décision par décision, et les parties courtes ne ressemblent pas aux longues. Les intervalles de φ sont des bootstraps par graine moteur, sans grouper les 15 graines de v5. Une carte, une difficulté. La durée d'écriture d'un instantané n'est pas comptée. Aucun gain de force promis : ça ne rend pas l'IA meilleure, ça rend certains tests moins chers. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-211 — Combien de défaites en vie étaient encore jouables ? À 20 points ou moins du vainqueur : 194 sur 1 080 parties pour v5, 48 pour it5, 13 sur 270 pour OPEN ; les méthodes de fin de partie (Duel, Finale, Second) soigneraient donc surtout v5, pas l'élève ; méthode inventée « GardienDAgger »
+
+**Références :** main-vl3jm6 `f9840efb` : `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (72 fichiers), `reports/e6/complet.json` ; champs `end`, `survit`, `tick`, `part_territoire`, `rang`, `tuiles_hist`, `integrite.spec_id`. `adapter/state2.mts` l. 78 (seuil), `ofsi/rl2/teacher_e2.py` (`trigger`), `docs/JOURNAL.md` du 05/12 (règle d'overtime). **Apparentées :** STR-162 (DuelDAgger), STR-169 (FinaleDAgger), STR-185 (futur vainqueur), STR-209 (gros seconds). **Déjà connu :** le seuil baisse de 2 points par minute après 30 minutes, et beaucoup de défaites en vie finissent au rang 2. **Ce qui est nouveau :** retrouver la part du vainqueur dans chaque partie sans rien rejouer, et donc l'écart qui manquait. Analyse exploratoire, faite après les verdicts. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. L'astuce.** Les bruts ne donnent pas la part du vainqueur. Mais la partie s'arrête quand il croise le seuil, et le seuil ne dépend que de l'heure : 80 % jusqu'au tick ≈ 18 300, puis 2 points de moins tous les 600 ticks (30 décisions). Donc part du vainqueur ≈ seuil au tick final. Contrôle sur les parties gagnées, où la vraie part est connue : 89 à 96 % des victoires tombent à moins de 2,1 points de cette formule, selon le fichier (pire cas 9,6 points). Écart = seuil − ma part.
+
+**2. Le compte (défaites en vie, NorthAmerica Medium).**
+
+| bras | parties | défaites en vie | écart médian | écart ≤ 10 pts | écart ≤ 20 pts | soit, sur toutes les parties |
+|---|---|---|---|---|---|---|
+| D2, v5 | 1 080 | 623 | 33 pts | 97 | 194 | 18,0 % |
+| D2bis, v5 | 1 080 | 634 | 36 pts | 76 | 194 | 18,0 % |
+| S1, v5 | 270 | 158 | 37 pts | 26 | 61 | 22,6 % |
+| E6, sam_pression (autres graines) | 1 080 | 520 | 53 pts | 35 | 80 | 7,4 % |
+| D2, it4 | 1 080 | 414 | 53 pts | 29 | 67 | 6,2 % |
+| D2bis, it5 | 1 080 | 383 | 53 pts | 24 | 48 | 4,4 % |
+| S1, OPEN | 270 | 112 | 54 pts | 6 | 13 | 4,8 % |
+
+Différence sur les parties à 20 points ou moins, graines de v5 groupées : it5 − v5 = −13,5 points (IC95 −15,8 à −11,1), it4 − v5 = −11,8 (−14,9 à −8,6), OPEN − v5 = −17,8 (−21,9 à −12,6).
+
+**3. Pourquoi 20 points.** Une case prise au meneur compte double (STR-169). Pour un écart de 20, il faut lui prendre un peu plus de 10 points de carte. C'est déjà énorme. La dernière colonne est donc un **plafond** : les victoires gagnées si TOUTES ces parties se retournaient.
+
+**4. Ce que ça change.**
+- **Pour l'élève, la fin de partie est un petit réservoir.** Au plus ≈ 4 à 6 points de victoires, sans doute bien moins. Un criblage de 270 paires ne le verrait pas. La plupart de ses défaites en vie étaient perdues depuis longtemps : la moitié finissent à plus de 53 points du vainqueur. Son problème reste le milieu de partie et les morts.
+- **Pour v5, c'est le plus gros réservoir visible.** 194 parties sur 1 080, toutes en overtime.
+- **`sam_pression` a déjà un réservoir plus petit que v5** (7,4 % contre 18 %). C'est cohérent avec son gain d'E5, mais les graines sont différentes : ce n'est pas une preuve.
+- **STR-209 précisé :** un « gros second » (≥ 25 % des terres) n'est pas toujours une partie serrée. OPEN en a 25 dans S1, dont au plus 13 à 20 points ou moins.
+- DuelDAgger, FinaleDAgger et SecondDAgger devraient donc passer d'abord par le professeur, pas par l'élève.
+
+**5. Dans ces parties, v5 ne bouge presque plus.** Sur les ≈ 100 dernières décisions, ses cases varient de moins de 5 % dans 133 de ses 194 défaites proches (D2bis) et 134 sur 194 (D2). Attention : ses victoires en overtime sont souvent figées aussi (144 sur 253 et 144 sur 262). Être figé n'est donc pas la cause de la défaite. Ça dit seulement que le classement est souvent fixé ≈ 100 décisions avant la fin, et que le deuxième ne tente rien qui le change.
+
+**GardienDAgger (méthode inventée, hypothèse).** Au hockey, l'équipe menée sort son gardien : perdre de deux buts ne coûte pas plus que perdre d'un. Ici, la réserve est le gardien. Trois quantités, toutes lues dans l'observation :
+1. écart `g` = part du plus gros rival − ma part ;
+2. temps restant `R` ≈ 15 × (seuil − part du rival) décisions, si personne ne bouge ;
+3. besoin `m` = `g` / 2, à prendre au meneur.
+
+Trois zones quand je suis deuxième :
+- **jouable** (`g` ≤ 20 points et `R` ≤ 150) : l'étiquette devient « prends au meneur », avec une dose calculée sur `m`, et la réserve plancher tombe avec `R` ;
+- **trop loin** (`g` > 20) : étiquette normale, poids normal, on n'invente pas un coup désespéré ;
+- **trop tôt** (`R` > 150) : étiquette normale, la réserve sert encore.
+
+Différence avec FinaleDAgger : là-bas le détecteur est le rang et 25 % des terres, ici c'est « est-ce encore rattrapable avant la cloche », et la dose vient du besoin. Différence avec DuelDAgger : pas de branches à jouer pour étiqueter. Parenté : Asness et Brown, « Pulling the Goalie » (2018, https://www.buysidedigest.com/wp-content/uploads/2025/12/ssrn-3132563.pdf), modèle volontairement simple : à un but de retard, sortir le gardien vers 6 min 10 de la fin, alors que les équipes attendent la dernière minute. C'est du hockey, pas une preuve pour OpenFront.
+
+**Premier test, la règle avant l'élève (≈ 80 parties, sans entraînement) :** v5 + règle « gardien », rejoué sur les graines de D2bis avec le même `spec_id`, donc à l'identique jusqu'au premier déclenchement.
+- 40 défaites proches de v5 (`g` ≤ 10 à la fin), tirées au hasard ;
+- 40 victoires de v5 en overtime, tirées au hasard, pour voir ce que la règle casse.
+
+Contrôle gratuit : règle coupée, la partie doit finir exactement comme dans le brut. **Abandon** si moins de 8 défaites sur 40 se retournent, ou si plus de 4 victoires sur 40 sont perdues. Les graines sont choisies sur leur issue : ce test peut tuer l'idée, il ne peut pas la prouver. Si elle passe : v5 contre v5 + règle, graines neuves, horizon ≥ 6 000, quatre issues séparées.
+
+**Test encore moins cher avant ça :** sur les shards it6, compter les décisions où l'agent est deuxième et « jouable », et la part où un ordre contre le meneur est légal, par terre ou par bateau. **Abandon** si c'est légal dans moins d'un tiers des cas : le meneur serait hors de portée, et aucune dose n'y changerait rien.
+
+**Limites :** l'écart final n'est pas l'écart 100 décisions plus tôt : une partie finie à 40 points a pu être serrée avant une grosse chute, et ce compte ne la voit pas. La part du vainqueur est une estimation par le seuil, avec ≈ 0 à 2 points de dépassement. `part_territoire` divise par les cases possédées, pas par toute la terre hors retombées. Seuils de 10 et 20 points choisis par moi. Une carte, une difficulté. OPEN et sam_pression ne sont pas des réseaux seuls. Taper le meneur peut faire gagner un troisième. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
