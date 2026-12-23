@@ -4121,3 +4121,66 @@ Contrôle gratuit : règle coupée, la partie doit finir exactement comme dans l
 **Test encore moins cher avant ça :** sur les shards it6, compter les décisions où l'agent est deuxième et « jouable », et la part où un ordre contre le meneur est légal, par terre ou par bateau. **Abandon** si c'est légal dans moins d'un tiers des cas : le meneur serait hors de portée, et aucune dose n'y changerait rien.
 
 **Limites :** l'écart final n'est pas l'écart 100 décisions plus tôt : une partie finie à 40 points a pu être serrée avant une grosse chute, et ce compte ne la voit pas. La part du vainqueur est une estimation par le seuil, avec ≈ 0 à 2 points de dépassement. `part_territoire` divise par les cases possédées, pas par toute la terre hors retombées. Seuils de 10 et 20 points choisis par moi. Une carte, une difficulté. OPEN et sam_pression ne sont pas des réseaux seuls. Taper le meneur peut faire gagner un troisième. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-212 — C1, à faire AVANT le réveil du MSI : l'épinglage des 25 tâches restantes expire après 30 min de machine absente, donc le cloud a sans doute le droit de les prendre dès qu'il finit sa tâche de collecte ; un paquet au moins serait alors joué sur deux machines, et ni l'outil ni le verdict ne le signaleraient
+
+**Références :** main-vl3jm6 `8684e76f` : `docs/PREREGISTRATION_C1.md` § 2, `ops/s1/s1_coord.py` (`task` : `placement: {"workers": [MSI]}`, rien d'autre), `ops/c1/c1_coord.py`, `ofsi/rl2/c1_verdict.py` (`check_prov`), `docs/JOURNAL.md` 23/12 12:27 et 17:50 ; feat/coord-autonome `8274ae38` (la production suit cette branche, déploiement `c8cb6209`) : `distributed/coordinator/constraints.py` (`PIN_TIMEOUT_S = 1800`), `sched.py` (`release_pin`), `planner.py` (`release_pins`, `claim`, `_score`), `pilot.py`, `distributed/tests/test_sched_autonomy.py` ; `widget/status.json` main `d6608435` (17:47 UTC). **Apparentées :** STR-206, STR-107, STR-108, STR-134. **Aucune issue de C1 lue**, statuts seulement. Code lu, rien de rejoué, base du coordinateur pas lue.
+
+**Correction de STR-206.** J'y écrivais que la seule machine autorisée dort et que C1 attend son réveil. C'est faux avec le coordinateur actuel. Le journal dit la même chose (« C1 reprend au réveil du PC »).
+
+**Ce que le code fait.**
+1. Une tâche épinglée sur une machine hors ligne depuis 30 min perd son épinglage, si une autre machine en ligne remplit les autres conditions. C1 n'en a posé aucune : ni `group`, ni `allow`, ni `sticky`. Un test existant décrit exactement ce cas.
+2. Le pilote est en mode `auto`, sans pause (widget, 17:47). Le MSI dort depuis 12:27.
+3. Le cloud a déjà joué des tâches de même forme : 4 cœurs, 6 Go, mode cpu (D2bis).
+4. La priorité de C1 (60 + 60) dépasse celle de la collecte. Au prochain emplacement libre, le cloud prendrait donc C1 d'abord.
+5. L'épinglage levé ne revient pas tout seul. Au réveil du MSI, les deux machines se partageraient la suite.
+
+**Pourquoi rien n'a encore bougé.** Le cloud n'a pas eu d'emplacement libre : il joue `dagger_it6_s946` depuis ≈ 10:25, au ralenti derrière l'entraînement. La tâche d'avant a duré 6,7 h, celle-ci en est à plus de 7,4 h. La bascule peut arriver d'une minute à l'autre.
+
+**Pourquoi au moins un paquet serait coupé.** C1, c'est 72 paires de tâches. 119 sont finies, un nombre impair : au moins une paire a un bras fini et l'autre non. Le plan dit « machine perdue : les deux bras du paquet sont rejoués ensemble ailleurs ». Le pilote déplace des tâches, pas des paires.
+
+**Est-ce que ça fausse C1 ? Sans doute pas, mais c'est un écart au plan gelé.** L'identité MSI contre local est bonne sur 8 parties techniques, et 6 parties de S1 sur 6 rejouées sur le cloud étaient identiques. Je n'attends pas de biais. Le vrai problème est qu'il passerait sans bruit : `check_prov` contrôle la version et le checkpoint, pas la machine. `provenance.json` garde la machine de chaque tâche, donc on peut le voir avant de lire une seule issue.
+
+**À faire, au choix d'Aubin ou de l'équipe :**
+- **(a) Attendre le MSI.** Tout de suite : `ofsi_dist.py experiment-ctl c1_eval pause`. Une expérience en pause n'est donnée à personne. Une fois le MSI réveillé ET en ligne : annuler la décision `release_pin` (`POST /api/v1/pilot/decisions/<id>/undo`), puis `resume`. Dans cet ordre : annulé trop tôt, l'épinglage serait relevé de nouveau.
+- **(b) Laisser le cloud finir.** C1 avancerait pendant que le PC dort (≈ 5 à 6 h pour 25 tâches au débit de D2bis, une fois l'entraînement it6 fini ; estimation). Il faut alors un amendement daté, écrit avant toute lecture, et rejouer en entier sur le cloud chaque paquet dont les deux bras n'ont pas la même machine.
+- **Dans les deux cas, avant le verdict :** compter dans `provenance.json` les paires `c1_A_pXX` / `c1_B_pXX` dont `worker` diffère, et publier ce nombre. Ne pas toucher au script de verdict gelé.
+
+**Pour la prochaine éval :** poser `group: "<exp>_pXX"` sur les deux bras d'un paquet, plus `allow: [MSI]` si une seule machine est voulue. Le coordinateur sait déjà garder une paire ensemble.
+
+**Ce que je n'ai pas vérifié :** que l'épinglage est vraiment levé. La table des décisions du pilote le dit (`GET /api/v1/pilot`, genre `release_pin`), et je n'y ai pas accès. Une limite posée sur le worker cloud pourrait aussi l'empêcher. La pause (a) ne coûte rien si je me trompe.
+
+## 2026-12-23 — STR-213 — Les nations frappent en rythme : après une vague, la suivante tombe surtout 3, 6 ou 9 décisions plus tard (≈ 10 % par décision, contre ≈ 3 % aux autres moments) ; vu dans D2bis, retrouvé dans D2 ; l'élève n'a aucune horloge pour le voir ; méthode inventée « MétronomeDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : bruts `benchmarks/d2_{it4,v5}_n1080.json`, `benchmarks/d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (champs `end`, `fin_trace` : `step`, `inc_from`) ; `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` § 1.4 (les nations agissent à leur « tick d'attaque ») ; `ofsi/rl2/space.py` l. 118 et 135. **Apparentées :** STR-157/158 (émulateur : QUI une nation vise ; ici QUAND), STR-160 (ThreatDAgger), STR-167 (postes trop tardifs), STR-173 (contre-attaque), STR-208 (qui m'attaque). Cherché dans les notes : métronome, rythme, tick d'attaque des nations : aucune mesure. Verdicts D2, D2bis et S1 publiés. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Mesure.** Dans les 14 dernières décisions de chaque mort, je note les « vagues » : les troupes d'une nation contre moi montent d'au moins 2 % d'une décision à la suivante. Puis, pour chaque nation, la chance d'une nouvelle vague selon le nombre de décisions depuis la dernière. Une décision = 20 ticks.
+
+| décisions depuis la dernière vague | 1 | 2 | **3** | 4 | 5 | **6** | 7 | 8 | **9** | 10 | 11 | **12** |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nouvelles vagues | 21 | 46 | **115** | 19 | 21 | **72** | 22 | 11 | **28** | 21 | 8 | **11** |
+| cas | 1 681 | 1 449 | **1 228** | 966 | 805 | **666** | 502 | 393 | **315** | 214 | 137 | **67** |
+| chance | 1,2 % | 3,2 % | **9,4 %** | 2,0 % | 2,6 % | **10,8 %** | 4,4 % | 2,8 % | **8,9 %** | 9,8 % | 5,8 % | **16,4 %** |
+
+(1 314 morts, 8 bras de D2, D2bis et S1 ensemble.)
+
+**Est-ce solide ?** J'ai vu le « 3 » dans D2bis, donc je l'ai re-testé sur D2, d'autres graines : multiples de 3, 110 sur 986 (11,2 %) ; autres moments, 65 sur 2 640 (2,5 %). Même en enlevant les décisions 1 et 2, le rapport reste de 3,8 (IC95 2,7 à 5,7, rééchantillonné par partie). Le sens est le même dans les 8 bras. Avec une vague définie à +20 % au lieu de +2 %, le total ne bouge presque pas (9,2 % contre 2,7 %). La décision 10 sort aussi du lot (21 sur 214) et je ne l'explique pas.
+
+**Lecture probable, à vérifier dans le moteur épinglé :** chaque nation ne décide d'attaquer que tous les ≈ 60 ticks, à une phase qui lui est propre. Le doc E2 parle bien d'un « tick d'attaque » par nation, mais je n'ai pas relu le code.
+
+**Ce que l'élève en voit : rien.** Son temps est `tick / 40 000` : une décision y pèse 0,0005. Et rien ne lui dit depuis combien de décisions une nation a renforcé son attaque.
+
+**Pourquoi ça peut servir.** Après une vague, il reste presque toujours 2 décisions calmes. Un poste de défense met ≈ 2,5 décisions à se construire (STR-167) : lancé tout de suite après une vague, il est prêt pour le battement suivant ; lancé une décision plus tard, il le rate. Pareil pour une contre-attaque : juste après le battement, la nation relance rarement avant 3 décisions (1 à 3 % par décision).
+
+**MétronomeDAgger (méthode inventée, hypothèse).**
+1. *Horloge :* pour chaque nation voisine, garder la décision de son dernier départ d'attaque visible, contre moi ou contre un autre, et en tirer `prochain battement dans 0, 1 ou 2 décisions`. Entrée de l'élève : 3 cases par joueur, plus « inconnu ».
+2. *Étiquette :* quand une nation plus forte me borde, avancer l'étiquette « poste de défense » ou « contre-attaque » du professeur au premier pas après le battement, au lieu du pas où il réagit.
+3. *Poids :* renforcer seulement ces pas-là. Ailleurs, étiquettes normales.
+
+Différence avec DélaiDAgger (STR-167) : là-bas on avance l'étiquette d'un nombre fixe de décisions ; ici c'est l'horloge de l'adversaire qui choisit le moment.
+
+Parenté : Oakley et Oprea, QFlip (https://arxiv.org/pdf/1906.11938). Dans un jeu de sécurité à deux, leur agent reçoit « temps depuis le dernier coup connu de l'adversaire » et apprend à jouer juste après un adversaire périodique. Jeu bien plus simple qu'OpenFront, garantie limitée au cas périodique : ce n'est pas une preuve ici.
+
+**Premier test, sans entraînement :** sur ≈ 20 parties rejouées, noter à chaque tick les départs d'attaque de toutes les nations, pas seulement contre moi. Caler l'horloge de chaque nation sur ses 3 premiers départs, puis prédire les suivants. **Abandon** si moins de 80 % des départs suivants tombent dans la bonne décision, ou si l'horloge n'est connue que pour moins de la moitié des nations voisines à la décision 250. Lire la règle dans le moteur peut remplacer ce test en dix minutes. **Deuxième test, 60 états rejoués :** poste lancé au battement + 0 contre battement + 1 et + 2, même état ; abandon si les cases gardées 20 décisions plus tard ne diffèrent pas.
+
+**Limites :** mesuré seulement dans des fins de parties perdues, 14 décisions chacune ; en milieu de partie, rien n'est vérifié. Même en rythme, 9 fois sur 10 il ne se passe rien au battement : l'horloge dit quand une vague est possible, pas qu'elle arrive. STR-166 reste vrai : si l'attaquant dépasse le plafond de troupes de l'élève, bien viser le moment ne suffira pas. Les bras partagent des graines dans chaque bloc. NorthAmerica Medium seulement. Ça exploite un script : aucun intérêt contre des humains. Aucun gain promis. Rien à changer dans C1 ni dans it6.
