@@ -4420,3 +4420,51 @@ Différences : PorteDAgger évite de signer l'alliance de trop, ici on en sort. 
 **Ce qui plaide contre.** Les alliances sauvent des parties : sans elles, le professeur passait de 1 à 13 morts sur 24. Des modules de règles écrits à la main ont déjà nui à la survie (JOURNAL, 03/12). Des nations pourraient aussi se méfier d'un traître, effet non mesuré.
 
 **Limites :** c'est le professeur v2 sur de petites cartes, pas it5 ni NorthAmerica. La règle de cible et la règle d'alliance sont les mêmes chez v5. « Faible » porte sur les troupes, pas sur la surface. Seuil d'un tiers choisi par moi. Seuls les 24 premiers joueurs listés sont vus. Rien ne relie ici ces occasions aux victoires ni aux morts. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-23 — STR-219 — La carte des berceaux : les parties de v5 disent déjà où it5 va mourir ; dans sa propre zone, 94 morts sur 216 sur les cases les plus risquées contre 52 sur 216 sur les moins risquées ; on peut choisir la case avec un mode qui existe déjà (`spawndec:forced`), sans entraînement ; méthode inventée « BerceauDAgger »
+
+**Références :** main-vl3jm6 `8684e76f` : `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `benchmarks/e1e3_{A0,A1,A2,B0,B1,B2}_{NA1,NA2}.json`, `reports/s1/bruts/` (bras B et OPEN), `reports/e6/complet.json` ; champs `spawn`, `end`, `win`, `tuiles_hist`, `integrite.spec_id`. `ofsi/rl2/spawn_decode.py` (modes `tie_uniform`, `forced`), `docs/DONNEES_SV5_PILOTE.md` § 5. **Apparentées :** STR-045, STR-058 (Atlas des régions, jamais mesuré), STR-122 (pas de règle par carte), STR-164 (tirer la case au hasard, 10 plus proches voisins). **Ce qui est nouveau :** une carte de risque testée hors échantillon, qui se transfère de v5 au réseau, et donc un choix de case meilleur que le hasard. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. La carte.** v5 tire sa case au hasard parmi les ex æquo de masse. Ses parties sont donc presque une expérience randomisée sur la case de départ. J'ai lissé les morts de v5 autour de chaque point (noyau gaussien de 150 cases, rappel vers la moyenne équivalent à 5 parties), sur NorthAmerica Medium : D2, D2bis, S1, E3, soit 2 730 parties. Pour juger v5, le bloc testé est toujours retiré de la carte.
+
+**2. Elle prédit les morts sur des parties qu'elle n'a pas vues.** Morts dans le cinquième des cases les plus risquées, puis les moins risquées :
+
+| joueur testé | cases risquées | cases sûres | écart, IC95 |
+|---|---|---|---|
+| v5, D2 | 47 / 216 | 20 / 216 | 12,5 pts [4,6 ; 19,1] |
+| v5, D2bis | 47 / 216 | 21 / 216 | 12,0 [6,0 ; 18,1] |
+| v5, E3 (B0) | 14 / 60 | 5 / 60 | 15,0 [3,0 ; 27,9] |
+| v5, S1 | 8 / 54 | 6 / 54 | 3,7 [−8,3 ; 16,4] |
+| **it5, D2bis** | **94 / 216** | **52 / 216** | 19 à 20 [11 ; 29] |
+| it4, D2 | 112 / 215 | 61 / 215 | 23,4 [14,0 ; 32,6] |
+| it3, case tirée au hasard (A1) | 25 / 60 | 8 / 60 | 28,3 [12,3 ; 44,1] |
+| it3, case échantillonnée (A2) | 20 / 60 | 6 / 60 | 23,3 [9,8 ; 38,0] |
+| sam_pression, E6 | 36 / 216 | 29 / 216 | 3,2 [−3,5 ; 10,0] |
+| OPEN, S1 | 10 / 54 | 10 / 54 | 0,0 [−13,6 ; 12,8] |
+
+(IC par grappes de graine de v5 pour D2, D2bis et S1. Les ex æquo peuvent déplacer un compte d'une partie.) Chez it5, par cinquième de risque croissant : 52, 62, 75, 74, 94 morts sur 216. Ses victoires vont dans l'autre sens : 89, 83, 52, 60, 55. Même sens avec un noyau de 75 ou 300 cases.
+
+**3. Où se place l'élève.** Risque de mort moyen selon la carte v5 : 25,3 % sur les cases d'it5 et d'it4, 14,0 % sur celles de v5. En prenant la moins risquée de 64 cases tirées parmi les départs de v5, on tombe à ≈ 10 % (estimation). Le coin d'it5 est au sud-est (médiane x 1 470, y 1 250). Les cases sûres sont plutôt au nord, autour de x 1 200 à 1 390 et y 310 à 490.
+
+it3 donne le meilleur aperçu, car on l'a déjà fait jouer partout. Sur les 60 graines où sa case tirée était la plus sûre : 8 morts en A1 et 6 en A2, contre 20 et 20 aux mêmes graines avec sa case habituelle. Victoires aux mêmes endroits : 10 et 15, contre 8 et 6, trop peu pour conclure.
+
+**4. Ce que ça change.**
+- STR-164 proposait de tirer la case au hasard. La carte fait un candidat plus fort pour le même prix : `spawndec:forced:<fichier.json>` impose déjà une case par graine, et le fichier se fabrique avant l'éval.
+- L'étiquette « terres à la décision 100 » du pilote sv5 (notée PROXY) va dans le bon sens pour v5 : même tri, 73 victoires contre 42 dans D2, 69 contre 44 dans D2bis. Pour les morts, elle trie moins bien que la carte des morts (écart 6,9 pts contre 12,0 dans D2bis).
+- **Éval d'it6 :** regarder d'abord où it6 apparaît. Si son argmax tombe encore dans un coin risqué, une partie de ses morts viendra de là, pas de son jeu.
+
+**BerceauDAgger (méthode inventée, hypothèse).** La même carte sert à protéger l'élève en éval et à le durcir en collecte.
+1. *Étiquette de départ :* le professeur donne aujourd'hui une case au hasard, donc l'élève apprend une distribution plate et son argmax tombe dans un coin arbitraire (STR-164). On la remplace par une cible douce, poids proportionnel à exp(−risque / τ) sur les candidats de masse maximale.
+2. *Collecte :* moitié des parties sur les cases sûres, moitié sur les cases où l'élève meurt entre 20 et 80 % du temps. Il apprend ainsi à survivre dans les mauvais coins au lieu de seulement les fuir.
+3. *Mise à jour :* à chaque itération, la carte est refaite avec les morts du nouvel élève, avec rappel vers celle de v5 là où il a peu joué.
+
+Parenté : Florensa et al., « Reverse Curriculum Generation » (https://arxiv.org/abs/1707.05300), qui choisissent des départs réussis entre 10 et 90 % du temps. Ce sont des robots simulés avec un but fixe, sans adversaire. Ici les départs viennent d'une carte des morts d'un autre joueur. Pas une preuve pour OpenFront.
+
+**Premier test, sans entraînement :** it5 en `spawndec:forced` (case la plus sûre parmi les 64 candidats, carte figée et empreinte publiée avant) contre it5 `spawngreedy`, 270 paires neuves, NorthAmerica Medium 20 et 100 bots, horizon ≥ 6 000. Principal : morts. Puissance approchée : 0,93 si on passe de 33 % à 20 % de morts, 0,74 pour 23 %, 0,43 pour 26 %. **Abandon** si la borne haute de l'IC95 du gain de survie est sous 8 pts, ou si les victoires baissent de plus de 3 pts. **Troisième bras utile :** v5 avec la même carte. Sans lui, « it5 + carte bat v5 » comparerait un joueur aidé à un joueur qui ne l'est pas.
+
+**Ce qui plaide contre.**
+- OPEN ne montre aucun effet de la case, et sam_pression presque aucun. Pour OPEN, l'IC reste large. Pour sam_pression, la carte de v5 ne se transfère pas vraiment. Je ne sais pas pourquoi.
+- it5 n'a jamais joué au nord : l'effet y est supposé d'après it3, pas mesuré.
+- Il faut environ 154 morts en moins sur 357 pour tenir « survie ≥ v5 − 5 pts » (STR-152). Rien ne garantit que la case suffise.
+
+**Limites :** la carte vaut pour NorthAmerica et ses nations par défaut. C'est une sonde, pas une solution générale : si le test passe, il faudra apprendre le risque à partir du terrain et des nations (`sv5_cand`), comme le demande STR-122. Analyse exploratoire, réglages du noyau choisis par moi. A1 et A2 partagent leurs 300 graines, ces deux lignes ne sont pas indépendantes. Aucun gain promis. Rien à changer dans C1 ni dans it6.
