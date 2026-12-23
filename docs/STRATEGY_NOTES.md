@@ -4021,3 +4021,50 @@ Différence avec le poids des perdants actuel : lui traite toutes les défaites 
 **Premier test, sur les shards it6, sans GPU ni partie :** dans les états de fin de partie, comparer les étiquettes du professeur entre parties gagnées et parties finies gros second, à taille et décision proches : part d'`ATTACK_PLAYER`, dose envoyée, part de « ne rien faire ». Intervalle par épisode. **Abandon** si aucun écart ne dépasse 3 points : le professeur ferait alors la même chose dans les deux cas, l'issue viendrait des rivaux, et changer les poids ne changerait rien. C'est un vrai risque, car le professeur est un script.
 
 **Limites :** une carte, une difficulté. S1 n'a que 270 graines et l'intervalle du prix est large. Seuil de 25 % choisi par moi ; à 15 % ou 35 % l'écart entre v5 et l'élève reste dans le même sens (D2, D2bis et S1). OPEN est un hybride, pas le réseau seul. Dans les données DAgger, l'issue dépend aussi des coups de l'élève. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-210 — Repartir d'un instantané au lieu de rejouer le début : presque rien à gagner à la décision 300 (≈ 8 % du calcul), mais ≈ 28 % à la décision 800, le prochain test proposé par STR-193 ; et partager le même début aide déjà la mesure (17 à 23 % de variance en moins) ; méthode inventée « banc en éventail »
+
+**Références :** main-vl3jm6 `f9840efb` : `reports/s1/bruts/` (72 fichiers, champs `win`, `survit`, `steps`, `secondes`, `tuiles_hist`), `benchmarks/d2_v5_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `ofsi/rl2/hybrid_agent.py` (`Open5Agent`), `ofsi/rl2/counterfactual_at.py`, `adapter/daemon.mts` (commandes `snapshot` et `restore`). **Apparentées :** STR-160 (ForkDAgger), STR-162 (DuelDAgger), STR-179 (appariement par graine ≈ inutile entre it5 et v5), STR-193 (fourche exacte, test « v5 joue 800 décisions, puis it5 »), STR-196. **Ce qui est nouveau :** le coût en secondes du début de partie, et le gain de l'appariement quand deux bras partagent ce début. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Le début coûte peu de temps.** Les 300 premières décisions font 27 à 31 % des décisions de v5 et d'OPEN, mais bien moins des secondes, parce qu'une décision coûte plus cher tard dans la partie. Ajustement `secondes = a·n + b·n²` par partie :
+
+| parties | s par partie | part du temps avant 300 | avant 500 | avant 800 |
+|---|---|---|---|---|
+| S1, v5 (270) | 380 | 15 % | 29 % | 55 % |
+| S1, OPEN (270) | 344 | 20 % | 38 % | 67 % |
+| D2bis, v5 (1 080) | 218 | 14 % | 28 % | 55 % |
+| D2, v5 (1 079) | 258 | 13 % | 26 % | 52 % |
+
+L'idée naturelle (« ne plus rejouer l'ouverture d'OPEN et de v5 deux fois ») économise donc ≈ 8 % à la décision 300. Pas la peine d'écrire du code pour ça.
+
+**2. Partager le début aide la mesure.** Lien entre les issues des deux bras, sur les 267 graines de S1 où OPEN et v5 dépassent tous les deux la décision 300 :
+
+| paire | victoires (φ, IC95) | survie (φ, IC95) |
+|---|---|---|
+| OPEN et v5, même état à 300 | 0,17 (0,06 à 0,30) | 0,19 (0,04 à 0,33) |
+| it5 et v5, même graine seulement | 0,08 (−0,05 à 0,20) | −0,04 (−0,15 à 0,08) |
+| GUARD et v5, même graine seulement | 0,01 (−0,11 à 0,13) | −0,09 (−0,18 à 0,02) |
+
+STR-179 reste juste : la même graine ne suffit pas. Le même ÉTAT, lui, compte un peu. Pour OPEN contre v5, la variance de l'écart (270 graines) baisse de 17 % en victoires et de 23 % en survie par rapport à deux bras indépendants. C1 en profite déjà, et son calcul de puissance aussi, puisqu'il part des discordances de S1.
+
+**3. Banc en éventail (méthode d'éval inventée, hypothèse).** v5 joue une seule fois jusqu'à la décision K. On prend l'instantané. Chaque bras repart de là, avec k suites par bras. Coût calculé sur S1, en supposant que la suite de l'autre bras dure comme celle de v5 pour K = 500 et 800 :
+
+| bascule K | 1 suite par bras | 3 suites par bras, dans le meilleur cas |
+|---|---|---|
+| 300 | −8 % | −13 % |
+| 500 | −14 % | −24 % |
+| 800 | −28 % | −46 % |
+
+La première colonne est une économie sèche : mêmes paires, moins de temps. La deuxième est le temps pour la même précision si l'écart entre les bras ne dépend pas de l'état de départ. C'est optimiste. Trois suites ne battent une suite, à K = 800, que si moins de ≈ 17 % de la variance de l'écart vient de l'état de départ (moins de 3 % à K = 300). On ne connaît pas cette part. **Donc : 1 suite par défaut.**
+
+Parenté : la méthode « vine » de TRPO (Schulman et al., 2015, https://arxiv.org/abs/1502.05477) repart aussi d'états sauvés avec des tirages communs, mais pour estimer un gradient, pas pour juger deux politiques.
+
+**4. Ce qu'il faut copier.** L'instantané du moteur ne suffit pas. v5 a une mémoire (`asked`, `pending`, `last_boat`, compteur, historique de terres) et un tirage au sort à lui. L'oublier fausserait le bras v5. Le contrôle est gratuit : le bras v5 repris à K doit finir exactement comme la partie v5 jouée d'une traite.
+
+**Premier test, avant tout criblage :** 8 graines hors plan, K = 800. (a) v5 repris contre v5 d'une traite : `end`, `steps`, `tuiles_hist` et cases finales identiques, 8 sur 8. (b) Même contrôle pour « v5 puis it5 ». (c) Temps mesuré. **Abandon** si une seule partie diffère sans cause trouvée, ou si le gain de temps réel est sous 15 %.
+
+**Quand l'utiliser :** pour le test « v5 joue 800 décisions, puis it5 » et les variantes de PalierDAgger. Inutile pour it6 seul contre v5, qui ne partagent aucun début. Dans l'analyse, la graine reste l'unité : k suites d'une même graine ne sont pas k parties indépendantes. Environ 15 % des parties de v5 sont finies avant 800 ; elles restent dans le compte, avec un écart nul, sinon on juge une autre population.
+
+**Une question à part pour it6.** Quand it6 sera fini, « v5 joue 300 décisions puis it6 » et « it6 seul » ne répondent pas à la même question : la première dit si la fin de partie a progressé, la seconde si l'ouverture suit. À décider dans le pré-enregistrement d'it6, sur un bloc neuf.
+
+**Limites :** la loi de temps est ajustée sur des parties entières, pas mesurée décision par décision, et les parties courtes ne ressemblent pas aux longues. Les intervalles de φ sont des bootstraps par graine moteur, sans grouper les 15 graines de v5. Une carte, une difficulté. La durée d'écriture d'un instantané n'est pas comptée. Aucun gain de force promis : ça ne rend pas l'IA meilleure, ça rend certains tests moins chers. Rien à changer dans C1 ni dans l'entraînement it6.
