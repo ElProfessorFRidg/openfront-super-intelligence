@@ -3419,3 +3419,73 @@ Différences : SafeDAgger regarde l'écart d'action, pas l'effet sur la partie. 
 **Proposition :** passer `open5:800` (STR-193) devant la collecte, par la priorité, comme S1. ≈ 2 h de MSI pour une réponse, contre ≈ 60 000 décisions de plus. Puis décider du plafond selon ce que l'entraînement it6 saura vraiment charger.
 
 **Limites :** le débit varie (17 000 à 30 000 par heure selon l'heure), donc la fin réelle aussi : 4 à 8 jours. Je n'ai pas exécuté le correctif.
+
+## 2026-12-23 — STR-195 — C1, à lire AVANT le verdict : le test principal suppose 1 080 paires indépendantes, mais v5 n'a que 15 graines répétées 72 fois ; selon l'effet mesuré dans D2 et D2bis, « p < 0,05 » se tromperait ≈ 8 à 13 fois sur 100 et non 5 ; et l'intervalle de sensibilité prévu est lui aussi trop optimiste avec 15 grappes ; ajouter un test de Student à 14 degrés de liberté, en descriptif, avant toute lecture
+
+**Références :** main-vl3jm6 `698dd69514e2e63390e7cbaeefb6ff2e53fe7b66` : `docs/PREREGISTRATION_C1.md` (§ 3 à 5), `ofsi/rl2/c1_verdict.py` (`verdict`, `grappes`), `ops/c1/c1_coord.py` (`PACK = 15`) ; bruts `benchmarks/d2_{it4,v5}_n1080.json`, `benchmarks/d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/`. **Apparentées :** STR-181 et PR #16 (la cause), STR-193. **Aucune issue de C1 lue** : à 02:58 UTC, 31 tâches finies sur 144, compteurs seulement.
+
+**Ce qui est déjà connu.** Le § 5 du plan dit que la graine de v5 est `_id`, de 1 à 15, et publie un bootstrap par grappes « qui ne décide de rien ». STR-181 demandait de corriger avant une confirmation ; C1 est parti sans. Ce qui manquait : de combien le test principal se trompe.
+
+**Mesure.** Corrélation intra-graine de la différence de victoires (élève moins v5, centrée par densité), puis effet de plan attendu pour 72 répétitions :
+
+| données | graines de v5 | corrélation | p (permutation) | effet de plan à 72 |
+|---|---|---|---|---|
+| D2, it4 − v5 | 20 | 0,015 | 0,015 | 2,1 |
+| D2bis, it5 − v5 | 20 | 0,005 | 0,16 | 1,4 |
+| S1, OPEN − v5 | 15 | négative (−0,026) | 0,91 | pas d'inflation visible |
+
+S1 est la donnée la plus proche de C1 (OPEN partage la graine et l'ouverture de v5, ce qui peut annuler une partie de l'effet), mais elle n'a que 18 parties par graine. Je ne peux donc pas dire laquelle des trois lignes vaut pour C1. Pour la survie, les trois différences donnent entre 0 et 0,004 : le problème est surtout sur les victoires.
+
+**Simulation** (6 000 campagnes, 1 200 pour le bootstrap ; 15 grappes de 72, 37 % de discordantes comme S1). Part des campagnes déclarées significatives :
+
+| corrélation | aucun effet réel : McNemar / Student 14 ddl / bootstrap prévu | gain réel de +5 pts : McNemar / Student 14 ddl |
+|---|---|---|
+| 0 | 4 % / 5 % / 8 % | 77 % / 72 % |
+| 0,005 | 8 % / 4 % / 7 % | 72 % / 57 % |
+| 0,010 | 13 % / 5 % / 8 % | 70 % / 49 % |
+| 0,016 | 17 % / 5 % / 8 % | 67 % / 41 % |
+
+Deux leçons. Le test principal est trop généreux dès que la graine compte un peu. Et le bootstrap par grappes du script l'est aussi (7 à 8 % au lieu de 5 %), même sans corrélation, parce que 15 grappes c'est peu : c'est le défaut classique décrit par Cameron, Gelbach et Miller (2008, https://www.nber.org/papers/t0344).
+
+**Proposition, sans toucher à la règle gelée ni au script.** Un amendement daté, écrit avant le `fetch` des résultats, qui ajoute une analyse descriptive : les 15 moyennes par `spec._id` des paquets (ou `integrite.spec_id`), Student à 14 degrés de liberté, pour les victoires et la survie. Lecture annoncée d'avance :
+- `OPEN_BAT_V5` ou `VICTOIRES_MAIS_SURVIE_PIRE` avec Student p < 0,05 : gain de victoires solide.
+- Même étiquette avec Student p ≥ 0,05 : l'étiquette reste, mais on écrit « gain non démontré après correction des graines », comme pour D2bis. Pas de promotion d'OPEN sur cette base.
+- `NON_CONCLUANT` : inchangé.
+
+**PR #16.** Elle était annoncée fusionnable depuis le verdict S1. C1 étant parti entre-temps avec l'ancienne graine, attendre maintenant le **verdict C1**. Elle ne corrige pas C1, elle évite que la campagne suivante ait le même défaut.
+
+**Horizon.** C1 coupe toujours à 2 500 décisions. Dans S1, la partie la plus longue en a duré 1 654 et aucune n'a été coupée, donc le risque est faible. Compter quand même les fins `horizon` à part, par bras.
+
+**Limites :** effet de graine modélisé par une loi normale, corrélation estimée sur d'autres élèves (it4, it5) et d'autres paquets. 8 à 13 % est une fourchette conditionnelle à ces corrélations, pas une mesure sur C1. Pas de raison d'arrêter le run.
+
+## 2026-12-23 — STR-196 — C1 va fabriquer ≈ 1 070 fourches exactes gratuites : s'en servir pour apprendre QUAND it5 fait mieux que v5 ; méthode inventée « AiguillageDAgger » ; premier essai déjà fait sur les 267 fourches de S1 : le choix parfait vaudrait 142 victoires au lieu de 104, mais l'état à la décision 300 ne permet pas de le trouver ; critère d'abandon écrit avant C1
+
+**Références :** main-vl3jm6 `698dd69514e2e63390e7cbaeefb6ff2e53fe7b66` : `reports/s1/bruts/` (bras OPEN et B), `ofsi/rl2/hybrid_agent.py` (`Open5Agent`), `docs/PREREGISTRATION_C1.md`. **Apparentées :** STR-193 (fourche exacte, TronçonDAgger), STR-182 (PalierDAgger), STR-160 (ForkDAgger). **Aucune issue de C1 lue.** Aucune partie jouée.
+
+**L'idée (méthode inventée, hypothèse).** OPEN et v5 arrivent au même état à la décision 300, puis it5 ou v5 continue (STR-193). Chaque graine donne donc les deux suites du même état : exactement ce qu'il faut pour apprendre un aiguillage « ici je laisse it5 » ou « ici je garde v5 ». Ensuite, pour DAgger : étiquettes de v5, poids fort, dans les états où v5 est meilleur ; actions gagnantes de l'élève gardées dans les autres.
+Différences : PalierDAgger utilise un seul seuil de taille fixé à la main, TronçonDAgger découpe par période, SafeDAgger regarde si l'action diffère et pas si elle change la partie. Parenté : l'apprentissage de règles d'affectation d'Athey et Wager (Econometrica 2021, https://arxiv.org/abs/1702.02896), prouvé dans un cadre statistique, pas dans un jeu.
+
+**Premier essai, sur S1.** 267 fourches encore en jeu après 300. Régression ridge sur 8 mesures connues à 300 (cases à 100, 200 et 300, croissance, recul depuis le pic, densité de bots, case d'apparition), validation croisée à 10 plis répétée 40 fois :
+
+| qui joue après 300 | part it5 | victoires | survie |
+|---|---|---|---|
+| v5 toujours | 0 % | 79 | 237 |
+| it5 toujours (OPEN) | 100 % | 104 | 216 |
+| choix parfait, connu après coup (victoires, puis survie, maximisées séparément) | | 142 | 255 |
+| aiguillage appris, victoires seules | 79 % | 100,8 | 218,8 |
+| aiguillage appris, victoire et survie à poids égal | 55 % | 100,0 | 222,1 |
+| pile ou face à 55 % (calcul) | 55 % | 92,8 | 225,5 |
+
+L'aiguillage ne bat pas « it5 toujours ». Face au pile ou face il gagne ≈ 7 victoires et perd ≈ 3 survies : rien de net. Aucune des 8 mesures n'est clairement liée au gain (corrélation maximale 0,13, pour un seuil à 5 % de ≈ 0,12 et 16 tests). Et le « choix parfait » est surtout de la chance : deux suites tirées au hasard donnent aussi un maximum plus haut que chacune. **Donc 142 n'est pas un potentiel, c'est un plafond.**
+
+**Pourquoi ne pas l'enterrer tout de suite.** Avec 267 fourches, on ne voit un écart entre deux moitiés d'états que s'il dépasse ≈ 21 pts de victoires. Avec les ≈ 1 067 de C1, ≈ 10 pts.
+
+**Test, sans une partie de plus, après le verdict C1 seulement :**
+1. apprendre l'aiguillage sur S1 seul, avec ces 8 mesures et ces réglages, puis le figer ;
+2. l'appliquer aux fourches de C1 et comparer aux trois lignes « toujours v5 », « toujours it5 » et « pile ou face » à même part d'it5 ;
+3. **continuer** si l'aiguillage garde au moins les victoires d'OPEN moins 1 pt ET rend au moins 3 pts de survie, erreurs groupées par graine de v5 (STR-195) ;
+4. **abandon** sinon, pour ces mesures. L'étape d'après serait des mesures plus riches (troupes du plus fort voisin, alliances), absentes des bruts : il faudrait rejouer 300 décisions par graine.
+
+**À ne pas faire :** apprendre l'aiguillage sur C1 puis annoncer son score sur C1. Le bloc 86 M sert ici de test, une seule fois.
+
+**Limites :** NorthAmerica Medium, fourche à 300 seulement, mesures pauvres. Un hybride v5 + it5 n'est pas une force neuronale. Premier résultat plutôt défavorable. Aucun gain promis.
