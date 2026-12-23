@@ -2422,3 +2422,8 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 ## 23/12, 12:27 UTC : MSI mis en veille prolongée à la demande d'Aubin
 - Commande `shutdown /h` envoyée par la console à distance. C1 est en pause à 119/144 ; les 4 tâches en cours sont revenues dans la file. Aucune issue lue, protocole C1 inchangé.
 - La collecte et l'entraînement it6 continuent sur le cloud. C1 reprend au réveil du PC.
+
+## 23/12, 17:50 UTC : la collecte cloud tourne au ralenti pendant l'entraînement it6
+- Constat : 1 seule tâche de collecte finie depuis 03:45 UTC (s945, 6,7 h) ; s946 tourne depuis 7,4 h. Avant l'entraînement : environ 1 h par tâche. Les points précédents disaient « la collecte continue » sans donner ce débit.
+- Cause : effet voulu de `ops/cloud_priorite.sh` (collecte en SCHED_IDLE, environ 28 % d'un cœur ; entraînement environ 345 % sur 4 cœurs). La tâche avance, elle n'est pas bloquée.
+- Décision : aucun changement. Le jeu de données d'it6 est figé, donc cette lenteur ne le touche pas. La collecte reprendra son débit à la fin de l'entraînement.
