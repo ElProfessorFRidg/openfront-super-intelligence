@@ -3629,3 +3629,56 @@ Le checkpoint retenu penche donc vers les fichiers tirés juste avant. Le fichie
 **Contrainte de protocole.** Le pré-enregistrement d'it6 fixe « meilleure perte de validation ». La moyenne ne doit donc pas remplacer it6 en douce. Soit elle devient un bras séparé, écrit dans le gel de l'éval AVANT toute partie, soit elle attend it7. Rien à changer dans l'entraînement en cours.
 
 **Limites :** taille des fichiers supposée proche, avancement d'it6 non publié, et si l'arrêt anticipé tombe avant 9 époques utiles, il n'y a pas de tour à moyenner. Aucun gain promis.
+
+## 2026-12-23 — STR-201 — La cage d'alliances : dans les 24 rejeux, l'empire se fige pendant l'ouverture, troupes pleines, parce que tous ses voisins sont ses alliés ; il ne repart qu'à l'expiration ; méthode inventée « PorteDAgger » : toujours laisser un voisin battable hors alliance
+
+**Références :** main-vl3jm6 `14885518` : `reports/diag_northamerica/replay/suivi_*.json` (tuiles, troupes, `voisins_n`, `allies_n`, un point toutes les 5 décisions) et `trace_*.jsonl` (`types_disponibles`), hors `v0_*` et `v1_*` ; `benchmarks/d2_it4_n1080.json`, `d2_v5_n1080.json`, `d2bis_it5_n1080.json`, `d2bis_v5_n1080.json` (`tuiles_hist`, `survit`) ; `ofsi/rl2/teacher_v2.py` (règle 0, alliances), `teacher_v5.py`, `space.py` l. 180. Tous ces résultats sont levés de l'aveugle. **Apparentées :** STR-164 (case d'apparition), STR-168 (TrêveDAgger), STR-198 (demandes non jouées). **Déjà connu :** `docs/DIAGNOSTIC_NORTHAMERICA.md` § 6.2 notait un « auto-enclavement plausible » sur une seule graine (bg78000137), et E5/E6 ont traité le cas « tous mes voisins sont alliés » en fin de partie. **Ce qui est nouveau :** la mesure sur les 24 rejeux, le lien avec l'expiration, le rapport de force pendant le blocage, et le signal dans D2 et D2bis. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Mesure 1, les 24 rejeux (it3 et v5, 6 graines, NorthAmerica Medium).** Points où l'agent a au moins un voisin. « Attaquable » = `ATTACK_PLAYER` est dans les types disponibles. « Figé » = moins de 0,2 % de cases gagnées en 5 décisions.
+
+| décisions | aucun voisin attaquable : figé | un voisin attaquable : figé |
+|---|---|---|
+| 1 à 50 | 48 / 51 | 6 / 108 |
+| 51 à 100 | 155 / 157 | 9 / 79 |
+| 101 à 150 | 171 / 188 | 12 / 52 |
+| 151 à 200 | 81 / 117 | 26 / 123 |
+
+Le masque demande voisin + `canAttack` + non allié, avec plus de 2 000 troupes. Quand il y a un voisin et que ce type manque, l'explication directe est donc l'alliance. L'immunité d'apparition est l'autre cause possible, mais elle ne dure pas 100 décisions. `voisins_n` ne dit pas qui est allié : c'est une déduction, pas un champ lu.
+
+Exemple, v5 sur sa propre case, bg78000095 : 5 378 cases de la décision 31 à la 156, 100 % de ses troupes, 3 voisins, 54 alliés. Puis `ATTACK_PLAYER` redevient disponible et il repart.
+
+**Mesure 2, il était assez fort.** Sur les 433 points bloqués et figés entre les décisions 25 et 175, l'agent a une réserve médiane de 95 % et 1,9 fois les troupes moyennes d'un voisin. Dans 63 % de ces points il dépasse 1,67 fois cette moyenne, le seuil d'attaque plein de v5. Le voisin le plus faible est par définition sous la moyenne, donc cette part est un minimum.
+
+**Pourquoi.** Le professeur demande l'alliance à tout joueur qui a au moins 0,6 fois ses troupes, voisin ou non. Une alliance dure ≈ 150 décisions. Entre-temps il grossit, le voisin devient battable, mais il n'a plus le droit de le toucher. L'élève a copié la règle.
+
+**Mesure 3, D2 et D2bis (parties encore en cours à la décision 300).** Palier d'au moins 75 décisions avant 325 : 56 et 60 % des parties de v5, 78 % pour it4, 76 % pour it5. À taille comparable à la décision 100 (10 000 à 25 000 cases), morts :
+
+| bras | avec palier long | sans | p (Fisher, non corrigé) |
+|---|---|---|---|
+| v5, D2 | 50 / 269 | 6 / 81 | 0,015 |
+| v5, D2bis | 54 / 288 | 6 / 92 | 0,005 |
+| it4 | 113 / 347 | 34 / 127 | 0,26 |
+| it5 | 112 / 354 | 28 / 135 | 0,019 |
+
+Même sens quatre fois. **Ce n'est pas une preuve de cause** : un coin entouré de grosses nations donne à la fois le palier et la mort. Le découpage a été choisi après avoir vu les données. Et la mesure 1 ne montre pas que tous ces paliers viennent des alliances.
+
+**Ce qui plaide contre.**
+- Ces alliances sauvent des parties : sans elles, le professeur passait de 1 à 13 morts sur 24 (Medium, `ally_mode`, JOURNAL). Un voisin laissé libre peut aussi attaquer.
+- E6 : retirer la rupture d'alliance en fin de partie ne change rien de mesurable (0,00 pt [−2,69 ; +2,69]). L'ouverture n'a pas été testée.
+- v5 subit aussi la cage. Elle ne peut donc pas expliquer tout l'écart it5 / v5. L'enjeu est plutôt de monter le professeur ET l'élève.
+
+**PorteDAgger (méthode inventée, hypothèse).** Une alliance retire une option, donc on la refuse quand elle ferme la dernière.
+1. Avant chaque `ALLY_REQUEST` vers un voisin : si, une fois acceptée, tous les voisins seraient alliés, et si ce voisin est le plus faible et sous mes troupes, ne pas demander. Demander au suivant.
+2. À la collecte, l'étiquette du professeur devient cette version. Les décisions où la porte se ferme comptent davantage dans la perte.
+3. On ne rompt rien : pas de statut de traître.
+
+Différence avec TrêveDAgger (STR-168) : lui prolonge des alliances utiles, ici on évite d'en signer une. Les deux vont ensemble, mais prolonger sans regarder la porte allongerait la cage. Parenté : Krakovna, Orseau, Ngo, Martic et Legg (NeurIPS 2020, https://arxiv.org/abs/2010.07877) récompensent un agent qui garde la possibilité de faire des tâches futures. Différence : leur but est d'éviter les effets de bord ; ici l'option gardée est « avoir quelqu'un à attaquer ».
+
+**Tests, du moins cher au plus cher :**
+1. **Sans partie, sur ≈ 10 shards it6** (champs joueurs `border`, `allied`, `canAttack`, troupes) : part des décisions 50 à 150 où tous les voisins sont alliés et où le plus faible a moins de mes troupes / 1,67. **Abandon** sous 20 %.
+2. **60 paires, v5 contre v5 + porte**, parties entières, horizon ≥ 6 000. Mesure : cases à la décision 150. **Abandon** si la médiane des écarts reste sous +25 %, ou s'il y a au moins 5 morts de plus.
+3. Seulement ensuite, criblage de 270 paires neuves, survie et victoires, quatre issues séparées, avec son propre gel. L'élève vient après.
+
+Seuils proposés, à fixer avant de lire. Rien à changer dans C1 ni dans l'entraînement it6.
+
+**Limites :** 6 graines seulement pour les rejeux, choisies pour un diagnostic, et it3 au lieu d'it5. Une seule carte. L'identité des voisins alliés n'est pas dans les rejeux. Aucun gain promis.
