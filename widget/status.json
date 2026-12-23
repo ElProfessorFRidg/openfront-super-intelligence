@@ -1,8 +1,8 @@
 {
-  "at": "2026-12-22T23:20:14+00:00",
+  "at": "2026-12-23T02:57:16+00:00",
   "state": "run",
   "phase": "Nuit de collecte it6, MSI au maximum",
-  "now": "c1_eval · 0/144 tâches",
+  "now": "c1_eval · 31/144 tâches",
   "next": [
     "Garde-fou de survie ou diversité d'apparition",
     "It6"
@@ -10,11 +10,13 @@
   "errors": [],
   "run": {
     "name": "c1_eval",
-    "done": 0,
+    "done": 31,
     "total": 144,
-    "rate": 0,
+    "rate": 5,
     "unit": "tâches",
-    "per": "/h"
+    "per": "/h",
+    "eta": 1798075996000,
+    "end": 1798075996000
   },
   "wins": [
     {
@@ -262,14 +264,14 @@
     "up": true,
     "workers": [
       {
-        "m": "MSI",
-        "on": true,
-        "t": "dagger_it6_s940"
-      },
-      {
         "m": "cloud-principal",
         "on": true,
-        "t": "dagger_it6_s936"
+        "t": "dagger_it6_s944"
+      },
+      {
+        "m": "MSI",
+        "on": true,
+        "t": "c1_B_p15"
       },
       {
         "m": "sti2d-port23",
@@ -290,9 +292,9 @@
     "tasks": {
       "cancelled": 179,
       "failed": 27,
-      "ready": 153,
+      "ready": 120,
       "running": 5,
-      "succeeded": 684
+      "succeeded": 719
     }
   },
   "keep": "v5",
@@ -303,18 +305,18 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 153,
+    "ready": 120,
     "running": 5,
-    "succeeded": 275,
+    "succeeded": 228,
     "failed": 0,
-    "cancelled": 4
+    "cancelled": 0
   },
   "co_machines": {
     "online": 2,
     "busy": 2,
     "idle": 0
   },
-  "co_interruptions_24h": 13,
+  "co_interruptions_24h": 4,
   "co_autonomy": {
     "mode": "auto",
     "paused": 0
@@ -323,35 +325,24 @@
     {
       "id": "c1_eval",
       "state": "run",
-      "ready": 143,
-      "running": 1,
-      "done": 0,
+      "ready": 109,
+      "running": 4,
+      "done": 31,
       "total": 144,
       "unit": "tâches",
-      "rate": 0,
-      "eta": null
-    },
-    {
-      "id": "s1_eval",
-      "state": "done",
-      "ready": 0,
-      "running": 0,
-      "done": 82,
-      "total": 82,
-      "unit": "tâches",
-      "rate": 8,
-      "eta": null
+      "rate": 5,
+      "eta": 1798073321000
     },
     {
       "id": "dagger_it6",
       "state": "run",
-      "ready": 10,
-      "running": 4,
-      "done": 1930000,
+      "ready": 11,
+      "running": 1,
+      "done": 1970000,
       "total": 5000000,
       "unit": "décisions",
       "rate": 35000,
-      "eta": 1797996014000
+      "eta": 1798006979000
     }
   ],
   "live": []
