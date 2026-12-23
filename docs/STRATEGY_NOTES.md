@@ -3489,3 +3489,43 @@ L'aiguillage ne bat pas « it5 toujours ». Face au pile ou face il gagne ≈ 7 
 **À ne pas faire :** apprendre l'aiguillage sur C1 puis annoncer son score sur C1. Le bloc 86 M sert ici de test, une seule fois.
 
 **Limites :** NorthAmerica Medium, fourche à 300 seulement, mesures pauvres. Un hybride v5 + it5 n'est pas une force neuronale. Premier résultat plutôt défavorable. Aucun gain promis.
+
+## 2026-12-23 — STR-197 — it6 n'est pas « it5 avec plus de données » : la part des données multi-cartes étiquetées par v5 tombe de ≈ 55 % à ≈ 7 %, donc it6 devient surtout un élève de `sam_pression` sur NorthAmerica ; rien à arrêter, mais l'éval doit mesurer l'oubli ; méthode inventée « DosageDAgger », testable sans nouveau code
+
+**Références :** main-vl3jm6 `aadfcefb3aebe86063f4581ef4ba897599dabb71` : `perf/run_bc_it6.sh`, `docs/PREREGISTRATION_IT6.md`, `reports/it6/donnees.sha256` (1 114 fichiers), `ofsi/rl2/pretrain.py` (`StreamData.train_batches`, `train_epoch_indices`, `--oversample`), `perf/run_pipeline_d1.sh` et `perf/run_pipeline_it3.sh` (contenu de l'agrégat it4), `reports/d1/pipeline.log`, `reports/it5/bc_it5.log`. **Apparentées :** STR-122 (politique multi-cartes et anti-oubli, priorité d'Aubin), STR-137, STR-178. **Ce qui est nouveau :** les chiffres du mélange it6 et un remède déjà présent dans le code. **Aucune issue lue, aucun entraînement lancé.**
+
+**Ce qui est bien fait.** Recette écrite avant le lancement, reprise exacte, plus de tuyau qui cache un plantage (STR-141), découpage de validation fixe pendant tout le run (le piège de STR-178 est évité). Je n'ai pas trouvé de bug dans le chargement par groupes en le relisant. Je n'ai pas relancé le test du dépôt.
+
+**Le changement caché.** L'agrégat it4 contient `demos_v5`, `spawn_v5`, `dagger_spawn_it2`, `dagger_late_it3` (étiquettes de v5 ; les deux collectes DAgger et les apparitions couvrent 10 et 12 cartes, la liste de `demos_v5` n'a pas été retrouvée) et `dagger_e2na_it4` (60 252 décisions, `sam_pression`, NorthAmerica). Toute la suite est `sam_pression` sur NorthAmerica.
+
+| | it5 | it6 |
+|---|---|---|
+| décisions au total | 313 273 | 2 613 841 |
+| étiquetées par v5, surtout multi-cartes | ≈ 171 400 (55 %) | ≈ 171 400 (7 %) |
+| étiquetées par `sam_pression`, NorthAmerica | ≈ 141 900 (45 %) | ≈ 2 442 500 (93 %) |
+| fois où chaque décision est vue, si tout va au bout | 12 | ≈ 2,5 |
+| exemples v5 vus pendant l'entraînement | ≈ 1,75 M | ≈ 0,40 M |
+| exemples `sam_pression` vus | ≈ 1,45 M | ≈ 5,7 M |
+
+Calcul : 171 400 = 313 273 − 81 633 (les 8 graines DAgger d'it5) − 60 252. Les vues supposent 24 époques d'environ 255 000 décisions (chiffre du script) et 85 % puis 95 % des décisions en entraînement.
+
+Les 3 000 états d'apparition, seule source sur 12 cartes, tiennent dans UN fichier. Avec 1 114 fichiers tirés au hasard, il passe 2 ou 3 fois en tout, à chaque fois dans un seul groupe. Dans 4 000 tirages simulés (fichiers supposés de taille égale), le plus long trou sans ce fichier fait ≈ 13 époques sur 24 en médiane.
+
+**Pourquoi ça compte.**
+1. Une éval sur NorthAmerica seule ne verrait pas une perte ailleurs. Or une politique multi-cartes est une priorité d'Aubin (STR-122).
+2. Le pré-enregistrement dit que données, pas et mélange changent ensemble. Il ne dit pas que le professeur dominant et la part des cartes changent aussi. Si it6 bat it5, « plus de données » ne sera pas la seule explication.
+3. La perte de validation suit le même mélange : ≈ 93 % `sam_pression` sur NorthAmerica. Elle peut baisser pendant que le reste se dégrade.
+
+**Ce qui plaide contre.** Moins de v5 veut aussi dire moins d'étiquettes contradictoires pour un même état, ce qui peut aider. En NorthAmerica, les décisions d'apparition ne manquent pas : ≈ 2 800 parties en contiennent, contre 385 pour it5 (si chaque partie garde la sienne). Et aucun oubli n'est mesuré à ce jour.
+
+**À faire, sans toucher au run en cours :**
+1. écrire ce changement de mélange dans le pré-enregistrement de l'ÉVALUATION d'it6 ;
+2. y ajouter un garde-fou d'oubli : it6 contre it5 sur Europe et World, graines neuves, quatre issues séparées, horizon ≥ 6 000. 270 paires ne voient qu'une grosse perte (≈ 10 pts ou plus) : c'est un détecteur, pas une preuve d'absence ;
+3. avant ça, un contrôle moins cher : ≈ 5 000 décisions neuves étiquetées par v5 sur 10 cartes, jamais vues par aucun des deux, et la perte d'it5 et d'it6 dessus, par carte.
+
+**DosageDAgger (méthode inventée, hypothèse).** Fixer la dose de chaque source (professeur × carte) dans l'entraînement, au lieu de la laisser dépendre du volume collecté. La grosse collecte apporte la variété, la dose protège ce qui est rare. Version sans code, pour un FUTUR bras : ajouter `--oversample 'shard_51[12]_*=4' --oversample 'shard_71[34]_*=4' --oversample 'spawn_*=4'`. La part de v5 remonte à ≈ 22 %. J'ai exécuté les deux fonctions concernées sur des indices fictifs : les motifs prennent les bons noms, et 6,5 % de lignes à facteur 4 donnent 21,8 %. Le chargement par groupes utilise la même fonction (lu, pas exécuté). Limite : les copies d'une ligne tombent dans le même groupe. La vraie version garderait un petit noyau multi-cartes en mémoire et en mettrait un peu dans chaque lot.
+Parenté : CLEAR (Rolnick et al., NeurIPS 2019, https://arxiv.org/abs/1811.11682) mélange expérience récente et ancienne avec du clonage, et réduit nettement l'oubli sur Atari et DMLab. Différence : eux apprennent des tâches l'une après l'autre, nous mélangeons tout dès le départ. C'est une dilution, pas une suite de tâches, donc l'effet peut être bien plus faible.
+
+**Premier test pas cher et abandon :** le contrôle du point 3. Si it6 n'est pas pire qu'it5 d'au moins 3 % relatif sur les cartes hors NorthAmerica (seuil proposé, à fixer avant), il n'y a pas de dilution visible : **abandon** de DosageDAgger. Sinon, un bras dosé contre un bras non dosé, mêmes pas, puis des parties. La perte seule ne prouve rien sur le jeu.
+
+**Limites :** composition déduite des scripts et des journaux, pas des fichiers de données (non publiés). Les ≈ 81 633 décisions viennent de STR-178. Aucun gain promis.
