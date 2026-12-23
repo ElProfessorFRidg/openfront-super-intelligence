@@ -3832,3 +3832,42 @@ Différences : SafeDAgger se déclenche sur l'écart entre élève et professeur
 4. L'entraînement seulement si le test 3 enlève au moins 6 des 31 morts sans perdre plus de 4 victoires. Ces seuils servent à trier : sur 270 graines déjà vues, ils ne prouvent rien.
 
 **Limites :** seuil du choc choisi par moi sur des données déjà lues, même si le sens tient pour les neuf réglages. Les parties avec choc ne sont pas un tirage au hasard : les deux bras n'y arrivent pas dans le même état, et la taille n'est qu'une partie de cet état (troupes, villes, voisins manquent). Fisher et bootstrap supposent des parties indépendantes, ce qui n'est pas tout à fait vrai pour v5 (STR-181). v5 lui-même remonte mal (STR-183) : il est moins mauvais, pas bon. NorthAmerica Medium seulement. OPEN et sa variante sont des hybrides, pas une force du réseau seul. Aucun gain promis. Rien à changer dans C1 ni dans l'entraînement it6.
+
+## 2026-12-23 — STR-205 — L'élève joue en tirant au sort à température 1, et aucune autre température n'a été essayée ; sur 12 rejeux d'it3, sa dose d'expansion neutre tombe à un cran ou moins de celle du professeur 1 115 fois sur 1 129, donc tout « refroidir » n'est pas la bonne idée ; ce qui reste à couper, ce sont les tirages rares ; méthode inventée « QueueDAgger »
+
+**Références :** main-vl3jm6 `fd01f832` : `ofsi/rl2/league.py` (`NeuralAgent`, `make_agent`), `ofsi/rl2/model.py` (`PolicyV2.act`), `ofsi/rl2/teacher_v5.py` (`NEUTRAL_SAT`), `ofsi/rl2/space.py` l. 15 (`FRACS`), `docs/DIAGNOSTIC_BC_PAR_TYPE.md` § 2.6 et 2.10, `docs/DIAGNOSTIC_COMPOSANTES.md`, `docs/JOURNAL.md` (glouton contre échantillonné, 26/11 et 30/11 ; masses de fractions l. 751), `reports/diag_northamerica/replay/trace_*.jsonl` et `suivi_*.json`. **Apparentées :** STR-160 (ForkDAgger, fourches de décodage), STR-172, STR-183 (dose de 8 500), STR-202 (porte de survie). **Ce qui est nouveau :** la mesure de l'erreur de dose en jeu, et la coupe des tirages rares, par tête. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**Le constat.** Le type d'action, la cible et la dose sont tirés au sort dans la distribution du réseau. Seule la case d'apparition prend le meilleur score. Le code sait déjà prendre la dose la plus probable (`pgreedy:`), et le journal prévoyait de l'évaluer. Je n'en trouve aucun résultat publié. Une température ou une coupe des petites probabilités n'existe pas dans le code.
+
+**Pourquoi c'est une vraie question.** Zhang et al. (« Transcendence », 2024, https://arxiv.org/abs/2406.11741) entraînent un réseau sur des parties d'échecs de joueurs moyens. Leur proposition 1 : tiré à température 1, un mélange d'experts ne peut pas dépasser le meilleur d'entre eux. À basse température il le peut, si et seulement si le choix le plus probable fait mieux que cet expert. Chez eux, le gain se concentre sur peu de positions. Attention : c'est un résultat par décision, pas pour une partie entière où les erreurs s'accumulent.
+
+**Pourquoi tout refroidir est une mauvaise idée ici (déjà mesuré, sur des modèles plus anciens : it2, it2b, e08).** En glouton, `BOAT` tombe à 1 à 3 % de sa fréquence chez le professeur et `ATTACK_NEUTRAL` à 25 à 37 %. Le bateau n'est presque jamais le type le plus probable, donc le glouton l'efface. Le tirage du type doit rester.
+
+**Et la dose ? Mesure sur les rejeux de `diag_northamerica`** (NorthAmerica Medium, 6 graines, 2 conditions par agent). Le professeur v5 envoie au plus 8 500 troupes sur du neutre. Dans ses 12 rejeux, 10e, 50e et 90e centiles valent tous 8 500 (1 230 ordres). L'élève choisit parmi 24 crans, chacun 1,39 fois plus grand que le précédent. Écart entre le cran joué par it3 et le cran le plus proche de 8 500 :
+
+| it3 | ordres | cran exact | un cran à côté | 2 crans ou plus |
+|---|---|---|---|---|
+| sa propre case | 560 | 338 | 213 | 9 |
+| case de v5 | 569 | 383 | 181 | 5 |
+| total | 1 129 | 721 (64 %) | 394 (35 %) | 14 (1,2 %) |
+
+Un cran d'écart peut venir de l'arrondi des étiquettes autant que du tirage. Restent quatre grosses doses, toutes depuis la case d'it3 (4 sur 560 contre 0 sur 569, Fisher p = 0,06) : 48 172 troupes à la décision 7 (68 % de l'armée), 130 716 à la 22 (95 %), 123 403 à la 24 (68 %), 21 687 à la 346. C'est cohérent avec les 0,6 % de masse au-delà de 0,30 mesurés hors partie sur un modèle antérieur.
+
+**Ce qui plaide contre un gros effet.** Après ces trois envois d'ouverture, le stock de troupes remonte dans les relevés suivants (toutes les 5 décisions) : une bonne part semble revenir. Et `cap5`, qui ramène les doses à la borne de v5, avait donné 7 survies sur 15 contre 5 pour e08, avec un écart venu d'une seule partie. Les doses de `ATTACK_PLAYER` et `BOAT` sont plus floues (perte de dose 0,5 à 1,2 et 0,8 à 0,9), mais les traces ne donnent pas les troupes de la cible : non mesuré.
+
+**L'idée qui reste.** Une partie dure ≈ 900 décisions avec plusieurs tirages chacune. Un coup à 1 chance sur 1 000 arrive donc environ une fois par partie. Pour une politique qui meurt sur une erreur, c'est la queue de la distribution qui compte, pas sa moyenne.
+
+**QueueDAgger (méthode inventée, hypothèse).**
+1. **Au jeu :** on garde le tirage, mais on interdit, tête par tête, les options dont la probabilité est sous une petite fraction de la meilleure (coupe « min-p », Nguyen et al., https://arxiv.org/abs/2407.01082, inventée pour le texte). Les bateaux restent, puisqu'ils ne sont pas rarissimes.
+2. **À la collecte :** on fait l'inverse. De temps en temps, on FORCE un coup de cette queue, puis on laisse l'élève jouer 50 décisions étiquetées par le professeur. Il apprend à se rattraper de ses propres bourdes rares, que la collecte normale montre très peu.
+
+Différences : DART ajoute un bruit choisi à la main aux coups du professeur, ici le bruit est la queue de l'élève lui-même. ForkDAgger compare deux tirages ordinaires, ici on vise exprès les tirages rares. SafeDAgger apprend un détecteur, ici c'est la probabilité que le réseau donne déjà.
+
+**Tests, du moins cher au plus cher :**
+1. **Une passe sur la validation, ni partie ni entraînement, une fois it6 fini.** Pour it5 et it6, par type et par tête, avec des coupes à 1, 2 et 5 % de la meilleure option : quelle masse est coupée, et quelle part des vraies étiquettes du professeur tombe dedans ? **Abandon** si aucune coupe n'enlève au moins 0,3 % des ordres en touchant moins de 0,1 % des étiquettes, ou si la fréquence de `BOAT` baisse de plus de 5 %. Dans la même passe : erreur de dose en crans pour le tirage, le plus probable et la médiane.
+2. **Si ça passe :** petite option dans `NeuralAgent`, éteinte par défaut, avec un test d'identité (coupe à 0 = parties identiques). Puis 240 parties avec coupe et 240 sans, graines neuves, 20 et 100 bots, horizon ≥ 6 000, quatre issues séparées. On garde pour confirmation à partir de +5 points de survie sans perdre plus de 3 points de victoires. C'est un tri : l'erreur type sur la survie est d'environ 4 points.
+3. La collecte forcée seulement si le test 2 est bon.
+
+**Contrainte de protocole.** Ne pas changer le décodage d'it6 entre ses deux évals sans le dire : c'est un autre agent, avec son propre gel. Rien à changer dans C1 ni dans l'entraînement it6.
+
+**Limites :** mesure de dose sur it3, 6 graines, une carte ; ni it5 ni it6. Neutre seulement. Seuils proposés, à fixer avant de lire. Aucun gain promis.
