@@ -5238,3 +5238,55 @@ La ligne « au mieux » suppose que tout ce qui manque pour atteindre le plafond
 **Parenté :** Stanescu et al., « Predicting Army Combat Outcomes in StarCraft » (AIIDE 2013, https://ojs.aaai.org/index.php/AIIDE/article/view/12683) : prédire l'issue d'une bataille isolée pour aider les décisions de combat. Résumé lu seulement. Le compte ci-dessus dit qu'ici, même une prédiction parfaite à ce moment arriverait trop tard. Le profil `defender` (SAM + rappel) était déjà neutre sur 18 parties le 30/11 : 14 survies puis 13, trop peu pour conclure.
 
 **Limites :** lecture de journaux publiés, aucune partie jouée. Les deux seuils (moitié des troupes, 25 % de perte) sont fixés ici, pas par le projet.
+
+## 2026-12-24 — STR-239 — On étudie le coup de grâce, pas la chute : quand la « grosse attaque finale » de nos traces commence, it5 n'a plus que 5 % de son pic en médiane ; dans 259 morts sur 278 d'empires sérieux, la plus grosse perte était finie avant le début de la trace ; ça limite STR-238 et cinq autres notes, et ça se corrige avec une deuxième trace
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json` (champs `end`, `steps`, `tuiles_hist`, `tuiles_max_observees`, `fin_trace`), `ofsi/rl2/eval_big.py` (`trace = collections.deque(maxlen=14)`, gardée seulement si `end == "dead"`). Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-161 (forme des morts), STR-166, 167, 173, 175, 190 et 238 (toutes lisent `fin_trace`). **Déjà connu :** STR-161 dit que la chute dure ≈ 125 décisions, STR-166 et STR-173 que la fin se joue souvent sur un empire déjà petit. **Ce qui est nouveau :** la mesure sur les quatre bras, ce qu'elle retire aux conclusions déjà écrites, et l'instrument qui manque. **Aucune issue de C1 ni de S2 lue.**
+
+**1. La mesure.** Début de vague défini comme dans STR-238 : les troupes entrantes passent au-dessus de la moitié des miennes. « Part du pic » = cases juste avant, divisées par le maximum de la partie.
+
+| | it4 (D2) | it5 (D2bis) | v5 (D2) | v5 (D2bis) |
+|---|---|---|---|---|
+| morts | 406 | 357 | 158 | 149 |
+| début de vague visible | 298 | 277 | 119 | 120 |
+| part du pic à ce moment (médiane) | 6,0 % | 5,1 % | 4,0 % | 3,4 % |
+| morts avec un pic d'au moins 20 000 cases | 320 | 278 | 144 | 137 |
+| parmi elles, vague visible | 234 | 217 | 111 | 112 |
+| parmi ces vagues, empire encore à 50 % du pic ou plus | 2 | 6 | 5 | 6 |
+| plus grosse perte en 25 décisions, finie avant la trace | 300 / 320 | 259 / 278 | 134 / 144 | 130 / 137 |
+| avance de cette perte sur la mort (médiane, en décisions) | 156 | 156 | 170 | 219 |
+
+Cette plus grosse perte enlève 45 à 50 % du pic en médiane. Avec un seuil de vague à 0,25 ou à 1 au lieu de 0,5, it5 donne 6 sur 215 et 6 sur 221.
+
+**2. Ce que ça retire à STR-238 (écrite une heure plus tôt).** « Ne pas coder le rappel des troupes » reste vrai pour le coup de grâce. Pour la grande chute, la note ne prouve rien : elle ne l'a vue que 6 fois chez it5. Son point 4 (réserve à 72 % du plafond quand la vague commence, donc l'armée n'était pas dehors) porte lui aussi sur un empire déjà réduit, pas sur le moment où il a perdu ses terres. La décision pratique ne change pas : rien n'indique que le rappel aide, il n'est juste pas exclu.
+
+**3. Même réserve pour les autres.** L'attaquant plus fort que mon plafond (STR-166), le poste demandé trop tard (167), la contre-attaque (173), les bateaux qui s'arrêtent (175), l'attaquant unique (190) : les comptes sont justes, mais ils décrivent la dernière vague. Un empire à 5 % de son pic a forcément un petit plafond et un attaquant bien plus gros. Ces notes ne disent pas pourquoi l'empire est tombé de 70 000 à 3 000 cases.
+
+**4. Exemple de piège évité.** J'ai cherché si it5 avait de quoi bombarder l'attaquant (silo et 750 000 d'or) au début de la vague : 1 cas sur 277. J'allais écrire « piste fermée ». C'est faux : ça ferme seulement la riposte au coup de grâce. Même erreur que dans STR-238.
+
+**5. La boîte noire à deux déclencheurs (méthode de mesure inventée, hypothèse).**
+1. Garder `fin_trace` telle quelle.
+2. Ajouter `chute_trace` : un tampon des 15 dernières décisions, figé la première fois que les cases passent sous 70 % du maximum courant, avec un maximum d'au moins 20 000, puis complété par les 15 suivantes.
+3. **L'écrire dans toutes les parties, pas seulement les morts.** Sur la grille de 25 décisions, ce seuil se déclenche chez it5 dans 274 morts sur 357, 358 défaites en vie sur 384 et 143 victoires sur 339. On aurait donc enfin un témoin : la même chute, chez ceux qui s'en sortent. Toutes les notes sur `fin_trace` butent sur ce manque.
+4. Mêmes champs, plus la taille des attaques sortantes et le nombre d'alliés.
+
+Coût : 280 octets par décision mesurés, soit ≈ 6,5 Mo pour 1 080 parties. Aucune décision de l'agent ne change.
+
+**6. Premier test, avant tout nouvel entraînement.** Rejouer 40 parties finies de D2bis, bras it5, avec l'enregistreur : 20 morts et 20 défaites en vie qui déclenchent le seuil, tirées au hasard.
+- **Contrôle obligatoire :** même `end`, même `steps`, mêmes `tuiles_hist` que l'original. Sinon l'enregistreur touche au jeu, on arrête.
+- **Continuer** si, dans au moins 24 cas sur 40, une cause se lit dans la fenêtre (attaque entrante, bombe, ou rupture d'alliance).
+- **Abandon** en dessous : la chute serait alors une érosion lente, et 30 décisions ne suffisent pas à la voir.
+- Ensuite seulement, refaire sur `chute_trace` les comptes de STR-166, 167, 173 et 238, morts contre survivants.
+
+Seuils proposés, à figer avant. **À fusionner après le verdict S2 :** ne rien changer à `eval_big.py` pendant que S2 tourne.
+
+**7. Ce qui plaide contre.**
+- `tuiles_hist` a un point toutes les 25 décisions : l'avance est connue à 25 près.
+- Le premier passage sous 70 % n'est pas toujours la chute qui tue. Une partie peut en avoir plusieurs.
+- Un empire très étalé peut perdre 30 % de cases vides sans danger. Le témoin des survivants sert à ça.
+- Une bombe ou une MIRV enlève beaucoup de cases d'un coup (STR-204 : 67 chocs sur 103 dans le témoin E2). Il faudra séparer ces cas des invasions.
+- Vingt contre vingt sert à voir si l'instrument marche, pas à conclure.
+
+**Parenté :** Amir et Amir, « HIGHLIGHTS: Summarizing Agent Behavior to People » (AAMAS 2018, https://ifaamas.csc.liv.ac.uk/Proceedings/aamas2018/pdfs/p1168.pdf) : choisir les moments importants d'une partie d'après l'agent lui-même, pour les montrer à un humain. Résumé lu seulement. Ici le déclencheur est une perte de terrain et le but est de comparer morts et survivants.
+
+**Limites :** lecture de journaux publiés, aucune partie jouée, NorthAmerica Medium seulement. Le seuil de 20 000 cases et celui de 70 % sont choisis ici. Aucun gain promis.
