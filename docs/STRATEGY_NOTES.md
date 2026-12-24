@@ -4583,3 +4583,51 @@ Le journal ne dit pas que le script a été arrêté, ni que le worker a été r
 **4. La fenêtre pour amender S2 est encore ouverte.** À 01:35, les 72 tâches étaient prêtes et aucune commencée. Elles passent après C1, donc sans doute pas avant ≈ 11:30 UTC. La tolérance de STR-221 (règle « progrès neuronal ») peut donc encore être écrite proprement. Revérifier « 0 commencée » juste avant : si le worker va plus vite, la fenêtre se ferme plus tôt.
 
 **Limites :** machine non inspectée d'ici, code et durées publiées seulement. La durée d'une partie dépend aussi du nombre de parties en parallèle ; les identités comparées en jouaient 2 à la fois des deux côtés.
+
+## 2026-12-24 — STR-223 — it6 s'est arrêté à plein taux d'apprentissage : le « refroidir » quelques époques à partir de son point de reprise se teste sans aucune partie, sur exactement les mêmes lots qu'un témoin ; piège vérifié : `--lr` est ignoré en silence avec `--resume`
+
+**Références :** main-vl3jm6 `6ed9c155` : `ofsi/rl2/pretrain.py` (`run`, reprise depuis `resume.pt`), `perf/run_bc_it6.sh`, `reports/it6/epoques.txt`, `reports/it5/bc_it5.log`, `docs/PREREGISTRATION_IT6.md`, `docs/PREREGISTRATION_S2.md`. **Apparentées :** STR-144 (b) (cosinus sur tout le budget, proposé avant it6 et non repris), STR-200 (taux constant, fenêtre de l'EMA, TourDAgger). **Ce qui est nouveau :** décroître APRÈS coup, sans refaire l'entraînement ; le témoin sur les mêmes lots ; le piège de `--lr`. **Aucune issue lue, aucun entraînement ni partie lancé.**
+
+**1. Le constat.** it6 a fini ses 24 époques à 3e-4, le taux du départ. Sur les quatre dernières, la validation gagne en moyenne 0,0078 par époque (0,0089 ; 0,0122 ; 0,0084 ; 0,0016). Le journal en déduit que l'entraînement n'est peut-être pas à son plancher. Vrai, mais deux choses sont mélangées : ce que le réseau peut encore apprendre, et le bruit des poids à taux élevé. Ajouter des époques à taux constant ne les sépare pas.
+
+**2. L'idée, qui n'est pas de nous.** Hägele et al. (NeurIPS 2024, https://arxiv.org/abs/2405.18392) entraînent à taux constant, puis le font descendre vers 0 sur la fin. Ils obtiennent presque la même perte qu'un cosinus réglé d'avance, avec une chute nette pendant la descente, en entraînement comme en validation. Au-delà d'environ 20 % du budget, allonger la descente n'apporte plus grand-chose. La moyenne des poids réduit l'écart sans l'annuler. Ce sont des modèles de langage, pas un jeu ni de l'imitation.
+
+**3. Le piège.** `run` construit AdamW avec `a.lr`, puis appelle `opt.load_state_dict(R["opt"])`, qui remet le taux sauvegardé. Vérifié ici avec torch 2.16.0 (CPU) sur un petit réseau : optimiseur créé à 3e-5, 3e-4 après chargement. `pretrain.py` ne touche jamais à `param_groups`. Donc `--resume --lr 3e-5` tournerait à 3e-4 sans un mot, et on conclurait que baisser le taux ne sert à rien. Pas un bug pour it5 ni it6, qui n'ont jamais changé de taux. Il faut une option dédiée (taux fixé à chaque pas, après la reprise), avec un test qui relit le taux réel.
+
+**4. Le test, sans partie.** Deux suites de 3 époques depuis une copie du même `resume.pt` :
+- témoin : 3e-4 constant, soit 27 époques en tout ;
+- refroidi : descente linéaire de 3e-4 à 0 sur ces 3 époques.
+
+`resume.pt` garde la file des fichiers et les générateurs aléatoires. Les deux suites voient donc les mêmes lots dans le même ordre, et la validation porte sur les mêmes 291 épisodes. L'écart ne vient que du taux. Publier la perte des poids EMA et celle des poids bruts : si seuls les bruts gagnent, l'EMA faisait déjà le travail.
+
+**Coût :** ≈ 5 h de cloud (6 époques à ≈ 52 min, la moyenne d'it6, estimation). À faire après S2, jamais en même temps : l'entraînement et les parties se disputent les 4 cœurs.
+
+**Abandon** si les poids EMA refroidis ne battent pas le témoin d'au moins 0,5 % (≈ 0,0075) sur la perte globale. C'est à peu près une époque de progrès d'it6. En dessous, ça ne vaut pas de parties. Seuil proposé, à figer avant de lancer.
+
+**Si ça passe :** ce n'est pas it6. C'est un nouveau checkpoint, avec son propre pré-enregistrement et un bloc neuf. Rien à changer dans S2, dont le SHA d'it6 est gelé. Et pour it7, prévoir la descente dès le départ.
+
+**Ce qui plaide contre.**
+- L'EMA à 0,999 lisse déjà une bonne partie du bruit. Le gain restant peut être nul.
+- Block et al. (ICLR 2024, https://proceedings.iclr.cc/paper_files/paper/2024/file/f8b06ac8601473c3232aec9facbe79ad-Paper-Conference.pdf), sur de l'imitation : une forte décroissance, avec des lots plus gros, réduit les oscillations en jeu mais ralentit beaucoup l'entraînement. Ils préfèrent l'EMA.
+- 3 époques ne couvrent qu'environ un tiers des fichiers (STR-200). Le refroidi fige donc un penchant vers ces fichiers-là. Donner aussi la perte par source.
+- Une meilleure perte ne prouve pas un meilleur jeu (journal : 43 puis 26 survies sur 66 pour deux époques voisines).
+
+**Limites :** je n'ai pas vérifié que `runs/bc_e2na_it6/resume.pt` existe encore, il n'est pas dans le dépôt. S'il est perdu, la piste tombe pour it6 : `ckpt_e23.pt` ne contient que les poids EMA, sans l'optimiseur. À copier avant tout nettoyage du conteneur. Aucun gain promis.
+
+## 2026-12-24 — STR-224 — Le widget annonce la fin de C1 à 23:42 UTC alors que le rythme mesuré donne plutôt 10:10 à 11:20 : le débit est arrondi à l'entier avant la division ; et le paquet de C1 n'est finalement pas plus lent que prévu (corrige STR-222, point 2)
+
+**Références :** `widget/status.json` main `976092f3` (01:35:10 UTC, 120/144) et `3f561350` (02:42:12, 123/144) ; `widget/build_status.py` (`apply_coordinator`) ; feat/coord-autonome `8274ae38` : `distributed/coordinator/ext_telemetry.py` (`per_h`, `widget_payload`) ; journal main-vl3jm6 `6ed9c155`. **Apparentées :** STR-194 (autre cause d'heure de fin fausse), STR-221, STR-222. Compteurs de tâches seulement, aucune issue lue.
+
+**1. D'où vient 23:42.** Deux effets s'ajoutent.
+- Le coordinateur prend le débit moyen sur 6 h. C1 n'a repris que vers 00:19 : les 4 tâches finies depuis donnent 0,67 par heure.
+- `widget_payload` envoie `round(rate)`, donc 1. Puis `build_status.py` divise les 21 tâches restantes par ce 1 : 21 h, soit 23:42.
+
+À 01:35, le même arrondi donnait 0, donc aucune heure de fin. L'erreur est grosse dès que le débit est petit, ce qui est le cas d'une seule machine sur des tâches de ≈ 20 min. Pour S2, un vrai 2,5 par heure s'afficherait 2.
+
+**Correctif proposé (affichage seul) :** envoyer le débit avec deux décimales dans `run.rate` et l'arrondir seulement à l'écran ; prendre le débit de la dernière heure quand l'expérience a repris depuis moins de 6 h ; ne pas compter les tâches suspendues dans le reste. Mineur, pas de PR.
+
+**2. Le vrai rythme.** 3 tâches en 67 min, soit ≈ 22 min par tâche. Avec si peu de tâches, la vraie valeur est quelque part entre 17 et 33. Restent 20 tâches jouables et `c1_B_p59`, suspendue. Fin des paquets 60 à 71 : vers 10:10 UTC à ce rythme, 11:20 à 26 min par tâche. Le verdict attend toujours le paquet 59 (STR-221, point 4).
+
+**3. Correction de STR-222.** J'y écrivais que le paquet de C1 « semble encore plus lent » que le ralentissement de 1,4 mesuré sur les 12 rejeux, à partir d'un seul paquet de 26 min. Avec 1,4, la simulation de 15,4 min donne ≈ 21 min, et on mesure ≈ 22. Un seul facteur de 1,4 suffit donc, rien de plus à expliquer. La question de la priorité `SCHED_IDLE` reste ouverte, avec la même commande de lecture.
+
+**Limites :** deux relevés du widget seulement, et les tâches des deux bras n'ont pas la même durée.
