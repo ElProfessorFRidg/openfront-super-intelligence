@@ -4631,3 +4631,40 @@ Le journal ne dit pas que le script a été arrêté, ni que le worker a été r
 **3. Correction de STR-222.** J'y écrivais que le paquet de C1 « semble encore plus lent » que le ralentissement de 1,4 mesuré sur les 12 rejeux, à partir d'un seul paquet de 26 min. Avec 1,4, la simulation de 15,4 min donne ≈ 21 min, et on mesure ≈ 22. Un seul facteur de 1,4 suffit donc, rien de plus à expliquer. La question de la priorité `SCHED_IDLE` reste ouverte, avec la même commande de lecture.
 
 **Limites :** deux relevés du widget seulement, et les tâches des deux bras n'ont pas la même durée.
+
+## 2026-12-24 — STR-225 — it5 et it6 n'ont jamais passé le même examen : 122 parties de validation environ, qu'aucun des deux n'a apprises, sont déjà dans les données ; les noter toutes les deux dit ce qu'it6 a appris, ce qu'il a perdu et ce qui résiste, sans jouer ; méthode inventée « RechuteDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `reports/it6/donnees.sha256`, `reports/it6/epoques.txt`, `reports/it5/bc_it5.log`, `perf/run_bc_it5.sh`, `perf/run_bc_it6.sh`, `ofsi/rl2/pretrain.py`, `docs/PREREGISTRATION_IT6.md`. **Apparentées :** STR-197 (oubli possible, mesuré en parties), STR-171 (le professeur tire ses cases au sort), STR-205 (tirages de l'élève), STR-220 (tri des méthodes). **Ce qui est nouveau :** comparer les deux élèves décision par décision sur des parties propres pour les deux. **Aucune issue de C1 ni de S2 lue, aucun réseau lancé.**
+
+**1. Le trou.** Le plan d'it6 le dit : 1,51 (it6) et 1,66 (it5) ne se comparent pas, ce sont d'autres parties. On ne sait donc même pas si it6 imite mieux son professeur qu'it5. S2 donnera des victoires et des survies, pas l'endroit où it6 a changé.
+
+**2. Les parties propres existent.** Les fichiers d'it6 contiennent les 130 d'it5 (graines jusqu'à 723), plus 984 autres (graines 724 à 942). it5 n'a jamais vu ces 984 fichiers. it6 en a mis 5 % des épisodes de côté.
+- Épisodes au total : 5 830 pour it6, 3 385 pour it5. Restent ≈ 2 445 épisodes inconnus d'it5, dont ≈ 122 dans la validation d'it6 (estimation : 5 % en moyenne, le compte exact sort de `val_eps`).
+- Ces 122 épisodes viennent de tâches dont it6 a appris les épisodes frères. Ce sont d'autres parties, pas une fuite, mais il joue à domicile.
+
+**3. La méthode (inventée, hypothèse).** Pour chaque décision, regarder si chaque élève donne au choix du professeur une probabilité correcte. Quatre cases :
+
+| | it6 bon | it6 mauvais |
+|---|---|---|
+| **it5 bon** | acquis | **rechute** |
+| **it5 mauvais** | appris | **têtu** |
+
+« RechuteDAgger » pondère ensuite plus fort les rechutes et une partie des têtus dans l'entraînement d'it7, au lieu de traiter toutes les décisions pareil.
+
+Parenté : Yan et al. (CVPR 2021, https://arxiv.org/abs/2011.09161) comptent les images qu'un ancien modèle classait bien et que le nouveau rate. Sur ImageNet, sans précaution : 6,44 %. En pondérant plus fort ce que l'ancien réussissait : 2,35 %, pour une erreur totale un peu plus haute (30,29 % contre 30,47 %). Ce sont des images, pas un jeu ni de l'imitation. Ici, l'ancien élève sert à trier les étiquettes du professeur, on ne recopie pas it5.
+
+**4. Le piège du hasard.** Un « têtu » peut être un tirage au sort du professeur, par exemple la case d'une ville parmi 16 (STR-171). L'apprendre plus fort, c'est apprendre du bruit. Donc classer sur le **type** d'action d'abord, et garder les cases et les doses à part. De même, deux entraînements différents se contredisent toujours un peu. Il faut un témoin : refaire le tableau entre deux époques proches d'it6 (`ckpt_e22` et `ckpt_e23`). Seul compte ce qui dépasse ce bruit de fond, qui sera un minimum puisque ces deux époques sont presque le même réseau.
+
+**5. Premier test, sans partie ni entraînement.** Une passe avant de chaque checkpoint (it5, it6, `e22`) sur ces épisodes, à la fin de S2 ou entre deux tâches pour ne pas ralentir C1. Publier :
+1. la perte d'it5 et celle d'it6 sur les mêmes décisions, par épisode, avec un IC par bootstrap d'**épisodes** (≈ 122 unités, pas des dizaines de milliers de décisions) ;
+2. le tableau des quatre cases, par type d'action, et selon le moment (avant ou après la décision 300, sous attaque ou non) ;
+3. la même chose pour le témoin `e22` / `e23`.
+
+**Lecture, écrite d'avance :**
+- it6 n'imite pas mieux qu'it5 : huit fois plus de données n'ont pas aidé l'imitation. Chercher côté professeur ou réseau, pas côté volume.
+- it6 imite mieux, mais S2 ne montre pas de progrès : le frein est ce qu'on imite, pas la qualité de la copie. C'est le cas le plus utile à connaître avant de lancer it7.
+- **Abandon de RechuteDAgger** si les rechutes de type font moins de deux fois le témoin, ou si aucune catégorie n'en concentre au moins le double de sa part des décisions. Seuils proposés, à figer avant de lancer.
+
+**Ce que ça ne dira pas.** L'oubli des autres cartes. Les épisodes multi-cartes viennent de l'agrégat d'it4, qu'it5 a appris à 85 %. Seuls ≈ 25 épisodes sont en validation pour les deux : trop peu, sauf grosse chute. Le contrôle en parties de STR-197 reste nécessaire.
+
+**Limites :** comptes tirés des noms de fichiers et des journaux, pas des données, qui ne sont pas dans le dépôt. Les états viennent d'une collecte où it5 jouait une partie des coups, donc ils penchent vers ses situations. Une meilleure imitation ne prouve pas un meilleur jeu. Aucun gain promis.
