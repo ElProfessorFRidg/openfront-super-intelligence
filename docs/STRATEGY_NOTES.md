@@ -4510,3 +4510,37 @@ Parenté : Dosovitskiy et Djolonga, « You Only Train Once » (ICLR 2020, https:
 **Quand :** tour 0 dès que l'entraînement it6 libère le processeur du cloud. Tournoi après le verdict C1 et après l'éval d'it6, horizon ≥ 6 000, blocs neufs. Rien à changer dans C1 ni dans it6, aucune modification de `ofsi/` avant.
 
 **Limites :** simulation sur la survie seule, avec des effets inventés ; pas de corrélation entre idées. Avec un témoin mesuré sur un nombre fini de parties, les faux gains seraient un peu plus fréquents dans les deux colonnes. Un tournoi trié sur la survie peut écarter une idée qui aide les victoires : garder les victoires en garde-fou, publiées à part. Liste des 13 établie en relisant les notes, présence des champs non vérifiée car les shards ne sont pas publics. Aucun gain promis.
+
+## 2026-12-24 — STR-221 — S2, à lire AVANT la première partie : la règle « progrès neuronal » demande à it6 au moins autant de victoires qu'it5, au point près ; un it6 qui survivrait comme v5 en gagnant autant qu'it5 la raterait donc presque une fois sur deux ; tolérer 3 points corrige l'essentiel ; et C1 peut finir sans attendre le MSI
+
+**Références :** main-vl3jm6 `7f68829d5b07a1556f3b5cd738b2a51909fa0c1a` : `docs/PREREGISTRATION_S2.md` § 4, `ofsi/rl2/s2_verdict.py`, `docs/PREREGISTRATION_C1.md` § 2 et amendement 1, `ops/c1/c1_coord.py`, `ofsi/rl2/c1_verdict.py` ; bruts publiés `benchmarks/d2bis_*_n1080.json`, `benchmarks/d2_v5_n1080.json`, `reports/s1/bruts/s1_A_*.json` et `s1_B_*.json`. **Apparentées :** STR-179 (règles PROMETTEUR / ABANDON simulées avant S1), STR-202 (porte de survie), STR-098/119 (horizon), STR-212 (épinglage expiré). **Ce qui est nouveau :** la règle « progrès neuronal », qui n'existait pas dans S1, et une sortie pour `c1_B_p59`. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. La règle.** S2 ouvre une confirmation it6 contre it5 si la survie d'it6 dépasse celle d'it5 d'au moins 5 points ET si ses victoires sont au moins égales, sur 270 parties. Le bruit sur l'écart de victoires est d'environ 4 points (écart-type). Exiger « au moins égal » revient donc à tirer à pile ou face quand les deux gagnent vraiment autant.
+
+Simulation : 400 000 tirages, trois issues tirées ensemble (victoire, vivant battu, mort), taux par densité pris dans D2, D2bis et S1, bras indépendants (STR-179). Colonnes : chance que la règle dise « progrès ».
+
+| vrai écart it6 − it5 (survie, victoires) | règle gelée | victoires tolérées à −3 pts |
+|---|---|---|
+| 0, 0 (it6 = it5) | 9 % | 10 % |
+| +5, 0 | 33 % | 45 % |
+| +10, 0 | 50 % | 74 % |
+| +19,5, 0 (survie de v5) | 52 % | 79 % |
+| +10, +3 | 74 % | 86 % |
+| +10, −3 | 23 % | 49 % |
+| +10, −6 | 6 % | 22 % |
+
+Même un it6 qui survit autant que v5 plafonne à 52 %. Plus de survie n'y change rien, c'est la condition de victoires qui bloque. La tolérance coûte 1 point de fausse alerte si it6 = it5. Son vrai prix est ailleurs : elle laisse passer une fois sur deux un it6 qui survit mieux mais gagne 3 points de moins.
+
+**Proposition :** un amendement daté, écrit avant la première partie du bloc 87 M, avec la même tolérance que la règle PROMETTEUR (−3 points). Le but est de décider si une confirmation vaut le coup, donc rater un vrai progrès coûte plus cher que confirmer pour rien. Si S2 a déjà commencé, ne pas changer la règle : publier la version à −3 points comme lecture secondaire, annoncée avant toute lecture d'issue. Changer aussi `PLAN`, son empreinte et le selftest.
+
+Parenté : la FDA appelle « co-primaires » deux critères exigés ensemble, et prévient que cela peut augmenter le risque de rater un effet réel (https://fda.gov/media/162427/download). C'est un guide d'essais cliniques, pas de jeu.
+
+**2. L'horizon est encore à 2 500**, contre la consigne d'Aubin (≥ 6 000). Sur les 4 590 parties recomptées ici (D2 v5, D2bis, S1 sauf GUARD), aucune n'est coupée et la plus longue fait 1 697 décisions. Effet attendu nul, mais it6 n'a jamais joué : publier le nombre de parties `horizon` par bras, à part.
+
+**3. OPEN6 contre OPEN ne sera pas tranché.** S2 n'a pas de bras OPEN avec it5. Si C1 est positif et OPEN6 prometteur, la seule comparaison passera par v5, sur deux blocs : IC 95 % d'environ ± 9 points sur les victoires (calcul sous indépendance). Ne pas remplacer OPEN par OPEN6 sur cette base : il faudra les jouer l'un contre l'autre sur le même bloc.
+
+**4. C1 n'a pas besoin du MSI.** L'amendement 1 suspend `c1_B_p59` jusqu'au retour du MSI, parce que son bras A y est déjà joué. Le verdict exige les 144 tâches, donc il attendrait ce réveil. Or le § 2 permet déjà l'autre voie : rejouer les DEUX bras du paquet 59 sur le cloud, 30 parties, choix sur statuts seulement. À écrire en amendement 2 avant toute lecture. Garder le premier `c1_A_p59` dans l'archive, sans l'ouvrir ni l'analyser.
+
+**5. Un garde-fou manque dans le verdict C1.** `c1_verdict.py` ne vérifie pas que les deux bras d'un paquet viennent de la même machine, alors que `s2_verdict.py` le fait. Seule la commande `c1_coord.py paquets` le contrôle. La lancer juste avant le verdict et publier sa sortie. Pas un bug : aucun mélange n'est signalé au journal.
+
+**Limites :** taux d'it5 et de v5 supposés stables d'un bloc à l'autre ; l'effet des 15 graines de v5 répétées (STR-181, STR-195) n'est pas dans la simulation, mais la règle « progrès » compare it6 à it5, sans v5. Rien ici ne dit qu'it6 est meilleur : personne ne l'a encore vu jouer.
