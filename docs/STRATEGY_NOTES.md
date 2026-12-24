@@ -4938,3 +4938,50 @@ Le masque ne dépend que de la liste coupée, donc une autre cause n'est pas pos
 **Parenté :** Mindermann et al., « Prioritized Training on Points that are Learnable, Worth Learning, and Not Yet Learnt » (ICML 2022, https://proceedings.mlr.press/v162/mindermann22a.html). Sur Clothing-1M, des images du web mal étiquetées, ils annoncent 18 fois moins de pas et 2 points de précision en plus. Le gain est plus faible sur des données propres, nul dans un de leurs cas (VGG11 sur CIFAR-10), et il est compté en époques, pas en temps réel. C'est de la classification d'images et de textes, pas un jeu ni de l'imitation : transposabilité non prouvée.
 
 **Limites :** lecture de code et de journaux, article lu en résumé et par extraits. Le chiffre de 2,7 passages est une moyenne ; le chargement par groupes ne garantit pas que chaque décision soit vue autant. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-232 — « Agrandir le réseau n'aide pas » a été mesuré le 29/11 sur 23 535 décisions ; it6 en a ≈ 100 fois plus, avec le même réseau de 1,41 M de paramètres, donc cette conclusion est périmée et la question se rouvre ; elle se trie en entraînant d'abord un réseau PLUS PETIT, avec le journal d'it6 comme témoin gratuit
+
+**Références :** main-vl3jm6 `6ed9c155` : `docs/JOURNAL.md` (28 et 29/11, « Capacité du réseau »), `benchmarks/capacity_A_1m4.json`, `benchmarks/capacity_B_6m8.json`, `docs/PREREGISTRATION_IT6.md`, `perf/run_bc_it6.sh`, `reports/it6/epoques.txt`, `ofsi/rl2/pretrain.py` (graines l. 264, `StreamData.train_batches`), `ofsi/rl2/model.py`. **Apparentées :** STR-223 (refroidir it6), STR-225 (examen commun it5 / it6), STR-231 (trier ce qui reste à apprendre). **Ce qui est nouveau :** aucune STR ne reparle de la taille du réseau depuis que les données ont grossi. `CHALLENGES.md` proposait un diagnostic de « saturation du réseau » après D1 ; je n'en ai pas trouvé le résultat. **Aucune issue de C1 ni de S2 lue, aucun réseau lancé.**
+
+**1. Ce qui avait été mesuré.** Même données, 2 400 pas, 126 épisodes d'entraînement et 22 de validation :
+
+| réseau | paramètres | meilleure validation | durée sur le cloud |
+|---|---|---|---|
+| 128 dimensions, 4 couches | 1,41 M | 0,6484 | 6 603 s |
+| 256 dimensions, 6 couches | 6,80 M | 0,6456 | 33 309 s |
+
+Écart de 0,003 pour un seuil de 0,02 : non. Le journal limitait lui-même sa conclusion à « cette quantité de données », et disait qu'un réseau plus grand n'aurait d'intérêt qu'avec beaucoup plus de données.
+
+**2. Ce qui a changé.**
+- Entraînement : 23 535 décisions alors, ≈ 2,48 M pour it6. Épisodes : 126 contre 5 539.
+- Chaque décision était vue ≈ 26 fois. Pour it6, ≈ 2,7 fois.
+- La validation d'it6 baissait encore à la fin. Rien ne montre de surapprentissage.
+- Le réseau n'a pas bougé : « même réseau et mêmes réglages qu'it5 ».
+
+Attention à une fausse preuve : la perte d'entraînement d'it6 (1,5496) est au-dessus de sa validation (1,5298), mais la première est une moyenne sur l'époque avec les poids bruts, la seconde est prise à la fin avec l'EMA. Ça ne prouve pas que le réseau est trop petit.
+
+**3. L'essai vers le bas (protocole proposé, hypothèse).** Un gros réseau coûte cher : × 5 en temps pour 6,80 M, soit ≈ 100 h pour refaire it6. Un petit coûte moins qu'it6. Si même un réseau plus petit imite aussi bien, la taille n'est pas le frein et on s'arrête là.
+
+Le témoin existe déjà. L'ordre des données vient de `np.random`, les poids de départ de `torch`. À même graine et mêmes fichiers, un réseau d'une autre taille voit donc **exactement les mêmes lots** qu'it6, avec la même validation. Le taux d'apprentissage est constant, donc s'arrêter à 6 époques ne change rien aux 6 premières. Il suffit de comparer à `epoques.txt`.
+
+1. **Petit :** `--d-model 64 --layers 4 --heads 4 --ff 256` (≈ 0,40 M, estimation), recette d'it6 inchangée, 6 époques. Dossier de sortie neuf, sinon `--resume` reprendrait celui d'it6. Moins de ≈ 5 h de cloud.
+   - Témoin it6 à l'époque 5 (6 544 pas) : 1,7959.
+   - **Abandon** si le petit est à moins de 0,02 du témoin.
+2. **Moyen, seulement si le petit est nettement moins bon :** `--d-model 192 --layers 4 --heads 4 --ff 768` (≈ 3,0 M, estimation), 6 époques, ≈ 2 fois le coût par pas (estimation).
+   - **À pas égaux :** il doit faire au moins 0,02 de mieux que 1,7959. Ça dit si la taille compte.
+   - **À calcul égal :** il doit aussi battre it6 à l'époque atteinte dans le même temps, vers la 11 (1,6271) si le coût double vraiment. Ça dit si ça vaut le coup.
+   - Bon à pas égaux mais pas à calcul égal : mieux vaut juste prolonger it6.
+
+*Contrôle avant tout :* 20 pas à 128 dimensions doivent redonner deux fois la même perte, et l'empreinte des indices des lots doit être la même à 64 et à 128.
+
+**4. Ce qui plaide contre.**
+- Une partie de l'erreur est du hasard du professeur ou une information absente de l'entrée (STR-171, STR-226, STR-230). Aucune taille ne l'enlève.
+- Le petit peut être moins bon sans que le moyen soit meilleur. L'étape 1 peut seulement fermer la piste.
+- 6 époques favorisent peut-être les petits réseaux, qui apprennent vite au début. L'étape 2 peut donc rater un gain tardif.
+- Mieux imiter `sam_pression` ne prouve pas qu'on meurt moins. Si S2 montre qu'it6 imite mieux sans mieux jouer, cette piste recule.
+- Un réseau plus gros ralentit aussi les parties. À mesurer avant toute éval.
+- Le seuil de 0,02 est repris du test de novembre, avec une seule graine. La variation entre graines sur les données d'it6 n'est pas connue.
+
+**Parenté :** Tuyls et al., « Scaling Laws for Imitation Learning in Single-Agent Games » (https://arxiv.org/abs/2307.09423). Sur 8 jeux Atari et NetHack, la perte d'imitation et le score suivent la quantité de calcul, à condition d'agrandir **ensemble** le réseau et les données : pour NetHack, exposants ≈ 0,6 pour la taille et ≈ 0,4 pour les données. Leurs limites : pas d'étude quand les données manquent, des jeux à récompense fréquente, et un expert qui voit plus que l'élève peut fausser la loi. Jeux à un seul joueur : transposabilité non prouvée. Lu par extraits, pas en entier.
+
+**Quand :** après S2, ou sur le GPU du MSI s'il revient (≈ 3,9 fois plus rapide que le cloud dans la mesure de novembre). Sur GPU, il faut rejouer aussi le témoin, la précision n'est pas la même. Rien à changer dans C1 ni dans S2. Aucun gain promis.
