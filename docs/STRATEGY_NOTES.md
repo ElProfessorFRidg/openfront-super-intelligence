@@ -4668,3 +4668,50 @@ Parenté : Yan et al. (CVPR 2021, https://arxiv.org/abs/2011.09161) comptent les
 **Ce que ça ne dira pas.** L'oubli des autres cartes. Les épisodes multi-cartes viennent de l'agrégat d'it4, qu'it5 a appris à 85 %. Seuls ≈ 25 épisodes sont en validation pour les deux : trop peu, sauf grosse chute. Le contrôle en parties de STR-197 reste nécessaire.
 
 **Limites :** comptes tirés des noms de fichiers et des journaux, pas des données, qui ne sont pas dans le dépôt. Les états viennent d'une collecte où it5 jouait une partie des coups, donc ils penchent vers ses situations. Une meilleure imitation ne prouve pas un meilleur jeu. Aucun gain promis.
+
+## 2026-12-24 — STR-226 — « Bruit irréductible », vraiment ? Quand son empire stagne, v5 n'attaque le neutre qu'une décision sur quatre, réglé comme une horloge (127 fois sur 162, puis 0 sur 487), et ne lance ses bateaux que là (76 contre 0) ; it3 tire ces ordres au hasard parce qu'il ne voit ni l'horloge ni la stagnation ; quatre cases libres dans son entrée suffiraient à les lui montrer ; méthode inventée « MontreDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `reports/diag_northamerica/replay/suivi_*.json` et `trace_*.jsonl` (24 rejeux déjà publiés), `ofsi/rl2/teacher_v2.py` (l. 52, 80, 82, 108), `ofsi/rl2/space.py` (`build_obs`, `S_DIM`), `ofsi/rl2/collect_v2.py` (champs `step`, `ep`, `types`), `docs/ACADEMIE_PROFESSEURS.md` § 1.4, point 5. **Apparentées :** STR-198 (minuterie faussée par la collecte), STR-205 (tirages de l'élève), STR-213 (horloge des nations), STR-225 (décisions « têtues »). **Ce qui est nouveau :** l'académie liste déjà ces mémoires cachées et les classe comme bruit irréductible. Ici je mesure ce que ça fait en partie, et je montre que deux d'entre elles se recalculent depuis les données existantes. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. La règle.** `stalled` = moins de 1 % de cases gagnées en 5 décisions. Si oui, et sans voisin à attaquer, v5 n'attaque le neutre que si son compteur `i` est un multiple de 4. Le bateau n'est permis que si `stalled`, avec 5 décisions entre deux. Tous les professeurs de la famille en héritent, `sam_pression` compris.
+
+**2. La mesure.** Le suivi donne les cases toutes les 5 décisions, donc `stalled` se recalcule exactement à ces points, à partir du point 10. 6 graines, 2 cases de départ par agent, 12 rejeux chacun. Part des décisions qui contiennent l'ordre :
+
+| | v5 | it3 |
+|---|---|---|
+| neutre, stagne, bon temps de l'horloge | **127 / 162** | 48 / 150 |
+| neutre, stagne, les 3 autres temps | **0 / 487** | 122 / 472 |
+| bateau, stagne | 76 / 649 | 39 / 622 |
+| bateau, ne stagne pas | **0 / 527** | 8 / 512 |
+
+it3 a appris la fréquence, pas la règle : à peu près une fois sur quatre, n'importe quand. Pour le bateau il devine une partie du contexte, sans doute par d'autres signes, mais en lance moins et parfois au mauvais moment.
+
+**3. Pourquoi il ne peut pas faire mieux.** Son entrée est une photo. Le temps y vaut `tick / 40 000`, soit 0,0005 par décision. Aucune case ne donne la croissance récente.
+
+**4. Ce que ça change tout de suite, sans rien entraîner.**
+- **Température (STR-205).** Ça explique pourquoi le glouton efface les bateaux et une bonne part du neutre : un ordre donné une fois sur quatre par une horloge invisible n'est jamais le choix le plus probable. Toute baisse de température coupera d'abord ces ordres-là.
+- **RechuteDAgger (STR-225).** Une partie des « têtus » sera cette horloge. Sortir `ATTACK_NEUTRAL` et `BOAT` en stagnation du tableau, ou les compter à part.
+- **Perte de validation.** Savoir si l'ordre « neutre » part coûte au mieux ≈ 0,49 nat par décision de stagnation sans horloge, contre ≈ 0,13 avec. C'est un ordre de grandeur, calculé sur les seules fréquences de v5 : le réseau peut avoir d'autres indices. Une partie du 1,51 d'it6 ne vient donc peut-être pas d'un manque d'entraînement.
+
+**5. MontreDAgger (méthode inventée, hypothèse).** Donner à l'élève la montre du professeur, au lieu de lui demander de la deviner. Quatre entrées, toutes légales puisqu'elles ne parlent que de lui :
+1. croissance de ses cases sur 5 décisions ;
+2. « c'est le temps de l'horloge » (`i % 4 == 0`) ;
+3. la même chose pour la bombe A (`i % 3 == 0`) ;
+4. décisions depuis son dernier bateau, plafonnées.
+
+Le vecteur `self` remplit 44 cases, puis des zéros jusqu'à 48 : les quatre tiennent sans changer la taille du réseau. Et pas de nouvelle collecte : `step`, `ep`, la part de cases et les ordres sont déjà dans les fichiers. En jeu, l'agent doit tenir ce petit compteur et le remettre à zéro à chaque partie.
+
+Différence avec MétronomeDAgger (STR-213) : là-bas l'horloge des adversaires, ici celle du professeur. Avec MémoireDAgger (STR-198) : là-bas on corrige la mémoire du professeur, ici on la montre à l'élève.
+
+**Le risque connu.** Wen et al. (NeurIPS 2020, https://arxiv.org/abs/2010.14876) : un élève qui voit son passé peut apprendre à recopier son dernier geste. Chez eux, sur des robots simulés, l'historique aide quand même dans 5 tâches sur 6 et nuit un peu dans la 6e. Les entrées 1 à 3 ne contiennent aucun geste passé. La 4e, si : à tester à part.
+
+**6. Ce qui plaide contre.** Attaquer une fois sur quatre au hasard vaut peut-être autant qu'une fois sur quatre à heure fixe. Copier mieux une horloge arbitraire peut donc baisser la perte sans gagner une partie. Le vrai espoir est du côté de `stalled` : savoir qu'on est bloqué, c'est savoir quand partir en bateau.
+
+**7. Premiers tests, du moins cher au plus cher.**
+1. *Sans réseau, quelques minutes, sur ≈ 10 fichiers it6.* Recalculer `stalled` et `i` (= `step` + 1, à confirmer), puis compter les étiquettes « neutre » en stagnation hors du bon temps. **Abandon** si elles dépassent 5 % : la montre recalculée serait fausse.
+2. *Deux petits BC jumeaux, mêmes données et même graine, avec et sans les entrées 1 à 3.* Lire la perte du **type**, à part. **Abandon** si elle ne baisse pas d'au moins 5 % sur les décisions de stagnation.
+3. *Seulement après, des parties :* bras « croissance seule » contre témoin, pour savoir si c'est `stalled` qui compte et pas l'horloge. Graines neuves, victoire, autre vainqueur, mort et coupée comptées à part.
+
+Seuils proposés, à figer avant de lancer.
+
+**Limites :** it3 seulement, ni it5 ni it6 (pas de trace publiée) ; 12 rejeux par agent sur 6 graines, NorthAmerica Medium ; un point toutes les 5 décisions ; les états d'it3 et de v5 ne sont pas les mêmes, donc les taux se comparent en gros, pas au point près. Rien à changer dans C1 ni dans S2. Aucun gain promis.
