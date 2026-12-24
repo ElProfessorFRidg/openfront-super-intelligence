@@ -5110,3 +5110,47 @@ Un arrêt alors que le verdict complet n'aurait pas dit « survie pire » : au p
 **Parenté :** Mathieu et al., « AdaStop: adaptive statistical testing for sound comparisons of Deep RL agents » (https://arxiv.org/abs/2306.10882). Tests séquentiels par groupe avec permutations, pour comparer des agents en s'arrêtant dès que possible. Lu par extraits. Leurs « scores » sont des entraînements entiers, avec peu de répétitions. Ici ce sont des paires de parties d'un même réseau : la borne classique suffit. Le projet avait déjà un plan à plusieurs regards début décembre (H1 à H4) et une règle de futilité pour E1, pas dans D2, D2bis ni C1.
 
 **Limites :** l'économie se compte en calcul, pas en niveau de jeu. Aucun gain promis.
+
+## 2026-12-24 — STR-236 — L'or des autres : éliminer une nation donne tout son or au vainqueur, mais ni v5 ni l'élève ne voient cet or ; les petites nations tardives gardent 4 à 14 décisions de revenu, les moyennes 14 à 34 ; méthode inventée « ButinDAgger », premier test en mode ombre
+
+**Références :** main-vl3jm6 `d5d05593` : `docs/DIAGNOSTIC_REVENUS.md` (ligne « Conquête »), `docs/DIAGNOSTIC_RECUPERATION.md` (E-c, décision 324), `adapter/state2.mts` (liste `players`), `ofsi/rl2/space.py` (`player_feat`), `ofsi/rl2/teacher_v2.py` (cible d'`ATTACK_PLAYER`), `reports/e4/ctrl.json.events/` (v5, 1 084 fichiers, NorthAmerica et Europe) et `reports/e5/ctrl.json.events/` (`sam`, 1 080 fichiers, NorthAmerica). Expériences terminées, Medium, 20 et 100 bots. **Apparentées :** STR-172 (l'or qui part en bombes), STR-183 et STR-187 (occasions sur une nation affaiblie), STR-218 (petits voisins alliés). **Ce qui est nouveau :** l'or des rivaux, jamais regardé dans les notes. **Aucune issue de C1 ni de S2 lue.**
+
+**1. La règle, déjà lue par le projet dans le moteur.** À l'élimination d'un bot ou d'une nation, le vainqueur reçoit tout son or, la moitié pour un humain. Exemple tracé : 294 850 or passés d'e08 à une nation à la décision 324. Celui qui prend la dernière case empoche tout, même si un autre a fait le travail.
+
+**2. Personne ne le voit.** `state2.mts` n'envoie pas l'or des autres joueurs, `player_feat` n'a donc pas de colonne pour lui. v5 attaque le voisin qui a le moins de troupes, sans regarder ce qu'il rapporte.
+
+**3. Combien ça pèse.** Nations visées par une bombe A ou H, dernier relevé de chaque nation dans la période. « Décisions » = or médian divisé par le revenu médian du professeur par décision.
+
+| ticks | bras | moins de 5 000 cases : or médian | décisions | 5 000 à 60 000 cases : or médian | décisions |
+|---|---|---|---|---|---|
+| 4 000 à 6 000 | v5 / sam | 126 k / 150 k | 1,9 / 1,6 | 250 k / 429 k | 3,7 / 4,6 |
+| 8 000 à 12 000 | v5 / sam | 385 k / 478 k | 2,1 / 2,4 | 1,1 M / 2,3 M | 6,0 / 11,3 |
+| 12 000 à 16 000 | v5 / sam | 958 k / 1,1 M | 4,2 / 5,0 | 3,1 M / 3,6 M | 13,7 / 16,2 |
+| 16 000 à 24 000 | v5 / sam | 2,8 M / 2,5 M | 14,3 / 9,8 | 6,6 M / 7,7 M | 33,9 / 29,8 |
+
+Effectifs : 319 à 780 nations par case pour les petites, 1 621 à 11 082 pour les moyennes. Entre 16 000 et 24 000, une petite nation a 0,7 à 0,8 M de troupes en médiane, le professeur 17 à 19,5 M.
+
+**4. On ne peut pas le deviner complètement.** Cases, troupes et tick expliquent 29 à 66 % de la variation de l'or (régression en logarithmes, une par période, R² calculé sur les mêmes données). Le reste est de l'information que le réseau n'a pas.
+
+**5. Le professeur n'empoche presque rien, semble-t-il.** Dans `sam`, un gros saut de revenu (plus de 500 k et plus du double du rythme voisin) arrive dans 2,5 % des relevés où un joueur vient de disparaître (1 505 sur 60 982) et dans 2,8 % des autres (4 843 sur 170 749). Si le professeur ramassait souvent de gros butins, le premier chiffre serait plus haut. Les petits butins échappent à ce test.
+
+**6. ButinDAgger (méthode inventée, hypothèse).**
+1. Ajouter une colonne « or » par joueur, dans les colonnes libres si possible.
+2. Professeur : parmi les cibles qu'il peut déjà battre selon sa règle actuelle, prendre celle au meilleur rapport or sur troupes à engager quand elle est proche de l'élimination. Sinon, règle actuelle.
+3. Collecte : étiqueter plus fort les décisions où les deux règles désignent une cible différente. L'élève doit voir la même colonne, sinon il apprend un choix qu'il ne peut pas expliquer.
+
+**7. Premier test, sans entraînement ni changement de jeu.** Rejouer 20 parties finies de v5 avec le mode `viewer`, qui donne déjà l'or de tous et les événements `conquest`. À chaque décision, noter en ombre la cible de v5 et celle de ButinDAgger. Compter le butin réellement pris par v5, et celui des nations battables, frontalières et non alliées éliminées par un autre dans les 50 décisions.
+
+**Abandon** si le butin manqué vaut moins de 10 décisions de revenu par partie en médiane, ou si les deux règles visent la même nation plus de 9 fois sur 10. **Si ça passe :** v5 contre v5 + butin, 270 graines neuves, horizon ≥ 6 000, survie et victoires séparées. Seuils proposés, à figer avant.
+
+**8. Ce qui plaide contre.**
+- Dans les 200 premières décisions, le projet a déjà mesuré les conquêtes : 1,26 M d'or pour v5, contre 43 M gagnés en tout. Ça n'explique donc pas les morts d'it5 dans l'ouverture.
+- Le professeur ne manque peut-être pas d'or en fin de partie : une bonne part finit en bombes (STR-172). Plus d'or ne ferait alors pas plus de victoires.
+- Les nations du tableau sont celles qu'on bombarde, pas toutes les nations. Je ne sais pas combien étaient voisines du professeur, ni non alliées.
+- Courir après un butin peut ouvrir un front de trop.
+- Ajouter une entrée demande de nouvelles données : les observations déjà collectées ne contiennent pas l'or des autres.
+- À vérifier avant de l'ajouter : qu'un joueur humain voit bien cet or à l'écran. Sinon ce serait une triche.
+
+**Parenté :** Chen et al., « Learning by Cheating » (CoRL 2019, https://arxiv.org/abs/1912.12294). Un professeur qui voit l'état complet entraîne un élève qui ne voit que la caméra. C'est de la conduite simulée, pas un jeu de conquête. Résumé lu seulement. Viser la cible au meilleur butin est une idée du projet, je n'ai pas cherché toutes les antériorités.
+
+**Limites :** calcul sur des journaux déjà publiés, aucune partie jouée. Aucun gain promis.
