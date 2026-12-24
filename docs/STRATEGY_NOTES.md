@@ -4762,3 +4762,57 @@ Seuils proposés, à figer avant de lancer.
 **Limites :** NorthAmerica Medium, it5 et v5 seulement, horizon 2 500 (aucune partie coupée dans D2bis). La taille est lue à un instant ; le même empire peut compter à plusieurs moments dans la ligne regroupée, d'où le bootstrap par partie. Dans la collecte, le professeur joue une partie des coups, donc la barre de 0,70 est à recalculer sur ces états. Rien à changer dans C1 ni dans S2. Aucun gain promis.
 
 **Correction de STR-227 (24/12, nouveauté) :** l'idée de DuoDAgger n'est pas neuve. Le tableau de bord d'Aubin l'affichait déjà le 20/12 (pistes 5 et 9, tirées d'EnsembleDAgger : trier les données, puis rendre la main au professeur, selon le doute d'un ensemble d'élèves). Il faut donc lire « adaptation d'EnsembleDAgger à deux élèves » et non « méthode inventée ». Ce qui est nouveau : la barre mesurée (≈ 0,90 sur toutes les parties, ≈ 0,70 parmi les petits empires), le fait que deux élèves existent enfin, et un premier test sans partie. Les chiffres ne changent pas.
+
+## 2026-12-24 — STR-228 — La zone sans victoire : après la décision 500, un empire tombé sous 40 000 cases ne gagne presque plus jamais (29 victoires sur 1 384 entrées, huit bras), mais 222 des 357 morts d'it5 passent par là ; on peut donc y jouer uniquement pour survivre, presque sans rien perdre ; rendre la main à v5 n'y suffit pas ; méthode inventée « HivernageDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `benchmarks/d2_{it4,v5}_n1080.json`, `benchmarks/d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (72 fichiers), `ofsi/rl2/hybrid_agent.py`. Champs `tuiles_hist` (une valeur toutes les 25 décisions), `steps`, `end`, `win`. Tout est publié et levé de l'aveugle. **Apparentées :** STR-152 (154 morts à éviter), STR-166 (états sans issue pour la survie), STR-204 (après un choc), STR-209 (prix d'une défaite en vie), STR-227 (la taille annonce la mort). **Ce qui est nouveau :** l'autre moitié de la question. STR-227 dit où l'élève meurt ; ici on mesure ce qu'il a encore à perdre à cet endroit. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. La mesure.** « Entrée » = premier relevé à la décision 500 ou après avec moins de 40 000 cases (≈ 4 % des terres), partie encore en cours. Issues lues dans `end`. Aucune partie coupée par l'horizon.
+
+| bras | parties qui entrent | victoires ensuite | autre vainqueur | morts ensuite | morts du bras |
+|---|---|---|---|---|---|
+| it4, D2 | 383 / 1 080 | 6 | 128 | 249 | 406 |
+| v5, D2 | 190 / 1 080 | 5 | 74 | 111 | 158 |
+| **it5, D2bis** | **336 / 1 080** | **8** | 106 | **222** | **357** |
+| v5, D2bis | 207 / 1 080 | 5 | 86 | 116 | 149 |
+| it5, S1 | 90 / 270 | 3 | 31 | 56 | 93 |
+| v5, S1 | 47 / 270 | 0 | 23 | 24 | 33 |
+| OPEN, S1 | 64 / 270 | 0 | 22 | 42 | 54 |
+| GUARD, S1 | 67 / 270 | 2 | 28 | 37 | 64 |
+
+- it5 : 2,4 % de victoires après l'entrée (IC95 de Wilson 1,2 à 4,6), 66 % de morts (61 à 71).
+- Entre l'entrée et la mort : 108 décisions en médiane. Il reste du temps pour agir.
+- Les parties de ce groupe finies par un autre vainqueur s'arrêtent vers la décision 1 040 en médiane. Il s'agit de tenir quelques centaines de décisions, pas l'éternité.
+- La zone fait 8,7 % des décisions d'it5.
+
+**Le seuil n'est pas fragile.** De 400 à 600 décisions et de 25 000 à 60 000 cases, it5 garde entre 1,0 et 6,6 % de victoires. À 60 000 cases dès la décision 400, ça monte (29 sur 439) : ne pas élargir sans compter.
+
+**2. Ce que ça permet.** La règle du projet refuse un élève qui survit nettement moins que v5. Dans la zone, la survie est presque le seul enjeu qui reste. Si une politique de pure survie y perdait TOUTES les victoires, elle coûterait 8 victoires sur 1 080, soit 0,7 point. En face, 222 morts, 20,6 points de survie. Il en faut 154 en moins pour passer « survie ≥ v5 − 5 » (STR-152), donc 69 % de celles de la zone. C'est beaucoup : la zone seule ne suffira sans doute pas.
+
+**3. Pourquoi pas v5.** Il y meurt aussi : 116 sur 207 dans D2bis. À moment et taille d'entrée comparables (12 cases, D2, D2bis et S1 regroupés), it5 n'a que 4,0 points de morts de plus que v5, IC95 de −2,4 à 10,4 (bootstrap par partie, sans tenir compte des graines de v5 répétées, donc un peu trop étroit). Lui rendre la main sauverait donc une quinzaine de parties sur 1 080, pas 154. v5 continue à jouer pour gagner. Il faut un autre but, pas un autre joueur.
+
+**4. HivernageDAgger (méthode inventée, hypothèse).**
+1. *Interrupteur sans apprentissage :* décision ≥ 500 et moins de 40 000 cases. On en sort au-dessus de 75 000 (44 entrées d'it5 sur 336 remontent jusque-là, et ses 8 victoires sont toutes dedans).
+2. *Professeur d'hiver, un petit script :* aucune attaque contre un joueur, paix demandée aux voisins, postes de défense, troupes gardées, expansion neutre seulement si rien n'attaque.
+3. *Collecte :* dans la zone, l'élève joue et le professeur d'hiver étiquette. Hors zone, rien ne change.
+4. *Un bit d'entrée* « mode hiver », sinon l'élève recevrait deux étiquettes opposées pour des états voisins du seuil.
+
+Différence avec GUARD : son déclencheur était la menace, et son remplaçant jouait encore pour gagner. Différence avec PlafondDAgger (STR-166) : là-bas on cesse d'étiqueter quand la mort est certaine, ici on change de but quand la victoire est hors de portée. Différence avec ConvalescenceDAgger (STR-204) : elle vise les grands empires juste après un choc.
+
+Parenté : Chatterjee, Katoen, Weininger et Winkler, « Stochastic Games with Lexicographic Reachability-Safety Objectives » (CAV 2020, https://arxiv.org/abs/2005.04018). Des buts rangés par priorité, atteindre et éviter, dans de petits jeux à deux joueurs résolus exactement. Rien d'un jeu de conquête à 90 joueurs.
+
+**5. Premier test, sans entraînement.** Le professeur d'hiver branché sur it5, seulement dans la zone, sur les 90 parties d'it5 qui y entrent dans S1. Avant l'entrée, la partie doit ressortir à l'identique : contrôle gratuit. Coût : ≈ 2 h 30 de cloud (estimation, 26 min pour 15 parties). Il faut une variante de `hybrid_agent.py`, donc après C1 et S2.
+- **Continuer** si les morts passent de 56 à 40 ou moins.
+- **Abandon** à 50 ou plus. **Entre les deux :** non tranché.
+- Témoin obligatoire : « ne rien faire » dans la zone. S'il fait aussi bien, le script ne sert à rien et la règle tient en une ligne.
+- Ces graines ont déjà été lues : elles trient, elles ne prouvent rien. Confirmation sur graines neuves, horizon ≥ 6 000.
+
+**6. Prévision pour S2, écrite avant la lecture.** Dans chacun des quatre bras, au plus 5 % des entrées finissent en victoire. Si it6 ou OPEN6 dépasse 10 % avec au moins 40 entrées, la zone n'est pas « sans victoire » pour cet élève et la méthode tombe. Calcul exploratoire, après le verdict, sans toucher à la règle gelée.
+
+**Ce qui plaide contre.**
+- Peu de victoires avec les politiques actuelles ne veut pas dire qu'aucune politique n'y gagnerait.
+- On ne sait pas si survivre y est possible : souvent l'attaquant a plus de troupes que le maximum de l'élève (STR-166), et la paix n'est pas toujours acceptée (STR-191).
+- Ça améliore la survie, pas la force. Si une défaite en vie ne vaut rien pour Aubin (STR-209), la méthode ne vaut rien non plus.
+- Plus de survivants minuscules rendrait la métrique de survie moins parlante. Publier leur nombre à part.
+
+**Limites :** seuil choisi par moi après avoir regardé D2 et D2bis ; S1 n'a servi qu'ensuite (5 victoires sur 268 entrées), mais OPEN, GUARD, it5 et v5 y partagent les mêmes graines. Une carte, une difficulté. Le premier relevé sous le seuil peut dater de 25 décisions. Rien à changer dans C1 ni dans S2. Aucun gain promis.
