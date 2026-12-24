@@ -5200,3 +5200,41 @@ Seuils proposés, à figer avant. **Si ça passe :** 270 graines neuves, conseil
 **Parenté :** Wiering et van Hasselt, « Ensemble Algorithms in Reinforcement Learning » (IEEE Trans. SMC-B 38(4), 2008, https://scispace.com/pdf/ensemble-algorithms-in-reinforcement-learning-362s66ss4z.pdf), lu par extraits. Sur cinq labyrinthes, multiplier les probabilités et voter à la majorité font mieux que les algorithmes seuls. Les additionner, non. Leur multiplication avec une température de 2, à deux élèves, est la moyenne géométrique d'ici. Ce sont de petits labyrinthes et des agents RL, pas de l'imitation ni un jeu de conquête.
 
 **Limites :** lecture de code et calcul sur papier. Aucun des deux réseaux n'a tourné ici, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-238 — Rappeler ses troupes quand la grosse attaque arrive : à ne pas coder ; dans 277 morts d'it5 où l'on voit la vague commencer, 34 seulement ont une attaque dehors à rappeler, et 10 au plus auraient alors de quoi égaler l'attaquant ; méthode inventée « RappelDAgger », abandonnée par son propre premier test
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json` (champs `end`, `fin_trace`, 14 dernières décisions), `ofsi/rl2/eval_big.py` (écriture de `fin_trace`), `docs/ACADEMIE_PROFESSEURS.md` (règle E7 et option U2), `docs/JOURNAL.md` (30/11, profil `defender`). Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-166 (attaquant au-dessus du plafond), STR-173 (contre-attaquer annule), STR-175 (bateaux), STR-177 (tri par rejeux). **Ce qui est nouveau :** aucune note n'avait compté ce qu'il y a à rappeler. **Aucune issue de C1 ni de S2 lue.**
+
+**1. L'idée testée.** Le moteur permet de rappeler une attaque (`CANCEL_ATTACK`) : les troupes rentrent après 20 ticks, soit une décision, avec 25 % de perte contre un joueur (E7). Ni v5 ni it5 ne le font jamais dans D2bis (0 ordre). RappelDAgger aurait étiqueté « rappelle tout » dès qu'une vague apparaît, et surpondéré ces décisions.
+
+**2. Le compte.** Début de vague : première décision où les troupes entrantes passent de moins à plus de la moitié de mes troupes.
+
+| | it4 (D2) | it5 (D2bis) | v5 (D2) | v5 (D2bis) |
+|---|---|---|---|---|
+| morts | 406 | 357 | 158 | 149 |
+| début de vague visible | 298 | 277 | 119 | 120 |
+| avec une attaque dehors à ce moment | 32 | 34 | 17 | 15 |
+| rappel suffisant pour égaler la vague, au mieux | 14 | 10 | 3 | 3 |
+| réserve / plafond à ce moment (médiane) | 0,70 | 0,72 | 0,75 | 0,74 |
+| troupes entrantes / miennes (médiane) | 3,9 | 4,1 | 4,1 | 3,4 |
+
+La ligne « au mieux » suppose que tout ce qui manque pour atteindre le plafond est dehors et rentre avec 25 % de perte. La trace ne donne que le nombre d'attaques sortantes, pas leur taille : c'est donc une borne haute sous cette hypothèse, pas une estimation.
+
+**3. Les autres morts d'it5.** Dans 80 cas, la trace ne montre pas de début de vague. 13 ont une attaque dehors à un moment de la fenêtre. Même en les ajoutant toutes aux 43 où une attaque sort au début de la vague ou après, on arrive à 56 morts sur 357. Il faudrait en éviter au moins 154 pour respecter la règle de survie (STR-152).
+
+**4. Ce que ça corrige.** Le journal du 30/11 notait des réserves de 15 à 25 % « à la mort » et supposait que le professeur dépensait trop en expansion. Chez it5, la réserve est à 72 % du plafond quand la vague commence, et à 34 % sur la dernière ligne de trace. Dans ces morts, elle est surtout vidée par l'attaque, pas avant.
+
+**5. Décision proposée.**
+- Abandonner RappelDAgger, et ne pas dépenser de parties sur l'option U2 de l'académie pour la survie.
+- Garder l'effort sur ce qui agit avant la vague : taille de l'empire, voisin plus fort que mon plafond, poste de défense à temps. Les rejeux de STR-177 le couvrent déjà.
+- Ne pas masquer `CANCEL_ATTACK` pour autant : il peut servir ailleurs, par exemple pour rediriger une attaque inutile. Ce n'est pas mesuré ici.
+
+**6. Ce qui pourrait rendre cette conclusion fausse.**
+- La trace compte les attaques, pas les bateaux en mer. 205 morts d'it5 sur 357 ont au moins un transport au début de la trace. Les charges mesurées étaient de 0,7 % du stock en médiane (STR-215), sur d'autres agents.
+- Égaler la vague n'est pas exactement la condition pour survivre : un terrain ou un poste de défense peut suffire avec moins.
+- Une attaque lancée et finie juste avant la vague ne se voit plus. Elle ne peut plus être rappelée, mais ses pertes ont pu attirer l'attaquant.
+- Il n'y a pas de trace de fin pour les survivants, donc pas de témoin.
+
+**Parenté :** Stanescu et al., « Predicting Army Combat Outcomes in StarCraft » (AIIDE 2013, https://ojs.aaai.org/index.php/AIIDE/article/view/12683) : prédire l'issue d'une bataille isolée pour aider les décisions de combat. Résumé lu seulement. Le compte ci-dessus dit qu'ici, même une prédiction parfaite à ce moment arriverait trop tard. Le profil `defender` (SAM + rappel) était déjà neutre sur 18 parties le 30/11 : 14 survies puis 13, trop peu pour conclure.
+
+**Limites :** lecture de journaux publiés, aucune partie jouée. Les deux seuils (moitié des troupes, 25 % de perte) sont fixés ici, pas par le projet.
