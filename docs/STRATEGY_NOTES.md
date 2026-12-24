@@ -4544,3 +4544,5 @@ Parenté : la FDA appelle « co-primaires » deux critères exigés ensemble, et
 **5. Un garde-fou manque dans le verdict C1.** `c1_verdict.py` ne vérifie pas que les deux bras d'un paquet viennent de la même machine, alors que `s2_verdict.py` le fait. Seule la commande `c1_coord.py paquets` le contrôle. La lancer juste avant le verdict et publier sa sortie. Pas un bug : aucun mélange n'est signalé au journal.
 
 **Limites :** taux d'it5 et de v5 supposés stables d'un bloc à l'autre ; l'effet des 15 graines de v5 répétées (STR-181, STR-195) n'est pas dans la simulation, mais la règle « progrès » compare it6 à it5, sans v5. Rien ici ne dit qu'it6 est meilleur : personne ne l'a encore vu jouer.
+
+**Correction de STR-221, point 2 (24/12) :** le nombre de parties recomptées est 4 050 et non 4 590 (1 080 de v5 dans D2, 2 160 dans D2bis, 810 dans S1 : it5, v5 et OPEN). Le reste du point ne change pas : 0 coupée, maximum 1 697 décisions.
