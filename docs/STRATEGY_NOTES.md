@@ -4468,3 +4468,45 @@ Parenté : Florensa et al., « Reverse Curriculum Generation » (https://arxiv.o
 - Il faut environ 154 morts en moins sur 357 pour tenir « survie ≥ v5 − 5 pts » (STR-152). Rien ne garantit que la case suffise.
 
 **Limites :** la carte vaut pour NorthAmerica et ses nations par défaut. C'est une sonde, pas une solution générale : si le test passe, il faudra apprendre le risque à partir du terrain et des nations (`sv5_cand`), comme le demande STR-122. Analyse exploratoire, réglages du noyau choisis par moi. A1 et A2 partagent leurs 300 graines, ces deux lignes ne sont pas indépendantes. Aucun gain promis. Rien à changer dans C1 ni dans it6.
+
+## 2026-12-24 — STR-220 — Une quarantaine de méthodes inventées, aucune jouée en partie : 13 se trient en une seule lecture des données it6 ; ensuite, tester 12 idées sur 270 parties chacune ferait apparaître un « gain ≥ 5 points » 37 fois sur 100 même si toutes sont inutiles, contre 4 sur 100 en tournoi au même prix ; méthode inventée « InterrupteurDAgger » : un seul élève pour toutes les idées, avec un bouton par idée
+
+**Références :** main-vl3jm6 `8684e76f` : `ofsi/rl2/model.py` (`PolicyV2.act`, `q_in(ctx + prev)`), `ofsi/rl2/pretrain.py` (`run`), `docs/JOURNAL.md` (deux époques voisines, 43/66 et 26/66). `benchmarks/d2bis_it5_n1080.json` (chiffres déjà publiés). Débit C1 : compteurs de tâches seulement. **Apparentées :** STR-013 (allocation du calcul, « successive halving » prévu), STR-177 (un seul lot de rejeux pour quatre méthodes), STR-179 (l'appariement par graine n'aide pas), STR-202 (porte de survie), STR-030 (politique conditionnée et DAgger conditionné, évoqués sans protocole). **Ce qui est nouveau :** l'ordre de tri des méthodes à lecture de shards, le coût statistique d'en tester beaucoup, et l'élève à boutons. **Aucune issue de C1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Le constat.** Depuis STR-158, ce fichier contient une quarantaine de méthodes nommées. Je n'en trouve aucune citée dans main-vl3jm6, et aucune note ne rapporte de partie jouée avec l'une d'elles. Quelques premiers calculs ont été faits sur des bruts publiés (Palier, Traître, Aiguillage, Berceau). Ajouter des idées ne fait donc plus avancer le projet : il manque un tri.
+
+**2. Tour 0, gratuit : une seule passe sur les shards.** Ces 13 méthodes ont un premier test sans partie ni entraînement sur les données it6 : Hasard (171), Satiété (172), Vautour (187), Traître (188), Greffe (189), Mémoire (198), Porte (201), Rétro (208), Second (209), Escale (214), Panne (216), Chrono (217), Moisson (218). Trois autres peut-être, selon les champs présents : Dauphin (185), Convalescence (204), Gardien (211). Un script ouvre chaque shard une fois et calcule les 13 critères, avec les seuils d'abandon déjà écrits dans chaque note.
+- *Moitié des graines pour chercher, moitié pour vérifier.* Une méthode passe si son seuil tient sur les deux moitiés.
+- *Ce tour élimine, il ne prouve rien.* « L'occasion existe » ne veut pas dire « la saisir fait gagner ».
+
+**3. Le piège du tour suivant.** Simulation : 40 000 tirages, 12 élèves candidats, survie de base 67 % (it5 : 723 sur 1 080), parties indépendantes, témoin supposé connu exactement. Même budget des deux côtés, 3 240 parties.
+
+| vraie situation | 270 parties chacun | tournoi 12 × 90, 6 × 90, 3 × 180, 1 × 360 |
+|---|---|---|
+| les 12 idées ne valent rien : le « meilleur » affiche ≥ +5 pts | **36,8 %** | **3,5 %** |
+| même cas : gain affiché en moyenne (vrai gain 0) | +4,6 pts | +2,6 pts |
+| une seule vraie idée à +10 pts : elle finit première | 96,3 % | 97,7 % |
+| une à +10, une à +5 : celle à +10 finit première | 89,0 % | 95,4 % |
+
+Une seule idée inutile affiche ≥ +5 pts dans 3,6 % des cas sur 270 parties : c'est bien le nombre d'idées qui crée le faux gain. Le tournoi a un prix : au premier tour, une vraie idée à +5 pts est éliminée 17 fois sur 100, une à +10 pts 2 fois sur 100. Coût : ≈ 24 h de MSI au débit de C1 (45 tâches de 15 parties entre 05:04 et 10:00 le 23/12, estimation, horizon et élève différents). Le gagnant doit ensuite passer une confirmation pré-enregistrée sur un bloc neuf, car son score de tournoi reste gonflé.
+
+**4. InterrupteurDAgger (méthode inventée, hypothèse).** Tester 12 idées demande normalement 12 entraînements. Et deux entraînements proches peuvent jouer très différemment : 43 survies sur 66 à une époque, 26 à la suivante. L'écart entre deux élèves mélange alors l'idée et ce hasard-là.
+1. *Un vecteur par idée,* ajouté à `ctx` avant le choix de l'action, nul au départ. Bouton 0 : aucun ajout. Avant affinage, le réseau joue donc exactement comme it6, ce qui se vérifie à l'identique.
+2. *Données :* sur chaque décision, bouton 0 une fois sur deux, avec l'étiquette du professeur. Sinon, un bouton tiré parmi les idées qui ont survécu au tour 0. Si l'occasion de l'idée k est là, l'étiquette est celle de sa règle. Sinon, celle du professeur.
+3. *Affinage unique* depuis it6, avec les vecteurs et le réseau appris ensemble.
+4. *Éval :* un seul checkpoint, un bouton allumé par bras. Le témoin est le bouton 0 du MÊME checkpoint, donc le hasard d'entraînement est commun à tous les bras. it6 d'origine reste un bras de contrôle.
+5. *Bonus :* si deux boutons aident séparément, on peut allumer les deux. L'effet de la somme est à mesurer, pas à supposer.
+
+Parenté : Dosovitskiy et Djolonga, « You Only Train Once » (ICLR 2020, https://research.google/blog/optimizing-multiple-loss-functions-with-loss-conditional-training/), un modèle entraîné avec des poids de perte tirés au hasard et donnés en entrée, pour la compression d'images et le transfert de style. Tournoi : Jamieson et Talwalkar (AISTATS 2016, https://proceedings.mlr.press/v51/jamieson16.html), pour des réglages d'apprentissage. Ni l'un ni l'autre n'est un jeu.
+
+**Premier test, sans partie :** deux idées seulement, dont les règles se calculent depuis le shard (par exemple Rétro et Moisson, si elles passent le tour 0). Affinage court depuis it6, plus un élève dédié par idée comme référence. Sur des épisodes tenus à part : (a) bouton k allumé, part des occasions où l'ordre de la règle k est choisi ; (b) bouton 0, perte de validation. **Abandon** si (a) reste sous 70 % de ce que fait l'élève dédié, ou si (b) monte de plus de 0,5 % relatif par rapport à it6. Seuils proposés, à figer avant.
+
+**Ce qui plaide contre.**
+- Le réseau est petit (128 dimensions, 4 couches par défaut). Les idées peuvent se gêner, et un bouton peut être ignoré.
+- Les occasions rares donnent peu d'exemples par bouton.
+- Un bouton jugé inutile ne condamne pas l'idée : un élève dédié l'aurait peut-être mieux apprise.
+- Les méthodes qui changent la collecte (Rewind, Passation, Berceau) ou l'optimisation (Tour, Relais) n'entrent pas dans ce cadre. BerceauDAgger garde son propre test, sans entraînement.
+
+**Quand :** tour 0 dès que l'entraînement it6 libère le processeur du cloud. Tournoi après le verdict C1 et après l'éval d'it6, horizon ≥ 6 000, blocs neufs. Rien à changer dans C1 ni dans it6, aucune modification de `ofsi/` avant.
+
+**Limites :** simulation sur la survie seule, avec des effets inventés ; pas de corrélation entre idées. Avec un témoin mesuré sur un nombre fini de parties, les faux gains seraient un peu plus fréquents dans les deux colonnes. Un tournoi trié sur la survie peut écarter une idée qui aide les victoires : garder les victoires en garde-fou, publiées à part. Liste des 13 établie en relisant les notes, présence des champs non vérifiée car les shards ne sont pas publics. Aucun gain promis.
