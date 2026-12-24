@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C1 (docs/PREREGISTRATION_C1.md) : OPEN contre teacher5, 72 paquets x 2 bras sur le MSI, version signee dee251fbeed4. Usage : c1_coord.py submit | status | fetch (statuts seulement : aucune issue affichee)"""
+"""C1 (docs/PREREGISTRATION_C1.md) : OPEN contre teacher5, 72 paquets x 2 bras sur le MSI, version signee dee251fbeed4. Usage : c1_coord.py submit | status | paquets | fetch (statuts seulement : aucune issue affichee)"""
 import sys, json, pathlib, collections
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "s1"))
 import s1_coord as S
@@ -10,6 +10,22 @@ S.EXP = "c1_eval"; OUT = S.ROOT / "reports/c1/bruts"; PACK = 15
 def tasks():
     for k0 in range(0, V.PLAN["n"], PACK):
         for arm, ag in V.PLAN["agents"].items(): yield S.task(f"c1_{arm}_p{k0 // PACK:02d}", ag, 20 if k0 < V.PLAN["games"] else 100, V.PLAN["seed0"] + k0, PACK)
+
+
+def machine(d):
+    """Machine qui a rendu la tache (`lease_worker` est vide apres un resultat accepte en retard)."""
+    return d.get("lease_worker") or next((e.get("worker_id") for e in d.get("events") or [] if e.get("type") == "task_succeeded"), None)
+
+
+def paquets():
+    """Amendement 1 de C1 : les deux bras d'un paquet doivent venir de la meme machine. Statuts et machines seulement."""
+    n, bad = collections.Counter(), []
+    for i in range(72):
+        w = [machine(d) if d["status"] == "succeeded" else None for d in (S.rec(f"c1_{a}_p{i:02d}")[0] for a in "AB")]
+        if None in w: n["incomplet"] += 1
+        elif w[0] != w[1]: bad.append((i, w))
+        else: n[w[0]] += 1
+    print(dict(n), "| machines melangees :", bad); return 8 if bad else 0
 
 
 def main():
@@ -29,11 +45,12 @@ def main():
             try: n[S.rec(t["id"])[0]["status"]] += 1
             except Exception as e: n[f"absente ({getattr(e, 'code', type(e).__name__)})"] += 1
         print(dict(n)); return 0
+    if c == "paquets": return paquets()
     if c == "fetch":
         OUT.mkdir(parents=True, exist_ok=True)
         if S.fetch(ts, OUT): return 3
         P = {}
-        for t in ts: d = S.rec(t["id"])[0]; P[t["id"]] = {"version": d.get("version"), "inputs_sha256": [i.get("sha256") or i.get("sha") for i in d.get("inputs") or []], "worker": d.get("lease_worker"), "attempts": d.get("attempts") if not isinstance(d.get("attempts"), list) else len(d["attempts"])}
+        for t in ts: d = S.rec(t["id"])[0]; P[t["id"]] = {"version": d.get("version"), "inputs_sha256": [i.get("sha256") or i.get("sha") for i in d.get("inputs") or []], "worker": machine(d), "attempts": d.get("attempts") if not isinstance(d.get("attempts"), list) else len(d["attempts"])}
         (OUT.parent / "provenance.json").write_text(json.dumps(P, indent=1)); return 0
 
 

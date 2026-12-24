@@ -2427,3 +2427,9 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Constat : 1 seule tâche de collecte finie depuis 03:45 UTC (s945, 6,7 h) ; s946 tourne depuis 7,4 h. Avant l'entraînement : environ 1 h par tâche. Les points précédents disaient « la collecte continue » sans donner ce débit.
 - Cause : effet voulu de `ops/cloud_priorite.sh` (collecte en SCHED_IDLE, environ 28 % d'un cœur ; entraînement environ 345 % sur 4 cœurs). La tâche avance, elle n'est pas bloquée.
 - Décision : aucun changement. Le jeu de données d'it6 est figé, donc cette lenteur ne le touche pas. La collecte reprendra son débit à la fin de l'entraînement.
+
+## 24/12, 00:08 UTC : entraînement it6 terminé
+- 24 époques, 25 974 pas, 20,7 h. Checkpoint retenu selon la recette : époque 23 (la dernière), val_total 1,5126. SHA-256 5fa7af59…, chargement vérifié. Copié sur le coordinateur (épinglé) et dans le dépôt. Courbe : `reports/it6/epoques.txt`.
+- La validation baissait encore à la fin ; elle ne dit rien du niveau en jeu et n'est pas comparable à celle d'it5.
+- Évaluation : criblage S2 (it5, v5, it6, OPEN6 ; 270 graines neuves, bloc 87 M), gelé dans `docs/PREREGISTRATION_S2.md` avant toute partie. Selftest 10/10. Identité technique du cloud soumise d'abord.
+- C1 : le coordinateur a libéré seul les tâches réservées au MSI après 30 min hors ligne, et le cloud a commencé le paquet 61. Je l'ai vu seulement au contrôle de 00:19. Amendement 1 de C1 : paquets 60 à 71 joués en entier sur le cloud, `c1_B_p59` suspendu jusqu'au retour du MSI. Contrôle `paquets` : 59 paquets complets sur le MSI, aucun mélange, aucune issue lue.

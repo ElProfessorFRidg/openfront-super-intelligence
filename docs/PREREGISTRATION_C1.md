@@ -29,3 +29,10 @@ Victoires, 1 080 paires : 56 % pour un gain de 4 pts, 75 % pour 5 pts, 96 % pour
 - La graine de v5 est `_id`, de 1 à 15, répétée à chaque paquet. Un intervalle bootstrap par grappes de `_id` est publié en sensibilité ; il ne décide de rien.
 - Résultats à 20 et 100 bots : descriptifs seulement.
 - OPEN est un hybride (31 % des décisions venaient de v5 dans S1) : même un succès ne serait **pas** un progrès neuronal pur. Rien hors NorthAmerica Medium, ni contre des humains ou des modèles publics.
+
+## Amendement 1 (24/12, avant toute lecture d'une issue de C1)
+- Constat : MSI en veille prolongée depuis le 23/12 vers 12:27 UTC, à la demande d'Aubin, à 119 tâches sur 144. Le coordinateur lève de lui-même l'épinglage d'une machine hors ligne depuis 30 min. cloud-principal a donc pris `c1_B_p61` le 24/12 à 00:19 UTC, dès la fin de sa collecte. Ce n'était pas une décision de ma part.
+- Règle appliquée : celle du §2, « machine perdue : les deux bras du paquet sont rejoués ensemble ailleurs ». Les paquets 60 à 71, dont aucun bras n'était réussi, sont joués **en entier** sur le cloud. `c1_B_p59` est suspendu : son jumeau A est déjà fait sur le MSI, il attend donc le MSI.
+- Contrôle ajouté : `ops/c1/c1_coord.py paquets` vérifie que les deux bras de chaque paquet viennent de la même machine. Un paquet mélangé est rejoué en entier avant toute lecture.
+- Condition : identité technique du cloud pour la version dee251fbeed4 (it5, teacher5, `open5` toujours actif), jouée avec S2. Si elle échoue, les paquets du cloud sont jetés et rejoués sur le MSI.
+- `PLAN`, graines, tests et règle de décision inchangés. La répartition par machine sera publiée. Limite : MSI et cloud ne donnent pas toujours la même partie à graine égale (`reports/d1/machines.md`) ; chaque paire reste sur une seule machine.
