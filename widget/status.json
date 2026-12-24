@@ -1,16 +1,16 @@
 {
-  "at": "2026-12-23T22:14:52+00:00",
+  "at": "2026-12-24T00:29:53+00:00",
   "state": "run",
-  "phase": "23/12, 17:50 UTC : la collecte cloud tourne au",
-  "now": "dagger_it6 · 1990000/5000000 décisions",
+  "phase": "24/12, 00:08 UTC : entraînement it6 terminé",
+  "now": "c1_eval · 119/144 tâches",
   "next": [],
   "errors": [],
   "run": {
-    "name": "dagger_it6",
-    "done": 1990000,
-    "total": 5000000,
+    "name": "c1_eval",
+    "done": 119,
+    "total": 144,
     "rate": 0,
-    "unit": "décisions",
+    "unit": "tâches",
     "per": "/h"
   },
   "wins": [
@@ -113,18 +113,18 @@
   ],
   "notes": [
     {
+      "id": "STR-220",
+      "t": "Une quarantaine de méthodes",
+      "s": ""
+    },
+    {
+      "id": "STR-219",
+      "t": "La carte des berceaux",
+      "s": ""
+    },
+    {
       "id": "STR-218",
       "t": "Question d'Aubin",
-      "s": ""
-    },
-    {
-      "id": "STR-217",
-      "t": "it5 et OPEN ne gagnent pas mieux",
-      "s": ""
-    },
-    {
-      "id": "STR-216",
-      "t": "« Il s'étend trop vite",
       "s": ""
     }
   ],
@@ -261,7 +261,7 @@
       {
         "m": "cloud-principal",
         "on": true,
-        "t": "dagger_it6_s946"
+        "t": "c1_B_p61"
       },
       {
         "m": "MSI",
@@ -287,9 +287,10 @@
     "tasks": {
       "cancelled": 179,
       "failed": 27,
-      "ready": 36,
+      "ready": 42,
       "running": 1,
-      "succeeded": 809
+      "succeeded": 810,
+      "suspended": 1
     }
   },
   "keep": "v5",
@@ -300,9 +301,9 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 36,
+    "ready": 42,
     "running": 1,
-    "succeeded": 318,
+    "succeeded": 319,
     "failed": 0,
     "cancelled": 0
   },
@@ -319,9 +320,9 @@
   "co_experiments": [
     {
       "id": "c1_eval",
-      "state": "idle",
-      "ready": 25,
-      "running": 0,
+      "state": "run",
+      "ready": 23,
+      "running": 1,
       "done": 119,
       "total": 144,
       "unit": "tâches",
@@ -329,15 +330,26 @@
       "eta": null
     },
     {
-      "id": "dagger_it6",
-      "state": "run",
-      "ready": 11,
-      "running": 1,
-      "done": 1990000,
-      "total": 5000000,
-      "unit": "décisions",
+      "id": "s2_eval",
+      "state": "idle",
+      "ready": 8,
+      "running": 0,
+      "done": 0,
+      "total": 8,
+      "unit": "tâches",
       "rate": 0,
       "eta": null
+    },
+    {
+      "id": "dagger_it6",
+      "state": "idle",
+      "ready": 11,
+      "running": 0,
+      "done": 2000000,
+      "total": 5000000,
+      "unit": "décisions",
+      "rate": 1667,
+      "eta": 1798309792000
     }
   ],
   "live": []
