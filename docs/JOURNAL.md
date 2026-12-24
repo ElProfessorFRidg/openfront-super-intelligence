@@ -2437,3 +2437,5 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 ## 24/12, 01:35 UTC : S2 soumis après l'identité technique
 - Identité cloud (dee251fbeed4) contre pipeline local de D2bis : 6 couples sur 6 identiques, 12 parties (it5, teacher5, `open5` toujours actif ; 20 et 100 bots). Fumée IT6 et OPEN6 : 4 parties sans erreur. `reports/s2/identite/`. La condition de l'amendement 1 de C1 est donc remplie.
 - 72 tâches S2 soumises, priorité 55 (après C1). Débit mesuré du cloud : environ 26 min pour un paquet de 15 parties, soit environ 10 h pour finir C1 puis environ 31 h pour S2 sur cette seule machine.
+- **24/12 15:45-15:47 UTC : disque du VPS sous la marge** (HTTP 507, 5 refus, 14,76 Go libres au moment du refus). Le worker a réessayé seul ; résultat de `s2_OPEN6_p04` reçu ensuite et intact (SHA-256 vérifié, scores non lus). OFSI occupe 3,9 Go : cause extérieure probable, non identifiée. À surveiller : si le disque reste plein, S2 se bloquera à l'envoi des résultats.
+- **C1** : 143/144, aucun paquet partagé entre deux machines ; `c1_B_p59` attend le MSI. **S2** : 20/72 à 15:53 UTC.
