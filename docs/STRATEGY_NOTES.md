@@ -5154,3 +5154,49 @@ Effectifs : 319 à 780 nations par case pour les petites, 1 621 à 11 082 pour l
 **Parenté :** Chen et al., « Learning by Cheating » (CoRL 2019, https://arxiv.org/abs/1912.12294). Un professeur qui voit l'état complet entraîne un élève qui ne voit que la caméra. C'est de la conduite simulée, pas un jeu de conquête. Résumé lu seulement. Viser la cible au meilleur butin est une idée du projet, je n'ai pas cherché toutes les antériorités.
 
 **Limites :** calcul sur des journaux déjà publiés, aucune partie jouée. Aucun gain promis.
+
+## 2026-12-24 — STR-237 — Faire jouer it5 et it6 ensemble, sans entraînement : la moyenne simple de leurs probabilités ne sert à rien, le produit efface les ordres rares, seule la moyenne géométrique mérite un essai ; un seul nombre, calculable sans partie, dit si ça vaut le coup ; méthode inventée « ConseilDAgger »
+
+**Références :** main-vl3jm6 `d5d05593` : `ofsi/rl2/model.py` (`PolicyV2.act`), `ofsi/rl2/league.py` (`NeuralAgent`), `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt`, `docs/PREREGISTRATION_S2.md`. **Apparentées :** STR-205 (température, coupe min-p), STR-225 (examen commun d'it5 et d'it6), STR-227 (leur désaccord comme alarme). **Ce qui est nouveau :** ici les deux élèves choisissent le coup ensemble, à chaque décision. Le désaccord ne sert pas à appeler le professeur. **Aucune issue de C1 ni de S2 lue.**
+
+**1. Pourquoi maintenant.** Le projet a pour la première fois deux élèves de même forme, nourris différemment : ≈ 55 % de données étiquetées par v5 pour it5, ≈ 7 % pour it6 (STR-197). Les deux fichiers ont 160 tenseurs de mêmes tailles (5 671 844 octets), SHA-256 conformes au plan S2.
+
+**2. Trois façons de les combiner, qui ne font pas la même chose.** L'élève tire ses coups au sort. Exemple : un ordre absurde, à 4 % chez it5 et 0,05 % chez it6, puis un ordre rare mais normal, à 4 % chez les deux.
+
+| combinaison | ordre absurde | ordre rare, voulu par les deux |
+|---|---|---|
+| moyenne des probabilités | 2,0 % | 4,0 % |
+| moyenne géométrique | 0,45 % | 4,0 % |
+| produit | 0,002 % | 0,17 % |
+
+- **Moyenne simple :** au niveau du coup complet, c'est exactement tirer à pile ou face l'élève qui joue. Les bourdes de chacun passent une fois sur deux.
+- **Produit :** avec deux élèves semblables, il revient à baisser la température à 0,5. Les bateaux y passeraient sans doute (STR-205).
+- **Moyenne géométrique :** si les deux élèves sont identiques, elle ne change rien. Elle ne retire que ce qu'un des deux juge improbable.
+
+**3. Le nombre qui décide.** Pour une étiquette du professeur, avec Z = somme des √(p5 × p6) sur les options :
+
+perte du conseil = moyenne des deux pertes + log Z, et Z ≤ 1.
+
+Le conseil imite donc toujours au moins aussi bien que la moyenne des deux. Il ne bat le meilleur des deux que si −log Z moyen dépasse la moitié de l'écart entre leurs pertes. Identité vérifiée sur 20 000 tirages (écart maximal 2 × 10⁻¹⁵). Elle vaut tête par tête, à préfixe égal : type, cible, dose.
+
+**4. ConseilDAgger (méthode inventée, hypothèse).**
+1. *Au jeu :* à chaque sous-décision, additionner w × log p6 et (1 − w) × log p5 après masquage, renormaliser, tirer un seul coup, le donner aux deux réseaux comme préfixe. La somme des poids reste 1, sinon on change la température sans le vouloir.
+2. *À la collecte :* le conseil joue, le professeur étiquette. On visite les états d'un joueur sans les bourdes solitaires de chacun.
+3. *Pour it7 :* un seul réseau apprend le professeur, plus une petite part de l'avis du conseil. À la fin, un seul réseau joue.
+
+**5. Premier test, sans partie ni entraînement.** Même passe que STR-225, sur les ≈ 122 épisodes qu'aucun des deux n'a appris. Choisir w sur la moitié des épisodes, mesurer sur l'autre.
+- **Continuer** si le conseil bat le meilleur des deux d'au moins 0,02 de perte par décision, IC 95 % par bootstrap d'épisodes au-dessus de 0, et si la fréquence prévue de `BOAT` et des constructions bouge de moins de 5 %.
+- **Abandon** si w finit à 0,9 ou plus d'un côté : un des deux élèves suffit.
+- **Témoin :** le même calcul avec `ckpt_e22` et `ckpt_e23` d'it6. S'il gagne autant, ce n'est pas la différence de données qui aide.
+
+Seuils proposés, à figer avant. **Si ça passe :** 270 graines neuves, conseil contre meilleur élève seul, horizon ≥ 6 000, quatre issues séparées, puis confirmation à part. Une option éteinte par défaut, avec un test d'identité : it6 avec it6 doit redonner exactement it6.
+
+**6. Ce qui plaide contre.**
+- Mieux imiter ne veut pas dire mieux survivre. Les deux élèves ont appris en partie le même professeur, donc ils partagent ses défauts.
+- Si it6 est nettement meilleur partout, it5 ne fera que le gêner.
+- Deux avis peuvent s'annuler : si chacun veut une cible différente, la moyenne géométrique favorise une troisième que personne ne voulait vraiment. À compter dans le test : part des décisions où l'option la plus probable du conseil n'est la première d'aucun des deux.
+- Deux réseaux à faire tourner au lieu d'un. Le surcoût par partie n'est pas mesuré.
+
+**Parenté :** Wiering et van Hasselt, « Ensemble Algorithms in Reinforcement Learning » (IEEE Trans. SMC-B 38(4), 2008, https://scispace.com/pdf/ensemble-algorithms-in-reinforcement-learning-362s66ss4z.pdf), lu par extraits. Sur cinq labyrinthes, multiplier les probabilités et voter à la majorité font mieux que les algorithmes seuls. Les additionner, non. Leur multiplication avec une température de 2, à deux élèves, est la moyenne géométrique d'ici. Ce sont de petits labyrinthes et des agents RL, pas de l'imitation ni un jeu de conquête.
+
+**Limites :** lecture de code et calcul sur papier. Aucun des deux réseaux n'a tourné ici, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
