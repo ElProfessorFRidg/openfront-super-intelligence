@@ -5039,3 +5039,74 @@ Les bras it5 et v5 de S2 servent de témoins. Fichier de cases figé et publié 
 **Parenté :** Florensa et al., « Reverse Curriculum Generation » (https://arxiv.org/abs/1707.05300), déjà citée en STR-219, choisissent les départs d'après les résultats mesurés. Ce sont des robots simulés, sans adversaire ni choix de territoire : transposabilité non prouvée. Se servir des adversaires comme sondes est une idée du projet, je n'ai pas fait de recherche complète d'antériorité.
 
 **Pour la suite :** toute éval qui change le départ devrait publier la masse choisie et comparer aussi à l'agent sans changement. Aucun gain promis.
+
+## 2026-12-24 — STR-234 — Disque du VPS : le worker tient ≈ 29 min de refus, pas plus ; au-delà, le coordinateur prend son propre disque plein pour une panne du cloud et interdit la tâche S2 à la seule machine qui a le droit de la jouer ; reproduit, correctif d'une ligne testé
+
+**Références :** main-vl3jm6 `d5d05593` (`docs/JOURNAL.md`, incident du 24/12 15:45-15:47 et du 22/12 09:40-10:00 ; `ops/s2/s2_coord.py`) ; feat/coord-autonome `8274ae38` (`distributed/coordinator/store.py` `put_artifact`, `incidents.py` `RULES` et `POLICY`, `planner.py` `_fit` et `_finish_failure`, `distributed/deploy/.env.example`) ; release/v34-live `564e0a2d` (`distributed/worker/worker.py` `call` et `upload`, agent 3.4). **Apparentées :** STR-186 (même impasse, erreur `env` sur le MSI), STR-194 (disque instable). **Ce qui est nouveau :** la durée exacte de tolérance, et le fait qu'un refus du serveur soit classé comme une panne de la machine qui envoie. **Aucune issue de C1 ni de S2 lue.**
+
+**1. Où on en est.** L'incident est passé : 14,76 Go libres au refus (journal), 28,5 Go à 16:02:08 UTC (`/api/v1/public/live`). Quelque chose a donc pris puis rendu une dizaine de Go en moins de 20 min. Même allure le 23/12 : 42,9 Go à 02:58, 15,0 à 04:58, 26,6 à 05:03. Un disque qui se remplit lentement ne fait pas ça. Une tâche passagère du serveur (sauvegarde, construction d'image) est une piste, non vérifiée.
+
+**2. Le seuil n'est sans doute plus 8 Go.** Le journal du 22/12 parle d'une marge de 8 Go, la valeur par défaut du code. Un refus à 14,76 Go colle avec les 15 Go du modèle `.env.example`. À lire sur le serveur : `OFSI_MIN_FREE_DISK_GB`.
+
+**3. Combien de temps le worker attend.** Chaque envoi fait 9 essais espacés de 2, 4, 8, 16, 32, 60, 60 et 60 s, soit 242 s. `upload` recommence ce cycle 6 fois, avec 60 s entre deux. Total : 1 752 s, **29 min**, hors durée des envois. Les 5 refus d'aujourd'hui tiennent dans le premier cycle. Les 20 min du 22/12 en avaient déjà mangé les deux tiers.
+
+**4. Ce qui se passe après.** L'échec contient le message du serveur, « espace disque du VPS sous la marge ». La règle `disk` cherche « espace disque » et conclut que la machine est fautive : `exclude=True`. Or les 72 tâches S2 sont réservées à cloud-principal. Reproduit avec les vraies classes du coordinateur, base temporaire, aucune partie :
+
+| refus épuisé | classe | statut | le cloud la reprend |
+|---|---|---|---|
+| disque du VPS | `disk` | ready, attention | **non, même si le disque est revenu** |
+| la même, après `unexclude` | | ready | oui |
+| quota du coordinateur | `crash` | ready | oui |
+| disque du VPS, avec le correctif du point 6 | `network` | ready | oui |
+
+Pire : pendant une longue panne, le worker passe à la tâche suivante, attend encore 29 min, et la perd aussi. S2 finirait avec des tâches « prêtes » que personne ne prend.
+
+**5. À faire maintenant, sans toucher au protocole.**
+- Si S2 s'arrête avec des tâches prêtes et 0 en cours : lire `excluded` et `reason`, puis `ofsi_dist.py task-ctl <id> unexclude`. Même tâche, mêmes graines, même version, choix fait sur un statut : pas d'amendement.
+- Sur le VPS, chercher ce qui grossit : `docker system df`, dossier des sauvegardes, tâches planifiées autour de 15:45 UTC le 24/12 et de 04:58 UTC le 23/12.
+
+**6. Correctif proposé, à déployer après S2.** Dans `incidents.py`, une règle en tête : `("network", re.compile(r"HTTP 507"), "commun")`. Reprise automatique, pas d'exclusion. Test : le tableau ci-dessus. Mieux ensuite : ne plus compter ces refus comme des tentatives, sinon 3 coupures de 29 min épuisent la tâche.
+
+**Limites :** je n'ai pas accès au serveur ni à sa base. Le code lu est celui des branches, la version déployée peut différer un peu. Rien n'indique qu'une tâche S2 soit exclue aujourd'hui : c'est un risque, pas un constat. Aucun résultat publié n'est touché.
+
+## 2026-12-24 — STR-235 — La prochaine confirmation peut s'arrêter en route quand la survie s'effondre : D2 et D2bis étaient jouées dès 270 paires sur 1 080 ; trois regards écrits d'avance, sur la survie seulement, auraient évité 3 240 parties sur 4 320
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/{d1_it3,d1_it4,d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json` (champs `win`, `survit`, `end`), `docs/PREREGISTRATION_C1.md` § 3. Expériences terminées. **Apparentées :** STR-202 (porte de survie d'it6 seul), STR-195 et STR-181 (graines de v5 répétées, PR #16). **Ce qui est nouveau :** STR-202 filtre un élève seul avant l'éval. Ici, un arrêt à l'intérieur de la comparaison appariée, vérifié après coup sur trois expériences. **Aucune issue de C1 ni de S2 lue. C1 et S2 ne changent pas : leurs plans sont gelés sans regard intermédiaire.**
+
+**1. L'idée.** La règle du projet dit que v5 n'est pas battu si la survie est significativement pire, quel que soit le reste. Une fois ce point acquis, jouer la suite ne peut plus donner « v5 battu ». Regards à 270, 540 et 810 paires, moitié 20 bots, moitié 100. On arrête si z de la survie passe sous −4,049, −2,863 ou −2,337 (bornes d'O'Brien-Fleming, 4 regards, 5 % bilatéral).
+
+**2. Après coup, dans l'ordre des graines.**
+
+| expérience | survie à 270 paires | z | arrêt | survie à 1 080 |
+|---|---|---|---|---|
+| D2, it4 contre v5 | −24,4 pts | −6,87 | 270 | −23,1 pts |
+| D2bis, it5 contre v5 | −15,2 pts | −4,34 | 270 | −19,3 pts |
+| D1, it4 contre it3 | +2,2 pts | +0,55 | jamais | +1,6 pt |
+
+En mélangeant l'ordre 1 000 fois : D2 s'arrête à 270 dans 995 cas, D2bis dans 933 (sinon à 540), D1 jamais.
+
+**3. Pour un candidat moins mauvais.** Simulation, 21 % de paires discordantes (chiffre de C1) :
+
+| vrai écart de survie | arrêt à 270 | à 540 | à 810 | paires jouées en moyenne |
+|---|---|---|---|---|
+| 0 | 0 % | 0,2 % | 0,9 % | 1 077 |
+| −3 pts | 0,2 % | 9 % | 23 % | 966 |
+| −5 pts | 1 % | 37 % | 41 % | 761 |
+| −7,8 pts (OPEN dans S1) | 11 % | 77 % | 12 % | 544 |
+
+Un arrêt alors que le verdict complet n'aurait pas dit « survie pire » : au plus 1,1 % des cas du tableau (à −3 pts).
+
+**4. Ce qu'il faut écrire dans le gel.**
+- On n'arrête que pour l'échec, jamais pour une victoire. Le seuil des victoires reste donc 5 % : un arrêt pour échec ne peut que rendre un faux succès plus rare.
+- Un script lit la survie et n'affiche que CONTINUER ou ARRET. Les victoires ne sont ni lues ni affichées, l'aveugle tient.
+- Les tâches partent par tranches de 270 paires. Sinon le cloud prend de l'avance et l'économie disparaît.
+- Regrouper les erreurs par graine de v5, ou fusionner la PR #16 avant. Sans ça, z est trop optimiste.
+
+**5. Ce qui plaide contre.**
+- S2 écarte déjà les candidats à plus de 5 points sous v5. L'économie sera sans doute plus proche de la ligne −3 ou −5 que de D2.
+- Un arrêt tôt donne un écart de survie surestimé en moyenne, et presque rien sur les victoires. Pour C1, dont le but était justement de mesurer les victoires, ce plan aurait été un mauvais choix.
+- Trois expériences seulement, dont deux ont servi à trouver l'idée.
+
+**Parenté :** Mathieu et al., « AdaStop: adaptive statistical testing for sound comparisons of Deep RL agents » (https://arxiv.org/abs/2306.10882). Tests séquentiels par groupe avec permutations, pour comparer des agents en s'arrêtant dès que possible. Lu par extraits. Leurs « scores » sont des entraînements entiers, avec peu de répétitions. Ici ce sont des paires de parties d'un même réseau : la borne classique suffit. Le projet avait déjà un plan à plusieurs regards début décembre (H1 à H4) et une règle de futilité pour E1, pas dans D2, D2bis ni C1.
+
+**Limites :** l'économie se compte en calcul, pas en niveau de jeu. Aucun gain promis.
