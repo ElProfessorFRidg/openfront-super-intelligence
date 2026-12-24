@@ -4985,3 +4985,57 @@ Le témoin existe déjà. L'ordre des données vient de `np.random`, les poids d
 **Parenté :** Tuyls et al., « Scaling Laws for Imitation Learning in Single-Agent Games » (https://arxiv.org/abs/2307.09423). Sur 8 jeux Atari et NetHack, la perte d'imitation et le score suivent la quantité de calcul, à condition d'agrandir **ensemble** le réseau et les données : pour NetHack, exposants ≈ 0,6 pour la taille et ≈ 0,4 pour les données. Leurs limites : pas d'étude quand les données manquent, des jeux à récompense fréquente, et un expert qui voit plus que l'élève peut fausser la loi. Jeux à un seul joueur : transposabilité non prouvée. Lu par extraits, pas en entier.
 
 **Quand :** après S2, ou sur le GPU du MSI s'il revient (≈ 3,9 fois plus rapide que le cloud dans la mesure de novembre). Sur GPU, il faut rejouer aussi le témoin, la précision n'est pas la même. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-233 — L'élève ne démarre jamais au bon endroit : en NorthAmerica, it2b placé sur la terre du nord-est survit 84 fois sur 90 et gagne 33 fois, contre 184 sur 276 et 53 sur 276 à sa place habituelle ; ces parties dorment dans la porte G2 du 10/12, dont le témoin avait déjà changé de terre ; méthode inventée « CadastreDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `reports/perception_g2/g2_{A,C}.json`, `benchmarks/{sel75,sel78,sel90}_it2b_*.json`, `benchmarks/ref94_it2b_sofsi_n180.json`, `data/sv5_pilot/`, `reports/{e2,e4}/ctrl.json.events/`, `docs/PREREGISTRATION_PERCEPTION_PILOTE.md` (bras R0), `docs/JOURNAL.md` (10/12, G2), `ofsi/rl2/teacher_v2.py` (apparition), `ofsi/rl2/spawn_decode.py`. **Apparentées :** STR-045 (dépasser « la plus grande terre », jamais mesuré), STR-164, STR-219 (carte des morts, toutes les cases sur la même terre), STR-122 (pas de règle par carte). **Ce qui est nouveau :** la première mesure en parties entières d'un départ sur une AUTRE masse de terre. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. La règle jamais remise en cause.** v5 choisit la plus grande masse de terre, puis une case au hasard dessus. Tous les élèves l'ont copié. En NorthAmerica, c'est toujours la masse qui fait 49 % des terres : 1 080 départs sur 1 080 pour it5 dans D2bis, 1 080 sur 1 080 pour v5. Une autre masse, au nord-est (x 1 840 à 2 770, y 20 à 420, 17,6 % des terres), n'est jamais prise. Elle a pourtant 4 à 15 candidats sur 64 dans les 34 parties du pilote.
+
+**2. Ce que G2 contenait sans le dire.** G2 comparait deux têtes d'apparition posées sur it2b gelé. Les deux ont été entraînées sur la valeur mesurée des cases, donc les deux avaient quitté la grande masse. Le témoin A est allé au nord-est 90 fois sur 90 (79 cases différentes). La conclusion publiée reste juste : la perception sv5 n'aide pas (C contre A). Mais la comparaison avec it2b à sa place habituelle, prévue comme descriptive (R0), n'est pas au journal. La voici, champ `end` lu partie par partie :
+
+| Medium, 20 et 100 bots | parties | victoires | autre vainqueur | morts | survie |
+|---|---|---|---|---|---|
+| NorthAmerica, it2b habituel (sel75, sel78, sel90, ref94) | 276 | 53 (19 %) | 131 | 92 | 67 % |
+| **NorthAmerica, it2b + tête A (nord-est)** | 90 | **33 (37 %)** | 51 | **6** | **93 %** |
+| Europe, it2b habituel | 276 | 78 (28 %) | 103 | 95 | 66 % |
+| **Europe, it2b + tête A (autre masse 86 fois sur 90)** | 90 | 32 (36 %) | 50 | **8** | **91 %** |
+
+Aucune partie coupée par l'horizon. Écarts, IC95 de Newcombe non apparié :
+- NorthAmerica : survie +26,7 pts [17,8 ; 33,4], victoires +17,5 [6,9 ; 28,6].
+- Europe : survie +25,5 pts [16,2 ; 32,7], victoires +7,3 [−3,4 ; 18,7], non démontré.
+
+Après l'apparition, it2b garde les mêmes poids. Il n'avait pas non plus appris à démarrer là, puisque v5 n'y va jamais. Taille médiane en NorthAmerica : 65 108 cases contre 9 053 à la décision 100, 195 633 contre 44 447 à la décision 300.
+
+**3. Deux autres sources vont dans le même sens.**
+- *Pilote sv5, même graine, v5 joue 100 décisions :* 10 départs au nord-est donnent 5,35 % des terres en moyenne, contre 3,14 % pour le choix de v5 dans la même partie. Écart +2,2 pts [0,6 ; 3,8], 8 fois sur 10. En Europe, la masse de 14,5 % : 3,13 % contre 1,75 %, 11 fois sur 12.
+- *Les nations, 720 parties de v5 (E2 et E4) :* parmi les nations qui ont tiré une bombe avant le tick 6 000, repérées par leur premier silo, celles du nord-est gagnent 57 fois sur 494 (11,5 %), les autres 263 sur 5 019 (5,2 %). E2 : 9,1 contre 5,6 %. E4 : 12,2 contre 5,1 %. Calculé sur les 443 parties gagnées par une nation. Le premier silo n'est pas toujours la case de départ.
+
+**4. « Prendre l'autre terre » n'est pas une règle.** Dans le pilote, une autre masse de NorthAmerica (15,3 % des terres) fait moins bien que le choix de v5 : 1,07 % contre 2,72 %, 11 parties. En Oceania, les autres masses font bien pire, 0 fois mieux sur 22. Il faut donc mesurer la terre, pas éviter la plus grande. Et la carte des nations ne suffit pas : à l'est de la grande masse elles gagnent plus que la moyenne, alors que v5 y gagne plutôt moins.
+
+**5. CadastreDAgger (méthode inventée, hypothèse).**
+1. *Repérage gratuit :* les ≈ 70 nations de chaque partie sont autant de sondes. Leur taux de victoire par masse dit quelles terres vérifier.
+2. *Mesure :* sur la même graine, une fourche par masse candidate, v5 joue 100 décisions (le code existe : `sv5_collect.py`). C'est la valeur mesurée qui devient l'étiquette d'apparition, plus la taille de la masse.
+3. *Collecte :* l'élève démarre sur ces terres. Les 2,6 M de décisions d'it6 n'en contiennent sans doute aucune en NorthAmerica, puisque la règle du professeur et celle de l'élève mènent à la même masse (à vérifier dans les shards).
+
+Le point 2 n'utilise que x, y, taille de masse et des parties mesurées, jamais le nom de la carte.
+
+**6. Premier test, sans entraînement.** Après S2, sur ses 270 graines, deux bras de plus :
+- it5 avec case imposée au nord-est ;
+- v5 avec **la même case**. Sans lui, on comparerait un joueur aidé à un joueur qui ne l'est pas.
+
+Les bras it5 et v5 de S2 servent de témoins. Fichier de cases figé et publié **avant** de lire S2 : une case tirée au hasard, graine fixée, parmi les candidats de cette masse. S'il n'y en a aucun, la partie garde sa case native et on la compte. Même machine que S2. Coût : 36 tâches de 15 parties, ≈ 12 h de cloud (estimation, ≈ 20 min par tâche). Le mode `spawndec:forced` existe et accepte `teacher5`, mais il est appelé par `eval_e1e3.py`, pas par `eval_big.py` : vérifier d'abord l'identité avec `spawndec:native`.
+
+**Abandon** si it5 au nord-est ne gagne pas au moins 8 points de survie sur it5 à sa place, ou s'il perd plus de 3 points de victoires. Seuils proposés, à figer avant. **Si ça passe :** confirmation sur un bloc neuf, avec NorthAmerica et Europe, horizon ≥ 6 000. S2 n'a rien à changer.
+
+**7. Ce qui plaide contre.**
+- Comparaison non appariée : blocs de graines différents, versions du code et réglage des tirages au sort aussi (`OFSI_DECODE_SEED=hash` explicite dans G2 seulement). it2b habituel est stable d'un bloc à l'autre (61 à 75 % de survie en NorthAmerica), donc un écart de 27 points s'explique mal par là, mais ce n'est pas une preuve.
+- it2b n'est pas it5. it5 joue autrement et vient d'un autre professeur. Son gain peut être bien plus petit.
+- v5 profiterait sans doute aussi de cette terre. Le retard d'it5 sur v5 (−19 pts de survie) peut donc rester, même si les deux montent.
+- Sur World, le témoin A n'a gagné que 7 parties sur 90, et je n'ai pas d'it2b habituel comparable en Medium. Rien à conclure là-bas.
+- La tête A a été entraînée avec NorthAmerica et Europe parmi ses 12 cartes. Une carte inédite n'a pas été testée.
+- C'est une recherche après coup dans des fichiers déjà publiés. Seul un test écrit d'avance peut trancher.
+
+**Parenté :** Florensa et al., « Reverse Curriculum Generation » (https://arxiv.org/abs/1707.05300), déjà citée en STR-219, choisissent les départs d'après les résultats mesurés. Ce sont des robots simulés, sans adversaire ni choix de territoire : transposabilité non prouvée. Se servir des adversaires comme sondes est une idée du projet, je n'ai pas fait de recherche complète d'antériorité.
+
+**Pour la suite :** toute éval qui change le départ devrait publier la masse choisie et comparer aussi à l'agent sans changement. Aucun gain promis.
