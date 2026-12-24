@@ -5345,3 +5345,61 @@ Seuils proposés, à figer avant. Rien à changer dans S2 ni dans C1.
 **Parenté :** Kalyanakrishnan et al., « An Analysis of Frame-skipping in Reinforcement Learning » (https://arxiv.org/abs/2102.03718), résumé par extraits : décider moins souvent coûte un peu mais réduit les erreurs accumulées, et une durée intermédiaire est souvent la meilleure. Testé sur Acrobot et du football simulé, pas sur un jeu de conquête. RéflexeDAgger est une idée du projet, je n'ai pas cherché toutes les antériorités.
 
 **Limites :** lecture de journaux publiés, aucune partie jouée. Aucun gain promis.
+
+## 2026-12-24 — STR-241 — À quelle décision passer la main de v5 à it5 ? La courbe calculée sur 3 780 parties publiées dit 600 à 700, pas 300 : le gain de victoires reste vers +11 points, le coût en survie tombe de ≈ 8 à ≈ 2 ; elle retrouve le résultat de S1 sans l'avoir vu ; prochain test sans code ni entraînement : `open5:700`
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/{d2_v5,d2bis_it5,d2bis_v5,d2_it4,d1_it4}_n1080.json`, `reports/s1/bruts/` (bras A, B, OPEN), `ofsi/rl2/hybrid_agent.py` (`open5:<K>:<ckpt>`), `docs/PREREGISTRATION_C1.md`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-193 (a proposé `open5:800`), STR-182 (prévision à 300, passage selon la taille), STR-217 (l'élève gagne plus tôt), STR-195 (graines de v5 répétées). **Ce qui est nouveau :** la courbe entière, avec quatre à neuf fois plus de parties que STR-193 à K = 800, un contrôle hors échantillon, un témoin nul, et une correction de la prévision de STR-193. **Aucune issue de C1 ni de S2 lue.**
+
+**1. Le calcul.** À une décision K, on prend toutes les parties encore en cours. On compare it5 (D2bis, S1) et v5 (D2, D2bis, S1) à nombre de cases égal, en 12 tranches, puis on pondère avec les états où v5 arrive vraiment. Le résultat est ramené à toutes les parties : celles que v5 a déjà finies avant K ne changent pas. IC 95 % par bootstrap, v5 rééchantillonné par graine répétée.
+
+| v5 joue jusqu'à K, puis it5 | parties it5 / v5 encore en cours | victoires contre v5 | morts contre v5 |
+|---|---|---|---|
+| 300 | 1 270 / 2 397 | +11,9 [8,0 ; 15,1] | +8,4 [5,9 ; 11,0] |
+| 500 | 1 188 / 2 344 | +11,4 [8,2 ; 14,7] | +5,0 [3,0 ; 7,2] |
+| 600 | 1 108 / 2 279 | +11,6 [8,4 ; 14,9] | +3,2 [1,3 ; 4,9] |
+| **700** | 1 017 / 2 209 | **+10,8 [7,6 ; 13,9]** | **+1,8 [0,3 ; 3,4]** |
+| 800 | 911 / 2 111 | +8,3 [5,1 ; 11,4] | +1,5 [0,3 ; 2,8] |
+| 900 | 811 / 1 978 | +5,4 [2,3 ; 8,7] | +1,3 [0,3 ; 2,4] |
+| 1 000 | 639 / 1 717 | +3,0 [−0,4 ; 6,4] | +0,3 [−0,4 ; 1,1] |
+| 1 200 | 259 / 1 146 | +0,9 [−2,3 ; 3,9] | +0,1 [−0,2 ; 0,5] |
+
+En points. En tenant aussi compte de la tendance des 100 dernières décisions (l'empire fond, stagne ou grandit), la ligne 700 devient +9,6 et +2,1. L'avantage d'it5 se joue donc surtout entre 700 et 1 000. Après 1 000, les deux se valent.
+
+**2. Trois contrôles.**
+- *Hors échantillon :* avec les élèves de D2bis seulement et les états de v5 dans S1, la méthode prévoit pour K = 300 : +11,6 victoires et +10,1 morts. OPEN a donné +9,3 et +7,8. Dans les intervalles, un peu trop fort des deux côtés.
+- *Témoin nul :* v5 de D2 contre v5 de D2bis. Écarts entre −0,1 et +1,0 en victoires, entre −0,5 et +0,8 en morts, pour K = 300, 500, 700 et 800.
+- *Autre source :* avec les parties d'OPEN à la place d'it5, K = 700 donne +8,2 [1,7 ; 14,3] et +3,5 morts [0,4 ; 6,8]. Même sens, coût plus élevé. it4 aussi : +5,6 et +1,4.
+
+**3. Ce que ça corrige.** STR-193 prévoyait +11,9 victoires pour `open5:800`. Sa dernière tranche, « 200 000 cases et plus », mélangeait des empires de tailles très différentes. Avec 12 tranches : +8,3. Le meilleur compromis passe de 800 à 600 ou 700. L'écart entre 700 et 800 n'est pas démontré.
+
+**4. Pourquoi c'est utile maintenant.** La règle de C1 dit « v5 battu » si les victoires montent et si la survie n'est pas significativement pire. Sur 1 080 paires, en supposant la courbe exacte, des morts indépendantes entre bras après K et 35 % de paires divergentes en victoires (calcul) :
+
+| K | chance que la survie sorte « significativement pire » | chance que les victoires sortent « significativement mieux » |
+|---|---|---|
+| 300 | plus de 99 % | plus de 99 % |
+| 600 | 66 % | plus de 99 % |
+| 700 | 31 % | plus de 99 % |
+| 800 | 28 % | plus de 99 % |
+
+À K = 700, si le vrai gain de victoires n'est que la moitié du gain prévu, il sortirait encore 84 fois sur 100. C'est le premier réglage qui a, sur le papier, plus d'une chance sur deux de passer la règle. Attention : « pas significativement pire » ne veut pas dire « aussi bon ». La courbe dit elle-même que la survie baisse un peu.
+
+**5. Test proposé, après le verdict S2.** Criblage de `open5:700:<it5>` contre `teacher5`, deux bras rejoués sur la même machine, 270 graines neuves, horizon ≥ 6 000. 36 tâches, soit ≈ 12 h sur le cloud au débit actuel (estimation).
+- **Prévision écrite maintenant :** victoires +10,8 points, survie −1,8 point.
+- **Contrôle gratuit :** toute partie de v5 finie avant 700 doit ressortir identique dans les deux bras (23 sur 270 dans S1).
+- **Continuer** vers 1 080 paires si victoires ≥ +5 et survie ≥ −5.
+- **Abandon** si victoires < +4 : l'avantage à taille égale était un effet de tri.
+
+Et sans jouer : dès que les bruts de S2 sont publiés, refaire la courbe avec it6 à la place d'it5. Elle dira si OPEN6 a été testé trop tôt dans la partie. Avec 270 parties, elle sera bien plus floue.
+
+**6. Pour l'entraînement (hypothèse).** Si le test passe, it7 a surtout besoin d'apprendre à ne pas mourir entre 300 et 700, en partant des états de v5. C'est là que l'élève perd ≈ 6 points de survie pour ≈ 1 point de victoires en plus. C'est un ciblage pour TronçonDAgger (STR-193), pas une méthode de plus.
+
+**7. Ce qui pourrait rendre cette conclusion fausse.**
+- À nombre de cases égal, les parties ne sont pas identiques : troupes, or, bâtiments, alliances et force des rivaux ne sont pas dans la courbe. L'élève arrive avec les villes de son professeur, pas avec celles de v5. Seule une vraie fourche à 700 tranche.
+- Le contrôle hors échantillon porte sur K = 300, pas sur 700.
+- 700 a été choisi en regardant la courbe : le gain réel sera sans doute un peu plus petit.
+- Le coût en survie vient surtout des parties à 100 bots : +3,5 points de morts [1,2 ; 6,1], contre 0,0 [−1,8 ; 1,7] à 20 bots.
+- v5 jouerait ≈ 60 % des décisions. Même un succès serait un hybride, pas une preuve de force du réseau.
+
+**Parenté :** comparer à partir d'un instant fixé, seulement ceux encore en jeu, est l'analyse « landmark » des études de survie (présentée par Rizopoulos et al., 2013, https://arxiv.org/pdf/1306.6479, lu par résumé). Des patients, pas un jeu.
+
+**Limites :** lecture de journaux publiés, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
