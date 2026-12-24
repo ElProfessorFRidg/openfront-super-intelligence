@@ -2433,3 +2433,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - La validation baissait encore à la fin ; elle ne dit rien du niveau en jeu et n'est pas comparable à celle d'it5.
 - Évaluation : criblage S2 (it5, v5, it6, OPEN6 ; 270 graines neuves, bloc 87 M), gelé dans `docs/PREREGISTRATION_S2.md` avant toute partie. Selftest 10/10. Identité technique du cloud soumise d'abord.
 - C1 : le coordinateur a libéré seul les tâches réservées au MSI après 30 min hors ligne, et le cloud a commencé le paquet 61. Je l'ai vu seulement au contrôle de 00:19. Amendement 1 de C1 : paquets 60 à 71 joués en entier sur le cloud, `c1_B_p59` suspendu jusqu'au retour du MSI. Contrôle `paquets` : 59 paquets complets sur le MSI, aucun mélange, aucune issue lue.
+
+## 24/12, 01:35 UTC : S2 soumis après l'identité technique
+- Identité cloud (dee251fbeed4) contre pipeline local de D2bis : 6 couples sur 6 identiques, 12 parties (it5, teacher5, `open5` toujours actif ; 20 et 100 bots). Fumée IT6 et OPEN6 : 4 parties sans erreur. `reports/s2/identite/`. La condition de l'amendement 1 de C1 est donc remplie.
+- 72 tâches S2 soumises, priorité 55 (après C1). Débit mesuré du cloud : environ 26 min pour un paquet de 15 parties, soit environ 10 h pour finir C1 puis environ 31 h pour S2 sur cette seule machine.
