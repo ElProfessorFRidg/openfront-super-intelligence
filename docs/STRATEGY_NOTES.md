@@ -4546,3 +4546,40 @@ Parenté : la FDA appelle « co-primaires » deux critères exigés ensemble, et
 **Limites :** taux d'it5 et de v5 supposés stables d'un bloc à l'autre ; l'effet des 15 graines de v5 répétées (STR-181, STR-195) n'est pas dans la simulation, mais la règle « progrès » compare it6 à it5, sans v5. Rien ici ne dit qu'it6 est meilleur : personne ne l'a encore vu jouer.
 
 **Correction de STR-221, point 2 (24/12) :** le nombre de parties recomptées est 4 050 et non 4 590 (1 080 de v5 dans D2, 2 160 dans D2bis, 810 dans S1 : it5, v5 et OPEN). Le reste du point ne change pas : 0 coupée, maximum 1 697 décisions.
+
+## 2026-12-24 — STR-222 — Le cloud rejoue exactement les mêmes parties ≈ 1,4 fois plus lentement que le 20/12 ; suspect n°1 : la priorité minimale posée pour protéger l'entraînement it6 colle peut-être encore au worker qui joue C1 et bientôt S2 ; une commande de lecture suffit pour le savoir, avant ≈ 40 h de calcul
+
+**Références :** main-vl3jm6 `6ed9c155` : `reports/s2/identite/`, `reports/d2bis/identite/`, `reports/s1/bruts/`, `ops/cloud_priorite.sh`, `ops/s1/s1_coord.py` (`task`), `docs/JOURNAL.md` (22/12, 23/12 05:03 et 17:50, 24/12 01:35) ; `benchmarks/d2bis_*_n1080.json` ; `widget/status.json` main `976092f3` (01:35 UTC). **Apparentées :** STR-212, STR-221. **Aucune issue de C1 ni des bruts d'identité lue :** seulement `secondes`, `steps` et la graine.
+
+**1. Mesuré, sur des parties identiques.** L'identité technique de S2 a rejoué les 4 graines de l'identité D2bis (it5, v5, `open5` toujours actif = v5). Même nombre de décisions 12 fois sur 12, donc la durée se compare partie par partie :
+
+| comparaison (12 rejeux) | rapport de durée, 24/12 sur 20/12 |
+|---|---|
+| contre `*_cloud.json` de D2bis | 1,38 en moyenne géométrique (1,28 à 1,51) |
+| contre `*_local.json` de D2bis | 1,37 (1,27 à 1,51) |
+
+12 rejeux, mais 4 graines seulement et deux agents : le sens est clair, la valeur exacte non.
+
+**2. Le paquet de C1 semble encore plus lent.** Le journal donne ≈ 26 min pour un paquet de 15 parties. Avec les durées de D2bis rangées sur 4 processus (simulation), un paquet de v5 prendrait 15,4 min en moyenne, 20,4 au pire des 72 paquets simulés. Un seul paquet chronométré, donc à confirmer.
+
+**3. Suspect n°1, pas prouvé.** `ops/cloud_priorite.sh` a mis le worker (`distributed.worker.worker`, tous ses fils) en `SCHED_IDLE` et son groupe à nice 19, pour que la collecte ne freine pas l'entraînement. Deux choses à savoir :
+- arrêter le script ne remet rien en place, il ne fait que poser le réglage ;
+- un processus enfant hérite de cette priorité (sched(7), https://man7.org/linux/man-pages/man7/sched.7.html ; vérifié ici avec un `mp.Pool` lancé depuis un parent en `SCHED_IDLE`). Donc `eval_big` et ses 4 processus l'auraient aussi.
+
+Le journal ne dit pas que le script a été arrêté, ni que le worker a été relancé après la fin d'it6 (00:08). Si le réglage est encore là, C1 et S2 ne reçoivent que le temps processeur laissé par tout le reste du conteneur : tests, scripts, session. Sur une machine vide, cette priorité ne coûte presque rien. Elle n'explique donc le ralentissement que si autre chose tourne en même temps.
+
+**Autres causes possibles :** une machine hôte plus lente (déjà soupçonnée au journal du 22/12, non démontrée), ou un ancien processus de collecte resté vivant.
+
+**Test, en lecture seule, sans toucher aux parties :**
+1. `for q in $(pgrep -f "distributed.worker.worker|eval_big|daemon.mts"); do chrt -p $q; cat /proc/$q/autogroup; done` et `pgrep -fa "cloud_priorite|collect_v2"`.
+2. `lscpu | grep "Model name"`, puis `top` pendant un paquet : la colonne `st` (temps volé par l'hôte) et les processus hors éval.
+
+**Lecture :**
+- `SCHED_IDLE` présent et autre chose qui consomme : arrêter le script, puis remettre le worker en priorité normale (`chrt -a -o -p 0 <pid>`, et 0 dans `/proc/<pid>/autogroup`) entre deux tâches. Pas besoin de tuer une tâche.
+- `SCHED_IDLE` absent, ou machine vide et toujours lente : hypothèse abandonnée, c'est l'hôte. Garder 26 min dans les prévisions.
+
+**Impact.** Vitesse seulement. La priorité ne change ni les graines ni les coups : les 12 rejeux ont le même nombre de décisions, et le journal annonce 6 couples identiques sur 6. Pas d'amendement de protocole à écrire, une ligne au journal suffit. Restaient à 01:35 : 23 tâches de C1 et 72 de S2, soit ≈ 41 h à 26 min. Au rythme du 20/12, ce serait ≈ 24 h (estimation, tous les paquets comptés comme v5).
+
+**4. La fenêtre pour amender S2 est encore ouverte.** À 01:35, les 72 tâches étaient prêtes et aucune commencée. Elles passent après C1, donc sans doute pas avant ≈ 11:30 UTC. La tolérance de STR-221 (règle « progrès neuronal ») peut donc encore être écrite proprement. Revérifier « 0 commencée » juste avant : si le worker va plus vite, la fenêtre se ferme plus tôt.
+
+**Limites :** machine non inspectée d'ici, code et durées publiées seulement. La durée d'une partie dépend aussi du nombre de parties en parallèle ; les identités comparées en jouaient 2 à la fois des deux côtés.
