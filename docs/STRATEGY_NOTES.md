@@ -4816,3 +4816,41 @@ Parenté : Chatterjee, Katoen, Weininger et Winkler, « Stochastic Games with Le
 - Plus de survivants minuscules rendrait la métrique de survie moins parlante. Publier leur nombre à part.
 
 **Limites :** seuil choisi par moi après avoir regardé D2 et D2bis ; S1 n'a servi qu'ensuite (5 victoires sur 268 entrées), mais OPEN, GUARD, it5 et v5 y partagent les mêmes graines. Une carte, une difficulté. Le premier relevé sous le seuil peut dater de 25 décisions. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-229 — L'élève connaît sa position absolue sur la carte et n'a jamais vu une carte retournée ; retourner l'observation d'ouest en est laisse les étiquettes inchangées, donc on peut mesurer sans partie ni entraînement ce qu'it6 a appris par cœur de NorthAmerica ; méthode inventée « BoussoleDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `ofsi/rl2/space.py` (`build_obs`), `ofsi/rl2/model.py` (`encode`, `act`), `adapter/fast.mts` (plan de `grid2`), `adapter/state2.mts`, `ofsi/rl2/pretrain.py`, `perf/run_bc_it6.sh`. **Apparentées :** STR-164 (it5 apparaît presque toujours dans la même zone), STR-197 (93 % des données d'it6 viennent de NorthAmerica), STR-225 (parties qu'aucun des deux élèves n'a apprises). Une note plus ancienne dit déjà de n'augmenter les données que si la symétrie est réelle et la cible transformée avec. **Ce qui est nouveau :** la vérification dans le code que la cible ne change pas, un test chiffrable, et une prévision. **Aucune issue de C1 ni de S2 lue, aucune partie jouée, aucun réseau lancé.**
+
+**1. Ce que dit le code.**
+- La position absolue entre partout : x/W et y/H pour les unités, les bateaux, les bâtiments, les bombes, les navires et l'apparition. S'y ajoute la grille 32 × 32 de toute la carte, avec un vecteur appris par case (`slot_g`).
+- `pretrain.py` et `collect_v2.py` ne contiennent aucun retournement ni aucune augmentation.
+- Le réseau désigne un candidat par ses caractéristiques. Aucun vecteur ne code son rang dans la liste (`dom_emb` seulement). Si on remplace x par 1 − x partout et qu'on retourne la grille, le bon candidat garde le même indice. Le type et la dose ne parlent pas de direction. **L'étiquette du professeur reste donc valable telle quelle**, sans le rappeler.
+- Les joueurs et les attaques n'ont pas de coordonnées : rien à toucher.
+
+**2. Pourquoi ça compte.** Un réseau peut apprendre « envoie le bateau vers x = 0,48 » au lieu de « envoie le bateau vers la côte vide la plus proche ». Sur NorthAmerica, les deux donnent la même perte de validation, puisque la validation est sur la même carte. L'éval aussi.
+
+**3. Premier test, sans partie ni entraînement.** Sur les parties de validation NorthAmerica d'it6 (celles de STR-225 pour comparer avec it5) : perte par tête (type, pointeur, dose), observation normale contre observation retournée d'ouest en est. Quelques milliers de décisions suffisent, intervalle par bootstrap sur les parties.
+- *Témoin :* deux retournements de suite doivent rendre l'observation d'origine et des sorties identiques.
+- *Abandon* si la perte du pointeur monte de moins de 3 % en relatif chez it6 : il ne s'appuie pas sur la carte.
+- *Continuer* au-dessus de 10 %. Entre les deux : non tranché.
+- **Prévision écrite avant :** la hausse est plus forte chez it6 que chez it5, parce qu'it5 a vu une part bien plus grande de données multi-cartes (≈ 55 % contre ≈ 7 %). Si c'est l'inverse, la crainte d'oubli de STR-197 perd un appui.
+- À lancer hors du cloud tant que S2 y tourne, pour ne pas le ralentir.
+
+**4. BoussoleDAgger (méthode inventée, hypothèse).** Seulement si le test passe.
+1. À l'entraînement, une décision sur deux est retournée, tirée par partie et non par décision. Aucune donnée en plus, aucun appel au professeur.
+2. À la collecte, on compare le choix de l'élève sur l'observation normale et sur la retournée. Un désaccord signale une décision prise « par cœur » : on l'étiquette en priorité. Ce signal ne demande qu'un seul élève, là où EnsembleDAgger en demande plusieurs.
+3. Porte avant toute partie : la perte sur l'observation normale ne doit pas monter de plus de 1 %.
+
+**Pièges.**
+- Avec 2 800 cases de large, une cellule fait 88 cases et la dernière colonne n'en couvre que 72. Un simple retournement du tableau décale donc la grille d'environ 0,2 cellule. À chiffrer avec un décalage seul, comme second témoin.
+- Du nord au sud, seules 17 lignes sur 32 sont remplies. Il faut retourner ces 17 lignes, pas les 32. Commencer par est-ouest.
+- Les champs de position ne sont pas au même indice selon le domaine (unités, amélioration, bateaux). Un test unitaire par domaine est indispensable.
+
+**Ce qui plaide contre.**
+- Savoir NorthAmerica par cœur peut aider sur NorthAmerica, la seule carte des verdicts. La méthode pourrait y coûter des victoires et ne payer qu'ailleurs.
+- Une carte retournée est hors distribution. Une perte qui monte montre une dépendance à la position, pas un défaut en jeu.
+- Le professeur départage peut-être des égalités selon l'ordre de balayage de la carte. Je n'ai pas trouvé de règle « est » ou « ouest » dans les fichiers de professeurs, mais je n'ai pas relu tout le moteur.
+
+**Parenté :** Yadgaroff et al., « Improving Generalization in Game Agents with Data Augmentation in Imitation Learning » (https://arxiv.org/abs/2309.12815) : transformer l'état et garder l'action améliore la généralisation dans un jeu 3D, mais certaines transformations dégradent, et la symétrie n'y est pas testée. Suen et Alonso, SLAP (https://arxiv.org/abs/2301.04746) : symétries au Gomoku 8 × 8, apprentissage supervisé plus rapide, aucun gain prouvé en renforcement.
+
+**Limites :** lecture de code et raisonnement, aucun chiffre mesuré. Seuils proposés, à fixer avant le test. Rien à changer dans C1 ni dans S2. Aucun gain promis.
