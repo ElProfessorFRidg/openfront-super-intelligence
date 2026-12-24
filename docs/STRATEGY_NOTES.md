@@ -5290,3 +5290,58 @@ Seuils proposés, à figer avant. **À fusionner après le verdict S2 :** ne rie
 **Parenté :** Amir et Amir, « HIGHLIGHTS: Summarizing Agent Behavior to People » (AAMAS 2018, https://ifaamas.csc.liv.ac.uk/Proceedings/aamas2018/pdfs/p1168.pdf) : choisir les moments importants d'une partie d'après l'agent lui-même, pour les montrer à un humain. Résumé lu seulement. Ici le déclencheur est une perte de terrain et le but est de comparer morts et survivants.
 
 **Limites :** lecture de journaux publiés, aucune partie jouée, NorthAmerica Medium seulement. Le seuil de 20 000 cases et celui de 70 % sont choisis ici. Aucun gain promis.
+
+## 2026-12-24 — STR-240 — Décider deux fois plus souvent sous attaque : à ne pas coder ; dans la dernière vague, it5 laisse déjà la moitié de ses tours vides, et v5 aussi ; au passage, un petit défaut d'imitation : avec l'or en poche, v5 demande son poste à la première décision 117 fois sur 120, les élèves 233 fois sur 308 ; méthode inventée « RéflexeDAgger », plafond bas
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json` (champs `end`, `fin_trace`), `ofsi/rl2/env2.py` (`Session`, `decide_every=20`), `ofsi/rl2/space.py` (`M_SUB = 3`), `ofsi/rl2/teacher_v2.py` (règle du poste). Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-079 (cadence de réaction signalée comme jamais testée), STR-167 (poste demandé trop tard), STR-239 (ces traces montrent le coup de grâce). **Ce qui est nouveau :** personne n'avait compté les tours vides, ni comparé élève et professeur à or suffisant. **Aucune issue de C1 ni de S2 lue.**
+
+**1. L'idée testée.** L'agent décide tous les 20 ticks, avec 3 ordres au plus. Quand une grosse vague arrive, il pourrait manquer de tours pour réagir. On passerait alors à 10 ticks pendant l'attaque.
+
+**2. Le compte.** Vague définie comme dans STR-238 : les troupes entrantes passent au-dessus de la moitié des miennes.
+
+| | it4 (D2) | it5 (D2bis) | v5 (D2) | v5 (D2bis) |
+|---|---|---|---|---|
+| morts avec début de vague visible | 298 | 277 | 119 | 120 |
+| décisions entre la vague et la mort (médiane) | 5 | 6 | 6 | 7 |
+| décisions sous vague, au total | 1 782 | 1 676 | 806 | 768 |
+| sans aucun ordre | 854 | 852 | 400 | 412 |
+| avec 3 ordres, le maximum | 0 | 5 | 1 | 0 |
+
+Un tour sur deux est vide, et la limite de 3 ordres n'est presque jamais atteinte. Il ne manque pas de tours, il manque des choses utiles à faire. Décider plus souvent ferait gagner au mieux quelques ticks de réaction, contre 50 ticks pour construire un poste (STR-167).
+
+**3. Le petit défaut trouvé en route.** Première décision de la vague, seulement quand l'or suffit pour le poste suivant :
+
+| | it4 | it5 | v5 (D2) | v5 (D2bis) |
+|---|---|---|---|---|
+| cas | 159 | 149 | 59 | 61 |
+| poste demandé tout de suite | 120 | 113 | 59 | 58 |
+| tour vide | 27 | 25 | 0 | 1 |
+
+Tours vides, test exact de Fisher : p = 0,002 (it5 contre v5), p = 0,0001 (it4 contre v5), exploratoires. STR-167 disait « ce n'est pas un défaut d'imitation ». C'est vrai pour l'essentiel, parce que l'étiquette arrive trop tard. Mais à or suffisant, l'élève rate aussi ce réflexe environ une fois sur quatre.
+
+Prix du poste utilisé : 50 000 × (postes + 1), plafonné à 250 000. Vérifié sur les données : aucun ordre de poste, dans aucun des quatre bras, n'est parti avec moins d'or que ce prix.
+
+**4. Pourquoi le plafond est bas.** Un poste demandé à temps a besoin d'environ 3 décisions. Chez it5, seules 17 morts sur 357 cumulent : or suffisant, pas de poste demandé à la première décision, et encore au moins 4 décisions à vivre. Il faudrait éviter au moins 154 morts pour la règle de survie (STR-152). Et rien ne dit qu'un poste sauve ces 17 empires : à ce stade, ils sont déjà très petits (STR-239).
+
+**5. RéflexeDAgger (méthode inventée, hypothèse).** Certaines étiquettes du professeur ne contiennent aucun hasard : si telle condition est vraie, il donne toujours le même ordre. Là, une erreur de l'élève est une vraie faute, pas du bruit.
+1. Lister les règles certaines de v5 et sam_pression à partir du code (poste sous menace, réserve minimale, premier port).
+2. Mesurer le taux de réussite de l'élève, règle par règle.
+3. Ne surpondérer que les règles certaines et ratées, à nombre de décisions égal.
+
+L'intérêt n'est pas le poste lui-même : c'est un examen clair, qui dit quels réflexes l'élève n'a pas appris.
+
+**6. Premier test, sans partie ni entraînement.** Sur les épisodes de validation d'it6, états où v5 ou sam_pression étiquette un poste : probabilité donnée par it5 puis par it6 à « poste » et à « stop » en premier.
+- **Abandon** si it6 donne moins de 5 % de « stop » en premier : les données en plus ont déjà réglé le problème.
+- **Continuer** seulement si une règle certaine, active avant la grande chute, est ratée plus d'une fois sur cinq.
+
+Seuils proposés, à figer avant. Rien à changer dans S2 ni dans C1.
+
+**7. Ce qui pourrait rendre cette conclusion fausse.**
+- La trace n'enregistre pas les emplacements légaux. Un tour vide peut vouloir dire « aucune case possible ». v5 ordonne presque toujours dans cette situation, donc c'est rarement l'explication à la première décision, mais ses empires ne sont pas les mêmes.
+- La fenêtre fait 14 décisions et montre la fin. Pendant la grande chute, on ne sait pas si les tours manquent. La boîte noire de STR-239 permettrait d'y répondre.
+- Une cadence plus rapide pourrait aider ailleurs, par exemple pour les bateaux de l'ouverture. Ce n'est pas mesuré ici.
+- it4 et it5 n'ont pas eu que v5 comme professeur.
+
+**Parenté :** Kalyanakrishnan et al., « An Analysis of Frame-skipping in Reinforcement Learning » (https://arxiv.org/abs/2102.03718), résumé par extraits : décider moins souvent coûte un peu mais réduit les erreurs accumulées, et une durée intermédiaire est souvent la meilleure. Testé sur Acrobot et du football simulé, pas sur un jeu de conquête. RéflexeDAgger est une idée du projet, je n'ai pas cherché toutes les antériorités.
+
+**Limites :** lecture de journaux publiés, aucune partie jouée. Aucun gain promis.
