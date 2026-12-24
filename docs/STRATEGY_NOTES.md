@@ -4898,3 +4898,43 @@ Le masque ne dépend que de la liste coupée, donc une autre cause n'est pas pos
 **Parenté :** Weihs et al., « Bridging the Imitation Gap by Adaptive Insubordination » (NeurIPS 2021, https://arxiv.org/abs/2007.12173) : un professeur qui en sait plus que l'élève donne des étiquettes impossibles à suivre ; ils dosent imitation et renforcement. Walsman et al., « Impossibly Good Experts and How to Follow Them » (ICLR 2023, https://mlanthology.org/iclr/2023/walsman2023iclr-impossibly) : même problème, sur Minigrid et ViZDoom. Résumés lus, pas les articles entiers. Ici le professeur est un script : on peut lui cacher l'information et le réinterroger, au lieu de l'estimer.
 
 **Limites :** les trajectoires viennent de diagnostics sur des graines choisies (morts, revenus), avec e08 et v5 ; les états d'une même partie se ressemblent, donc pas d'intervalle ici. Au-delà de 800 décisions, trop peu de parties pour conclure. Rien pour it5 ni it6 directement, mais ils bâtissent assez pour déborder (médiane de 104 constructions réussies par partie d'it5 dans D2bis, pertes non déduites). Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-231 — Pour it7, trier les décisions par « ce qui reste à apprendre » et non par « ce qui est raté » : it5 n'a jamais vu 984 des 1 114 fichiers d'it6, il peut donc servir d'étalon du hasard du professeur, sans entraîner de modèle en plus ; testable sur les checkpoints d'époque déjà sauvés, sans partie ; méthode inventée « ÉtalonDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `reports/it6/epoques.txt`, `reports/it6/donnees.sha256`, `perf/run_bc_it6.sh`, `ofsi/rl2/pretrain.py` (`losses`, l. 295-303), `docs/PREREGISTRATION_IT6.md`. **Apparentées :** STR-171 (cases tirées au sort par le professeur), STR-225 (acquis, appris, rechute, têtu), STR-200 (peu de passages sur les données), STR-226 (hasard apparent dû à une horloge cachée). **Ce qui est nouveau :** STR-225 repère le piège (surpondérer un « têtu », c'est peut-être apprendre du bruit) et le contourne en ne regardant que le type d'action. Ici, une règle pour le mesurer décision par décision, et un essai rétrospectif qui dit si elle vaut quelque chose. **Aucune issue de C1 ni de S2 lue, aucune partie jouée, aucun réseau lancé.**
+
+**1. Le constat.**
+- it6 a fait 25 974 pas de 256 décisions sur ≈ 2,48 M décisions d'entraînement : chaque décision a été vue ≈ 2,7 fois en moyenne (calcul). La validation baissait encore à la fin (1,5142 puis 1,5126), sans signe de surapprentissage.
+- Le frein est donc aussi le nombre de pas. Quand on ne peut pas tout revoir souvent, le choix de ce qu'on revoit compte.
+- Aujourd'hui toutes les décisions pèsent pareil. Prendre « celles où la perte est forte » serait un piège : une ville posée au hasard parmi 16 cases coûte 2,77 nats pour toujours (STR-171).
+
+**2. L'idée.** Score d'une décision = perte de l'élève en cours − perte d'un modèle étalon **qui n'a jamais vu cette décision**.
+- Les deux se trompent : hasard du professeur ou information absente. Score ≈ 0, on ne s'acharne pas.
+- L'étalon réussit, l'élève rate : ça s'apprend, et ce n'est pas encore appris. Score fort, on la montre.
+- Les deux réussissent : déjà su. Score ≈ 0.
+
+**3. Pourquoi c'est presque gratuit ici.** L'étalon doit être entraîné sur d'autres données. it5 l'est déjà : il n'a appris aucun des 984 fichiers des graines 724 à 942 (STR-225). Une seule passe avant d'it5 par fichier, puis le chiffre est gardé. Pour it7, it6 jouera ce rôle sur tout ce qui sera collecté après lui.
+
+**4. ÉtalonDAgger (méthode inventée à partir d'une méthode connue, hypothèse).** Le tri vient de RHO-LOSS (parenté plus bas). Ce qui est propre au projet :
+1. L'étalon est l'élève du tour d'avant, donc chaque tour DAgger fournit celui du suivant.
+2. Le score se calcule **par morceau** (type, cible, case, dose), car une même décision mélange du hasard pur et un vrai choix.
+3. Un quart du lot reste tiré au hasard, pour ne pas effacer les situations rares.
+
+**5. Premier test, sans partie ni entraînement.** Les checkpoints de chaque époque d'it6 ont été demandés (`--save-every-epoch`) ; leur présence sur le cloud est à vérifier. Sur les ≈ 122 épisodes de validation inconnus d'it5 et d'it6 (estimation de STR-225) :
+- Perte par décision de `ckpt_e08`, `ckpt_e23` et it5. Progrès réel = perte e08 − perte e23.
+- Deux façons de choisir les 10 % de décisions « à montrer » à l'époque 8 : (a) la perte seule, (b) la perte moins celle d'it5. Comparer le progrès réel total des deux choix. Témoin (c) : 10 % au hasard.
+- Les scores (a) et (b) contiennent tous deux la perte e08, donc ils profitent pareil du retour vers la moyenne. Seule leur différence se lit. IC par bootstrap d'épisodes.
+- *Contrôle :* les constructions tirées au sort parmi 16 cases doivent tomber dans (b) nettement moins souvent que dans (a). Sinon le score ne sépare pas le hasard.
+- **Abandon** si (b) ne capte pas au moins 1,2 fois le progrès de (a), ou si l'IC95 du rapport contient 1. Seuil proposé, à figer avant de lancer.
+
+À lancer après S2 ou entre deux tâches, pour ne pas ralentir le criblage. Si ça passe : deux entraînements courts au même **temps de calcul**, pas au même nombre de pas (trier coûte des passes avant), jugés d'abord sur la validation, puis en parties sur un bloc neuf.
+
+**6. Ce qui plaide contre.**
+- it5 est un étalon imparfait. Ce qu'il rate par faiblesse sera pris pour du hasard, et c'est peut-être justement ce qu'on veut corriger : la défense, par exemple. Il faut publier la part gardée par type d'action et par moment de la partie.
+- it5 et it6 n'ont pas eu le même mélange de professeurs (STR-197). Le score peut mesurer cette différence au lieu du hasard. Le test se fait donc sur les seuls fichiers 724 à 942.
+- Ce qui est du hasard aujourd'hui peut devenir apprenable si on ajoute l'horloge (STR-226). Recalculer les scores après tout changement d'observation.
+- Mieux imiter `sam_pression` ne prouve pas qu'on meurt moins. Si S2 montre qu'it6 imite mieux sans mieux jouer, cette piste passe derrière un meilleur professeur.
+
+**Parenté :** Mindermann et al., « Prioritized Training on Points that are Learnable, Worth Learning, and Not Yet Learnt » (ICML 2022, https://proceedings.mlr.press/v162/mindermann22a.html). Sur Clothing-1M, des images du web mal étiquetées, ils annoncent 18 fois moins de pas et 2 points de précision en plus. Le gain est plus faible sur des données propres, nul dans un de leurs cas (VGG11 sur CIFAR-10), et il est compté en époques, pas en temps réel. C'est de la classification d'images et de textes, pas un jeu ni de l'imitation : transposabilité non prouvée.
+
+**Limites :** lecture de code et de journaux, article lu en résumé et par extraits. Le chiffre de 2,7 passages est une moyenne ; le chargement par groupes ne garantit pas que chaque décision soit vue autant. Rien à changer dans C1 ni dans S2. Aucun gain promis.
