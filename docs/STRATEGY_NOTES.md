@@ -4854,3 +4854,47 @@ Parenté : Chatterjee, Katoen, Weininger et Winkler, « Stochastic Games with Le
 **Parenté :** Yadgaroff et al., « Improving Generalization in Game Agents with Data Augmentation in Imitation Learning » (https://arxiv.org/abs/2309.12815) : transformer l'état et garder l'action améliore la généralisation dans un jeu 3D, mais certaines transformations dégradent, et la symétrie n'y est pas testée. Suen et Alonso, SLAP (https://arxiv.org/abs/2301.04746) : symétries au Gomoku 8 × 8, apprentissage supervisé plus rapide, aucun gain prouvé en renforcement.
 
 **Limites :** lecture de code et raisonnement, aucun chiffre mesuré. Seuils proposés, à fixer avant le test. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-230 — Dès la décision 300, l'agent a plus de 48 unités une fois sur deux, et le réseau ne voit que les 48 premières de la liste : ses bateaux en mer disparaissent 649 fois sur 1 829 ; la moitié des places va aux navires marchands et aux trains ; à régler avant de reprendre la collecte, parce que les shards ne gardent pas le reste ; méthode inventée « AngleMortDAgger »
+
+**Références :** main-vl3jm6 `6ed9c155` : `ofsi/rl2/space.py` (`N_UNITS = 48`, `myu = st["units"][:N_UNITS]`, domaines `myunit` et `myboat`), `adapter/state2.mts` (`me.units()`, sans tri), `ofsi/rl2/collect_v2.py` (`F16`), `ofsi/rl2/teacher_e2.py` (`_sam`) ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux), `reports/diag_morts`, `reports/diag_recuperation`, `reports/diag_revenus/runs`, `benchmarks/d2bis_{it5,v5}_n1080.json`. **Apparentées :** `docs/OBS_LIMITS.md` (dit déjà « unités propres : 48 »), STR-208 (attaquant anonyme), STR-214 (bateaux), STR-229 (position absolue). **Ce qui est nouveau :** la limite était écrite, sa fréquence et ce qu'elle cache ne l'étaient pas. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. À quelle fréquence.** Total des unités de l'agent, relevé dans 74 trajectoires déjà publiées (ancien élève e08 et v5) :
+
+| décision | états | plus de 48 unités |
+|---|---|---|
+| 0 à 200 | 14 793 | 37 (0,3 %) |
+| 200 à 300 | 6 587 | 1 733 (26 %) |
+| 300 à 500 | 7 155 | 3 696 (52 %) |
+| 500 à 800 | 1 676 | 1 219 (73 %) |
+
+Dans les 7 400 états qui débordent, les unités sont : navires marchands 29 %, villes 28 %, trains 22 %, ports 10 %, usines 6 %, silos 2 %, SAM 1,6 %, postes de défense 1 %, transports 0,9 %. Marchands et trains prennent donc 51 % du total.
+
+**2. La preuve que ça cache quelque chose.** `CANCEL_BOAT` est légal si au moins un de mes transports est dans les 48. Dans les 24 rejeux, on connaît le départ et l'arrivée de chaque bateau. Quand au moins un bateau est en mer :
+- avant la décision 200 : `CANCEL_BOAT` disponible 2 933 fois sur 2 933 ;
+- de 200 à 300 : 1 328 sur 1 412 ;
+- de 300 à 500 : 1 180 sur 1 829. **Dans les 649 autres, aucun bateau en mer n'est visible** (35 % ; it3 397 sur 840, v5 252 sur 989).
+
+Le masque ne dépend que de la liste coupée, donc une autre cause n'est pas possible dans ce code. Les bateaux sont des unités récentes : la liste semble rangée de la plus ancienne à la plus récente (déduit, moteur non relu). Ce sont alors les dernières villes, les derniers SAM et les derniers postes de défense qui sortent aussi du champ.
+
+**3. Ce que ça ne casse pas.** Le résumé `self` compte toutes les unités, par type : l'élève sait combien, pas où ni lesquelles. Les verdicts restent valables : même limite pour tous les bras neuronaux, et v5 lit l'état complet. Dans D2bis, ni it5 ni v5 n'annule un bateau ou ne détruit une unité (0 fois en 2 160 parties). v5 ne le fait jamais, même quand il pourrait : rien de ce qu'il enseigne n'a donc été bloqué là.
+
+**4. Où l'étiquette du professeur dépend de ce qui est caché.** Le professeur de base choisit ses cases de construction au hasard parmi les candidats, sans regarder ses unités. La seule règle de `sam_pression` trouvée qui lit leur position est celle des SAM : à 30 cases au moins des autres SAM, au plus près du centre de toutes les villes. it5 a donné 17 279 ordres de SAM dans D2bis (2,3 % de ses ordres). L'élève apprend cette case sans voir tout ce qui la décide. **Donc la limite n'explique sans doute pas les morts d'it5.** Elle borne plutôt ce qu'un meilleur professeur (défense, fuite, escorte) pourrait lui transmettre.
+
+**5. Pourquoi maintenant.** Un shard garde le tenseur de 48 lignes, pas la liste complète. Tout ce qui sera collecté après les 2 000 000 de décisions actuelles aura le même trou, sans réparation possible. La collecte attend derrière S2, avec un plafond de 5 000 000.
+- Proposé, sans toucher à l'observation : ajouter au shard un champ à part avec toutes les unités (type, niveau, x, y). it5, it6 et les évals ne changent pas.
+- Ensuite seulement, en option éteinte par défaut : trier avant de couper. Transports, navires de guerre, silos, SAM, postes, villes, ports, usines, puis marchands et trains. Même taille de réseau, mais des entrées différentes : à n'utiliser qu'avec un élève entraîné dessus.
+
+**6. AngleMortDAgger (méthode inventée, hypothèse).** À chaque état étiqueté, poser la question deux fois au professeur : avec l'état complet, puis avec l'état coupé comme le voit l'élève. Même mémoire interne et même tirage au hasard, par copie.
+1. Réponses identiques : étiquette normale.
+2. Réponses différentes : l'élève ne peut pas deviner la première. On lui donne la seconde, celle d'un professeur qui voit ce qu'il voit.
+3. Le taux de désaccord par type d'action dit quelle information ajouter à l'observation en premier. La même double question marche pour les 8 attaques et les 64 joueurs.
+
+**Premier test, sans réseau ni entraînement :** 20 parties de `sam_pression` sur NorthAmerica, double question après la décision 300.
+- *Témoin :* avant la décision 150, presque jamais plus de 48 unités, donc 0 désaccord attendu.
+- *Abandon* si moins de 1 % des décisions changent, hors SAM. **C'est ce que j'attends pour `sam_pression`, vu le point 4.** Dans ce cas on garde seulement le champ en plus, et on ressort la méthode avec un professeur qui défend ses villes.
+- *Continuer* au-dessus de 3 %. Entre les deux : non tranché.
+
+**Parenté :** Weihs et al., « Bridging the Imitation Gap by Adaptive Insubordination » (NeurIPS 2021, https://arxiv.org/abs/2007.12173) : un professeur qui en sait plus que l'élève donne des étiquettes impossibles à suivre ; ils dosent imitation et renforcement. Walsman et al., « Impossibly Good Experts and How to Follow Them » (ICLR 2023, https://mlanthology.org/iclr/2023/walsman2023iclr-impossibly) : même problème, sur Minigrid et ViZDoom. Résumés lus, pas les articles entiers. Ici le professeur est un script : on peut lui cacher l'information et le réinterroger, au lieu de l'estimer.
+
+**Limites :** les trajectoires viennent de diagnostics sur des graines choisies (morts, revenus), avec e08 et v5 ; les états d'une même partie se ressemblent, donc pas d'intervalle ici. Au-delà de 800 décisions, trop peu de parties pour conclure. Rien pour it5 ni it6 directement, mais ils bâtissent assez pour déborder (médiane de 104 constructions réussies par partie d'it5 dans D2bis, pertes non déduites). Rien à changer dans C1 ni dans S2. Aucun gain promis.
