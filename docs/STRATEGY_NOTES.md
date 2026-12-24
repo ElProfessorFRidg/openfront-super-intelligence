@@ -4715,3 +4715,48 @@ Différence avec MétronomeDAgger (STR-213) : là-bas l'horloge des adversaires,
 Seuils proposés, à figer avant de lancer.
 
 **Limites :** it3 seulement, ni it5 ni it6 (pas de trace publiée) ; 12 rejeux par agent sur 6 graines, NorthAmerica Medium ; un point toutes les 5 décisions ; les états d'it3 et de v5 ne sont pas les mêmes, donc les taux se comparent en gros, pas au point près. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-24 — STR-227 — La barre que tout détecteur de danger doit battre : le nombre de cases d'it5, seul, classe déjà les morts des 200 décisions suivantes avec une AUC de 0,87 à 0,91 ; le vrai travail est parmi les petits empires, où la taille et la croissance retombent vers 0,68 et 0,70 ; méthode inventée « DuoDAgger » : se servir du désaccord entre it5 et it6
+
+**Références :** main-vl3jm6 `6ed9c155` : `benchmarks/d2bis_it5_n1080.json` et `d2bis_v5_n1080.json` (verdict déjà publié), `ofsi/rl2/eval_big.py` l. 160 et 174 (`tuiles_hist` : une valeur toutes les 25 décisions, la première à 25), `ofsi/rl2/collect_v2.py` (champs `ep`, `step`, fin de partie dans `meta`), `ofsi/rl2/hybrid_agent.py` (`guard5`). **Apparentées :** STR-160 (Rewind, Fork, Threat), STR-161 (dérive lente), STR-165 (Twin), STR-196 (Aiguillage), STR-216 (Panne), STR-225 (parties propres pour it5 et it6). **Ce qui est nouveau :** une barre chiffrée commune à tous les détecteurs, et le désaccord entre deux élèves comme signal. **Aucune issue de C1 ni de S2 lue, aucune partie jouée, aucun réseau lancé.**
+
+**1. La question.** Beaucoup de nos méthodes reposent sur un détecteur : « ici, l'élève va mal finir ». Chacune a son seuil d'abandon, aucune n'est comparée au signal le plus bête, la taille.
+
+**2. La mesure.** Parties encore en cours à la décision t. Mort = `end` vaut `dead` dans les 200 décisions suivantes. AUC = chance qu'une partie qui va mourir soit classée plus à risque qu'une partie qui ne meurt pas dans ce délai (0,5 = hasard). IC 95 % par bootstrap de parties.
+
+| it5, décision | parties | morts sous 200 | AUC de la taille | morts dans les 20 % plus petits |
+|---|---|---|---|---|
+| 300 | 1 019 | 63 | 0,873 [0,833 ; 0,909] | 43 / 63 |
+| 400 | 990 | 83 | 0,886 [0,846 ; 0,922] | 62 / 83 |
+| 500 | 955 | 93 | 0,911 [0,885 ; 0,935] | 74 / 93 |
+| 600 | 888 | 90 | 0,894 [0,864 ; 0,921] | 66 / 90 |
+| 800 | 735 | 67 | 0,901 [0,874 ; 0,926] | 53 / 67 |
+
+Pour v5, la même mesure donne 0,93 à 0,97, avec seulement 19 à 43 morts par ligne.
+
+**3. Ce que ça change.**
+- Un détecteur qui affiche « AUC 0,85 » sur toutes les parties n'a rien appris de plus que la taille. À exiger dans chaque premier test : la taille seule en témoin, sur les mêmes états.
+- Être dans les 20 % plus petits ne condamne pas : 21 à 39 % meurent sous 200 décisions selon le moment. C'est là qu'il faut trier.
+- Dans ce cinquième, tout se resserre. En regroupant les moments 300 à 800 (437 parties, 1 079 états, 357 états suivis d'une mort) : taille 0,677 [0,638 ; 0,713], croissance sur 100 décisions 0,698 [0,663 ; 0,732]. **La barre utile est donc ≈ 0,70 parmi les petits**, pas 0,90 sur tout le monde.
+
+**4. DuoDAgger (méthode inventée, hypothèse).** Avec it6, on a pour la première fois deux élèves de la même famille. Là où ils ne proposent pas la même action, au moins un des deux improvise.
+1. *Signal :* sur chaque état, écart entre les deux distributions sur le **type** d'action (divergence de Jensen-Shannon), moyenné sur 10 décisions. Pas les cases ni les doses, où le professeur tire au sort (STR-171).
+2. *Collecte :* it6 joue. Si l'écart passe un seuil, le professeur prend la main 25 décisions, puis la rend.
+3. *Poids :* ces fenêtres comptent plus dans l'entraînement d'it7, le reste ne change pas.
+
+Différence avec GUARD : GUARD réagissait à des règles sur les troupes, donc une fois le danger visible, et S1 l'a abandonné (survie 206 sur 270, contre 237 pour v5). Le désaccord peut se voir avant, ou pas : c'est la question du test. Différence avec TwinDAgger : là-bas on compare élève et professeur en jouant deux parties, ici deux élèves sur le même état, sans partie en plus.
+
+Parenté : Menda, Driggs-Campbell et Kochenderfer, « EnsembleDAgger » (https://arxiv.org/abs/1807.08364). Un ensemble de 5 ou 10 réseaux, et l'expert reprend la main si la variance est haute ou si l'écart avec lui est grand. Testé sur un pendule et HalfCheetah, pas sur un jeu. Leur propre réserve : un état peu familier n'est pas toujours un état dangereux.
+
+**5. Le piège.** it5 et it6 n'ont pas eu le même mélange de professeurs : ≈ 55 % de données multi-cartes étiquetées par v5 pour it5, ≈ 7 % pour it6 (STR-197). Leur désaccord peut donc dire « deux styles » au lieu de « danger ». Témoin obligatoire : le même calcul entre `ckpt_e22` et `ckpt_e23` d'it6, et le désaccord compté à part sur les états où v5 et `sam_pression` donnent la même étiquette, si on peut les recalculer.
+
+**6. Premier test, sans partie ni entraînement.** Une passe des deux réseaux sur les ≈ 122 épisodes de validation de STR-225, donc dans le même lancement que RechuteDAgger. États des 20 % plus petits, à moment égal. Comparer trois scores pour prédire la mort sous 200 décisions : taille et croissance ensemble, désaccord seul, les trois ensemble.
+- **Continuer** si ajouter le désaccord gagne au moins 0,05 d'AUC, avec un IC par bootstrap d'épisodes au-dessus de 0.
+- **Abandon** si l'ajout gagne moins de 0,02, ou si le témoin `e22` / `e23` fait aussi bien.
+- **Entre les deux, ou trop peu de morts :** ne rien conclure. 122 épisodes, c'est peu : si moins de 30 meurent, élargir aux épisodes qu'it5 n'a pas appris, en notant qu'it6 les connaît.
+
+Seuils proposés, à figer avant de lancer.
+
+**Ce qui plaide contre.** Deux réseaux font un tout petit ensemble. Ils partagent la même architecture et une partie des données : ils peuvent se tromper ensemble, avec assurance. Et prédire une mort ne dit pas que le professeur saurait l'éviter (STR-166 : souvent, l'attaquant a plus de troupes que le maximum de l'élève).
+
+**Limites :** NorthAmerica Medium, it5 et v5 seulement, horizon 2 500 (aucune partie coupée dans D2bis). La taille est lue à un instant ; le même empire peut compter à plusieurs moments dans la ligne regroupée, d'où le bootstrap par partie. Dans la collecte, le professeur joue une partie des coups, donc la barre de 0,70 est à recalculer sur ces états. Rien à changer dans C1 ni dans S2. Aucun gain promis.
