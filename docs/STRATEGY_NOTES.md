@@ -6384,3 +6384,59 @@ Différence avec AiguillageDAgger, qui choisit entre it5 et v5 : ici on borne le
 - La simulation prend les morts en désaccord des deux évals comme indépendantes. Si elles se compensent, la survie passerait un peu mieux.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans E4, E5 et E6 (0 sur 6 480, champ `end`). Exploratoire, après coup. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-260 — La fenêtre du débarquement : la règle « pression » paie surtout quand l'empire est gros ET avant la décision 600 (57 → 99 victoires sur 130), beaucoup moins après (80 → 91 sur 133) ; c'est presque toujours un bateau, pas une attaque de voisin (corrige une lecture de STR-259) ; et it5 et it6 exploitent déjà cette fenêtre, donc BornageDAgger n'a presque rien à leur apprendre là
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/e5/{ctrl,pression}.json`, `reports/e6/complet.json`, `benchmarks/{d2_v5,d2bis_v5,d2bis_it5}_n1080.json`, `reports/s2/bruts/` (verdict publié), champs `win`, `end`, `survit`, `tuiles_hist`, `e2_agent.ajoutees`. **Apparentées :** STR-259 (l'effet selon la taille), STR-246 (une fois gros, it5 vaut son professeur), STR-217 (it5 gagne plus tôt), défi E5 de `docs/CHALLENGES.md` (« le volet actif est surtout le bateau »). **Ce qui est nouveau :** l'heure croisée avec la taille, le test d'abandon n° 2 de STR-259 fait, et la même fenêtre mesurée chez les élèves. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Taille et heure ensemble.** Même méthode que STR-259 : les 750 parties d'E5 où les deux bras se séparent, classées selon l'état juste AVANT. Gros = au moins 40 % des terres.
+
+| séparation | parties | victoires `sam` → `sam_pression` | écart | vivants à la fin |
+|---|---|---|---|---|
+| gros, avant 600 | 130 | 57 → 99 | **+32,3** | 128 → 126 |
+| gros, à 600 ou après | 133 | 80 → 91 | +8,3 | 133 → 133 |
+| petit, avant 600 | 364 | 125 → 146 | +5,8 | 352 → 346 |
+| petit, à 600 ou après | 123 | 46 → 58 | +9,8 | 122 → 113 |
+
+- Chez les gros, l'effet baisse avec l'heure : permutation p = 0,0008. Quatre tests faits, donc ≈ 0,003 corrigé. Chez les petits, aucun lien (p = 0,99).
+- Même sens à 20 et à 100 bots. La coupure à 600 n'est pas magique : avec 500 ou 700, l'écart reste d'au moins 17 points.
+- Ce n'est pas seulement un plafond. Parmi les parties que `sam` ne gagnait pas, la règle en retourne 46 sur 73 avant 600 et 26 sur 53 après. Après 600 elle en perd aussi 15 que `sam` gagnait, contre 4 avant.
+- STR-259 se demandait si la taille remplaçait l'heure. Non : à heure égale, la taille compte toujours (p < 0,001 en régression).
+
+**2. Correction de STR-259.** J'y lisais la pression comme « attaquer un voisin ». Le registre d'E5 dit autre chose : 41 577 bateaux, 2 021 ruptures d'alliance et 1 607 attaques de voisin. `docs/CHALLENGES.md` le disait déjà. La règle agit surtout quand il n'y a plus de voisin à la frontière. Donc « à 28 %, ça ouvre un front » n'est pas appuyé.
+
+**3. Le test d'abandon n° 2 de STR-259 : passé, de justesse.** Seuil choisi sur une moitié des parties, écart entre haut et bas mesuré sur l'autre, 5 000 découpes.
+- Écart médian sur la moitié jamais vue : 12,8 points, contre 17,8 sur la moitié qui a servi à choisir. Au moins 10 points dans 70 % des découpes, positif dans 97 %.
+- Le seuil choisi est 30 % dans 61 % des découpes, 40 % dans 15 %. L'effet de la taille tient, **le seuil exact n'est pas connu.** Ne pas graver 40 %.
+
+**4. Les élèves tiennent déjà cette fenêtre.** Parties qui passent 40 % des terres pour la première fois, et victoires ensuite. NorthAmerica Medium.
+
+| bras | avant 600 : gagnées / arrivées | à 600 ou après |
+|---|---|---|
+| v5 (D2 + D2bis) | 315 / 709 (44 %) | 272 / 655 (42 %) |
+| `sam` (E5) | 144 / 355 (41 %) | 169 / 373 (45 %) |
+| `sam_pression` (E5) | 225 / 366 (61 %) | 178 / 304 (59 %) |
+| `sam_pression` (E6, autres graines) | 214 / 356 (60 %) | 189 / 315 (60 %) |
+| it5 (D2bis) | 182 / 261 (70 %) | 154 / 266 (58 %) |
+| it6 (S2) | 53 / 73 (73 %) | 28 / 51 (55 %) |
+| v5 (S2, mêmes graines qu'it6) | 29 / 83 (35 %) | 48 / 86 (56 %) |
+
+- it5 et it6 font au moins aussi bien que leur professeur une fois là. Les empires qui arrivent là ne sont pas les mêmes d'un bras à l'autre, donc ça ne prouve pas qu'ils jouent mieux.
+- Leur trou est avant : it6 atteint 40 % dans 124 parties sur 270, v5 dans 169 sur les mêmes graines. it5 : 527 sur 1 080, `sam_pression` : 670 sur 1 080. Ça confirme STR-246 sur it6.
+
+**5. Ce que ça change.**
+- **Pour l'élève :** BornageDAgger perd sa partie haute. Il ne reste que la zone petite, où la règle coûte 15 vies et rapporte 33 victoires sur 487 parties. Ce n'est même pas clairement une mauvaise étiquette. Priorité basse, derrière tout ce qui fait grandir l'élève avant 250 000 cases.
+- **Pour le test de STR-258 :** un second seuil pour la pression seule reste une option de survie. Il se choisit entre 30 et 40 %, et ces données ne départagent pas.
+- **Si quelqu'un compte les étiquettes de pression** dans les données d'it6 (test n° 1 de STR-259) : compter les BATEAUX, sinon le compte tombe vers zéro et la piste serait abandonnée pour une mauvaise raison.
+
+**6. BornageDAgger à deux clés (méthode inventée, hypothèse, version réduite).** La zone d'une règle se définit par la taille ET l'heure, et on ne corrige l'étiquette que si l'élève ne maîtrise pas déjà la zone (tableau du point 4). **Premier test, déjà fait ici :** il écarte la zone haute. **Abandon complet** si les bateaux de pression sous 30 % des terres font moins de 0,5 % des étiquettes d'it6.
+
+**Parenté :** Qian et al., « The Micro-Randomized Trial for Developing Digital Interventions » (https://arxiv.org/pdf/2107.03544) mesurent comment l'effet d'un conseil change avec le moment et le contexte. Santé mobile, pas un jeu, et leurs conseils sont tirés au sort à chaque instant. Ici la règle ne l'est pas. Lu par résumé automatique, en partie.
+
+**Ce qui plaide contre :**
+- L'heure de séparation n'est pas tirée au sort. Une séparation tardive veut dire que la règle n'avait rien à faire avant, donc c'est aussi un autre type de partie. « Débarquer plus tôt ferait gagner plus » n'est PAS démontré.
+- Les cases croisées ont été regardées après coup, sur un seul bloc. Aucun autre bloc publié n'oppose avec et sans pression.
+- Part des terres approchée : cases divisées par 1,12 million (STR-259 : 1,106). Les effectifs par case bougent un peu, pas les conclusions.
+- Point 4 : comparer des parties arrivées à 40 %, c'est comparer des survivantes.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans E5 (champ `end`, 0 sur 2 160). Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
