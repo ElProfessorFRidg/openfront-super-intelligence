@@ -5568,3 +5568,57 @@ Seuils proposés, à figer avant de lire S2.
 **Parenté :** Zhao et al., « Conformalized Interactive Imitation Learning » (ConformalDAgger, ICLR 2025, https://arxiv.org/abs/2410.08852v2) règle aussi le seuil d'appel à l'expert sur un taux d'erreur, mais sur l'écart avec les actions de l'expert, pas sur les morts ratées. Lu par résumé. Un bras robotisé, pas un jeu, et des garanties seulement à long terme.
 
 **Limites :** une carte, une difficulté. La version rang utilise v5 de D2bis comme repère. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-25 — STR-245 — Après un effondrement, v5 meurt moins qu'it5 mais ne reconstruit pas plus souvent : sous 80 000 cases, il revient à 80 % de son pic dans 50 cas sur 290, it5 dans 41 sur 276 ; imiter v5 à ce moment apprendrait donc surtout à tenir ; précision à STR-204 et méthode inventée « PhénixDAgger »
+
+**Références :** main-vl3jm6 `d5d055934f0555b0ff02b064c03f48887c9fd07a` : `benchmarks/d2_v5_n1080.json`, `d2_it4_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (bras A, B, OPEN), champs `tuiles_hist`, `survit`, `win`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-204 (morts après un gros choc, ConvalescenceDAgger), STR-228 (zone sans victoire), STR-183 (v5 remonte mal après une MIRV), STR-244 (alarme). **Ce qui est nouveau :** la remontée elle-même, comptée à part de la survie, chez l'élève et chez le professeur. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. Définition.** Effondrement : premier relevé où l'empire tombe à 50 % ou moins de son maximum des 100 décisions précédentes, ce maximum valant au moins 60 000 cases. Remontée : dans les 400 décisions qui suivent, il revient à au moins 80 % de ce maximum. it5 : 1 350 parties (D2bis, S1). v5 : 2 430 parties (D2, D2bis, S1).
+
+| taille juste après la chute | bras | effondrements | remontées | morts |
+|---|---|---|---|---|
+| moins de 80 000 cases | it5 | 276 | 41 (15 %) | 172 (62 %) |
+| moins de 80 000 cases | v5 | 290 | 50 (17 %) | 147 (51 %) |
+| 80 000 cases ou plus | it5 | 265 | 55 (21 %) | 51 (19 %) |
+| 80 000 cases ou plus | v5 | 521 | 140 (27 %) | 68 (13 %) |
+
+Écart it5 moins v5 à taille égale (tranches de taille, bootstrap par partie, IC95) :
+
+| taille après la chute | remontées | morts |
+|---|---|---|
+| moins de 80 000 | −2,6 pts [−8,6 ; 3,3] | +10,1 pts [2,4 ; 18,3] |
+| 80 000 ou plus | −6,3 pts [−12,1 ; 0,2] | +5,6 pts [−0,1 ; 11,2] |
+
+- Chez les petits, v5 évite des morts, mais on ne voit pas qu'il reconstruise plus. Un avantage de quelques points reste possible.
+- Chez les gros, v5 remonte peut-être un peu plus. Pas démontré.
+- Le sens tient pour deux pics (60 000, 100 000) et trois pertes (40, 50, 60 %), avec ou sans la limite de 400 décisions. Chez les petits, l'écart de remontée va de −7,1 à +0,5 point selon le réglage, celui de morts de +8,6 à +11,0. Avec une perte de 40 %, l'avantage de v5 en remontées est le plus grand.
+
+**2. Ce que ça change.** STR-204 proposait de laisser jouer v5 après un choc parce qu'« il montre la remontée ». Pour un empire tombé sous 80 000 cases, 240 de ses 290 suites n'en contiennent pas. Les recopier toutes, avec un poids plus fort, montrerait surtout comment tenir sans revenir. C'est utile si le but est la survie. Ça ne l'est pas si on attend des victoires : sans remontée, 0 victoire sur 240 pour v5 et 2 sur 235 pour it5.
+
+Attention, ce dernier chiffre est presque forcé : pour gagner il faut un très grand territoire, donc remonter d'abord. Il ne dit pas que remonter fait gagner.
+
+**3. PhénixDAgger (méthode inventée, hypothèse).** On ne demande plus au professeur de montrer la remontée, on garde les rares fois où elle a eu lieu, qui que soit le joueur.
+1. Repérer les effondrements avec la règle du point 1, sans apprentissage.
+2. Depuis chaque état effondré, jouer plusieurs suites courtes avec des tirages différents, élève et professeur mélangés.
+3. Ne garder comme exemples forts que les suites qui remontent dans des états où d'autres suites échouent. Si toutes remontent, c'est l'état qui est facile. Si aucune ne remonte, il n'y a rien à apprendre. C'est ce tri qui évite de prendre un coup de chance ou une situation facile pour du talent.
+4. Ailleurs, étiquettes du professeur inchangées.
+
+Différences : ConvalescenceDAgger choisit le joueur, ici on choisit la suite selon ce qu'elle a donné. RewindDAgger (STR-160) part d'une mort, ici d'une chute, que la partie finisse bien ou mal.
+
+**4. Premier test, sans entraînement.** 20 états effondrés entre 20 000 et 80 000 cases, tirés de parties publiées. On rejoue le début à l'identique, puis 6 suites par état (3 it5, 3 v5), 400 décisions chacune : 120 suites, à lancer après S2. Ces suites sont coupées exprès : on n'y compte ni victoire ni défaite, seulement remontée, mort ou aucun des deux.
+- **Abandon** si moins de 5 états sur 20 donnent à la fois une remontée et un échec : l'issue dépend alors surtout de l'état, ou la remontée est trop rare, et il n'y a pas assez à trier.
+- **Continuer** à partir de 8 états mixtes, avec une collecte plus large.
+- Entre les deux, ne rien conclure. Seuils proposés, à figer avant.
+- Contrôle obligatoire : le début rejoué doit redonner exactement les mêmes `tuiles_hist` que la partie publiée. Sinon le test ne vaut rien.
+
+**5. Prévision pour S2, écrite avant ses résultats.** Avec la même règle, sous 80 000 cases, it6 devrait remonter dans 10 à 22 % des cas (it4 : 46 sur 252, it5 : 41 sur 276). S'il dépasse nettement 22 %, l'entraînement plus large a déjà appris quelque chose là, et la méthode perd de son intérêt. Il n'y aura qu'une cinquantaine de cas, donc c'est une orientation.
+
+**6. Ce qui plaide contre.**
+- À taille égale ne veut pas dire à situation égale : troupes, or, voisins et bombes manquent. v5 peut s'effondrer dans des positions plus dures.
+- La règle a été choisie sur des données déjà lues, et v5 répète ses graines (STR-181) : les intervalles sont un peu trop étroits.
+- Même parfaite, la méthode ne touche que ces parties-là. Dans D2bis, 175 des 357 morts d'it5 arrivent sans effondrement de ce type. La case de départ passe avant (STR-242).
+- Six suites par état, c'est peu pour séparer talent et chance.
+
+**Parenté :** Oh et al., « Self-Imitation Learning » (ICML 2018, https://arxiv.org/abs/1806.05635) : l'agent réapprend ses bonnes décisions passées, sur Atari et MuJoCo. « EgoRecovery » (2026, https://arxiv.org/abs/2607.19745) : collecte à part de courts segments de rattrapage, montrés par des humains à un robot. Résumés lus, pas les articles entiers. Ni l'un ni l'autre ne trie en comparant plusieurs suites du même état.
+
+**Limites :** lecture de journaux publiés, une carte, une difficulté. Rien à changer dans C1 ni dans S2. Aucun gain promis.
