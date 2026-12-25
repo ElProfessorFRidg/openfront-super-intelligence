@@ -6039,3 +6039,70 @@ Différences : PassationDAgger tire K au hasard entre 50 et 600, sans examen. Tr
 - L'examen à chaque K coûte des parties. À 270 paires, une marge de 3 points n'est pas démontrable, seulement orientée.
 
 **Limites :** NorthAmerica Medium. Aucune partie coupée par l'horizon dans ces fichiers (la plus longue : 1 697 décisions sur 2 500). Plusieurs K regardés, intervalles non corrigés. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-254 — À décider AVANT d'ouvrir C1 : ses 1 080 parties de v5 peuvent servir une deuxième fois ; `open5:700:<it5>` se confirmerait alors en 72 tâches au lieu de 144 (≈ 6 h 30 de MSI et ≈ 4 h de cloud), à condition de geler K = 700 et la règle avant le verdict ; méthode d'éval inventée « TémoinDormant »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `docs/PREREGISTRATION_C1.md` et son amendement 1, `ops/c1/c1_coord.py`, `ofsi/rl2/hybrid_agent.py` (`Open5Agent`), `ofsi/rl2/eval_big.py` (graine de v5 = `_id`), `reports/s1/bruts/`, `reports/s2/bruts/`, `benchmarks/{d2_v5,d2bis_v5}_n1080.json`, `reports/d2/identite/`, `reports/d1/machines.md`. **Apparentées :** STR-241 et STR-253 (la courbe, K = 700, criblage sur 270 graines neuves), STR-179 (emprunter d'anciennes parties de v5, sans même état), STR-196 (C1 pour apprendre un aiguillage), STR-210 (instantané), STR-181 (graine de v5 et PR #16). **Ce qui est nouveau :** réutiliser le bras v5 de C1 comme vraie fourche, à graine et machine égales, pour passer directement à la taille de confirmation, et ce que ce témoin partagé coûte en preuve. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Pourquoi c'est possible.** `open5:700` joue v5 jusqu'à la décision 700, avec la même graine de v5 que `teacher5`. Le bras v5 de C1 est donc déjà la moitié du test. Vérifié sur les évals publiées :
+
+| contrôle | résultat |
+|---|---|
+| OPEN et v5, 12 premières valeurs de terres identiques | S1 270 sur 270, S2 270 sur 270 |
+| parties de v5 finies avant 300, ressorties identiques dans l'autre bras | S1 3 sur 3, S2 5 sur 5 |
+| v5 sur le MSI et sur le cloud, mêmes graines (identité D2) | 4 sur 4 |
+| parties de v5 coupées par l'horizon | 0 sur 2 700 |
+
+Quatre parties ne suffisent pas à dire que le MSI et le cloud se valent. Avec un réseau, 10 parties sur 40 divergeaient (`reports/d1/machines.md`). Donc chaque paquet se joue sur la machine de son jumeau v5.
+
+**2. Le coût.**
+
+| plan | tâches | paires au bout |
+|---|---|---|
+| STR-253 : criblage sur graines neuves | 36 | 270 |
+| puis confirmation sur graines neuves | + 144 | 1 080 |
+| **TémoinDormant** : bras `open5:700` seul, sur le bloc 86 M | **72** | **1 080** |
+
+Répartition imposée par l'amendement 1 : paquets 0 à 59 sur le MSI, 60 à 71 sur le cloud. Au rythme de C1 (88 tâches en 9 h 32 sur le MSI, ≈ 20 min par tâche sur le cloud), ça fait ≈ 6 h 30 et ≈ 4 h. Estimation.
+
+**3. Ce que ça donne avec la règle de C1** (victoires p < 0,05 et survie pas significativement pire). Simulation, 40 000 tirages, 35 % de paires divergentes en victoires, morts de v5 après 700 prises sur 2 700 parties (187), morts des deux bras supposées indépendantes après 700.
+
+| vrai effet de K = 700 | confirmation directe réussie | criblage de STR-253 puis confirmation |
+|---|---|---|
+| la courbe de STR-241 : +10,8 victoires, +1,8 mort | 69 % | 47 % |
+| moitié moins de victoires, mêmes morts | 53 % | 19 % |
+| +10,8 victoires, +4 morts | 11 % | 4 % |
+| aucun effet | 2 % | 0,2 % |
+
+La première ligne retrouve le calcul de STR-241 (31 % d'échec par la survie). Le criblage à 270 paires jette donc un bon candidat environ une fois sur trois. Son avantage : il s'arrête à 36 tâches quand l'idée est mauvaise.
+
+**4. Ce que ça coûte en preuve.** Le même v5 servirait à juger K = 300 et K = 700. S'il a eu de la malchance sur ce bloc, les deux hybrides en profitent.
+- Dans S1 et S2, deux écarts qui partagent v5 sont corrélés à 0,39 à 0,44 en victoires, 0,24 à 0,38 en survie. K = 300 et K = 700 partagent en plus leur début, donc sans doute davantage.
+- Si aucun des deux ne valait mieux que v5 et que C1 se trompait en faveur d'OPEN, K = 700 se tromperait aussi 13 fois sur 100 (corrélation 0,4) à 25 fois sur 100 (0,6), au lieu de 2,5.
+- **Donc deux succès sur ce bloc ne comptent pas comme deux preuves.** Avant de dire « v5 est battu », je demanderais un petit bloc neuf, les deux bras rejoués.
+- Pour deux comparaisons à v5, seuil de 0,025 sur les victoires (Bonferroni). À la taille d'effet prévue, ça ne change presque rien.
+
+**5. Ce qu'il faut écrire AVANT d'ouvrir C1.** C'est la seule partie urgente. Il manque une tâche à C1 et le journal annonce le MSI de retour le 26/12 au soir.
+1. K = 700, élève it5 (`d0533cf1…`, celui de C1), règle et seuils. K est déjà daté : STR-241 (24/12) et STR-253 (25/12), avant tout verdict C1.
+2. Un pré-enregistrement séparé, avec son propre plan. **C1 ne change pas :** ni graine, ni règle, ni analyse. Son plan interdit d'étendre ses graines, et ici on n'en ajoute aucune.
+3. Le SHA-256 des 72 fichiers du bras B de C1, relevé dès leur récupération et recopié dans le plan.
+4. Même version signée (`dee251fbeed4`), mêmes paquets de 15. La PR #16 change la graine de v5 : avec elle, la fourche serait fausse, sauf `OFSI_TEACHER_SEED=game`.
+5. Rejouer deux paquets de v5, un par machine : 30 parties identiques sur 30, sinon on abandonne l'emprunt et on rejoue v5.
+6. Contrôle gratuit sur chaque partie : les 28 premières valeurs de terres sont celles de v5, et toute partie de v5 finie avant 700 (≈ 96 attendues, 241 sur 2 700 dans les évals passées) ressort identique. Un écart : les deux bras du paquet sont rejoués sur la même machine.
+7. Horizon : 2 500 comme C1, pour garder des parties comparables. La plus longue de v5 fait 1 697 décisions. Compter les parties coupées à part. S'il y en a une, rejouer ses deux bras à 6 000.
+
+Si ce n'est pas gelé avant l'ouverture de C1, revenir à STR-253 : on ne pourra plus prouver que K n'a pas été choisi après avoir vu le bloc.
+
+**6. Un cadeau.** K = 300 et K = 700 sur les mêmes graines : la question « passer plus tard sauve-t-il des vies ? » se lit directement, sans passer par v5. À écrire comme lecture secondaire.
+
+**Décision proposée.** Geler le plan maintenant. Lancer les 72 tâches après la tâche manquante de C1, sans lire C1 entre-temps si possible. S3 garde sa priorité sur le cloud. **Abandon** si l'identité du point 5.5 échoue, ou si les victoires ne sont pas significativement meilleures que v5. Si la survie est significativement pire à 700, arrêter la famille « v5 ouvre, it5 finit » : reculer encore laisserait presque toute la partie à v5.
+
+**Parenté :** Choodari-Oskooei et al., « Adding new experimental arms to randomised clinical trials: impact on error rates » (2019, https://arxiv.org/abs/1902.05336) : ajouter un bras face à un témoin déjà en cours est courant en essais cliniques. Les comparaisons sont d'autant plus corrélées qu'elles partagent le témoin. Lu par résumé automatique. Des patients, pas un jeu.
+
+**Ce qui plaide contre :**
+- La courbe suppose que la taille résume l'état. Dans S1, it5 mourait encore plus que v5 après 700, même au-dessus de 60 000 cases (STR-253). La troisième ligne du tableau est donc possible.
+- Aubin peut voir des victoires provisoires. K est daté d'avant, donc ça ne fausse pas ce test, mais il faut le noter dans le plan.
+- Même réussi, v5 jouerait la majorité des décisions. C'est un hybride, pas une preuve de force du réseau.
+- Une panne ou une mise à jour du MSI entre les deux bras casserait l'égalité. D'où les points 5.5 et 5.6.
+
+**Limites :** simulation, pas résultat. Graines de v5 répétées 72 fois dans C1 (STR-195), non prises en compte ici. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans S3.
