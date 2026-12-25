@@ -5831,3 +5831,57 @@ Le gain de survie est presque entier du côté où les terres augmentent. Mais c
 **Parenté :** Athey, Chetty, Imbens et Kang, « The Surrogate Index » (https://ar5iv.arxiv.org/html/1603.09326) : une mesure précoce peut estimer un effet tardif avec moins d'erreur, à condition que tout l'effet passe par elle. Début du texte lu, pas l'article entier. Cette condition n'est pas vérifiée ici, d'où le point 4. C'est de l'économie, pas un jeu.
 
 **Limites :** it3 n'est pas it6. La simulation fabrique K1 en mélangeant des parties d'it6 et d'OPEN6, ce qui suppose un effet tout ou rien par graine. NorthAmerica Medium seulement. Aucun gain promis.
+
+## 2026-12-25 — STR-250 — La paix se signe avant d'être dépassé : en Medium, une nation accepte 1 184 demandes sur 1 373 tant qu'elle a moins de 1,5 fois mes troupes, et 53 sur 196 au-delà ; la même nation passe de 122 oui sur 140 à 42 sur 140 ; v5 ne regarde pas cette fenêtre ; méthode inventée « FenêtreDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/adapt_events.jsonl` (SHA-256 5d00ecde…, 108 parties, 36 par difficulté, collecte du 29/11, `ofsi/rl2/adapt_collect.py`), `ofsi/rl2/teacher_v2.py` l. 23-37 et 60-67, `teacher_v5.py` l. 21 (`ally_mode` « threats »). **Apparentées :** STR-191 (demander à une nation hostile, même fichier), STR-168 (alliances jamais prolongées), STR-190 (paix pendant l'attaque), STR-201 (cage d'alliances). **Déjà connu :** le rapport de troupes aide à prédire l'acceptation (JOURNAL, « Apprentissage en temps réel »), et 20 accords sur 63 pour les voisines à 1,5 fois et plus (STR-191). **Ce qui est nouveau :** la courbe complète, l'effet de la frontière à rapport et moment égaux, le suivi d'une même nation, et ce que ça dit de l'ordre des demandes de v5. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La courbe.** Demandes à des nations, accord lu dans `ok`. Rapport = ses troupes / les miennes. IC95 par bootstrap sur les parties.
+
+| rapport | Medium | IC95 | Hard | IC95 |
+|---|---|---|---|---|
+| moins de 0,6 | 858 / 967 (89 %) | 84 à 92 | 221 / 286 (77 %) | 71 à 84 |
+| 0,6 à 1 | 229 / 279 (82 %) | 76 à 86 | 289 / 491 (59 %) | 53 à 64 |
+| 1 à 1,5 | 97 / 127 (76 %) | 69 à 84 | 63 / 179 (35 %) | 28 à 45 |
+| 1,5 à 2 | 29 / 64 (45 %) | 31 à 60 | 22 / 130 (17 %) | 10 à 27 |
+| 2 à 3 | 17 / 48 (35 %) | 19 à 52 | 10 / 112 (9 %) | 4 à 15 |
+| 3 et plus | 7 / 84 (8 %) | 3 à 15 | 9 / 260 (3 %) | 1 à 7 |
+
+Ce n'est pas qu'une affaire de relation : en ne gardant que la relation « Neutral », Medium passe de 1 162 / 1 334 à 47 / 157.
+
+**2. La même nation, avant et après.** En Medium, 140 nations ont été sollicitées sous 1,5, puis de nouveau au-dessus. Dernière demande avant : 122 oui. Première demande après : 42 oui. 81 sont passées de oui à non, 1 de non à oui. En Hard : 174 oui sur 283 avant, 32 après.
+
+Le temps seul ne l'explique pas bien : en Medium, les nations non voisines sous 0,67 disent encore oui 193 fois sur 222 après la décision 320.
+
+**3. La frontière compte aussi, en Medium.** À relation neutre, même tranche de temps et même tranche de rapport, une nation qui ne me touche pas accepte 22,6 points plus souvent [15,1 ; 29,5]. En Hard l'écart n'est pas établi (+3,4 [−5,4 ; +12,5]).
+
+**4. Ce que v5 en fait.** Sa règle demande au PREMIER joueur de la liste qui a au moins 0,6 fois ses troupes, une demande par décision, puis plus rien vers lui pendant 160 décisions. Elle ne regarde ni la frontière, ni si le rapport monte.
+- Dans ce fichier, 196 des 602 demandes Medium à 0,6 et plus tombent à 1,5 et plus, avec 27 % d'accords. En Hard : 502 sur 1 172, 8 %.
+- Une alliance dure ≈ 150 décisions. Si la nation a passé 1,5 entre-temps, la redemande arrive trop tard. C'est une raison de plus de regarder la prolongation AVANT l'échéance (STR-168). Je ne sais pas si le moteur applique le même critère de troupes à une prolongation.
+
+**FenêtreDAgger (méthode inventée, hypothèse).** DAgger recopie QUI le professeur sollicite. Ici on corrige QUAND, avec un professeur d'acceptation appris sur ces demandes.
+1. Pour chaque nation avec `canAlly`, suivre le rapport de troupes sur les 25 dernières décisions et prévoir quand il passera 1,5.
+2. Étiquette corrigée : `ALLY_REQUEST` vers la nation la plus proche de fermer sa fenêtre, d'abord celles qui ne me touchent pas encore mais dont la frontière approche.
+3. Au-delà de 3 fois mes troupes : ne pas dépenser la demande de cette décision s'il existe une autre candidate.
+4. Garde-fou de STR-201 : toujours laisser hors alliance un voisin que je peux battre.
+
+Différence avec TrêveDAgger : là, le déclencheur est l'échéance d'une alliance. Avec ArmisticeDAgger : là, l'attaque a commencé, donc souvent trop tard. Ici, le déclencheur est un rapport de force qui se dégrade, avant toute attaque.
+
+**Premier test, sans partie ni entraînement.** Sur les données it6 déjà collectées (étiquettes du professeur, troupes et `canAlly` de chaque joueur) :
+- compter les `ALLY_REQUEST` du professeur vers une nation à 1,5 et plus alors qu'une autre nation, entre 0,6 et 1,5 et en train de monter, pouvait être sollicitée au même moment ;
+- compter les nations qui passent 1,5 sans avoir reçu de demande dans les 50 décisions d'avant.
+- **Abandon** si les deux font moins de 10 % des cas : v5 prendrait déjà la fenêtre par hasard.
+
+**Second test, si le premier passe :** v5 contre v5 + ordre corrigé, 270 paires neuves, NorthAmerica 20/100 bots, parties jouées jusqu'au bout, quatre issues séparées. **Abandon** si les morts ne baissent pas d'au moins 25 % ou si les victoires perdent plus de 3 points. À 270 paires, ce n'est qu'un signal.
+
+**Ce qui plaide contre :**
+- Une paix signée n'est pas une partie sauvée. Aucun lien avec la survie n'est mesuré ici.
+- Un allié ne peut pas être attaqué. Signer plus peut figer l'empire (STR-201), et `ally_mode=all` avait une tendance négative sur le territoire (STR-168).
+- Un rapport élevé veut aussi dire que je vais mal. La nation peut refuser pour une autre raison, liée à cet état. Le suivi de la même nation réduit ce doute, il ne l'enlève pas. Le code de décision des nations trancherait : à lire dans le moteur, pas fait ici.
+- v5 ne passe qu'une demande par décision. S'il a peu de candidates, changer l'ordre ne change presque rien. C'est le but du premier test.
+
+**Complément à STR-247 (MécèneDAgger).** J'ai cherché ses deux règles dans la documentation non officielle : elle confirme qu'on ne donne qu'à un allié ou un coéquipier, et dit que donner des ressources améliore les relations, sans chiffre. Elle ne dit rien d'un plafond chez le destinataire. Le moteur n'est pas dans le dépôt Git, donc la question du plafond reste ouverte. (https://www.mintlify.com/openfrontio/OpenFrontIO/guides/alliances)
+
+**Parenté :** Kramár et al., « Negotiation and honesty in artificial intelligence methods for the board game of Diplomacy » (Nature Communications, 2022, https://pmc.ncbi.nlm.nih.gov/articles/PMC9726752) : des agents qui négocient des accords de paix gagnent plus souvent que ceux qui ne communiquent pas. Lu par résumé automatique de la page. Là-bas, les deux côtés apprennent et peuvent mentir. Ici, les nations suivent des règles fixes, donc la parenté est lointaine et ne prouve rien.
+
+**Limites :** 12 cartes sans NorthAmerica, 8 ou 12 bots, professeur v2 en mode « all » et non v5 : les pourcentages bougeront. Les demandes d'une même partie ne sont pas indépendantes (d'où le bootstrap par partie). Le rapport est plafonné à 4 dans le fichier. Un « non » veut dire « pas allié 12 décisions plus tard », pas forcément un refus explicite. Seuil de 1,5 choisi en regardant ces données. Aucun gain promis. Rien à changer dans C1 ni dans S3.
