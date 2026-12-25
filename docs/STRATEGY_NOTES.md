@@ -5781,3 +5781,53 @@ J'ai simulé la règle gelée avec les taux de S2 (K0 30 %, K300 40 % de victoir
 **Parenté :** « A Simulation Study of Mediated Effect Measures » (Multivariate Behavioral Research, 1995, https://pubmed.ncbi.nlm.nih.gov/20157641) : une part d'effet « qui passe par » une étape est instable, il faut au moins 500 sujets pour l'estimer correctement. Résumé lu, pas l'article. Leur cadre est une régression, pas quatre bras joués.
 
 **Limites :** simulation avec bras indépendants, alors que K1 et K300 partagent la case, donc les pourcentages exacts bougeront. Les taux de S2 sont eux-mêmes incertains (gain de victoires IC95 1,5 à 18,5). Les erreurs de la double lecture n'ont pas été simulées ensemble. NorthAmerica Medium seulement. Aucun gain promis.
+
+## 2026-12-25 — STR-249 — S3 a une réponse bien plus nette que les victoires : les terres à la décision 100 ; à 270 graines elles retrouvent la bonne cause 97 à 100 fois sur 100, contre 33 à 74 pour la lecture gelée ; sur it3, la case de v5 rendait déjà tout le retard de terres (300 paires) ; proposées : une lecture annexe et une prévision, écrites avant le verdict
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `docs/PREREGISTRATION_S3.md`, `ofsi/rl2/s3_verdict.py`, `reports/s3/identite/` ; `reports/s2/bruts/` (IT6, OPEN6, B) ; `benchmarks/e1e3_{A0,B3,B0}_{NA1,NA2}.json` ; champ `tuiles_hist` (un point toutes les 25 décisions), `spawn`, `win`, `survit`. **Apparentées :** STR-248 (lecture sur la survie), STR-242 (même case, mêmes terres à 300 ; examen d'ouverture), STR-164, STR-219. **Ce qui est nouveau :** la part P/G calculée en terres, sa précision mesurée, et une prévision chiffrée pour S3. **Aucune issue de C1, de S3 ni des bruts d'identité S3 lue, aucune partie jouée.**
+
+**1. Le contrôle existe déjà sur it3.** E3 a joué les mêmes 300 graines avec it3 sur sa case (A0), it3 sur la case de v5 (B3, l'équivalent de K1) et v5 seul (B0, l'équivalent de K100 et K300 tant que v5 joue). Même case B3 et B0 : 300 sur 300.
+
+| terres moyennes | it3, sa case | it3, case de v5 | v5 | part due à la case, IC95 |
+|---|---|---|---|---|
+| décision 100 | 11 285 | 28 982 | 29 032 | 1,00 [0,93 ; 1,07] |
+| décision 300 | 55 462 | 92 415 | 93 900 | 0,96 [0,77 ; 1,18] |
+
+Le résultat à 100 tient sur chaque bloc pris seul (0,99 et 1,01, 150 graines chacun). Un empire mort compte pour 0 case.
+
+**2. Pourquoi c'est plus net.** Dans S2, l'écart de terres entre it6 et OPEN6 à la décision 100 vaut 12,9 erreurs types (13 852 contre 29 602), et 5,6 à la décision 300. L'écart de victoires (108 contre 81) en vaut à peine plus de 2. J'ai rejoué la règle de S3 (seuils 1/3 et 2/3) en tirant les parties de S2, K1 fabriqué par mélange. Bonne classe retrouvée :
+
+| vraie part due à la case | victoires (STR-248) | terres à 300 | terres à 100 |
+|---|---|---|---|
+| 0 | 74 % | 99 % | 100 % |
+| une moitié | 33 % | 73 % | 97 % |
+| 1 | 72 % | 98 % | 100 % |
+
+**3. Est-ce que ces terres comptent pour la suite ?** Indice, pas preuve. J'ai coupé les graines en deux selon les terres gagnées à la décision 100 en changeant de départ :
+
+| comparaison | moitié qui gagne peu de terres | moitié qui en gagne beaucoup |
+|---|---|---|
+| it3, sa case puis celle de v5 (150 + 150) | survies −1, victoires +3 | survies +32, victoires +24 |
+| it6 puis OPEN6 (135 + 135) | survies +4, victoires +9 | survies +27, victoires +18 |
+
+Le gain de survie est presque entier du côté où les terres augmentent. Mais ce tri se fait après coup, sur une mesure que le départ change lui-même : une graine facile peut donner les deux à la fois.
+
+**4. Proposé, sans toucher au plan gelé.** Après l'analyse unique, une lecture annexe déclarée ici :
+- Terres moyennes à la décision 100 (valeur n° 4 de `tuiles_hist`, 0 si la partie est déjà finie). G = K300 − K0, P = K1 − K0, mêmes seuils 1/3 et 2/3. IC par bootstrap sur les graines. La même chose à 300, à titre descriptif.
+- Contrôles de validité, à faire avant : même case pour K1, K100 et K300 sur les 270 graines ; quatre premières valeurs de `tuiles_hist` identiques entre K100 et K300. Si l'un des deux manque, l'ablation n'a pas coupé où on croit.
+- **Elle répond à la question posée par S3** (« d'où vient le retard d'ouverture ? »), pas à « est-ce que le corriger fait gagner ? ». Celle-là reste aux victoires et à la survie.
+- Terres = APPARITION et victoires = MIXTE ou FRAGILE : corriger la case d'abord. Aucun entraînement sur les 300 premières décisions.
+- Terres = JEU_OUVERTURE : it6 joue l'ouverture moins bien qu'it3 ne le faisait. Ce serait une vraie surprise, à comprendre avant d'entraîner.
+
+**5. Prévision écrite avant le verdict.**
+- Terres à 100 : part ≥ 0,85.
+- Victoires : la case seule avait rapporté +9,0 pts à it3 (63 paires contre 36), et la survie +10,3 pts (78 contre 47). En reprenant 30 %, 39 % et 40 % de victoires pour K0, K1 et K300, la règle gelée dirait APPARITION ≈ 65 fois sur 100, MIXTE 19, GAIN_NON_REPRODUIT 11, JEU_OUVERTURE 5 (simulation, bras indépendants).
+- Prévision fausse si la part des terres à 100 tombe sous 2/3.
+
+**6. Pour les prochaines questions sur le départ.** 60 graines et 100 décisions suffiraient à trancher les deux cas extrêmes (100 % et 97 %, même simulation ; 70 % pour le cas partagé). S3 joue 1 080 parties entières. C'est un diagnostic coupé exprès : il ne compte ni victoire ni défaite, et ne remplace aucune éval (consigne d'Aubin sur les parties coupées, STR-098).
+
+**7. Contrôle de l'identité S3.** Relu hors issues : `open5:0` et it6 seul donnent les mêmes valeurs sur tous les champs de jeu comparés, 4 parties sur 4. Fumée : K1 et K100 partent de la même case sur les 2 graines, et v5 y joue bien 1 et 100 décisions. L'horizon de S3 est encore à 2 500. Dans S2, aucune partie n'avait été coupée (STR-248), à recompter ici.
+
+**Parenté :** Athey, Chetty, Imbens et Kang, « The Surrogate Index » (https://ar5iv.arxiv.org/html/1603.09326) : une mesure précoce peut estimer un effet tardif avec moins d'erreur, à condition que tout l'effet passe par elle. Début du texte lu, pas l'article entier. Cette condition n'est pas vérifiée ici, d'où le point 4. C'est de l'économie, pas un jeu.
+
+**Limites :** it3 n'est pas it6. La simulation fabrique K1 en mélangeant des parties d'it6 et d'OPEN6, ce qui suppose un effet tout ou rien par graine. NorthAmerica Medium seulement. Aucun gain promis.
