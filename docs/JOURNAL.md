@@ -2446,3 +2446,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - **v5 n'est pas battu.** it6 gagne à peu près autant (30,0 % contre 28,9 %) mais survit moins (67,0 % contre 87,8 %).
 - Piste (exploratoire) : dès la décision 100, it6 a environ la moitié du territoire de v5. Suite : S3, ablation de l'ouverture, bloc 88 M, gelée dans `docs/PREREGISTRATION_S3.md`.
 - MSI en veille prolongée jusqu'au samedi 26/12 au soir (Aubin). C1 reste à 143/144, aucune issue lue.
+
+## 25/12, 10:03 UTC : S3 soumis après l'identité technique
+- `open5:0` rejoue it6 seul à l'identique : 4 parties sur 4 (20 et 100 bots). Fumée K1 et K100 : 4 parties sans erreur. `reports/s3/identite/`.
+- 72 tâches S3 soumises (priorité 55, cloud-principal). Une tâche de collecte commencée à 10:01 passe avant la première.
