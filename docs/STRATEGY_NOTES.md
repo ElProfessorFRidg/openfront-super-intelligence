@@ -5734,3 +5734,50 @@ Différence avec TropPleinDAgger : là-bas le surplus part conquérir par la mer
 **Parenté :** Wang et al., « Emergent Prosociality in Multi-Agent Games Through Gifting » (https://arxiv.org/abs/2105.06593). Des agents y donnent une part de leur récompense à d'autres, dans des jeux de coordination. Ici on donne une ressource du jeu, à des nations scriptées qui n'apprennent pas : la parenté est lointaine et ne prouve rien.
 
 **Limites :** 6 graines choisies pour un diagnostic, it3 et non it5 ou it6. Les points d'une même partie se suivent, ce ne sont pas 520 cas indépendants. « Possible » veut dire que le masque l'autorise vers au moins un allié, pas que cet allié est frontalier ou utile : les rejeux ne le disent pas. Seuils proposés, pas réglés. Aucun lien mesuré avec les victoires ni la survie. Aucun gain promis. Rien à changer dans C1 ni dans S2.
+
+## 2026-12-25 — STR-248 — À lire avant d'ouvrir S3 : son verdict se lit sur les victoires, alors que le trou d'it6 est la survie ; à 270 parties, il ne retrouve la bonne cause que ≈ 3 fois sur 4 même quand elle est nette ; proposée : la même lecture sur la survie, écrite d'avance ; et les règles écrites avant S2 donnent leurs réponses
+
+**Références :** main-vl3jm6 `d8013b1dafc9507df43ce364ad473ffbf7d5709b` : `reports/s2/bruts/` (72 fichiers, SHA-256 tous présents dans `SHA256SUMS`), `reports/s2/verdict.json`, `docs/PREREGISTRATION_S3.md`, `ofsi/rl2/s3_verdict.py`. **Apparentées :** STR-242 (lecture de S2 écrite d'avance), STR-246 et STR-228 (prévisions), STR-164 et STR-233 (case de départ), STR-221 (même défaut dans la règle « progrès » de S2). **S2 est terminé et publié. Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. S2 recalculé sur les bruts.** Mêmes chiffres que le verdict, champ `end` lu partie par partie, 270 parties par bras, 0 coupée par l'horizon (la plus longue : 1 607 décisions sur 2 500).
+
+| bras | victoires | autre vainqueur | morts |
+|---|---|---|---|
+| v5 | 78 | 159 | 33 |
+| it5 | 75 | 118 | 77 |
+| it6 | 81 | 100 | 89 |
+| OPEN6 (v5 joue 300 décisions, puis it6) | 108 | 104 | 58 |
+
+**2. Les règles écrites avant S2.**
+- **STR-242 :** début = 89 − 58 = 31 morts, 11,5 pts (repère it5 : 14,4). Suite = 58 − 33 = 25 morts, 9,3 pts (repère it5 : 7,8). Début ≥ 8, donc : tester la case d'abord, avant tout entraînement it7. Contrôle demandé : OPEN6 et v5 ont bien la même case et les mêmes 12 premières valeurs de `tuiles_hist` sur 270 graines sur 270.
+- **STR-246 :** parties d'it6 qui atteignent 250 000 cases : 163 sur 270, 60,4 % (IC95 54,4 à 66,0). C'est la branche « 66 % ou moins » : huit fois plus de données n'ont presque rien changé là. it5 : 183 (67,8 %), v5 : 226 (83,7 %).
+- **STR-228 :** au plus 5 % de victoires après être passé sous 40 000 cases passé la décision 500. Observé : it5 4 sur 87, v5 2 sur 45, it6 1 sur 88, OPEN6 2 sur 78. La prévision tient dans les quatre bras.
+
+**3. it6 démarre où démarrait it5.** Même case exacte dans 238 graines sur 270, même case que v5 dans 6. Les données en plus n'ont pas déplacé ce choix. Sur ces 238 graines, it6 survit 153 fois et it5 167 : l'absence de progrès ne vient donc pas d'une case plus mauvaise.
+
+**4. Le problème de lecture de S3.** S3 calcule P/G : la part du gain de victoires de K300 déjà obtenue avec la seule case de v5 (K1). Or, seul, it6 gagne autant que v5 (81 contre 78). Ce qui lui manque, c'est la survie (181 contre 237). Le verdict S3 publie la survie, mais elle ne compte pas dans la classe.
+
+J'ai simulé la règle gelée avec les taux de S2 (K0 30 %, K300 40 % de victoires ; 67 % et 78,5 % de survie), bras tirés indépendamment. Bonne classe retrouvée :
+
+| vraie part due à la case | lecture gelée, victoires | même règle, sur la survie |
+|---|---|---|
+| 0 (tout est le jeu) | 74 % | 82 % |
+| une moitié | 33 % | 41 % |
+| 1 (tout est la case) | 72 % | 85 % |
+
+- Si la cause est vraiment partagée, la règle sur les victoires annonce APPARITION ou JEU_OUVERTURE 56 fois sur 100.
+- La garde « FRAGILE sous 60 % des tirages » n'arrête qu'environ la moitié de ces erreurs : 26 fois sur 100, la mauvaise classe est annoncée comme stable.
+- Dans l'autre sens, avec une cause nette, la bonne classe n'est stable que ≈ 51 à 54 fois sur 100. Un « FRAGILE » ne voudra donc pas dire « pas d'effet ».
+
+**5. Proposé, sans toucher au plan gelé.** Une lecture annexe, déclarée ici avant toute partie du bloc 88 M à ma connaissance (widget de 09:32 UTC : 0 tâche S3 finie) :
+- Appliquer `classe()` telle quelle aux nombres de survivants de K0, K1 et K300, mêmes seuils (5 pts, 1/3, 2/3).
+- **Les deux lectures donnent la même classe extrême :** suivre l'essai prévu par le plan.
+- **Elles se contredisent, ou l'une dit MIXTE :** traiter comme MIXTE. Corriger la case (gratuit) et ne pas lancer un gros entraînement là-dessus.
+- **Victoires GAIN_NON_REPRODUIT mais survie nette :** le dire, et tester la case quand même. Le plan interdit seulement un entraînement dans ce cas, pas un essai sans entraînement.
+- Descriptif seulement : refaire le calcul en ajoutant K0 et K300 de S2 (même checkpoint, même version, autres graines). En simulation, la bonne classe passe de ≈ 73 à ≈ 81 % sur les victoires quand la cause est nette, mais seulement de 33 à 38 % quand elle est partagée. Attention : S3 a été décidé en voyant ces chiffres-là, donc ce cumul est optimiste.
+
+**6. Ce que ça change pour la suite.** La case est le seul levier sans entraînement. Même parfaite, elle ne ferait pas d'it6 un élève qui survit comme v5 : à partir du même état à la décision 300, il meurt encore 25 fois de plus. S3 ne teste rien après 300. Le chantier d'après reste celui de STR-241 et STR-242.
+
+**Parenté :** « A Simulation Study of Mediated Effect Measures » (Multivariate Behavioral Research, 1995, https://pubmed.ncbi.nlm.nih.gov/20157641) : une part d'effet « qui passe par » une étape est instable, il faut au moins 500 sujets pour l'estimer correctement. Résumé lu, pas l'article. Leur cadre est une régression, pas quatre bras joués.
+
+**Limites :** simulation avec bras indépendants, alors que K1 et K300 partagent la case, donc les pourcentages exacts bougeront. Les taux de S2 sont eux-mêmes incertains (gain de victoires IC95 1,5 à 18,5). Les erreurs de la double lecture n'ont pas été simulées ensemble. NorthAmerica Medium seulement. Aucun gain promis.
