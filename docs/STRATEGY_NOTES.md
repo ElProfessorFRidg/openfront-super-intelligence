@@ -6440,3 +6440,75 @@ Différence avec AiguillageDAgger, qui choisit entre it5 et v5 : ici on borne le
 - Point 4 : comparer des parties arrivées à 40 %, c'est comparer des survivantes.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans E5 (champ `end`, 0 sur 2 160). Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-261 — À taille égale, l'élève grandit aussi vite que v5 : ce qui lui manque pour atteindre 250 000 cases est aux trois quarts déjà perdu à la décision 100, et le reste vient des chutes, pas d'une croissance trop lente ; prévision pour K100 écrite avant l'ouverture de S3 ; méthode inventée « PrécipiceDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json`, `reports/s1/bruts/`, `reports/s2/bruts/` (verdicts publiés), champs `tuiles_hist`, `survit`, `end`, `win`, `spec`. **Apparentées :** STR-246 (le retard se prend avant 250 000 cases), STR-242 (plus de la moitié du retard de survie est là à 300, à cause de la case), STR-249 (lire les terres à 100 dans S3), STR-245 (après la chute), STR-258 (chaîne par paliers). **Ce qui est nouveau :** la croissance séparée des chutes à taille égale, la part déjà perdue à 100, et une prévision pour le bras K100. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Même vitesse, plus de chutes.** Relevés tous les 25 décisions, à partir de la décision 100, tant que l'empire tient entre 50 000 et 250 000 cases. Saut = +30 % ou plus d'un relevé au suivant. Chute = −30 % ou plus.
+
+| élève contre v5 | relevés | sauts, élève / v5 | chutes, élève / v5 | rapport des chutes [IC95] |
+|---|---|---|---|---|
+| it4 (D2) | 11 778 / 15 348 | 15,9 % / 15,2 % | 5,3 % / 3,0 % | 1,75 [1,53 ; 2,00] |
+| it5 (D2bis) | 12 410 / 15 678 | 16,1 % / 15,0 % | 4,6 % / 3,1 % | 1,49 [1,31 ; 1,70] |
+| it5 (S2) | 3 248 / 3 801 | 16,0 % / 15,3 % | 4,9 % / 3,2 % | 1,54 [1,20 ; 2,02] |
+| it6 (S2) | 3 143 / 3 801 | 14,8 % / 15,3 % | 4,3 % / 3,2 % | 1,35 [1,04 ; 1,75] |
+
+- Une partie de ce rapport vient de la taille et de l'heure. En comparant à palier de taille ET tranche d'heure égaux, il tombe à **1,22 [1,09 ; 1,35]** pour it5 et **1,26 [1,14 ; 1,39]** pour it4 (Mantel-Haenszel, intervalles groupés sur les 20 flux de v5). L'excès reste, mais il est modeste.
+- Même sens à 20 et à 100 bots (vérifié sur it5), et avec des seuils de chute de 20, 30 ou 50 % (it4 et it5).
+
+**2. Aux trois quarts perdu à la décision 100.** « Atteindre 250 000 cases », par graine. On garde l'élève tel quel, mais on lui donne la répartition de tailles de v5 à la décision 100 (cinq classes).
+
+| élève | l'atteint | v5, mêmes graines | écart | rattrapé avec les tailles de v5 à 100 [IC95] |
+|---|---|---|---|---|
+| it4 (D2) | 601 / 1 080 | 888 / 1 080 | 26,6 pts | +17,5 [11,8 ; 22,5] |
+| it5 (D2bis) | 677 / 1 080 | 888 / 1 080 | 19,5 pts | +14,7 [10,6 ; 18,4] |
+| it5 (S1) | 158 / 270 | 231 / 270 | 27,0 pts | +21,6 [17,4 ; 26,2] |
+| it5 (S2) | 183 / 270 | 225 / 270 | 15,6 pts | +13,6 [9,4 ; 16,9] |
+| it6 (S2) | 163 / 270 | 225 / 270 | 23,0 pts | +17,2 [8,1 ; 24,4] |
+
+Une chaîne de passages entre dix paliers dit pareil (it5 : +15,1 sur 19,1). Elle permet aussi d'échanger un seul morceau à la fois, à partir de l'it5 réel :
+
+| on remplace chez it5 (D2bis) | effet sur « atteindre 250 000 » |
+|---|---|
+| ses tailles à 100 | +15,1 [13,7 ; 16,6] |
+| ses chutes et ses morts | +5,9 [2,2 ; 9,5] |
+| ses montées | **−5,1 [−7,9 ; −2,2]** |
+
+Donner à it5 les montées de v5 ne l'aiderait pas, au contraire. Sur it4 et it6, l'effet des montées n'est pas distinguable de zéro.
+
+**3. La chaîne tient sur un cas qu'elle n'a pas vu.** Elle est nourrie avec v5 jusqu'à 300 puis l'élève seul. Elle prévoit 77,6 % pour OPEN6 et 81,5 % pour OPEN. Observé : 205 / 270 (75,9 %) et 218 / 270 (80,7 %). Pour l'élève seul, elle est trop optimiste de 5 à 8 points, donc je ne m'en sers que pour des écarts.
+
+**4. Prévision pour S3, écrite avant l'ouverture.** Le plan gelé publie K100 « à titre descriptif ». Lecture annexe, sans toucher au plan ni à la classe :
+- Atteindre 250 000 cases : **K100 − K0 entre +10 et +20 points**, et K300 − K100 entre −7 et +7. Pour mémoire, K300 − K0 valait +15,6 dans S2 (205 contre 163).
+- **Faux si** K100 − K0 est sous +7 : la taille à 100 ne serait alors qu'un thermomètre, et il faudrait chercher ce que v5 fait entre 100 et 300.
+- Si c'est juste, collecter « les 300 premières décisions » serait sans doute trop large.
+- Rien ici ne prédit les victoires. STR-256 a montré que les terres trompent comme note de victoire.
+
+**5. Ce que ça change pour it7.**
+- Ne pas payer des étiquettes pour « apprendre à grandir » en milieu de partie. À taille égale, il n'y a pas de retard visible à combler.
+- D'abord la case et les 100 premières décisions, selon S3. Ensuite les chutes entre 50 000 et 250 000 cases.
+
+**6. PrécipiceDAgger (méthode inventée, hypothèse).** Chaque chute est comparée à la même partie, un peu plus tôt.
+1. Pour chaque chute de l'élève dans cette zone, prendre les 25 décisions juste avant.
+2. Prendre comme témoin 25 décisions de la MÊME partie, au même palier de taille, sans chute dans les 50 suivantes.
+3. Compter par type d'ordre où l'élève et le professeur ne sont pas d'accord, avant la chute et dans le témoin.
+4. Ne surpondérer que les types d'ordre où le désaccord monte avant la chute.
+
+Différence avec PanneDAgger, qui vise les empires à l'arrêt, et avec ThreatDAgger, qui lit la menace dans le code des nations : ici la partie est son propre témoin, donc la carte, la case et les voisins sont en grande partie neutralisés.
+
+**Premier test, sans partie ni entraînement**, sur des décisions déjà collectées avec l'élève aux commandes. À vérifier d'abord : que la taille par décision s'y relit bien, je ne l'ai pas contrôlé.
+- **Abandon** si aucun type d'ordre n'a un désaccord au moins 1,3 fois plus fréquent avant la chute que dans le témoin, avec un intervalle au-dessus de 1 sur une moitié de parties mise de côté.
+- **Abandon** aussi avec moins de 200 chutes ayant un témoin.
+- Plafond connu d'avance : +5,9 points sur « atteindre 250 000 », même en copiant v5 parfaitement sur les chutes.
+
+**Parenté :** Maclure, « The Case-Crossover Design » (Am. J. Epidemiol. 1991, https://doi.org/10.1093/oxfordjournals.aje.a115853) compare un malade à lui-même juste avant l'accident et à un autre moment. De l'épidémiologie, pas un jeu. Résumé lu, pas l'article entier.
+
+**Ce qui plaide contre :**
+- La taille à 100 n'est pas une cause prouvée. Une bonne case donne à la fois plus de terres et de meilleurs voisins : à moins de 10 000 cases à 100, it5 atteint 250 000 dans 217 parties sur 430, v5 dans 78 sur 110.
+- Comparer à taille égale en milieu de partie, c'est comparer des survivants.
+- Relevés tous les 25 décisions : une chute suivie d'une remontée rapide est invisible. Une bombe et une invasion se ressemblent.
+- Les seuils de 30 %, 50 000 et 250 000 sont choisis après coup, les deux derniers repris de STR-246.
+- Les quatre comparaisons ne sont pas toutes indépendantes : it5 et it6 partagent le même v5 dans S2.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucune partie coupée par l'horizon dans ces fichiers (champ `end`) ; 2 parties d'it4 finissent en `spawn_failed` et comptent ici comme « pas atteint ». Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
