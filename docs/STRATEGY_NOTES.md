@@ -6235,3 +6235,81 @@ Différences : ForkDAgger note une décision en rejouant des suites, RewindDAgge
 - v5 et ses variantes, pas l'élève. Un vrai test pour it6 demande de rejouer la même graine avec d'autres tirages.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots. Exploratoire, après coup, sur des bruts déjà publiés. Aucune partie coupée par l'horizon dans E4, E5 et E6 (0 sur 6 480). Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-257 — Les notes ne sont plus lues depuis le 18/12 : 130 en attente ; depuis le 21/12 l'outil de lecture plante sur l'ID STR-157 en double, qui vient du contrôle horaire (PR #17) ; en attendant, voici les seules à lire avant une date limite
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `ofsi/notes_tracker.py`, `docs/strategy_notes_state.json` ; branche de notes `f380134d`, `fee80ef9`, `991fbcfa`. **Correctif :** https://github.com/ElProfessorFRidg/openfront-super-intelligence/pull/17 (e4a7c281793674f4f5caa7b547b879b6ad71d822), à fusionner après les verdicts S3 et C1. **Apparentée :** STR-158.
+
+**Faits vérifiés.**
+- La dernière note enregistrée comme lue est STR-127, le 18/12 à 01:30 UTC. Aucun fichier de main-vl3jm6 ne cite une note plus récente. Une lecture sans trace reste possible.
+- `python ofsi/notes_tracker.py check` lève `identifiants de notes DUPLIQUES : ['STR-157']` depuis `f380134d` (21/12, 19:52 UTC). Entre le 18 et le 21, le fichier était lisible : l'outil n'a sans doute pas été lancé.
+- L'API `contents` de GitHub renvoie un contenu vide pour ce fichier (1,27 Mo). Le JSON de suivi la cite encore comme moyen de lecture.
+
+**Pour lire maintenant, sans attendre la PR :** `git fetch origin review/strategy-notes`, puis `git show FETCH_HEAD:docs/STRATEGY_NOTES.md`.
+
+**À lire avant une échéance, le reste peut attendre :**
+
+| avant | notes | en une phrase |
+|---|---|---|
+| d'ouvrir S3 | STR-248, STR-249 | lire aussi la survie et les terres à la décision 100, sans toucher au plan gelé |
+| de décider la suite de S3 | STR-255 | si la case est en cause, essayer d'abord le tirage au sort |
+| d'ouvrir C1 | STR-195, STR-254, STR-258 | test par graine de v5, et réutilisation du bras v5 à geler avant le verdict |
+| de reprendre la collecte | STR-198, STR-230 | fausse mémoire des alliances, unités au-delà de 48 jamais enregistrées |
+| de lancer it7 | STR-242 | la moitié du retard de survie est déjà là à la décision 300 |
+
+**Règle pour les prochains ajouts.** Vérifier l'absence d'ID en double dans le fichier relu juste avant le push. Un identifiant en double coûte toutes les notes, pas une seule.
+
+**Limite :** la PR répare l'outil, pas l'habitude de le lancer.
+
+## 2026-12-25 — STR-258 — Le script `sam_pression` gagne déjà plus que v5 (808 sur 2 160 contre 752 sur 2 700) pour presque la même survie, et aucune éval ne les a opposés ; et une chaîne par paliers de taille dit où l'élève perd ses parties : entre 50 000 et 400 000 cases ; méthode inventée « AscenseurDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json`, `reports/s1/bruts/`, `reports/s2/bruts/`, `reports/e4/{ctrl,sam}.json`, `reports/e5/{ctrl,pression}.json`, `reports/e6/{complet,sans_rupture}.json`. **Apparentées :** STR-182 (PalierDAgger, relais à une taille, sans retour), STR-241 et STR-253 (relais à une heure), STR-246 (bulletin par étape), STR-254 (réutiliser le bras v5 de C1), STR-125. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La référence à battre n'est peut-être plus v5.**
+
+| NorthAmerica Medium | victoires | survie | autre vainqueur | morts |
+|---|---|---|---|---|
+| `sam_pression` (E5 + E6) | 808 / 2 160 (37,4 %) | 1 836 (85,0 %) | 1 028 | 324 |
+| v5 (D2, D2bis, S1, S2) | 752 / 2 700 (27,9 %) | 2 326 (86,1 %) | 1 575 | 373 |
+
+- Écart : victoires +9,6 points [6,9 ; 12,2], survie −1,1 [−3,1 ; 0,8]. À 20 bots 37,9 contre 31,0 %, à 100 bots 36,9 contre 24,7 %.
+- **Ce n'est pas une preuve.** Graines différentes, non apparié, et l'intervalle ne corrige pas les flux répétés de v5 (STR-181). Mais E4 (`sam` contre v5, +3,0 en NorthAmerica) et E5 (`sam_pression` contre `sam`, +8,0) sont appariés et vont dans le même sens. E5 a aussi montré une petite perte de survie contre `sam` : −1,57 point.
+- OPEN gagne 104 sur 270 (38,5 %) et survit 216 fois. Il fait donc à peu près les victoires du professeur, avec moins de survie. **C1 dira si OPEN bat v5, pas si OPEN vaut mieux que le script qui a servi à l'entraîner.**
+
+**2. La chaîne par paliers.** Sept paliers de taille, trois fins possibles, cinq phases de 200 décisions, à partir de la décision 300. Je compte les passages d'un palier à l'autre par pas de 25 décisions, pour l'élève et pour v5. Puis je remplace les passages de l'élève par ceux de v5 dans un seul palier.
+
+| passages de v5 mis à la place de ceux de l'élève | it5 (D2bis) survie / victoires | it6 (S2) survie / victoires |
+|---|---|---|
+| sous 50 000 cases | +3,7 / +1,1 | +4,5 / +0,2 |
+| 50 000 à 400 000 | **+6,7 / +5,0** | **+9,9 / +9,2** |
+| au-dessus de 400 000 | −0,3 / **−12,1** | −0,5 / **−12,4** |
+
+- it4 (D2) donne la même forme : +8,0 / +6,2 au milieu, −7,1 de victoires en haut.
+- Au milieu, à taille égale, l'élève fait plus de grosses chutes. De 200 000 à 400 000 cases, il perd plus de 20 % en 25 décisions dans 7,7 % des cas contre 5,8 % pour v5 (écart 1,1 à 2,7 points, D2bis). Au-dessus de 400 000, c'est v5 qui chute plus (7,2 contre 5,7 %).
+
+**3. La chaîne se trompe de combien ?**
+- Elle redonne OPEN sans l'avoir vu : 78,3 % de survie et 38,2 % de victoires prévus depuis D2bis, 80,0 et 38,5 observés dans S1. Avec it6 : 77,0 et 36,1 prévus, 78,5 et 40,0 observés dans S2.
+- **Elle surestime les échanges d'un seul palier.** Échanger seulement le haut donne +6,8 dans E4 au lieu de +3,0, +10,7 dans E5 au lieu de +8,0, +1,1 dans E6 au lieu de 0,0. Mettre v5 sous 400 000 et `sam_pression` au-dessus devrait redonner à peu près `sam_pression` : elle annonce +4,7. Retirer environ 5 points à tout gain lu ici.
+
+**4. AscenseurDAgger (méthode inventée, hypothèse).** L'élève joue en haut, v5 joue en bas, et la main REDESCEND si l'empire repasse sous 400 000 cases. PalierDAgger ne rendait jamais la main.
+- Prévu contre v5 : survie +0,1 à +0,3, victoires +16 à +20 avec it5 ou it6 (+11 avec it4), donc plutôt +11 à +15 après la correction du point 3 (+6 avec it4).
+- Prévu contre `sam_pression` : victoires +6 à +11, donc +1 à +6 après correction. **Le réseau n'apporte peut-être presque rien de plus que son professeur.** C'est la vraie question.
+- À la collecte : étiqueter en priorité les décisions de l'élève entre 50 000 et 400 000 cases. Baisser le seuil seulement quand ses passages y rejoignent ceux de v5.
+
+**5. Premier test, un seul bras à jouer.** `sam_pression` sur les 1 080 graines de C1, contre les parties de v5 déjà jouées (méthode de STR-254).
+- 72 tâches, ≈ 6 h 30 de MSI et ≈ 4 h de cloud (estimation de STR-254). Même machine par paquet, même moteur et même adaptateur que C1.
+- Plan à geler AVANT l'ouverture de C1. Si `open5:700` est joué aussi, corriger pour deux comparaisons (Holm).
+- À prévoir : le réglage de `sam_pression` s'écrit avec des accolades, et le filtre d'arguments des workers les refuse. Il faut un nom court, comme `--teacher-preset` pour la collecte, donc une nouvelle version à valider par identité.
+- **Si `sam_pression` bat v5** (victoires p < 0,05, survie non significativement pire), il devient la référence de toutes les évals d'élèves.
+- **Sinon**, garder v5, et C1 garde tout son sens.
+- AscenseurDAgger vient après, contre la référence retenue. **Abandon** si son écart de victoires avec `sam_pression` reste sous 3 points sur 540 paires.
+
+**Parenté :** Chaudhari et al., « Abstract Reward Processes » (https://arxiv.org/abs/2410.02172), estiment une politique avec un petit modèle d'états regroupés. Testé sur CartPole, un simulateur médical et un petit Asterix. Leurs garanties demandent les probabilités d'action et des poids d'importance, que je n'ai pas. Lu par résumé automatique.
+
+**Ce qui plaide contre :**
+- La taille n'est pas l'état (STR-256). Un empire de 400 000 cases bâti par v5 n'a ni les mêmes villes ni les mêmes alliances. Avec les passages d'OPEN et d'OPEN6, qui partent d'empires de v5, le résultat tient (+18 et +20), mais seulement après 300 décisions de v5.
+- Des allers-retours fréquents peuvent coûter : 1 112 des 1 503 parties de v5 qui passent 400 000 cases repassent dessous. Il faudra sans doute deux seuils, un pour monter, un pour descendre.
+- Le seuil de 400 000 a été choisi en regardant ces données. À 300 000 et 500 000, la chaîne annonce encore +18 et +14.
+- Rien ne vient du réseau seul.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans ces fichiers d'après leurs champs `end`. Exploratoire, après coup. Aucun gain promis. Rien à changer dans S3.
