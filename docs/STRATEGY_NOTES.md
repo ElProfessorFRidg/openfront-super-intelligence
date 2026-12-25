@@ -5403,3 +5403,75 @@ Et sans jouer : dès que les bruts de S2 sont publiés, refaire la courbe avec i
 **Parenté :** comparer à partir d'un instant fixé, seulement ceux encore en jeu, est l'analyse « landmark » des études de survie (présentée par Rizopoulos et al., 2013, https://arxiv.org/pdf/1306.6479, lu par résumé). Des patients, pas un jeu.
 
 **Limites :** lecture de journaux publiés, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-25 — STR-242 — À lire avant de lancer it7 : plus de la moitié du retard de survie d'it5 est déjà là à la décision 300, et ce retard vient de la case de départ, pas de sa façon de jouer l'ouverture ; à case égale, it3 a autant de terres que v5 (900 paires) ; proposés : une lecture de S2 écrite d'avance et un « examen d'ouverture » court ; méthode inventée « HéritageDAgger », sa partie croissance déjà abandonnée
+
+**Références :** main-vl3jm6 `d5d055934f0555b0ff02b064c03f48887c9fd07a` : `reports/s1/bruts/`, `benchmarks/{d2_v5,d2bis_it5,d2bis_v5}_n1080.json`, `benchmarks/e1e3_*_{NA1,NA2}.json`, `ofsi/rl2/s2_verdict.py`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-164 (même constat à la décision 100, test de la case proposé), STR-193 (fourche exacte), STR-182 et STR-241 (courbe selon la taille), STR-210 (coût du début). **Ce qui est nouveau :** le partage chiffré du retard, l'égalité des terres à la décision 300 à case égale, le contrôle d'un score court sur sept comparaisons, et la règle de lecture de S2. **Aucune issue de C1 ni de S2 lue.**
+
+**1. Le partage du retard.** Dans S1, OPEN part de l'état exact de v5 à la décision 300, puis it5 joue. On peut donc couper l'écart en deux, sur les mêmes 270 graines :
+
+| | morts | victoires |
+|---|---|---|
+| it5 moins OPEN : ce que coûte le début d'it5 | 93 contre 54, +14,4 pts [6,7 ; 22,2] | 76 contre 104, −10,4 pts [−18,1 ; −2,6] |
+| OPEN moins v5 : ce que change it5 après 300 | 54 contre 33, +7,8 pts [2,2 ; 13,3] | 104 contre 79, +9,3 pts [1,9 ; 16,7] |
+
+Le début pèse 65 % de l'écart de morts, avec une grande incertitude [38 ; 89].
+
+Autre calcul, sur plus de parties (it5 : 1 350, v5 : 2 430), en donnant à it5 les tailles d'empire de v5 à la décision 300 : début 11,3 pts [9,5 ; 13,1], suite 8,0 pts [5,6 ; 10,4]. Résultat proche avec 4 ou 14 tranches de taille. Celui-là est une corrélation, le premier est une vraie fourche.
+
+**2. Le piège.** Compter les morts par période cache cet effet. it5 meurt 19 fois sur 270 avant 300 dans S1, v5 3 fois. En remplaçant seulement ce taux dans un calcul par périodes, on prévoit 4,2 points de gain. La fourche en donne 14,4. Un mauvais début tue surtout plus tard, parce qu'il laisse un empire petit.
+
+**3. Ce n'est pas la façon de jouer, c'est la case.** E1/E3 a fait jouer it3 et v5 sur la même case, mêmes graines, 300 paires à chaque fois :
+
+| case | terres moyennes à 300, it3 / v5 | rapport [IC95] | morts it3 / v5 |
+|---|---|---|---|
+| tirée parmi les ex æquo | 95 594 / 94 780 | 1,01 [0,94 ; 1,09] | 75 / 38 |
+| choisie par it3 | 55 462 / 58 145 | 0,95 [0,85 ; 1,07] | 100 / 64 |
+| choisie par v5 | 92 415 / 93 900 | 0,98 [0,91 ; 1,07] | 69 / 48 |
+
+(Un empire mort avant 300 compte pour 0 case.) À case égale, it3 s'étend comme son professeur. La case change la taille de ≈ 40 %, l'agent de quelques pour cent au plus. Mais à case et taille égales, it3 meurt encore 7 à 12 points de plus. **Donc deux problèmes séparés : une case à corriger sans entraînement, et un jeu après l'ouverture à entraîner.**
+
+**4. Précision à STR-241, point 6.** Elle dit qu'it7 a surtout besoin d'apprendre à ne pas mourir entre 300 et 700 en partant des états de v5. C'est vrai pour l'entraînement et pour un hybride. Pour l'élève seul, ça ne suffirait pas : il n'arrive pas dans ces états-là tant que sa case de départ n'est pas corrigée.
+
+**5. Examen d'ouverture (diagnostic).** Jouer seulement jusqu'à la décision 300, lire le nombre de cases, le convertir en risque de mort avec la table d'it5. Sur S1 (it5 contre OPEN), le score donne 14,6 pts contre 14,4 observés, avec une erreur type de 1,8 au lieu de 3,6. Mais OPEN et it5 ont joué une partie des données de la table, donc ce n'est pas un contrôle indépendant. E1/E3 en est un :
+
+| comparaison (300 paires, même agent) | morts observées | examen |
+|---|---|---|
+| it3, sa case contre case tirée | +8,3 ± 3,6 | +14,7 ± 1,9 |
+| it3, sa case contre échantillonnage | +9,0 ± 3,7 | +11,8 ± 2,0 |
+| v5, case d'it3 contre sa case | +5,3 ± 3,1 | +11,2 ± 1,5 |
+| v5, case d'it3 contre case tirée | +8,7 ± 3,2 | +10,5 ± 1,5 |
+| it3, case tirée contre échantillonnage | +0,7 ± 3,4 | −2,8 ± 1,8 |
+| v5, sa case contre case tirée | +3,3 ± 2,9 | −0,7 ± 1,3 |
+
+(± une erreur type ; table d'it5 pour it3, table de v5 pour v5.) Le bon sens dans les quatre vrais écarts, mais **toujours trop fort**, ≈ 1,5 fois en moyenne. C'est donc un tri, jamais une mesure du gain. Et il ne voit rien de ce qui se passe après 300.
+
+**Attention à la consigne d'Aubin sur les parties coupées :** cet examen coupe exprès les parties. Il ne compte donc ni victoire ni défaite, il ne remplace aucune éval, et toute décision passe ensuite par des parties entières, horizon ≥ 6 000.
+
+**6. Lecture de S2, écrite avant ses résultats.** S2 contient it6, OPEN6 et v5 sur les mêmes graines. Après le verdict prévu, et sans rien y changer :
+- **début** = morts(IT6) − morts(OPEN6) ; repère it5 : 14,4 pts ;
+- **suite** = morts(OPEN6) − morts(v5) ; repère it5 : 7,8 pts.
+- Début ≥ 8 pts : tester la case d'abord, avant tout entraînement it7.
+- Début < 8 et suite ≥ 5 : la case n'est plus le problème principal, it7 vise l'après-300.
+- Les deux en dessous : it6 a comblé l'essentiel, passer à la confirmation si la règle de S2 le dit.
+
+Erreurs types attendues ≈ 4 et ≈ 3 points : c'est une orientation, pas une preuve. Contrôle gratuit : OPEN6 et v5 doivent avoir la même case et les 12 premières valeurs de `tuiles_hist` identiques sur les 270 graines, comme dans S1. Sinon la coupe en deux n'est pas valable.
+
+**7. HéritageDAgger (méthode inventée, hypothèse).** Donner à chaque étape du début un poids selon ce qu'elle laisse derrière elle, pas selon les morts qui s'y produisent. Le poids serait la baisse de risque prévue à 300 quand le professeur prend la main au lieu de l'élève.
+- **Partie « croissance » : abandonnée tout de suite pour it3** par le tableau du point 3. Le professeur ne ferait pas un empire plus grand depuis la même case, donc il n'y a rien à recopier.
+- **Partie « case » : reste ouverte.** Étiqueter la case de départ avec le risque prévu, au lieu d'imiter un choix au hasard entre ex æquo.
+- **Premier test, sans entraînement :** le meilleur élève après S2, sa case habituelle contre `spawndec:tie_uniform`, 60 graines neuves, 300 décisions. Puissance ≈ 80 % pour 12 pts d'examen (écart type par paire ≈ 33 pts, repris d'E1). Au plus ≈ 2 h 30 de calcul cumulé (estimation à partir des durées de S1).
+- **Abandon** si l'examen donne moins de 5 pts. **Sinon**, le test complet de STR-164 (540 paires, parties entières).
+
+**8. Ce qui pourrait rendre cette conclusion fausse.**
+- L'égalité à case égale est mesurée sur it3, pas sur it5 ni it6. Le contrôle sur it5 (STR-164) ne va que jusqu'à la décision 100 et sans appariement.
+- Une taille moyenne égale ne dit rien des troupes, de l'or ni des alliances à 300. it3 meurt aussi plus avant 300 (10, 23 et 18 fois, contre 3, 5 et 2 pour v5).
+- Dans S1, le début d'OPEN mélange la case de v5 et son jeu. Le point 3 dit que la case domine, il ne le prouve pas pour it5.
+- E1 est resté NON CONFIRMÉ après Holm, et sur Europe et Asie le tirage uniforme allait plutôt dans le mauvais sens en victoires.
+- Les seuils 8, 5 et 60 graines sont des choix, à figer avant de lancer.
+
+**Contrôle fait au passage :** `s2_verdict.py` passe son autotest, son empreinte est bien `cd7f2955…`, et il va au bout sur les vrais fichiers de S1 maquillés en S2 (mêmes écarts que le verdict S1 pour OPEN). Il ne devrait pas planter sur le format à la fin de S2.
+
+**Parenté :** Saibaa et Zito, « Beyond Success Rate: Phase-Conditioned Diagnosis of Behavior Cloning Policies for Robotic Manipulation » (https://arxiv.org/pdf/2612.08042) : lancer une politique figée depuis des états d'expert pris à différentes phases, pour voir où elle échoue. Résumé automatique lu, pas l'article entier. Robots simulés, très peu de démonstrations, pas un jeu.
+
+**Limites :** lecture de journaux publiés, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
