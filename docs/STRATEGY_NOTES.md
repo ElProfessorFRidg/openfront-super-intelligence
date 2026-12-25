@@ -6313,3 +6313,74 @@ Différences : ForkDAgger note une décision en rejouant des suites, RewindDAgge
 - Rien ne vient du réseau seul.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans ces fichiers d'après leurs champs `end`. Exploratoire, après coup. Aucun gain promis. Rien à changer dans S3.
+
+## 2026-12-25 — STR-259 — À lire avant de geler le test de STR-258 : avec la règle de C1, `sam_pression` a sans doute une grosse chance d'être recalé sur la survie même s'il gagne 11 points de plus que v5 ; et sa règle « pression » ne rapporte presque rien quand l'empire est petit : +6 points sous 40 % des terres, +20 au-dessus ; méthode inventée « BornageDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/e4/{ctrl,sam}.json`, `reports/e5/{ctrl,pression}.json`, `reports/e6/{complet,sans_rupture}.json` (champs `win`, `survit`, `tuiles_hist`, `spec`), `ofsi/rl2/teacher_e2.py`, `ofsi/rl2/c1_verdict.py`, `docs/PREREGISTRATION_C1.md`. **Précise :** STR-258, point 5. **Apparentées :** STR-256 (fourches), STR-209 (prix d'une défaite en vie), STR-243 (tri à 5 points contre règle de C1), STR-196 (aiguillage), défi E5 de `docs/CHALLENGES.md` (volets de la pression, triés par ce qui s'est passé APRÈS la règle). **Ce qui est nouveau :** l'écart `sam_pression` − v5 calculé par la chaîne appariée, sa chance de passer la règle, et l'effet de la règle selon l'état AVANT qu'elle agisse. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. L'écart avec v5, par la chaîne.** E4 oppose `sam` à v5, E5 oppose `sam_pression` à `sam`, chacun à graines égales. On additionne les deux écarts, NorthAmerica seulement.
+
+| | E4, 540 paires | E5, 1 080 paires | somme : `sam_pression` − v5 |
+|---|---|---|---|
+| victoires | +3,0 | +8,0 | **+10,9 [5,8 ; 16,1]** |
+| survie | −1,3 | −1,6 | **−2,9 [−4,8 ; −0,9]** |
+
+STR-258 donnait −1,1 [−3,1 ; +0,8] en survie, en comparant des blocs différents. Les deux estimations sont compatibles. La chaîne ne mélange pas les blocs, mais elle suppose que l'effet de `sam` est le même dans les deux.
+
+**2. Le piège.** STR-258 propose la règle de C1 : victoires p < 0,05 ET survie non significativement pire. Or `sam_pression` et v5 jouent pareil jusqu'au déclenchement. Leurs parties se ressemblent donc beaucoup, et le test de survie devient très sensible. Simulation, 1 080 paires, 20 000 tirages :
+
+| vrai écart de survie | chance que la survie sorte « significativement pire » |
+|---|---|
+| −1,1 (STR-258) | 24 % |
+| −2,0 | 67 % |
+| −2,9 (la chaîne) | 94 % |
+
+En tenant compte de l'incertitude de la chaîne : 83 % de survie « pire », 97 % de victoires significatives, **16 % de réussite** avec la règle. Le test dirait alors « v5 non battu » pour un script qui gagne nettement plus et perd environ 3 parties en vie sur 100. Avec une marge de −5 points écrite d'avance (borne basse de l'intervalle au-dessus de −5), la réussite serait de 65 %.
+
+**À décider avant de geler, pas après :** garder la règle de C1, ou accepter une marge. C'est le choix d'Aubin, parce que ça dépend du prix d'une défaite en vie (STR-209). La même marge devra servir aux élèves. C1 ne change pas.
+
+**3. Où la règle « pression » paie.** Les deux bras d'E5 sont identiques jusqu'à la première action différente. Je classe donc les 750 parties qui divergent selon la part de terres juste AVANT, qui est la même dans les deux bras.
+
+| part des terres à la séparation | parties | victoires `sam` → `sam_pression` | écart | survie | écart |
+|---|---|---|---|---|---|
+| moins de 30 % | 195 | 71 → 72 | +0,5 | 189 → 183 | −3,1 |
+| 30 à 40 % | 276 | 93 → 121 | +10,1 | 269 → 260 | −3,3 |
+| plus de 40 % | 279 | 144 → 201 | **+20,4** | 277 → 275 | −0,7 |
+
+- Même sens à 20 et à 100 bots : +7,3 et +4,9 sous 40 %, +17,9 et +22,8 au-dessus.
+- Le lien tient pour les victoires : permutation p = 0,005 sur la pente, 0,002 en corrigeant pour six coupures essayées. Pour la survie c'est seulement suggéré (0,06 corrigé).
+- Dans E6, la rupture d'alliance seule coûte aussi des vies sous 30 % (155 → 147 sur 159) et rien au-dessus (510 → 513 sur 519). Autre bloc de graines, même direction (0,07 corrigé). Sur les victoires, la rupture n'a pas d'effet visible, quelle que soit la taille.
+- `sam` (E4) ne montre rien de tel. Seule la pression semble dépendre de la taille.
+
+Lecture possible, pas démontrée : attaquer un voisin quand on tient la moitié de la carte finit la partie. Le faire à 28 % ouvre surtout un front.
+
+**4. Ce qu'on peut en faire.** Aujourd'hui un seul seuil, `trig_share` = 0,25, commande tout. Il faudrait un second seuil pour la pression seule. Quelques lignes, à écrire après S3 et C1, dans une nouvelle version.
+
+| pression seulement au-dessus de | victoires gagnées dans E5 | survies perdues dans E5 | réussite, règle de C1 | réussite, marge −5 |
+|---|---|---|---|---|
+| 25 % (actuel) | +86 | −17 | 16 % | 65 % |
+| 30 % | +85 | −11 | 25 % | 82 % |
+| 40 % | +57 | −2 | 40 % | 92 % |
+
+Ces lignes supposent que la règle n'agit JAMAIS dans une partie qui se séparait plus bas. En vrai elle agirait plus tard, quand l'empire grandit. Et les seuils sont choisis sur ces mêmes données, donc sans doute trop beaux. **Je ne propose pas une éval entière pour départager 25 et 30 %** : l'écart de survie, 0,6 point, est invisible à 1 080 paires.
+
+**5. BornageDAgger (méthode inventée, hypothèse).** Chaque règle du professeur n'a le droit d'étiqueter que là où ses propres fourches ont payé.
+1. Pour chaque règle ajoutée à v5, prendre l'éval appariée qui l'a validée et mesurer son effet selon l'état juste avant la séparation.
+2. Garder la zone où l'effet est positif dans chaque moitié des graines. Hors zone, l'étiquette redevient celle du professeur sans la règle.
+3. Réétiqueter les données déjà collectées. Pas de nouvelle partie.
+
+Différence avec AiguillageDAgger, qui choisit entre it5 et v5 : ici on borne les règles du professeur, une par une, avant que l'élève les apprenne. L'élève it6 a reçu des étiquettes de pression dès 25 % des terres.
+
+**Premier test, sans partie ni entraînement.** Dans les données d'it6, compter les décisions où l'étiquette contient une action de pression, et la part de celles prises sous 40 % des terres.
+- **Abandon** si c'est moins de 0,5 % des décisions : l'élève ne changerait presque pas.
+- **Abandon** aussi si la zone, recalculée sur une moitié des graines d'E5, ne redonne pas au moins 10 points d'écart entre haut et bas sur l'autre moitié.
+
+**Parenté :** Liu et al., « Active Policy Improvement from Multiple Black-box Oracles » (ICML 2023, https://arxiv.org/abs/2306.10259) choisissent quel professeur suivre selon l'état, avec une valeur estimée en jouant. Quatre tâches de contrôle simulées, pas un jeu. Pour la chaîne : Song et al. (BMJ 2003, https://pmc.ncbi.nlm.nih.gov/articles/PMC150178) comparent essais directs et comparaisons indirectes, 3 désaccords significatifs sur 44. Des essais cliniques. Lus par résumé automatique.
+
+**Ce qui plaide contre :**
+- La part des terres est approchée : cases divisées par la terre finale médiane (1,106 million). La règle, elle, divise par la terre hors retombées du moment.
+- La séparation est lue par pas de 25 décisions. La taille n'est pas l'état (STR-256) : elle peut remplacer l'heure, les alliés ou le nombre de rivaux.
+- Les bots, les nations et le moteur ont la même version dans E4 et E5, mais les graines diffèrent.
+- La simulation prend les morts en désaccord des deux évals comme indépendantes. Si elles se compensent, la survie passerait un peu mieux.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée dans E4, E5 et E6 (0 sur 6 480, champ `end`). Exploratoire, après coup. Aucun gain promis. Rien à changer dans C1 ni dans S3.
