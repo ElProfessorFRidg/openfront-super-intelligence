@@ -5475,3 +5475,46 @@ Erreurs types attendues ≈ 4 et ≈ 3 points : c'est une orientation, pas une p
 **Parenté :** Saibaa et Zito, « Beyond Success Rate: Phase-Conditioned Diagnosis of Behavior Cloning Policies for Robotic Manipulation » (https://arxiv.org/pdf/2612.08042) : lancer une politique figée depuis des états d'expert pris à différentes phases, pour voir où elle échoue. Résumé automatique lu, pas l'article entier. Robots simulés, très peu de démonstrations, pas un jeu.
 
 **Limites :** lecture de journaux publiés, aucune partie jouée. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-25 — STR-243 — À lire avant d'écrire la confirmation d'après S2 : le tri accepte jusqu'à 5 points de survie perdus, mais la règle de C1 en refuse environ 3 sur 1 080 paires ; un candidat à −4 points peut donc être « PROMETTEUR » plus d'une fois sur deux et « battre v5 » seulement une fois sur quatre ou cinq
+
+**Références :** main-vl3jm6 `d5d05593` : `docs/PREREGISTRATION_S2.md` § 4, `docs/PREREGISTRATION_C1.md` § 3 et 4, `ofsi/rl2/c1_verdict.py` (`verdict`). Taux de départ : D2bis (v5 : 27,4 % de victoires, 86,1 % de survie ; it5 : 31,4 % de victoires). **Apparentées :** STR-179 et STR-221 (règles de tri), STR-235 (arrêt en route), STR-241 (moment du passage de main), STR-209 (prix d'une défaite en vie). **Ce qui est nouveau :** les deux règles mises bout à bout. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. Deux règles qui ne disent pas la même chose.** S2 demande une survie observée ≥ v5 − 5 points. C1 demande que la survie ne soit pas « significativement pire » (McNemar, 5 %). Sur 1 080 paires, ça casse dès un écart observé d'environ −2,8 points (21 % de paires discordantes, chiffre du plan C1), ou −3,2 points avec 26 % (deux bras indépendants). S2 annonce un « nouveau pré-enregistrement » : si la règle de C1 y est recopiée, le problème suit.
+
+**2. La chaîne entière.** Simulation, 200 000 tirages, bras indépendants dans le tri, vrai gain de victoires de +6 points. Fourchette : 21 % ou 26 % de paires discordantes en survie (37 % ou 42 % en victoires).
+
+| vrai écart de survie avec v5 | PROMETTEUR au tri (270) | survie « pire » en confirmation | « bat v5 » en confirmation |
+|---|---|---|---|
+| 0 | 83 % | 2 % | 83 à 87 % |
+| −2 pts | 73 % | 23 à 28 % | 65 % |
+| −3 pts | 66 % | 47 à 55 % | 40 à 45 % |
+| −4 pts | 56 % | 71 à 80 % | 18 à 24 % |
+| −5 pts | 45 % | 89 à 94 % | 5 à 9 % |
+
+Avec +9 points de victoires, la dernière colonne ne monte que de 1 à 14 points : c'est la survie qui bloque. Victoires et survie sont tirées séparément en confirmation, donc cette colonne est approchée.
+
+**3. Le tri flatte ceux qu'il garde.** Parmi les candidats à −4 points retenus par la règle, la survie affichée est trop belle de 2 points en moyenne. À −5 points : 2,6. C'est le prix normal d'une sélection, pas un bug.
+
+**4. Lire S2 avec ce tableau.** Chance que la survie sorte « pire » sur 1 080 paires, selon ce que S2 affiche. Calcul sans a priori et sans corriger le point 3, donc plutôt optimiste :
+
+| survie du candidat moins v5, lue dans S2 | +3 | 0 | −1 | −2 | −3 | −4 | −5 |
+|---|---|---|---|---|---|---|---|
+| chance d'échouer sur la survie | 3 à 4 % | 18 à 21 % | 27 à 30 % | 37 à 40 % | 49 à 52 % | 60 à 64 % | 71 à 74 % |
+
+Une confirmation de 1 080 paires coûte ≈ 48 h sur le cloud seul (144 tâches, ≈ 20 min chacune, estimation).
+
+**5. Le verdict dépend aussi du nombre de parties.** Pour le même candidat à −4 points, la survie sort « pire » 22 à 26 % du temps sur 270 paires, 41 à 49 % sur 540, 71 à 80 % sur 1 080 et 95 à 98 % sur 2 160. Plus on joue, plus la règle devient sévère. À l'inverse, une petite éval laisse passer une vraie perte. « Pas significativement pire » n'est donc pas un niveau de survie.
+
+**6. Proposition, à écrire avant de lire S2 ou au plus tard dans le gel suivant.**
+- **Choisir la perte de survie acceptable.** C'est un choix d'Aubin, pas un calcul. Deux réponses cohérentes :
+  - *aucune perte tolérée* : garder la règle de C1, et ne lancer la confirmation complète que si S2 affiche une survie ≥ v5 − 2. Entre −5 et −2, le candidat reste PROMETTEUR au sens de S2, mais avec les regards en route de STR-235, ou après un réglage du passage de main (STR-241) ;
+  - *5 points tolérés contre plus de victoires* : remplacer la condition par « borne basse de l'IC95 de l'écart de survie au-dessus de −5 ». Cette règle ne devient pas plus sévère avec plus de parties. Mais elle est **plus dure** que celle de C1 sur 1 080 paires : pour un vrai écart de −2, « bat v5 » tombe de 65 % à 42 à 52 %. Il faudrait ≈ 1 800 à 2 300 paires pour avoir 80 % de chances de passer la survie, contre ≈ 660 à 820 si le vrai écart est nul.
+- **Ne rien changer à S2 ni à C1.** Leurs règles sont gelées, et la décision officielle de S2 reste celle de son plan.
+- Écrire dans le gel suivant le vrai écart supposé, et la chance de succès qui va avec. C1 l'avait fait pour la survie : 55 % de détection à −3 points.
+
+**7. Ce qui pourrait rendre cette note fausse.** Si le candidat retenu survit comme v5, l'écart entre les deux règles ne coûte presque rien. Les 15 à 20 graines répétées de v5 (STR-181, STR-195) ne sont pas dans la simulation ; elles rendraient les intervalles un peu plus larges. Les taux viennent de D2bis et peuvent bouger d'un bloc à l'autre.
+
+**Parenté :** un article de BMC Medical Research Methodology étudie le même enchaînement tri puis confirmation dans les essais cliniques : l'effet vu au tri est surestimé quand seul un bon résultat ouvre la suite, d'où des confirmations trop petites (« Optimal designs for phase II/III drug development programs including methods for discounting of phase II results », 2020, https://pmc.ncbi.nlm.nih.gov/articles/PMC7547445). Lu par extraits. Ils ont un seul critère, pas une règle double, et ce n'est pas un jeu.
+
+**Limites :** calcul seulement. Rien ici ne dit qu'it6 ou OPEN6 est bon ou mauvais. Aucun gain promis.
