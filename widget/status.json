@@ -1,19 +1,21 @@
 {
-  "at": "2026-12-25T09:32:26+00:00",
+  "at": "2026-12-25T10:05:27+00:00",
   "state": "run",
-  "phase": "25/12, 08:58 UTC : S2 terminé (72/72)",
-  "now": "dagger_it6 · 2000000/5000000 décisions",
+  "phase": "25/12, 10:03 UTC : S3 soumis après l'identité",
+  "now": "dagger_it6 · 2010000/5000000 décisions",
   "next": [
     "S3, ablation de l'ouverture, bloc 88 M"
   ],
   "errors": [],
   "run": {
     "name": "dagger_it6",
-    "done": 2000000,
+    "done": 2010000,
     "total": 5000000,
-    "rate": 0,
+    "rate": 1667,
     "unit": "décisions",
-    "per": "/h"
+    "per": "/h",
+    "eta": 1804650235578,
+    "end": 1804650235578
   },
   "wins": [
     {
@@ -115,6 +117,11 @@
   ],
   "notes": [
     {
+      "id": "STR-248",
+      "t": "À lire avant d'ouvrir S3",
+      "s": ""
+    },
+    {
       "id": "STR-247",
       "t": "Donner le trop-plein",
       "s": ""
@@ -122,11 +129,6 @@
     {
       "id": "STR-246",
       "t": "Une fois à 500 000 cases",
-      "s": ""
-    },
-    {
-      "id": "STR-245",
-      "t": "Après un effondrement",
       "s": ""
     }
   ],
@@ -263,7 +265,7 @@
       {
         "m": "cloud-principal",
         "on": true,
-        "t": "dagger_it6_s947"
+        "t": "dagger_it6_s948"
       },
       {
         "m": "MSI",
@@ -289,9 +291,9 @@
     "tasks": {
       "cancelled": 179,
       "failed": 27,
-      "ready": 16,
+      "ready": 83,
       "running": 1,
-      "succeeded": 914,
+      "succeeded": 921,
       "suspended": 1
     }
   },
@@ -303,9 +305,9 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 16,
+    "ready": 83,
     "running": 1,
-    "succeeded": 423,
+    "succeeded": 430,
     "failed": 0,
     "cancelled": 0
   },
@@ -339,30 +341,30 @@
       "done": 80,
       "total": 80,
       "unit": "tâches",
-      "rate": 3,
+      "rate": 2,
       "eta": null
     },
     {
       "id": "s3_eval",
       "state": "idle",
-      "ready": 6,
+      "ready": 72,
       "running": 0,
-      "done": 0,
-      "total": 6,
+      "done": 6,
+      "total": 78,
       "unit": "tâches",
-      "rate": 0,
-      "eta": null
+      "rate": 1,
+      "eta": 1798452327000
     },
     {
       "id": "dagger_it6",
       "state": "run",
-      "ready": 10,
+      "ready": 11,
       "running": 1,
-      "done": 2000000,
+      "done": 2010000,
       "total": 5000000,
       "unit": "décisions",
-      "rate": 0,
-      "eta": null
+      "rate": 1667,
+      "eta": 1798452326000
     }
   ],
   "live": []
