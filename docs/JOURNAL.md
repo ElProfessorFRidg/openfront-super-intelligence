@@ -2439,3 +2439,10 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - 72 tâches S2 soumises, priorité 55 (après C1). Débit mesuré du cloud : environ 26 min pour un paquet de 15 parties, soit environ 10 h pour finir C1 puis environ 31 h pour S2 sur cette seule machine.
 - **24/12 15:45-15:47 UTC : disque du VPS sous la marge** (HTTP 507, 5 refus, 14,76 Go libres au moment du refus). Le worker a réessayé seul ; résultat de `s2_OPEN6_p04` reçu ensuite et intact (SHA-256 vérifié, scores non lus). OFSI occupe 3,9 Go : cause extérieure probable, non identifiée. À surveiller : si le disque reste plein, S2 se bloquera à l'envoi des résultats.
 - **C1** : 143/144, aucun paquet partagé entre deux machines ; `c1_B_p59` attend le MSI. **S2** : 20/72 à 15:53 UTC.
+- Autres refus 507 le 24/12 à 16:52 et 17:57-18:00 UTC, rattrapés seuls ; aucun depuis (contrôle du 25/12 08:58 UTC).
+
+## 25/12, 08:58 UTC : S2 terminé (72/72), it6 ne progresse pas de façon visible
+- Analyse unique après 1 080 parties complètes, script et PLAN inchangés depuis le gel. **IT6 ABANDON, OPEN6 AMBIGU**, aucun candidat à confirmer. Chiffres et limites : `docs/CHALLENGES.md`, `reports/s2/verdict.json`, bruts et `SHA256SUMS`.
+- **v5 n'est pas battu.** it6 gagne à peu près autant (30,0 % contre 28,9 %) mais survit moins (67,0 % contre 87,8 %).
+- Piste (exploratoire) : dès la décision 100, it6 a environ la moitié du territoire de v5. Suite : S3, ablation de l'ouverture, bloc 88 M, gelée dans `docs/PREREGISTRATION_S3.md`.
+- MSI en veille prolongée jusqu'au samedi 26/12 au soir (Aubin). C1 reste à 143/144, aucune issue lue.

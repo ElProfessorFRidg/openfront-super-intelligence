@@ -136,3 +136,20 @@ proposé (classé) :
 2) **it6** : DAgger avec les données déjà collectées, pour apprendre l'ouverture au lieu de l'emprunter à v5.
 3) **OPEN avec garde-fou tardif** : criblage de 270 paires, seulement si C1 confirme le gain de victoires et la perte de survie.
 lancé : C1 (`c1_eval`, 144 tâches sur le MSI).
+
+## 25/12 — reports/s2/verdict.json (S2, criblage d'it6 et d'OPEN6, bloc 87 M, 270 graines)
+verdict : **IT6 ABANDON, OPEN6 AMBIGU**, rien à confirmer selon la règle gelée, pas de progrès neuronal à confirmer. IT6 contre v5 : victoires +1,11 pt (52/49, p = 0,84), survie −20,74 pts (26/82, Holm 4,9e-7). IT6 contre it5 : victoires +2,22 (p = 0,64), survie −4,44 (p = 0,32). OPEN6 contre v5 : victoires +11,11 (73/43, Holm 0,036), survie −9,26 (16/41, Holm 0,0088).
+contradicteur neuf sur les bruts : chiffres et décisions identiques (code écrit avant de lire le verdict), aucune objection bloquante.
+objections retenues :
+1. OPEN6 est à 3 paires nettes d'ABANDON (bootstrap : AMBIGU 58 %, ABANDON 37 %, PROMETTEUR 6 %).
+2. Rien n'attribue le gain d'OPEN6 à it6 : OPEN avec it5 donnait déjà +9,3 / −7,8 dans S1, sur d'autres graines.
+3. « Survie » = vivant à la fin, même avec un territoire infime. Avec au moins 5 % du territoire, OPEN6 est à −15,2 pts de v5 (après coup).
+4. v5 prend 30,9 % des décisions d'OPEN6, dont toute l'ouverture.
+5. `git_head` des bruts ne décrit pas le code exécuté ; la version signée du coordinateur fait foi.
+ce que le résultat NE dit PAS : « OPEN6 bat v5 » ; « it6 = it5 » (l'incertitude reste d'environ ± 8 pts) ; que les données en plus ne servent à rien.
+symptômes : **mauvaise géographie / retard d'ouverture** (territoire médian à la décision 100 : 14 092 tuiles pour it6, 13 500 pour it5, 26 348 pour v5 ; apparition différente de v5 dans 264 parties sur 270) ; **survie** (89 morts contre 33, dont 72 après la décision 300) ; pas de gain visible avec environ 8 fois plus de décisions.
+proposé (classé) :
+1) **S3** : ablation K = 0, 1, 100, 300 décisions de v5 avant it6, pour séparer lieu d'apparition et jeu d'ouverture. Critères dans `docs/PREREGISTRATION_S3.md`.
+2) Entraînement ciblé selon S3 : tête d'apparition ou données concentrées sur les 300 premières décisions.
+3) OPEN avec garde-fou tardif : seulement si C1 confirme.
+lancé : S3 après l'identité technique (voir JOURNAL).

@@ -262,3 +262,14 @@ Chiffres recopiés des verdicts ; aucun statut d'intelligence passe à PASS. Cad
 | it6 : entraînement sur 2 613 841 décisions | en cours ; la perte de validation ne prouve aucun gain en jeu | `docs/PREREGISTRATION_IT6.md` | **EN COURS** |
 
 OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, ce ne serait pas un progrès purement neuronal. **« Battre v5 » reste NON DÉMONTRÉ.**
+
+## Mise à jour 2026-12-25 — S2 : it6 et OPEN6
+
+| Exigence / question | Mesure | Preuve | Statut |
+|---|---|---|---|
+| it6 entraîné (2 613 841 décisions, 24 époques) | val_total 1,5126, qui ne prouve rien en jeu | `reports/it6/epoques.txt` | **FAIT** |
+| S2 : criblage it6 contre v5, 270 paires, bloc 87 M | victoires 81 contre 78 (p = 0,84) ; survie 181 contre 237 (−20,74 pts, p_holm = 4,9e-7) | `reports/s2/verdict.json`, bruts + SHA256SUMS | **ABANDON** |
+| S2 : progrès it6 > it5 | victoires 81 contre 75 (p = 0,64) ; survie 181 contre 193 (p = 0,32) | idem | **NON DÉMONTRÉ** |
+| S2 : criblage OPEN6 (v5 ouvre, puis it6) contre v5 | victoires 108 contre 78 (+11,11 pts, p_holm = 0,036) ; survie 212 contre 237 (−9,26 pts, p_holm = 0,0088) | idem | **AMBIGU** : criblage, 30,9 % des décisions viennent de v5 |
+
+**« Battre v5 » reste NON DÉMONTRÉ.**
