@@ -5622,3 +5622,69 @@ Différences : ConvalescenceDAgger choisit le joueur, ici on choisit la suite se
 **Parenté :** Oh et al., « Self-Imitation Learning » (ICML 2018, https://arxiv.org/abs/1806.05635) : l'agent réapprend ses bonnes décisions passées, sur Atari et MuJoCo. « EgoRecovery » (2026, https://arxiv.org/abs/2607.19745) : collecte à part de courts segments de rattrapage, montrés par des humains à un robot. Résumés lus, pas les articles entiers. Ni l'un ni l'autre ne trie en comparant plusieurs suites du même état.
 
 **Limites :** lecture de journaux publiés, une carte, une difficulté. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-25 — STR-246 — Une fois à 500 000 cases, it5 vaut son professeur (325 victoires sur 474 contre 792 sur 1 198) : tout son retard visible se prend avant 250 000 cases ; en tête, il encaisse aussi moins de grosses pertes que v5 ; méthode inventée « BulletinDAgger »
+
+**Références :** main-vl3jm6 `d5d055934f0555b0ff02b064c03f48887c9fd07a` : `benchmarks/d2_{it4,v5}_n1080.json`, `d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/`, `reports/e2/`, `reports/e4/`, `reports/e5/pression.json`, `reports/e6/complet.json`, champs `tuiles_hist`, `win`, `survit`. NorthAmerica Medium, expériences terminées. **Apparentées :** STR-189 (l'écart se joue avant 10 % des terres), STR-204 (gros choc), STR-217 (quand il gagne), STR-242 (case de départ), STR-231 (ÉtalonDAgger). **Ce qui est nouveau :** le parcours découpé en cinq étapes et comparé au professeur d'it5, `sam_pression`, étape par étape ; et le taux de grosses pertes en tête, bras par bras. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. Le bulletin.** Chaque case dit : parmi les parties arrivées à l'étape d'avant, combien passent celle-ci. Taille = plus grand territoire vu dans `tuiles_hist`.
+
+| étape | sam_pression (E5 + E6) | it5 (D2bis) | it5 − professeur, IC95 | it4 (D2) | v5 (D2 + D2bis) | OPEN (S1) |
+|---|---|---|---|---|---|---|
+| atteindre 50 000 cases | 2 063 / 2 160 (96 %) | 921 / 1 080 (85 %) | −10,2 [−12,5 ; −8,0] | 82 % | 96 % | 257 / 270 (95 %) |
+| puis 100 000 | 1 989 / 2 063 (96 %) | 811 / 921 (88 %) | −8,4 [−10,4 ; −6,2] | 85 % | 95 % | 248 / 257 (96 %) |
+| puis 250 000 | 1 796 / 1 989 (90 %) | 677 / 811 (83 %) | −6,8 [−9,8 ; −4,1] | 80 % | 90 % | 218 / 248 (88 %) |
+| puis 500 000 | 1 198 / 1 796 (67 %) | 474 / 677 (70 %) | +3,3 [−0,7 ; +7,2] | 63 % | 62 % | 139 / 218 (64 %) |
+| puis gagner | 792 / 1 198 (66 %) | 325 / 474 (69 %) | +2,5 [−2,8 ; +7,5] | 64 % | 51 % | 102 / 139 (73 %) |
+
+- Les trois premières étapes portent tout le retard visible. 63 % des parties d'it5 arrivent à 250 000 cases, contre 83 % pour son professeur.
+- Après, aucun retard mesurable. Ça ne prouve pas l'égalité : un écart de 3 points reste possible.
+- D'it4 à it5, les cinq taux montent. Blocs de graines différents, donc c'est une description.
+- it5 passe 39 % de ses décisions après son premier passage à 250 000 cases, là où on ne lui voit plus de retard.
+
+**2. Un ordre de grandeur, pas une promesse.** Avec les trois premiers taux du professeur et ses propres taux ensuite, it5 gagnerait ≈ 41 % de ses parties au lieu de 31 %. OPEN donne un repère déjà joué : v5 fait l'ouverture, 81 % des parties arrivent à 250 000, et 104 sur 270 sont gagnées (39 %). Le calcul suppose que les empires sauvés seraient aussi bons que les autres. Ils seraient sans doute plus faibles, donc 41 % est plutôt un plafond.
+
+**3. Pourquoi v5 gagne moins une fois gros.** Perte brutale : au moins 20 % des cases perdues en 50 décisions ou moins, comptée par tranche de 50 décisions commencée avec 500 000 cases ou plus.
+
+| bras | pertes brutales / tranches | taux |
+|---|---|---|
+| v5, D2 | 439 / 2 835 | 15,5 % |
+| v5, D2bis | 443 / 2 727 | 16,2 % |
+| v5, E4 (témoin) | 211 / 1 224 | 17,2 % |
+| `sam`, E4 (mêmes graines) | 174 / 1 697 | 10,3 % |
+| `sam_pression`, E6 | 354 / 3 114 | 11,4 % |
+| it4, D2 | 235 / 1 763 | 13,3 % |
+| it5, D2bis | 244 / 2 388 | 10,2 % |
+| OPEN, S1 | 79 / 690 | 11,4 % |
+
+- À taille et heure égales, it5 − v5 = −6,6 points [−9,2 ; −4,5] (graines de v5 groupées), `sam` − v5 = −6,4 [−9,2 ; −3,7] dans E4, it5 − `sam_pression` = −1,0 [−2,5 ; +0,5].
+- Lecture probable : it5 a copié la protection de son professeur, qui arrête les villes et pose des SAM quand il mène. Les nations tirent leurs MIRV sur celui qui a trop de villes (`PREREGISTRATION_E2.md` § 2). La cause de chaque perte n'est pas dans ces fichiers.
+- **Moins de pertes ne suffit pas à gagner.** Dans E2, `hold` descend à 50 / 503 (9,9 %, fichier des parties déclenchées) et son verdict de victoires est −1,9 point, non significatif. `sam_pression` a presque le même taux que `sam` et gagne 8 points de plus (E5) : la différence vient de l'attaque.
+
+**4. Une idée à ne pas coder.** « Après une grosse perte, les nations rechargent, donc c'est le moment de foncer. » Le répit existe à peu près 100 décisions (it4 et it5 : 0,64 fois le taux normal à taille égale [0,51 ; 0,79] ; v5 : 0,79 [0,69 ; 0,90]). Il ne se voit plus avec des pertes de 30 % (0,78 [0,41 ; 1,23] et 0,93 [0,71 ; 1,19]), et v5 est même plus touché entre 125 et 200 décisions. Trop fragile pour une règle.
+
+**5. BulletinDAgger (méthode inventée, hypothèse).** DAgger donne la même valeur à une décision partout. Ici, l'effort suit le bulletin.
+1. Après chaque élève, refaire le tableau du point 1 contre le professeur qui l'étiquette.
+2. Une étape où l'élève est en retard, intervalle sous zéro : poids en plus, proportionnel aux parties perdues là.
+3. Une étape sans retard visible : poids normal, jamais zéro, pour ne pas oublier. Pas de poids en plus.
+4. Une étape où le professeur lui-même est faible (ici les deux dernières, 67 et 66 %) : l'imiter mieux ne fera pas dépasser ce niveau. Il faut un autre professeur ou un autre but.
+
+Les parties restent jouées jusqu'au bout. Seul le poids à l'entraînement change. Différence avec ÉtalonDAgger : il trie décision par décision selon ce qui reste à apprendre des étiquettes. Ici on trie des moments de partie selon ce que l'élève en fait en jeu.
+
+**6. Premier test, gratuit, après le verdict S2.** Le bulletin d'it6, seul, sur ses 270 parties. Seuils proposés, à figer avant de le lire : part des parties qui arrivent à 250 000 cases (it4 56 %, it5 63 %, professeur 83 % ; incertitude ≈ ± 6 points).
+- **73 % ou plus :** la recette d'it6 a déjà comblé la moitié du trou. BulletinDAgger perd son intérêt.
+- **66 % ou moins :** huit fois plus de données n'ont presque rien changé là. Le retard ne vient sans doute pas du volume, et il faut changer les poids ou la case de départ.
+- **Entre les deux :** ne rien conclure.
+- **Abandon** si le retard d'it6 est passé après 250 000 cases.
+
+Ensuite seulement, deux petits entraînements à budget égal, avec et sans ces poids. `pretrain.py` ne sait pas pondérer selon le moment de la partie (STR-143), donc il faudra du code.
+
+**7. Ce qui plaide contre.**
+- L'élève choisit sa case de départ, et une bonne part du retard vient de là (STR-242). Pondérer les décisions suivantes ne corrige pas une mauvaise case. Il faut traiter l'apparition d'abord, ou à part.
+- E5 et E6 sont sur d'autres graines que D2bis : ce n'est pas apparié.
+- Les parties qui arrivent à 500 000 cases sont triées. it5 y arrive moins souvent, donc peut-être seulement avec les meilleures positions. Une partie de son égalité avec le professeur peut venir de ce tri.
+- Les bornes des étapes ont été choisies sur des données déjà lues.
+
+**Parenté :** Zuckerman, Felner et Kraus, « Mixing Search Strategies for Multi-Player Games » (IJCAI 2009, https://ijcai.org/proceedings/2009/0113.pdf) : leur joueur passe en mode défensif quand il mène nettement, parce que les autres vont le viser. Testé sur Hearts et Risk. Lu par extraits. C'est de la recherche dans un arbre, pas de l'imitation, et rien n'y prouve un gain ici.
+
+**Limites :** lecture de journaux publiés, une carte, une difficulté. Rien à changer dans C1 ni dans S2. Aucun gain promis.
