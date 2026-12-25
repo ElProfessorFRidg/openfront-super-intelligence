@@ -6177,3 +6177,61 @@ Différences : BerceauDAgger part des morts en parties entières, CadastreDAgger
 - Le point 3 compte plusieurs horizons, intervalles non corrigés.
 
 **Limites :** it3, it5 et it6, NorthAmerica Medium, une seule masse de terre. Exploratoire, après coup, sur des bruts déjà publiés. Aucun gain promis. Rien à changer dans S3 ni dans C1.
+
+## 2026-12-25 — STR-256 — Combien de l'issue est déjà joué ? Deux copies presque identiques de v5, séparées au même état, gagnent ensemble un peu plus souvent que le hasard : corrélation 0,19 vers la décision 400, 0,43 vers 800 ; les terres seules n'en expliquent que 0,03 à 0,04, et s'en servir comme note de victoire invente un effet dans E6 ; méthode inventée « SosieDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/e4/{ctrl,sam}.json`, `reports/e5/{ctrl,pression}.json`, `reports/e6/{complet,sans_rupture}.json`, `reports/s1/bruts/` (it5 et GUARD), `benchmarks/{d2_v5,d2bis_v5}_n1080.json` ; champs `tuiles_hist`, `win`, `survit`, `end`, `spawn`. **Apparentées :** STR-118 (corrélation nulle entre deux élèves, et « entre deux tirages de la même politique : non mesuré »), STR-210 (0,17 entre OPEN et v5 à 300), STR-249 (terres à la décision 100), STR-255 (« une partie est-elle surtout un tirage ? », laissé ouvert). **Ce qui est nouveau :** la mesure avec presque le même joueur, à plusieurs moments, et son usage comme plafond pour noter un état. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Les sosies existaient déjà.** Dans E4, E5 et E6, les deux bras sont le même script avec une seule règle en plus ou en moins. Même graine, même case : ils jouent exactement la même partie jusqu'au premier ordre différent. Je prends les paires qui se séparent (NorthAmerica, 1 825 paires) et la première valeur de `tuiles_hist` différente.
+
+| séparation vers la décision | paires | les deux gagnent | un seul | aucun | corrélation des victoires, IC95 | part expliquée par les terres seules |
+|---|---|---|---|---|---|---|
+| 300 à 500 | 727 | 164 | 289 | 274 | 0,19 [0,12 ; 0,26] | 0,03 |
+| 500 à 700 | 677 | 190 | 231 | 256 | 0,31 [0,24 ; 0,39] | 0,04 |
+| 700 à 900 | 274 | 107 | 79 | 88 | 0,43 [0,32 ; 0,53] | 0,03 |
+| 900 et plus | 146 | 68 | 45 | 33 | 0,36 [0,21 ; 0,50] | 0,01 |
+
+- Par expérience : E4 0,26, E5 0,23, E6 0,35. À 20 bots 0,28, à 100 bots 0,31. Le résultat ne vient pas d'un seul fichier.
+- Dernière colonne : table refaite sur ces mêmes paires, notée hors échantillon (10 plis).
+- **Côté élève, plus tôt :** it5 et GUARD (it5 plus un garde-fou) se séparent presque toujours avant 300. 255 paires avant 300 sur 267 séparées. Corrélation sur les 267 : 0,03 [−0,10 ; 0,15] en victoires, −0,01 en survie. GUARD rend la main à v5, ce n'est donc pas un sosie aussi propre.
+
+**2. Ce que ça dit.**
+- **STR-255 a une réponse partielle.** Avec presque le même joueur, l'issue reste surtout indécise longtemps. L'absence de lien entre joueurs n'exige donc pas que « la bonne case dépende du joueur ».
+- **La corrélation est un repère de plafond.** Si les deux copies jouaient pareil et tiraient leurs suites séparément, elle vaudrait la part de variance qu'un devin parfait de l'état peut expliquer. Vers 400, une note d'état parfaite aurait donc un R² d'environ 0,2 sur « gagne ou perd ». Un modèle qui annonce 0,6 à ce moment a sans doute une fuite.
+- **La taille n'est pas l'état.** À ce stade, les terres captent environ un sixième de ce plafond vers 400, moins d'un dixième vers 800. Le reste est ailleurs : troupes, or, rivaux, alliances, bombes. Je ne sais pas lequel.
+- Ne pas étiqueter une décision avec l'issue d'UNE fourche : deux copies presque identiques donnent des résultats opposés dans 644 paires sur 1 824.
+
+**3. Le piège, vérifié.** J'ai remplacé la victoire par « chance de gagner d'après les terres » (table tirée de 2 160 parties de v5, D2 et D2bis), lue peu après la séparation. Toutes les graines comptent, en points, z entre parenthèses :
+
+| expérience | vraies victoires | terres à +100 décisions | à +200 | à +400 | à +600 |
+|---|---|---|---|---|---|
+| E5 (vrai effet publié) | **+8,0** (5,1) | +3,1 (5,4) | +2,5 (3,1) | +3,7 (3,4) | +5,0 (3,8) |
+| E4, NorthAmerica | +3,0 (1,4) | +0,4 (0,7) | +1,3 (1,4) | +4,0 (3,1) | +6,1 (3,8) |
+| E6 | **0,0** (0,0) | **−1,6 (−2,9)** | −1,1 (−1,4) | +0,9 (0,9) | +2,1 (1,8) |
+
+Le bruit baisse bien (erreur type 0,6 au lieu de 1,4 dans E6 à +100). Mais la réponse devient fausse : un effet « net » là où les victoires sont à égalité, puis un signe qui s'inverse. Rompre une alliance rapporte des terres tout de suite, pas des victoires. Avec 12 lectures, le −2,9 est juste à la limite après correction ; je m'appuie surtout sur le changement de signe et sur E4, où les terres annoncent le double.
+
+**Conséquence pour S3 :** les terres à la décision 100 restent bonnes pour dire OÙ naît le retard d'ouverture (STR-249). Elles ne doivent pas servir à annoncer un gain de victoires.
+
+**4. SosieDAgger (méthode inventée, hypothèse).** Apprendre à noter un état, mais n'avoir le droit de s'en servir qu'après un examen que nos vieilles parties savent déjà faire passer.
+1. Un petit modèle prédit la victoire depuis toute l'observation (rivaux, troupes, or, alliances), sur les parties de collecte it6 jouées par `sam_pression` ou v5. Une seule ligne par partie et par tranche de 100 décisions, découpage par graine.
+2. **Examen A, le plafond :** sur les sosies, R² hors échantillon comparé à la corrélation du tableau 1.
+3. **Examen B, le piège :** refaire le tableau 3 avec cette note. Elle doit voir E5 et rester à zéro sur E6.
+4. Seulement s'il réussit les deux : repérer les décisions de l'élève où la note chute, et demander l'étiquette du professeur en priorité là. La note choisit QUOI étiqueter, jamais la réponse.
+
+Différences : ForkDAgger note une décision en rejouant des suites, RewindDAgger remonte depuis la mort, STR-249 utilise les terres. Ici la note est apprise, et elle a un plafond et un faux effet connus d'avance.
+
+**Premier test, sans entraîner l'élève ni jouer une partie d'éval.** Il faut l'observation complète à la séparation, que ces fichiers ne contiennent pas : rejouer 200 graines d'E5 ou E6 jusqu'à la séparation seulement, avec leur version de code.
+- Contrôle : `tuiles_hist` identique à celui publié jusque-là, 200 sur 200.
+- **Abandon** si le R² reste sous 0,10 pour les séparations entre 500 et 900 (plafond 0,31 à 0,43, terres 0,03 à 0,04). Abandon aussi si E6 donne |z| > 2 : dans ce cas la note se trompe comme les terres.
+
+**Parenté :** Cloud et Laber, « Variance decompositions for extensive-form games » (2020, https://arxiv.org/abs/2009.04834) découpent la variance du résultat entre hasard et joueurs, au poker. Tripuraneni et al., « Choosing a Proxy Metric from Past Experiments » (https://arxiv.org/abs/2309.07893) jugent une mesure rapide sur d'anciennes expériences dont on connaît l'effet final : c'est l'esprit de l'examen B, avec 307 tests là-bas et trois ici. Lus par résumé automatique, le second en partie.
+
+**Ce qui plaide contre :**
+- Les bras ne sont pas de vrais sosies : une règle change, et dans E5 elle aide. Ça baisse un peu la corrélation. À l'inverse, deux parties peu différentes peuvent rester proches un moment, ce qui la monte. Le plafond est un repère, pas une borne prouvée.
+- Les paires se séparent quand la règle se déclenche, donc dans des états particuliers (bombes et SAM en jeu). Rien ne dit que 0,19 vaut pour tous les états vers 400.
+- La séparation est vue par pas de 25 décisions, et seulement si elle change les terres.
+- La survie n'est pas mesurable ici : trop peu de morts après la séparation (97 sur 3 650 parties).
+- v5 et ses variantes, pas l'élève. Un vrai test pour it6 demande de rejouer la même graine avec d'autres tirages.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots. Exploratoire, après coup, sur des bruts déjà publiés. Aucune partie coupée par l'horizon dans E4, E5 et E6 (0 sur 6 480). Aucun gain promis. Rien à changer dans C1 ni dans S3.
