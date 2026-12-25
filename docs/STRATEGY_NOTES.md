@@ -6106,3 +6106,74 @@ Si ce n'est pas gelé avant l'ouverture de C1, revenir à STR-253 : on ne pourra
 - Une panne ou une mise à jour du MSI entre les deux bras casserait l'égalité. D'où les points 5.5 et 5.6.
 
 **Limites :** simulation, pas résultat. Graines de v5 répétées 72 fois dans C1 (STR-195), non prises en compte ici. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-255 — « La bonne case de CETTE partie » n'existe pas dans nos données : à graine et case égales, la survie d'un joueur ne dit rien de celle d'un autre (it3 / v5 et it5 / it6, 1 138 couples) ; une étiquette de départ doit donc être une moyenne par lieu, pas l'issue d'une fourche ; et choisir la case avec une carte n'a pas fait mieux, de façon visible, que tirer au sort comme v5 ; méthode inventée « ArpenteurDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/e1e3_{A0,A1,B3,B0,B1,B2}_{NA1,NA2}.json`, `reports/s2/bruts/` (A = it5, IT6), `data/sv5_pilot/manifest.jsonl` ; champs `spawn`, `tuiles_hist`, `survit`, `win`. **Apparentées :** STR-164 (tirer la case au sort), STR-165 (jumeaux), STR-179 (l'appariement par graine n'apporte rien), STR-219 (carte des morts), STR-233 (CadastreDAgger), STR-249 (terres à la décision 100). **Ce qui est nouveau :** le croisement des trois cases avec les deux joueurs, qui dit quelle étiquette de départ a un sens. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Le plan croisé existait déjà.** E1/E3 a joué 300 graines avec trois cases (celle d'it3, une tirée au sort, celle de v5) et, sur chacune, it3 puis v5. Cases identiques entre les deux joueurs : 300 sur 300, trois fois.
+
+**2. La survie ne se transmet pas.** Même graine, même case, deux joueurs :
+
+| couple | graines | les deux survivent | premier seul | second seul | aucun | corrélation, IC95 |
+|---|---|---|---|---|---|---|
+| it3 / v5, case d'it3 | 300 | 156 | 44 | 80 | 20 | −0,02 [−0,14 ; 0,09] |
+| it3 / v5, case tirée | 300 | 192 | 31 | 69 | 8 | −0,05 [−0,14 ; 0,07] |
+| it3 / v5, case de v5 | 300 | 196 | 35 | 56 | 13 | 0,04 [−0,07 ; 0,16] |
+| it5 / it6, même case (S2) | 238 | 104 | 63 | 49 | 22 | −0,06 [−0,19 ; 0,06] |
+
+Pour les victoires, pareil : de −0,05 à 0,07. Et quand les deux joueurs changent de sort entre deux cases de la même graine, ils préfèrent la même case 55 fois sur 107. C'est pile ou face.
+
+**3. Les terres se transmettent, mais peu de temps.** « Quelle case de cette graine est la meilleure ? » Part de bonnes réponses, 50 % = hasard :
+
+| mesure qui sert d'étiquette | it3 survit | IC95 | terres d'it3 à 300 |
+|---|---|---|---|
+| terres d'it3 à la décision 100 | 68 % | [63 ; 74] | 77 % |
+| terres de v5 à la décision 50 | 59 % | [53 ; 66] | 69 % |
+| terres de v5 à la décision 100 | 62 % | [56 ; 68] | 69 % |
+| terres de v5 à la décision 200 | 61 % | [55 ; 67] | 65 % |
+| terres de v5 à la décision 300 | 59 % | [53 ; 65] | 61 % |
+
+- L'étiquette jouée par l'élève bat celle de v5 de 6 points à la décision 100 [1,5 ; 10,5].
+- Jouer v5 plus de 100 décisions n'ajoute rien pour l'élève. Au-delà, on mesure la partie de v5, plus la case.
+- Couper plus court est risqué hors NorthAmerica : dans le pilote sv5 (400 parties, 12 cartes, v5), les terres à 20 décisions ne classent les cases comme celles à 100 que 58 fois sur 100. À 60 décisions : 79.
+
+**4. En moyenne par lieu, tout le monde dit à peu près la même chose.** Carte lissée (noyau gaussien de 100 cases, graines testées toujours hors de la carte, 20 découpages), puis choix de la meilleure des trois cases pour it3. Survies sur 300 :
+
+| choix | survies d'it3 | écart avec la case de v5, en points |
+|---|---|---|
+| sa case à lui (argmax) | 200 | |
+| case tirée au sort | 223 | |
+| case de v5 | 231 | |
+| carte des terres de v5 à 50 / 100 décisions | 234 / 237 | +1,1 / +1,9 [−2,9 ; 7,0] |
+| carte des terres d'it3 à 100 | 235 | +1,4 [−3,5 ; 6,6] |
+| carte des survies d'it3 | 237 | +2,0 [−2,7 ; 6,9] |
+
+Donc le joueur qui mesure compte peu dès qu'on fait la moyenne. Et l'essentiel du gain vient de ne plus prendre l'argmax : les cartes ne font pas visiblement mieux que la case de v5, qui est elle-même un tirage parmi les ex æquo.
+
+**5. Ce que ça change.**
+- **Si S3 dit APPARITION :** premier essai, le tirage au sort (`spawndec:tie_uniform`, STR-164). Ni v5, ni carte, ni entraînement. La carte de STR-219 devient un troisième bras, pas le premier.
+- **CadastreDAgger (STR-233), point 2 :** ne pas étiqueter une partie avec l'issue de sa propre fourche. Faire la moyenne par masse de terre ou par voisinage, sur beaucoup de graines. Son constat sur la terre du nord-est n'est pas touché : c'est déjà une moyenne, et ici les trois cases sont toujours sur la même masse.
+- **Lecture annexe de S3 (STR-249) :** les terres à 100 disent bien d'où vient le retard d'ouverture. Elles prédisent la survie seulement un peu (62 à 68 %, pas 90). À ne pas présenter comme un gain de survie.
+
+**6. ArpenteurDAgger (méthode inventée, hypothèse).** On mesure le terrain, pas la partie.
+1. Une fourche courte par graine : une case tirée au sort, un seul joueur, 100 décisions. Beaucoup de graines, peu de cases par graine.
+2. La note d'une case est la moyenne lissée des terres autour d'elle, tous joueurs confondus, avec rappel vers la moyenne.
+3. L'élève apprend une cible douce sur les candidats. En jeu, il tire selon cette cible au lieu de prendre l'argmax.
+4. Aucune étiquette de victoire ou de mort par partie dans cette tête.
+
+Différences : BerceauDAgger part des morts en parties entières, CadastreDAgger compare plusieurs terres dans la même graine. Ici, une mesure courte et une moyenne.
+
+**Premier test, gratuit, après le verdict S3.** Carte faite avec D2, D2bis et E1/E3 seulement, figée avant. Sur les 270 graines de S3, prédire laquelle des cases de K0 et K1 donne le plus de terres à la décision 100, puis laquelle survit.
+- **Prévisions écrites maintenant :** corrélation de survie entre K0 et K1 sous 0,15 en valeur absolue. La carte trouve la bonne case pour les terres au moins 60 fois sur 100.
+- **Abandon** si elle fait moins de 60 sur les terres, ou si un bras « carte » ne bat pas un bras « tirage au sort » d'au moins 5 points de survie dans un criblage séparé.
+
+**Parenté :** Poiani et al., « Optimal Multi-Fidelity Best-Arm Identification » (https://arxiv.org/abs/2406.03033) : quand une mesure courte coûte moins mais se trompe un peu, combien en acheter de chaque sorte. Lu en partie, par résumé automatique. Des bandits simulés, pas un jeu : l'erreur maximale y est connue d'avance, pas ici.
+
+**Ce qui plaide contre :**
+- « Rien ne se transmet » peut vouloir dire deux choses : la bonne case dépend du joueur, ou une partie est surtout un tirage. Ces données ne séparent pas les deux. Il faudrait rejouer le MÊME élève, même graine, même case, avec d'autres tirages : 60 parties d'it6 suffiraient pour voir une corrélation forte, pas une faible.
+- Une corrélation de 0,1 reste possible dans presque toutes les lignes.
+- Choisir parmi trois cases n'est pas choisir parmi 64. STR-219 estimait un gain plus grand avec 64, sans l'avoir joué.
+- Le point 3 compte plusieurs horizons, intervalles non corrigés.
+
+**Limites :** it3, it5 et it6, NorthAmerica Medium, une seule masse de terre. Exploratoire, après coup, sur des bruts déjà publiés. Aucun gain promis. Rien à changer dans S3 ni dans C1.
