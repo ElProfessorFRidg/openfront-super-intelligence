@@ -5518,3 +5518,53 @@ Une confirmation de 1 080 paires coûte ≈ 48 h sur le cloud seul (144 tâches,
 **Parenté :** un article de BMC Medical Research Methodology étudie le même enchaînement tri puis confirmation dans les essais cliniques : l'effet vu au tri est surestimé quand seul un bon résultat ouvre la suite, d'où des confirmations trop petites (« Optimal designs for phase II/III drug development programs including methods for discounting of phase II results », 2020, https://pmc.ncbi.nlm.nih.gov/articles/PMC7547445). Lu par extraits. Ils ont un seul critère, pas une règle double, et ce n'est pas un jeu.
 
 **Limites :** calcul seulement. Rien ici ne dit qu'it6 ou OPEN6 est bon ou mauvais. Aucun gain promis.
+
+## 2026-12-25 — STR-244 — Une alarme de danger réglée sur ses ratés : sous ≈ 52 000 cases, elle voit 4 morts observables sur 5 au moins 100 décisions avant, et le réglage tient sur des graines neuves ; mais elle sonne aussi dans 1 partie survivante sur 3 et couvre déjà ≈ 30 % des décisions d'it5 ; méthode inventée « VigieDAgger », et le témoin que tout détecteur doit battre à ce réglage
+
+**Références :** main-vl3jm6 `d5d05593` : `benchmarks/d2bis_{it5,v5}_n1080.json`, `reports/s1/bruts/` (bras A et OPEN), champs `tuiles_hist` (une valeur toutes les 25 décisions), `steps`, `end`, `survit`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-227 (AUC de la taille), STR-228 (zone sous 40 000 cases après 500), STR-160 (ThreatDAgger), STR-196 (Aiguillage), STR-239 (la chute commence avant le coup de grâce). **Ce qui est nouveau :** un seuil choisi pour un taux de ratés fixé d'avance, son contrôle sur un autre bloc de graines, et le prix en fausses alertes. STR-227 donnait un classement (AUC), pas une règle utilisable. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**1. Le calcul.** Une mort est « observable » si la partie dure plus de 425 décisions : il faut un relevé après 300 et 100 décisions d'avance. Ça écarte 96 des 357 morts d'it5 dans D2bis et 28 des 93 dans S1. L'alarme sonne au premier relevé, dès la décision 325, où l'empire est sous le seuil. Le seuil est réglé sur it5 dans D2bis pour voir 80 % des morts observables au moins 100 décisions avant. Puis il est appliqué tel quel à S1, graines neuves. Deux versions : un seuil fixe en cases (51 752), ou le rang de l'empire parmi les parties de v5 au même moment (sous 8,5 %, soit 40 000 cases à 325, 60 000 à 500, 54 000 à 800).
+
+| | morts vues ≥ 100 avant | parties survivantes où elle sonne | victoires où elle sonne |
+|---|---|---|---|
+| seuil fixe, D2bis it5 (réglage) | 210 / 261 | 222 / 722 | 53 / 339 |
+| seuil fixe, S1 it5 | 53 / 65 | 65 / 176 | 14 / 76 |
+| seuil fixe, S1 OPEN | 35 / 47 | 49 / 216 | 4 / 104 |
+| rang, D2bis it5 (réglage) | 210 / 261 | 230 / 722 | 41 / 339 |
+| rang, S1 it5 | 52 / 65 | 63 / 176 | 8 / 76 |
+| rang, S1 OPEN | 37 / 47 | 55 / 216 | 4 / 104 |
+
+- Le réglage tient : 80 % visés, 80 à 82 % obtenus sur it5 dans S1 (Wilson à 80 % : 69 à 88), 74 à 79 % sur OPEN.
+- Le rang ne fait pas clairement mieux que le nombre de cases. Garder le plus simple.
+- Entre l'alarme (rang) et la mort : 192 décisions en médiane pour it5 dans D2bis, 229 dans S1.
+- Viser 95 % ne marche pas : l'alarme (rang) sonne alors dans 56 % des parties survivantes et 33 % des victoires.
+
+**2. Ce que ça change pour les méthodes déjà proposées.**
+- **Repondérer les moments dangereux rapporte moins qu'il n'y paraît.** Après l'alarme (rang), on a déjà 30 % des décisions d'it5 jouées après 300 dans D2bis, 33 % dans S1. Ce n'est pas un moment rare qu'on aurait oublié de montrer. Un poids de 3 ne ferait passer cette part que de 30 à 56 %.
+- **Témoin pour tout détecteur** (Duo, Threat, tête de valeur) : à 80 % de morts vues 100 décisions avant, sonner dans nettement moins de 31 % des parties survivantes. Une AUC seule ne dit pas ça.
+- **Avec OPEN, l'alarme gêne peu les victoires** : 4 sur 104. Changer de but après l'alarme (HivernageDAgger, STR-228) y risquerait donc au plus ≈ 1,5 point de victoires sur 270 parties, sur ce petit échantillon.
+
+**3. VigieDAgger (méthode inventée, hypothèse).** Les variantes de DAgger à seuil fixent un écart avec le professeur. Ici on fixe un taux de morts ratées, et on refait le réglage à chaque nouvel élève.
+1. L'élève joue seul. À l'alarme, une pièce tirée une seule fois décide pour toute la suite : l'élève continue, ou le professeur joue jusqu'au bout.
+2. Ces deux moitiés donnent, au même type de moment, ce que le professeur sauve vraiment. C'est mesuré par tirage au sort, pas supposé.
+3. On n'imite le professeur après l'alarme que dans les tranches de taille où il sauve plus que l'élève. Ailleurs, l'étiquette n'apprend pas à survivre : il faut un autre but, pas ce professeur.
+
+Différence avec Aiguillage : là-bas la bascule est à la décision 300 pour tout le monde. Avec PassationDAgger : là-bas le moment ne dépend pas du danger.
+
+**4. Premier test, gratuit, après le verdict S2.** Appliquer le seuil fixe de 51 752 cases, sans le retoucher, aux bras IT6 et OPEN6 de S2.
+- **Continuer** si l'alarme voit au moins 70 % des morts observables d'IT6 et sonne dans moins de 40 % de ses parties survivantes.
+- **Abandon du seuil fixe** si elle en voit moins de 60 %, ou sonne dans plus de 50 % : il faudrait la régler à chaque élève, donc payer des parties pour ça.
+- **Entre les deux, ou moins de 30 morts observables :** ne rien conclure.
+- Ensuite seulement, le tirage au sort de l'étape 1 sur 120 parties neuves entières, horizon ≥ 6 000. C'est un tri, pas une preuve.
+
+Seuils proposés, à figer avant de lire S2.
+
+**5. Ce qui plaide contre.**
+- Voir venir une mort ne dit pas qu'on peut l'éviter. STR-228 montre que v5 meurt aussi dans cette zone (116 sur 207), et GUARD, qui rendait la main sur danger, a échoué dans S1. Le tirage au sort peut très bien répondre « le professeur ne sauve personne ».
+- 96 morts sur 357 arrivent trop tôt pour cette alarme. Elles relèvent de la case de départ (STR-242).
+- Le taux de 80 % suppose que le nouvel élève ressemble à l'ancien. Dès qu'on agit sur l'alarme, les parties changent et la garantie tombe.
+- La densité compte peut-être : dans S1, version rang, 23 morts vues sur 33 à 20 bots et 29 sur 32 à 100 bots. D2bis ne montre pas cet écart (96 sur 116 et 114 sur 145).
+
+**Parenté :** Zhao et al., « Conformalized Interactive Imitation Learning » (ConformalDAgger, ICLR 2025, https://arxiv.org/abs/2410.08852v2) règle aussi le seuil d'appel à l'expert sur un taux d'erreur, mais sur l'écart avec les actions de l'expert, pas sur les morts ratées. Lu par résumé. Un bras robotisé, pas un jeu, et des garanties seulement à long terme.
+
+**Limites :** une carte, une difficulté. La version rang utilise v5 de D2bis comme repère. Rien à changer dans C1 ni dans S2. Aucun gain promis.
