@@ -5922,3 +5922,53 @@ Différence avec TrêveDAgger : là, le déclencheur est l'échéance d'une alli
 **Complément à STR-168 (TrêveDAgger).** La documentation non officielle du jeu dit que les DEUX joueurs doivent demander la prolongation, sinon l'alliance expire (https://www.mintlify.com/openfrontio/OpenFrontIO/systems/alliances, lu par résumé automatique). Si c'est vrai dans notre version, prolonger ne marche que si les nations demandent aussi. À lire d'abord dans `AllianceExtensionExecution.ts` et dans le code des nations, avant les 6 graines proposées là-bas.
 
 **Limites :** 12 cartes sans NorthAmerica, 8 ou 12 bots, professeur v2 en mode « all » et non v5. Un « non » veut dire « pas allié 12 décisions plus tard ». Petits effectifs en Medium après un refus (50). Seuil de 1,5 repris de STR-250, choisi sur ces mêmes données. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-252 — À quoi ont servi 8 fois plus de données : une fois gros, it6 dépense presque comme son professeur, défaut compris ; villes à 0,98 fois le professeur, bombes A à 0,73 fois et ≈ 1,45 fois celles d'it5 ; méthode inventée « JaugeDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/s2/bruts/` (verdict publié, bras A = it5, B = v5, IT6), `reports/e6/complet.json` (`sam_pression` complet, 1 080 parties), `benchmarks/d2_it4_n1080.json`, `d2bis_{it5,v5}_n1080.json`, champs `ledger`, `tuiles_hist`, `steps`, `end` ; `ofsi/rl2/teacher_v2.py` l. 106-109. **Apparentées :** STR-172 (bombes répétées du professeur), STR-189 (le ralentissement des villes copié), STR-197 (it6 surtout élève de `sam_pression`), STR-231 (trier par ce qui reste à apprendre), STR-246 (une fois gros, it5 vaut son professeur). **Ce qui est nouveau :** le comportement en jeu d'it4, it5 et it6 comparé au professeur, à taille d'empire égale. STR-197 le prévoyait depuis les données, ici c'est mesuré en partie. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Les grands empires (pic d'au moins 500 000 cases, NorthAmerica Medium).** Ordres choisis pour 100 décisions.
+
+| joueur | parties | villes | améliorations | usines | SAM | bombes A |
+|---|---|---|---|---|---|---|
+| it4 (D2) | 383 | 10,0 | 1,4 | 1,8 | 2,3 | 0,9 |
+| it5 (D2bis) | 475 | 8,0 | 0,8 | 1,0 | 3,2 | 2,9 |
+| it5 (S2) | 123 | 8,4 | 1,0 | 1,1 | 2,8 | 2,6 |
+| **it6 (S2)** | 114 | **6,6** | 0,5 | 0,7 | 3,0 | **4,4** |
+| **professeur `sam_pression` (E6)** | 602 | **6,9** | 1,3 | 0,6 | 2,6 | **5,6** |
+| v5 (D2bis) | 556 | 18,8 | 3,8 | 1,6 | 0 | 0,8 |
+
+À chaque génération, villes, usines et bombes se rapprochent du professeur et s'éloignent de v5. Pas les améliorations : it6 en fait moins que lui. Avec les ordres acceptés, ramenés aux terres tenues (IC95 par bootstrap sur les parties) :
+- villes, it6 / professeur : 0,98 [0,87 ; 1,10]. Écart plus visible.
+- bombes, it6 / professeur : 0,73 [0,67 ; 0,80]. Encore en dessous.
+- bombes, it6 / it5 dans S2 : 1,45 [1,30 ; 1,63]. Villes : 0,76 [0,65 ; 0,90].
+
+**2. Est-ce que copier mieux a fait gagner plus, une fois gros ?** Pas de façon visible. Victoires parmi ces parties : it6 79 / 114, it5 74 / 123 (S2) et 326 / 475 (D2bis), professeur 399 / 602. Le groupe est trié sur la taille atteinte, donc c'est une description, pas un effet.
+
+**3. Ce qui inquiète pour it7.** Ce qui progresse le plus, c'est la bombe A. Chez le professeur, la moitié des tirs retombe au moins pour la 6e fois sur le même point, interceptés à 98 % (STR-172). it6 fait accepter 4 136 bombes dans ses 114 grandes parties, soit ≈ 36 par partie et ≈ 27 M d'or à 750 000 pièce. Je ne sais pas combien sont répétées : ces bruts ne donnent pas les points visés. Avec le même professeur, plus de données devraient surtout finir de copier cette habitude.
+
+**4. Ce que la jauge NE voit pas.** Sous 75 000 cases, les cadences d'it6 ressemblent aussi à celles du professeur (villes 2,4 contre 2,3, attaques de joueurs 5,8 contre 6,2). Pourtant 61 parties d'it6 sur 270 restent dans cette classe, contre 77 sur 1 080 pour le professeur. À la décision 100, it6 a 13 584 cases en médiane, le professeur 23 801. Il ne donne donc pas des ordres visiblement plus rares ou plus fréquents : il part de plus bas, ou il choisit mal les cibles et le moment. C'est cohérent avec la piste de la case de départ (STR-242, STR-249), sans la prouver.
+
+**JaugeDAgger (méthode inventée, hypothèse).** Une jauge par type d'ordre et par classe de taille : cadence de l'élève divisée par celle du professeur, avec son intervalle.
+1. Jauge dans [0,85 ; 1,15] avec un intervalle étroit : cette classe ne reçoit plus de nouvelles étiquettes pour ce type d'ordre, on garde un échantillon de rappel contre l'oubli.
+2. Jauge loin de 1 : le budget de collecte va là.
+3. Jauge qui converge vers une habitude jugée mauvaise du professeur : on corrige le professeur AVANT de collecter. Ici, un plafond de tirs par point (bras C de STR-172).
+
+Différence avec ÉtalonDAgger : lui trie des décisions avec deux réseaux. Ici, on lit des parties déjà jouées, sans réseau, et on peut décider d'arrêter une collecte.
+
+**Premier test, sans partie ni entraînement.** Avec `it6` et `it5` sur les parties de validation communes de STR-225, comparer l'accord avec le professeur par classe de taille et type d'ordre.
+- Prévision : au-dessus de 500 000 cases, it6 gagne sur it5 surtout sur les bombes et les villes.
+- **Abandon** si l'accord progresse autant dans les classes où la jauge est déjà à 1 qu'ailleurs : la cadence ne dirait alors rien de ce qui reste à apprendre.
+
+**À décider avant it7, dans cet ordre :** (a) lire S3 ; (b) jouer les bras A, B et C de STR-172 sur le professeur seul ; (c) seulement ensuite étiqueter de nouvelles grandes parties. La collecte en cours continue avec l'ancien professeur : ses grandes parties sont celles qui apportent sans doute le moins. Rien à arrêter en urgence.
+
+**Ce qui plaide contre :**
+- Même cadence ne veut pas dire mêmes choix. Un élève peut poser autant de villes au mauvais endroit.
+- Les bombes servent peut-être : STR-172 note que les premiers tirs passent. it6 qui bombarde plus gagne au moins aussi souvent une fois gros.
+- E6 et S2 n'ont pas les mêmes graines. it5 mesuré deux fois donne un repère : 2,6 et 2,9 bombes, 8,4 et 8,0 villes. L'écart entre it5 et it6 est plus grand que ça.
+- La classe de taille est connue à la fin de la partie seulement, et une grande partie contient aussi son début.
+- it6 diffère d'it5 par la quantité ET par le mélange des données (STR-197). « Plus de données » et « moins de v5 » ne sont pas séparés ici.
+
+**Parenté :** Brown, Goo, Nagarajan et Niekum, « Extrapolating Beyond Suboptimal Demonstrations via Inverse Reinforcement Learning from Observations » (T-REX, 2019, https://arxiv.org/abs/1904.06387) : apprendre une récompense à partir de démonstrations classées pour dépasser un démonstrateur imparfait. Résumé lu, pas l'article entier. Ce sont des robots simulés et Atari, à un seul joueur.
+
+**Limites :** NorthAmerica Medium seulement. 114 grandes parties pour it6. Plusieurs types d'ordres regardés, intervalles non corrigés. Aucune partie coupée par l'horizon dans ces fichiers. Aucun gain promis. Rien à changer dans C1 ni dans S3.
