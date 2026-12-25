@@ -5688,3 +5688,49 @@ Ensuite seulement, deux petits entraînements à budget égal, avec et sans ces 
 **Parenté :** Zuckerman, Felner et Kraus, « Mixing Search Strategies for Multi-Player Games » (IJCAI 2009, https://ijcai.org/proceedings/2009/0113.pdf) : leur joueur passe en mode défensif quand il mène nettement, parce que les autres vont le viser. Testé sur Hearts et Risk. Lu par extraits. C'est de la recherche dans un arbre, pas de l'imitation, et rien n'y prouve un gain ici.
 
 **Limites :** lecture de journaux publiés, une carte, une difficulté. Rien à changer dans C1 ni dans S2. Aucun gain promis.
+
+## 2026-12-25 — STR-247 — Donner le trop-plein : dans les 520 points où l'agent est plein et sans menace avant la décision 300, un don de troupes à un allié est possible 520 fois sur 520, et il n'est jamais fait ; c'est une sortie que STR-215 n'avait pas regardée ; méthode inventée « MécèneDAgger », premier test sur deux règles du moteur
+
+**Références :** main-vl3jm6 `d5d05593` : `reports/diag_northamerica/replay/suivi_*.json` (`troupes`, `max_troupes`, `inc_n`, `allies_n`, un point toutes les 5 décisions) et `trace_*.jsonl` (`types_disponibles`, `actions`), 24 rejeux it3 / v5, 6 graines ; `ofsi/rl2/space.py` (ordre de `TYPES`, l. 197 masque de `DONATE_TROOPS`) ; `docs/MECHANICS_MATRIX.md` (formule de repousse, ligne « Don de troupes ») ; `docs/JOURNAL.md` l. 163 (délai entre dons : 10 s) et tableau des profils v4 du 30/11. **Apparentées :** STR-215 (même réservoir plein, sortie par le bateau), STR-201 (cage d'alliances), STR-168 (alliances qui expirent), STR-191. Rejeux déjà publiés, analyse exploratoire. **Aucune issue de C1 ni de S2 lue, aucune partie jouée.**
+
+**Mesure.** Même définition que STR-215 : plus de 80 % du maximum, aucune attaque entrante, avant la décision 300. Je retrouve ses 520 points (sur 1 438 relevés ; 57 à 128 par graine).
+
+| dans ces 520 points | nombre |
+|---|---|
+| attaque d'un joueur possible | 22 |
+| bateau possible | 129 |
+| don de troupes possible | 520 |
+| dons d'or ou de troupes faits, sur les 24 traces | 0 |
+
+- Ce qui dépasse 60 % du maximum vaut 330 652 troupes en médiane (quartiles 190 759 et 713 865), soit 37 % du stock.
+- Ce surplus repousse en ≈ 19 décisions en médiane (quartiles 14 et 23), calculé avec la formule du moteur, à maximum constant.
+
+Donc, à ce moment, donner coûte peu. Ça ne dit pas que donner sert à quelque chose.
+
+**Déjà connu :** les dons n'ont jamais été démontrés par v5 (0 sur sel74). Le profil v4 `diplomat` (prolonger, rejeter, cibler, donner) a fait 12 survies contre 14 sur 18, mais avec 261 `ALLY_REJECT` et sept effets mélangés. Le don seul, pris dans le trop-plein, n'a pas été testé.
+
+**MécèneDAgger (méthode inventée, hypothèse).** On crée une étiquette que le professeur ne donne jamais, seulement quand elle ne coûte presque rien.
+1. *Quand :* stock > 80 %, aucune attaque entrante, aucun voisin attaquable, aucun bateau utile à envoyer.
+2. *Combien :* ce qui dépasse 60 % du maximum, jamais plus.
+3. *À qui :* l'allié frontalier le plus faible qui touche une nation plus forte que moi. Il devient un tampon. Jamais au meneur ni au second.
+4. *Poids :* la repousse perdue à cet instant, comme dans TropPleinDAgger.
+
+Différence avec TropPleinDAgger : là-bas le surplus part conquérir par la mer, et la mer est fermée dans 391 points sur 520. Ici il reste une sortie dans ces points-là.
+
+**Premier test, sans partie : lire deux règles du moteur vendorisé** (`DonateTroopExecution.ts` et l'acceptation des alliances par les nations).
+- Le destinataire est-il plafonné à son propre maximum ? S'il est plein lui aussi, le don est perdu.
+- Le don améliore-t-il la relation, et la relation compte-t-elle pour prolonger l'alliance ?
+
+**Abandon** si le don est plafonné et que les alliés frontaliers sont pleins dans plus de la moitié des points, ou si le don ne change rien à la relation ET que l'allié ne sert pas de tampon au test suivant.
+
+**Second test :** 30 états pleins et enfermés, rejoués depuis le même instantané, don contre rien, 200 décisions. Mesurer d'abord la survie du destinataire, puis la mienne, et ma part de terres. **Abandon** si le destinataire ne vit pas plus longtemps dans au moins 20 états sur 30, ou si je perds 5 % de cases ou plus en médiane.
+
+**Ce qui plaide contre :**
+- La partie se gagne à la part de terres. Un allié renforcé prend des terres que je n'aurai pas, et je ne peux pas l'attaquer. Ça peut acheter de la survie et coûter des victoires.
+- Un stock plein dissuade peut-être les nations. Le plancher à 60 % limite ce risque, sans l'annuler.
+- Les alliances tombent vers la décision 150 (STR-168). Je peux armer mon prochain attaquant.
+- Le réseau voit `canDonateTroops` et `border`, mais pas qui touche qui. Le choix du tampon demanderait une entrée de plus, ou se réduirait à « l'allié frontalier le plus faible ».
+
+**Parenté :** Wang et al., « Emergent Prosociality in Multi-Agent Games Through Gifting » (https://arxiv.org/abs/2105.06593). Des agents y donnent une part de leur récompense à d'autres, dans des jeux de coordination. Ici on donne une ressource du jeu, à des nations scriptées qui n'apprennent pas : la parenté est lointaine et ne prouve rien.
+
+**Limites :** 6 graines choisies pour un diagnostic, it3 et non it5 ou it6. Les points d'une même partie se suivent, ce ne sont pas 520 cas indépendants. « Possible » veut dire que le masque l'autorise vers au moins un allié, pas que cet allié est frontalier ou utile : les rejeux ne le disent pas. Seuils proposés, pas réglés. Aucun lien mesuré avec les victoires ni la survie. Aucun gain promis. Rien à changer dans C1 ni dans S2.
