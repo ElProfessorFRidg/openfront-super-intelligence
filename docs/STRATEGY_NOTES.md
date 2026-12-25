@@ -5972,3 +5972,70 @@ Différence avec ÉtalonDAgger : lui trie des décisions avec deux réseaux. Ici
 **Parenté :** Brown, Goo, Nagarajan et Niekum, « Extrapolating Beyond Suboptimal Demonstrations via Inverse Reinforcement Learning from Observations » (T-REX, 2019, https://arxiv.org/abs/1904.06387) : apprendre une récompense à partir de démonstrations classées pour dépasser un démonstrateur imparfait. Résumé lu, pas l'article entier. Ce sont des robots simulés et Atari, à un seul joueur.
 
 **Limites :** NorthAmerica Medium seulement. 114 grandes parties pour it6. Plusieurs types d'ordres regardés, intervalles non corrigés. Aucune partie coupée par l'horizon dans ces fichiers. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-253 — Deux tests promis « après S2 », faits : la courbe de passage refaite avec it6 garde la même forme (à 700 : ≈ +10 points de victoires, ≈ 0 à +1 point de morts, contre +11 et +9 observés à 300), et l'alarme à 51 752 cases tient sur it6 ; prochain criblage : `open5:700` ; méthode inventée « DécompteDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/s2/bruts/` et `reports/s1/bruts/` (verdicts publiés), `benchmarks/{d2_v5,d2bis_v5,d2bis_it5}_n1080.json`, champs `tuiles_hist`, `steps`, `end`, `survit`, `integrite.spec_id` ; `ofsi/rl2/hybrid_agent.py` (`open5:<K>:<ckpt>`). **Apparentées :** STR-241 (la courbe avec it5, qui demandait ce calcul), STR-244 (l'alarme, idem), STR-193 (TronçonDAgger), STR-180 (PassationDAgger). **Ce qui est nouveau :** les deux résultats sur it6, un comptage direct sur les fourches de S2, et ce qu'il laisse en doute. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La courbe de STR-241, avec it6.** Même calcul : parties encore en cours à K, comparées à v5 à nombre de cases égal (12 tranches), pondérées par les états où v5 arrive, ramenées à toutes les parties. v5 : D2, D2bis, S1, S2. IC95 par bootstrap, v5 tiré par groupes de graine répétée. Contrôle de ma réécriture sur it5 : +11,1 victoires et +1,9 mort à 700, STR-241 disait +10,8 et +1,8.
+
+| v5 joue jusqu'à K | it6 seul (S2) : victoires | morts | OPEN6 (S2) : victoires | morts |
+|---|---|---|---|---|
+| 300 | +14,6 [7,3 ; 22,8] | +6,7 [2,5 ; 11,0] | +13,3 [7,5 ; 20,4] | +6,0 [1,5 ; 10,8] |
+| 500 | +3,4 [−3,2 ; 10,6] | +5,3 [1,2 ; 10,2] | +10,7 [4,7 ; 17,1] | +4,8 [1,0 ; 9,0] |
+| 600 | +7,8 [0,3 ; 15,6] | +4,8 [1,0 ; 10,4] | +11,9 [4,4 ; 18,6] | +2,5 [−0,3 ; 5,9] |
+| **700** | **+9,8 [2,4 ; 17,5]** | **+0,7 [−1,2 ; 3,2]** | **+10,4 [4,0 ; 17,4]** | **+0,1 [−1,8 ; 2,2]** |
+| 800 | +10,0 [1,9 ; 17,6] | +0,5 [−1,3 ; 2,3] | +9,9 [3,5 ; 15,7] | −0,4 [−2,2 ; 1,3] |
+| 1 000 | +8,1 [−1,4 ; 18,4] | +0,2 [−0,9 ; 1,6] | +6,3 [−0,1 ; 14,3] | −0,3 [−1,5 ; 1,0] |
+
+En points. À K = 300, S2 a vraiment joué la passation : +11,1 victoires et +9,3 morts. La courbe est dans les intervalles, mais elle sous-estime les morts d'environ 3 points. Avec 6 tranches au lieu de 12, la ligne 700 donne +1,9 mort (it6 seul) et +0,9 (OPEN6). Témoin nul, v5 de D2 contre v5 de D2bis à 700 : +1,0 victoire, −0,6 mort. **OPEN6 a donc sans doute été testé trop tôt dans la partie**, comme STR-241 le craignait.
+
+**2. Où tombent vraiment les morts en trop.** Comptage direct, OPEN et v5 partent du même état à 300 (12 premières valeurs identiques, 270 graines sur 270 dans S1 et dans S2).
+
+| morts entre | OPEN6 / v5 (S2) | OPEN / v5 (S1) |
+|---|---|---|
+| 0 et 300 | 5 / 5 | 3 / 3 |
+| 300 et 700 | 22 / 12 | 20 / 14 |
+| après 700 | **31 / 16** | **31 / 16** |
+
+Le plus gros de l'écart tombe APRÈS 700. Ça n'est pas forcément contradictoire avec la courbe : l'élève arrive à 700 plus petit, puis meurt plus tard.
+- S2, sous 60 000 cases à 700 : 39 empires d'OPEN6 (25 morts ensuite) contre 23 de v5 (9 morts). Au-dessus : 6 morts sur 179 contre 7 sur 227. Là, it6 ne meurt pas visiblement plus que v5.
+- **Mais S1 dit autre chose pour it5 :** au-dessus de 60 000 cases, 17 morts sur 201 contre 5 sur 225. Si S1 a raison, passer la main à 700 coûterait encore de la survie.
+
+Le comptage ne permet pas de choisir entre « perdu avant 700 » et « joue mal après 700 ». Une vraie passation à 700 le permet.
+
+**3. L'alarme de STR-244, seuil fixe non retouché.**
+
+| | morts vues ≥ 100 décisions avant | sonne dans les parties survivantes | dans les victoires |
+|---|---|---|---|
+| it6 (S2) | 58 / 67 (87 %, IC95 76 à 93) | 55 / 181 (30 %, IC95 24 à 37) | 9 / 81 |
+| OPEN6 (S2) | 36 / 47 (77 %) | 55 / 212 (26 %) | 9 / 108 |
+| it5 (S2) | 48 / 58 (83 %) | 67 / 193 (35 %) | 11 / 75 |
+
+Règle écrite dans STR-244 : continuer si au moins 70 % et moins de 40 %. **Elle est remplie : pas besoin de régler l'alarme à chaque élève.** Ma réécriture trouve 209 morts vues sur 261 pour it5 dans D2bis, STR-244 disait 210 : un cas de bord, sans effet. Voir venir la mort ne dit toujours pas qu'on sait l'éviter.
+
+**4. Test proposé, après S3.** `open5:700:<it6>` contre `teacher5`, 270 graines neuves, mêmes machine et paquets, parties jouées jusqu'au bout, quatre issues séparées. 36 tâches, soit ≈ 12 h de cloud (estimation, ≈ 20 min par tâche).
+- **Prévision écrite maintenant :** victoires +10 points, morts entre 0 et +4 points.
+- **Contrôle gratuit :** toute partie de v5 finie avant 700 doit sortir identique dans les deux bras.
+- **Continuer** si victoires ≥ +5 et survie ≥ −3. Le tri à −5 laisserait passer un candidat que la confirmation refuserait (STR-243).
+- **Abandon** si victoires < +4, ou si la survie perd plus de 5 points : l'élève joue alors mal même en reprenant un empire solide à 700.
+- Un seul élève, pas deux : it5 et it6 ne sont pas séparables à 270 parties.
+
+**DécompteDAgger (méthode inventée, hypothèse).** Aujourd'hui l'élève doit apprendre toute la partie d'un coup. Ici, on lui rend la partie par la fin.
+1. v5 joue jusqu'à K, l'élève finit SEUL, sans tirage à chaque décision. Le professeur étiquette seulement la partie jouée par l'élève.
+2. On part de K = 700. On ne descend à 500, puis 300, puis 1, que si un examen sur graines neuves dit que l'élève ne meurt pas plus que v5 depuis K, à 3 points près.
+3. Un K raté montre à quelle période il faut des données. On n'en collecte pas ailleurs, sauf un rappel contre l'oubli.
+
+Différences : PassationDAgger tire K au hasard entre 50 et 600, sans examen. TronçonDAgger mesure les tronçons mais ne fixe pas d'ordre d'apprentissage.
+**Premier test : celui du point 4, sans entraînement.** S'il échoue sur la survie, la méthode n'a pas de point de départ solide : abandon.
+
+**Parenté :** Uchendu et al., « Jump-Start Reinforcement Learning » (2022, https://arxiv.org/abs/2204.02372) : une politique guide joue les h premiers pas, l'élève finit, et h baisse quand le score passe un seuil. Lu en partie, par résumé automatique. Là-bas l'élève apprend par renforcement, sur des robots simulés. Ici ce serait de l'imitation contre des nations adverses, donc rien n'est acquis.
+
+**Ce qui plaide contre :**
+- À nombre de cases égal, troupes, or et bâtiments diffèrent. La courbe suppose que la taille résume l'état.
+- 253 parties d'it6 encore en cours à 300, 211 à 700 : les lignes 500 et 700 bougent de plusieurs points par hasard.
+- À 700, le gain de victoires est net à 100 bots (+14,7 [9,3 ; 21,5]) mais pas à 20 bots (+5,0 [−1,7 ; 11,7]), it6 et OPEN6 réunis, 6 tranches.
+- v5 jouerait la majorité des décisions. Même réussi, c'est un hybride, pas une preuve de force du réseau.
+- L'examen à chaque K coûte des parties. À 270 paires, une marge de 3 points n'est pas démontrable, seulement orientée.
+
+**Limites :** NorthAmerica Medium. Aucune partie coupée par l'horizon dans ces fichiers (la plus longue : 1 697 décisions sur 2 500). Plusieurs K regardés, intervalles non corrigés. Aucun gain promis. Rien à changer dans C1 ni dans S3.
