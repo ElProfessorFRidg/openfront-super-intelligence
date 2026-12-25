@@ -5885,3 +5885,40 @@ Différence avec TrêveDAgger : là, le déclencheur est l'échéance d'une alli
 **Parenté :** Kramár et al., « Negotiation and honesty in artificial intelligence methods for the board game of Diplomacy » (Nature Communications, 2022, https://pmc.ncbi.nlm.nih.gov/articles/PMC9726752) : des agents qui négocient des accords de paix gagnent plus souvent que ceux qui ne communiquent pas. Lu par résumé automatique de la page. Là-bas, les deux côtés apprennent et peuvent mentir. Ici, les nations suivent des règles fixes, donc la parenté est lointaine et ne prouve rien.
 
 **Limites :** 12 cartes sans NorthAmerica, 8 ou 12 bots, professeur v2 en mode « all » et non v5 : les pourcentages bougeront. Les demandes d'une même partie ne sont pas indépendantes (d'où le bootstrap par partie). Le rapport est plafonné à 4 dans le fichier. Un « non » veut dire « pas allié 12 décisions plus tard », pas forcément un refus explicite. Seuil de 1,5 choisi en regardant ces données. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-25 — STR-251 — Un refus de paix n'est pas définitif : une nation qui a dit non dit oui la fois d'après 35 fois sur 50 en Medium et 42 fois sur 105 en Hard, si elle reste sous 1,5 fois mes troupes ; v5 attend 160 décisions avant de redemander, le moteur n'en impose que 15 ; méthode inventée « InsistanceDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/adapt_events.jsonl` (36 parties Medium, 36 Hard), `ofsi/rl2/teacher_v2.py` l. 60-67 (`asked`, 160), `docs/MECHANICS_MATRIX.md` l. 70 (délai de 300 ticks, soit 15 décisions ; durée de 3 000 ticks, soit 150). **Apparentées :** STR-250 (fenêtre d'alliance, même fichier), STR-168 (le trou entre fin d'alliance et redemande), STR-190 (délai de 160 contre 15 pendant une attaque). **Ce qui est nouveau :** ce que répond une nation APRÈS un refus, et la règle qui en sort : la même minuterie ne devrait pas servir après un oui et après un non. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La mesure.** Je prends deux demandes de suite à la même nation, la première sous 1,5 fois mes troupes. Rapport = ses troupes / les miennes. IC95 par bootstrap sur les parties.
+
+| réponse à la 1re demande | 2e demande, encore sous 1,5 | IC95 | 2e demande, à 1,5 et plus |
+|---|---|---|---|
+| Medium, oui | 496 / 622 (80 %) | 74 à 84 | 42 / 125 |
+| Medium, non | 35 / 50 (70 %) | 57 à 86 | 2 / 19 |
+| Hard, oui | 111 / 161 (69 %) | 60 à 78 | 26 / 179 |
+| Hard, non | 42 / 105 (40 %) | 29 à 53 | 9 / 117 |
+
+- En Medium, l'écart entre « avait dit oui » et « avait dit non » n'est pas établi (9,7 points, IC95 −6,6 à 21,2).
+- En Hard, il existe (28,9 points, IC95 11,1 à 45,1) : un refus y dit bien quelque chose, mais ne ferme pas la porte.
+
+**2. Ce que ça coûte à v5.** `asked` est rempli à la demande, sans regarder la réponse. Après un oui, attendre 160 décisions a un sens : l'alliance en dure 150. Après un non, l'attente ne sert à rien.
+- Sa règle vise les nations à 0,6 fois ses troupes et plus. Entre 0,6 et 1,5, ce fichier compte 80 refus en Medium (≈ 2 par partie) et 318 en Hard (≈ 9 par partie).
+- Parmi ces refus, quand une 2e demande a eu lieu, la nation était déjà passée à 1,5 et plus dans 10 cas sur 36 en Medium et 95 sur 182 en Hard. En Hard, la fenêtre se ferme donc une fois sur deux pendant l'attente.
+
+**InsistanceDAgger (méthode inventée, hypothèse).** Étiquette corrigée du professeur : après un oui, garder l'attente. Après un non, redemander dès que le moteur le permet, au plus 3 fois, tant que la nation reste sous 1,5. FenêtreDAgger (STR-250) choisit À QUI demander, ici on choisit QUAND recommencer. Le réseau ne voit pas les refus passés, donc l'élève ne peut pas apprendre « j'ai déjà demandé trois fois » sans une entrée de plus (même limite que STR-198).
+
+**Premier test, pas cher.** v5 avec sa minuterie, contre v5 avec 15 décisions après un refus. 6 graines Medium et 6 Hard, arrêt à la décision 300. C'est un diagnostic coupé exprès : il ne compte ni victoire ni défaite (consigne STR-098). Mesurer la part de oui à la 2e demande et le nombre de nations alliées aux décisions 100, 200 et 300.
+- **Abandon** si la 2e demande obtient moins de 20 % de oui en Hard, ou si le nombre de nations alliées ne monte pas.
+- Si ça passe : criblage apparié sur graines neuves, parties jouées jusqu'au bout, quatre issues séparées, en Hard et en Medium.
+
+**Ce qui plaide contre :**
+- **Le point faible principal :** toutes les 2es demandes de ce fichier arrivent au moins 160 décisions après la première. Rien ne dit qu'une nation change d'avis en 15 décisions. Si sa réponse dépend surtout de son état, elle redira non.
+- En Medium, où se jouent nos évals, il n'y a que ≈ 2 refus utiles par partie. L'effet y sera sans doute petit. L'intérêt est surtout en Hard.
+- v5 n'envoie qu'une demande par décision. Insister peut prendre la place d'une première demande.
+- Plus d'alliés n'est pas plus de survie, et trop d'alliés fige l'empire (STR-201).
+- Les nations sollicitées deux fois ont survécu entre-temps : ce n'est pas un échantillon neutre. 120 refus sur 189 en Medium et 161 sur 383 en Hard n'ont pas de 2e demande.
+
+**Complément à STR-168 (TrêveDAgger).** La documentation non officielle du jeu dit que les DEUX joueurs doivent demander la prolongation, sinon l'alliance expire (https://www.mintlify.com/openfrontio/OpenFrontIO/systems/alliances, lu par résumé automatique). Si c'est vrai dans notre version, prolonger ne marche que si les nations demandent aussi. À lire d'abord dans `AllianceExtensionExecution.ts` et dans le code des nations, avant les 6 graines proposées là-bas.
+
+**Limites :** 12 cartes sans NorthAmerica, 8 ou 12 bots, professeur v2 en mode « all » et non v5. Un « non » veut dire « pas allié 12 décisions plus tard ». Petits effectifs en Medium après un refus (50). Seuil de 1,5 repris de STR-250, choisi sur ces mêmes données. Aucun gain promis. Rien à changer dans C1 ni dans S3.
