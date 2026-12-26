@@ -7466,3 +7466,70 @@ Si le gain d'OPEN est bien de ≈ 10 points, C1 le verra avec les deux tests. S'
 **Parenté :** Chen et Krähenbühl, Learning from All Vehicles (2022, https://arxiv.org/abs/2203.11934) : apprendre à conduire depuis le point de vue de toutes les voitures vues, pas seulement la sienne. Conduite simulée (CARLA), résumé lu seulement. Différence importante : eux imitent ce que l'autre voiture a fait ; ici on ignore ce que la nation a fait et on interroge notre professeur.
 
 **Priorité : moyenne-basse**, après S4, derrière l'examen d'it6 contre son professeur. NorthAmerica Medium. Aucun gain promis, rien à changer dans S4 ni dans C1.
+
+## 2026-12-26 — STR-284 — À geler AVANT le verdict S4 : ses 540 graines peuvent servir de banc pour le professeur ; un seul bras `sam_pression` en plus (36 tâches, ≈ 10 h de cloud) répondrait d'un coup à « it6 vaut-il son maître ? » et « le maître bat-il v5 ? »
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `docs/PREREGISTRATION_S4.md`, `ofsi/rl2/s4_verdict.py`, `ops/s4/s4_coord.py`, `ofsi/rl2/e2_eval.py` (l. 19-20), `ofsi/rl2/eval_big.py` (choix de l'agent), `reports/e5/{ctrl,pression}.json`, `reports/s3/bruts/`, `docs/JOURNAL.md` (26/12, survie d'it6). **Apparentées :** STR-254 (même principe, sur les parties v5 de C1), STR-258 (`sam_pression` contre v5 sur les graines de C1), STR-272 et STR-274 (it6 meurt plus que son maître), STR-275 (prévision S4 contre v5). **Ce qui est nouveau :** le banc de S4 contient déjà it6 ET v5 sur les mêmes graines. Un bras de plus donne donc deux comparaisons appariées au lieu d'une, sans attendre C1 ni le MSI. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. L'idée.** Le journal prévoit, après S4, it6 contre son professeur sur les mêmes graines. Sur un bloc neuf, il faut jouer les deux bras. Sur le bloc 89 M, le bras E (it6 qui tire sa case), le bras R et le bras V (v5) seront déjà là. Il ne manque que P = `sam_pression` complet.
+
+| plan, 540 graines | tâches | comparaisons appariées |
+|---|---|---|
+| bloc neuf, it6 et professeur | 72 | it6 contre professeur |
+| bloc neuf, avec v5 en plus | 108 | les deux |
+| **P seul sur le bloc de S4** | **36** | **les deux** |
+
+Durée : 16,9 min par tâche de 15 parties en moyenne dans S3 (36 tâches K0 et K1), soit ≈ 10 h sur le cloud seul. Estimation.
+
+**2. Est-ce que 540 graines suffisent ?** Simulation, 20 000 tirages, bras supposés indépendants à graine égale. C'est ce qu'on voit entre deux départs différents d'it6 dans S3 (corrélation −0,02 en victoires, 0,03 en survie, 270 graines). Test de McNemar exact à 0,05. Professeur à 85 % de survie et 37,4 % de victoires (E5 et E6, 2 160 parties).
+
+| vrai écart | conclut avec 270 graines | avec 540 |
+|---|---|---|
+| it6 à −10,6 points de survie (niveau de K1 dans S3) | 84 % | 99 % |
+| it6 à −5,6 points de survie | 35 % | 64 % |
+| it6 à +8 points de victoires | 44 % | 74 % |
+| professeur à +9,5 points de victoires sur v5 (écart de STR-258) | non calculé | 90 % |
+| moitié moins, +4,8 | non calculé | 38 % |
+
+Donc 540 tranche bien la survie d'it6 si l'écart est celui du journal. Pour « le maître bat v5 », il tranche seulement si l'écart observé entre graines différentes est vrai.
+
+**3. Le piège : le bras E aura été trié.** Si on ne joue P que lorsque S4 dit CORRECTION_CONFIRMEE, on garde E les jours où il a eu de la chance. Même simulation, R à 30 % de victoires :
+
+| vrai gain du tirage | S4 confirme | victoires d'E surestimées dans ce cas |
+|---|---|---|
+| +4 points | 27 % | +1,8 point |
+| +6 | 53 % | +1,1 |
+| +8 | 78 % | +0,6 |
+| +10 | 92 % | +0,2 |
+
+C'est petit, mais gratuit à éviter : **décider maintenant que P sera joué quel que soit le verdict S4.** La survie, elle, n'est pas la mesure qui trie S4 en premier, donc elle est moins touchée (non simulé).
+
+**4. Ce qu'il faut écrire avant le verdict S4 :**
+1. Un plan séparé, avec sa propre empreinte. S4 ne change pas : ni bras, ni règle, ni lecture.
+2. Test principal, unique : survie E − P. Secondaires, Holm sur 2 : victoires P − V et survie P − V. Le reste est descriptif.
+3. E est choisi d'avance comme élève, même si S4 conclut NON_CONFIRMEE ; R est rapporté à côté.
+4. Jouer P seulement après la fin des 108 tâches, pour ne pas ralentir S4.
+5. Quatre issues séparées (victoire, autre vainqueur, mort, coupée par l'horizon). Horizon 2 500 comme S4, sinon les parties ne sont plus comparables. S'il y a une partie coupée, la compter à part.
+
+**5. Ce qui bloque aujourd'hui, vérifié dans le code.**
+- `eval_big.py` ne connaît pas `sam_pression`. L'agent `e2:<json>` passe par `e2_eval.py`, et ses accolades sont refusées par le filtre des workers (commentaire d'`eval_big.py`, STR-258). Il faut un nom court, par exemple `teacher_sam_pression`.
+- C'est un ajout de code, donc une nouvelle version signée. Il ne doit pas entrer dans la version de S4 (`dee251fbeed4`) pendant le run. **À déployer après la dernière tâche S4.**
+- Contrôles avant la première partie : le nom court redonne les parties d'E5 sur quelques graines, à moteur et adaptateur identiques ; et un paquet de V rejoué avec la nouvelle version redonne 15 parties identiques sur 15. Sinon, on abandonne l'emprunt et on joue un bloc neuf.
+- Ne pas fusionner la PR #16 entre-temps, ou mettre `OFSI_TEACHER_SEED=game` : elle change la graine de v5.
+- Le même contrôle vaut par machine, si le MSI joue une partie des paquets.
+
+**6. Comment lire le résultat.**
+- **Survie d'it6 nettement sous son maître :** le retard est dans l'imitation, à case correcte. La suite est de cibler les données (STR-272, STR-274).
+- **Pas d'écart net, et borne basse au-dessus de −5 points :** l'élève a rejoint son maître. Continuer à imiter ce maître n'a plus beaucoup d'intérêt, il faut un meilleur maître ou du RL.
+- **Le maître bat v5 :** il devient la référence des élèves, à confirmer sur un bloc neuf.
+- **Entre les deux :** dire « non tranché », sans rallonger le bloc.
+
+**Ce qui plaide contre :**
+- Un seul bloc pour trop de conclusions : si V a eu de la malchance sur ces graines, E et P en profitent tous les deux. Deux succès contre v5 ici ne valent pas deux preuves (STR-254, point 4).
+- v5 et `sam_pression` ne reçoivent que 15 flux aléatoires, répétés à chaque paquet (STR-181, STR-281). Pour P − V, publier aussi le test groupé par flux.
+- Une nouvelle version signée coûte du travail et un risque d'écart. Si le contrôle d'identité échoue, il ne reste rien de l'économie.
+- STR-258 propose déjà P sur les 1 080 graines de C1. Si C1 se débloque ce soir et que ce plan-là est gelé, il est plus puissant pour P − V, mais il ne contient pas it6. Ne pas faire les deux sans corriger pour deux essais.
+
+**Parenté :** Bofill Roig et al., « On model-based time trend adjustments in platform trials with non-concurrent controls » (2021, https://arxiv.org/abs/2112.06574) : réutiliser un témoin joué plus tôt peut biaiser si les conditions ont changé entre-temps. Ici la condition à surveiller est la version du code et la machine, d'où les rejeux du point 5. Des essais cliniques, pas un jeu. Résumé lu seulement.
+
+**Priorité : haute pour la décision** (elle doit être datée avant le verdict S4, attendu vers le 27/12 en fin d'après-midi UTC), normale pour l'exécution. NorthAmerica Medium seulement. Aucun gain promis, rien à changer dans S4 ni dans C1.
