@@ -7155,3 +7155,60 @@ Différence avec PlafondDAgger : là-bas le professeur n'est plus l'autorité da
 **Parenté :** Liu et al., « How To Guide Your Learner » (https://arxiv.org/abs/2303.02073) : choisir quand le professeur intervient pour qu'il serve le plus. Conduite simulée et Atari, pas un jeu de conquête. Résumé lu seulement.
 
 **Limites :** NorthAmerica Medium. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-275 — Prévision écrite avant le verdict S4 : même si le tirage de la case marche, S4 ne pourra presque sûrement pas dire « v5 est battu » (0 campagne simulée sur 4 000) ; il faudrait éviter environ la moitié des morts d'it6, et la case n'en évite que 10 sur 79
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `ofsi/rl2/s4_verdict.py` (`bat_v5`), `docs/PREREGISTRATION_S4.md` § 4, `reports/s2/bruts/` (B), `reports/s3/bruts/` (K0, K1). **Apparentées :** STR-268 (la même simulation pour E contre R), STR-269 (disait déjà, sans chiffre, que la survie resterait en retard), STR-259 (même calcul pour `sam_pression`). **Ce qui est nouveau :** la chance de la lecture « contre v5 », et ce qu'il manque. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**La règle gelée.** `bat_v5` demande plus de victoires que v5 (p < 0,05 après Holm) ET une borne basse de survie d'au moins −5 points.
+
+**Le point de départ.** it6 avec la case de v5 (S3, K1) : 109 victoires et 201 survies sur 270. v5 (S2) : 78 et 237 sur 270. Aucune partie coupée par l'horizon dans les deux.
+
+**Simulation** (4 000 campagnes de 540 paires, tirées avec remise ; victoire et survie d'une même partie gardées ensemble ; les deux bras tirés séparément) :
+
+| si le bras E de S4 vaut… | victoires E − V, moyenne [5 % ; 95 %] | survie E − V, moyenne [5 % ; 95 %] | victoires validées | survie validée | `bat_v5` |
+|---|---|---|---|---|---|
+| K1 | +11,5 [6,9 ; 16,3] | −13,3 [−17,2 ; −9,4] | 97 % | 0 % | **0 %** |
+| moitié K0, moitié K1 | +6,0 [1,3 ; 10,6] | −15,1 [−19,1 ; −11,3] | 54 % | 0 % | **0 %** |
+| K1 avec 25 % des morts évitées | +11,5 | −6,9 [−10,4 ; −3,1] | 97 % | 0,1 % | 0,1 % |
+| K1 avec 40 % des morts évitées | +11,5 | −3,1 [−6,5 ; 0,2] | 96 % | 14 % | 14 % |
+| K1 avec 50 % des morts évitées | +11,6 | −0,5 [−3,7 ; 2,6] | 96 % | 60 % | 58 % |
+
+Dans les trois dernières lignes, une mort évitée devient une défaite en vie, pas une victoire.
+
+**À quoi ça sert :**
+1. Un `bat_v5: false` dans S4 n'apprendra presque rien : il est prévu. Ne pas le lire comme un échec du tirage. La question de S4, c'est E contre R.
+2. Beaucoup de victoires en plus que v5 est aussi prévu. Ne pas annoncer « presque battu » : le mur est la survie, et il est loin.
+3. La cible de la suite est chiffrée : passer de 69 morts sur 270 à environ 35. Une idée qui viserait moins d'un quart des morts ne peut pas suffire seule.
+
+**Prévision à vérifier.** Survie de E contre v5 entre −19 et −9 points. **Elle est fausse** si l'écart observé est au-dessus de −8 : le tirage aurait alors changé la survie bien plus que la case de v5 dans S3, et les bilans tirés de S3 (STR-269, 272, 274) seraient à refaire.
+
+**Limites :** K1 et v5 viennent de blocs de graines différents. K1 prend la case de v5, tirée avec 15 graines aléatoires répétées ; E tirera la sienne. Les victoires de K1 sont sans doute surestimées (criblage), d'où la deuxième ligne. NorthAmerica Medium. Rien à changer dans S4.
+
+## 2026-12-26 — STR-276 — Méthode inventée « HandicapDAgger » : à jeu normal, l'élève grandit comme son maître ; faire sauter des tours aux deux pour voir lequel sait rattraper un retard
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `ofsi/rl2/env2.py` (`Session`), `reports/s3/bruts/` ; STR-263 (à état égal l'élève tient autant de terres), STR-274 (il meurt plus face à des attaquants que son maître repousse), STR-249 (les terres sont une mesure bien plus nette que les victoires), STR-210 (coût de l'ouverture). **Ce qui est nouveau :** STR-240 parlait de décider PLUS souvent sous attaque. Ici on décide MOINS souvent, exprès, comme épreuve et comme source de données. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**D'où vient l'idée.** Enwerem, Baras et Belta (https://arxiv.org/abs/2609.01453) comparent un expert scripté et son élève quand on accélère la tâche. À vitesse normale : 100 % et 100 %. À vitesse double : 84 % et 53 %. L'égalité à vitesse normale cachait la fragilité. C'est un robot simulé, une seule tâche. Leur bras DAgger est à 3 % ou moins, donc l'article ne dit rien sur DAgger.
+
+**Hypothèse.** L'élève a appris les bons coups dans des parties qui se passent bien. Il a peu vu comment son maître se remet d'un retard. Une épreuve qui crée le même retard chez les deux le montrerait, sans attendre les morts.
+
+**HandicapDAgger (méthode inventée, hypothèse) :**
+1. Pendant la collecte, le joueur perd ses ordres sur des séries de 5 décisions, tirées au sort à l'avance par la graine. Le professeur continue d'étiqueter chaque décision.
+2. Les 30 décisions après chaque série reçoivent un poids plus fort : c'est là que se trouve le rattrapage.
+3. Les décisions sautées ne sont pas apprises : l'élève ne doit pas imiter l'inaction.
+
+Différence avec DART (piste 11 du tableau de bord) : pas de mauvais coup joué, seulement du temps perdu. Différence avec RewindDAgger et Backplay : rien à restaurer.
+
+**Premier test, petit, à faire après S4.** it6 et `sam_pression` sur la même case, avec 0 % puis 20 % de décisions sautées, 100 graines, arrêt à la décision 325 : 400 débuts de partie. Mesure unique : terres à l'arrêt avec handicap divisées par terres sans, en logarithme, comparées entre les deux joueurs. Ça demande quelques lignes dans la boucle d'éval, donc une branche à part.
+
+**Abandon** si l'élève ne perd pas au moins 10 % de terres de plus que son maître à cause du handicap, IC95 au-dessus de zéro. Il se remettrait alors aussi bien que lui, et le retard de survie viendrait d'ailleurs.
+
+**Ce qui plaide contre :**
+- Un tour sauté n'est pas une attaque. Savoir rattraper du temps ne prouve pas qu'on sait repousser une armée.
+- Les morts d'it6 arrivent surtout après la décision 300, et ce test s'arrête à 325. S'il est positif, il faudra le refaire à partir de la décision 300.
+- L'élève laisse déjà beaucoup de tours vides sous attaque (STR-240). Le handicap peut ne presque rien coûter, aux deux.
+
+**Priorité : basse.** À passer après les tests qui ne demandent aucune partie (STR-220, STR-274).
+
+**Limites :** aucun gain promis. Rien à changer dans C1 ni dans S4.
