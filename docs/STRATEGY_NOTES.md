@@ -6512,3 +6512,50 @@ Différence avec PanneDAgger, qui vise les empires à l'arrêt, et avec ThreatDA
 - Les quatre comparaisons ne sont pas toutes indépendantes : it5 et it6 partagent le même v5 dans S2.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucune partie coupée par l'horizon dans ces fichiers (champ `end`) ; 2 parties d'it4 finissent en `spawn_failed` et comptent ici comme « pas atteint ». Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-262 — À lire avant d'ouvrir S3 : les terres « à la décision 100 » du plan S3 sont en fait celles de la décision 125, et « 300 » est 325 ; la conclusion ne change pas, mais dans S3 ce décalage mettrait 25 décisions d'it6 dans la mesure de K100 et de K300 ; et une méthode inventée « FauxPasDAgger » : faire rater exprès quelques ordres à v5 pour mesurer lesquels coûtent cher
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `ofsi/rl2/eval_big.py` l. 174, `docs/PREREGISTRATION_S3.md` § 1, `docs/CHALLENGES.md` l. 150, `ofsi/rl2/hybrid_agent.py` (`Open5Agent`), `reports/s2/bruts/` (verdict publié), `benchmarks/d2bis_{it5,v5}_n1080.json`, `benchmarks/e1e3_{A0,B3,B0}_{NA1,NA2}.json`, champ `tuiles_hist`. **Apparentées :** STR-249 (lecture annexe de S3 sur les terres), STR-164 et STR-261 (touchées par le décalage), STR-256 (SosieDAgger). **Ce qui est nouveau :** le décalage, et une mesure du coût des erreurs par type d'ordre. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Le décalage.** `eval_big.play` compte la décision, puis note les terres quand le compte est un multiple de 25. Il n'y a pas de point à zéro. Le premier relevé est donc la décision 25, le quatrième la décision 100, le douzième la décision 300.
+
+Preuve sur S2 : v5 et OPEN6 (v5 pendant 300 décisions) ont leurs 12 premiers relevés identiques dans 270 parties sur 270. Le treizième diffère déjà dans 194.
+
+| terres médianes, S2 | it6 | v5 | rapport |
+|---|---|---|---|
+| décision 100 (4e relevé) | 13 583 | 25 426 | 53 % |
+| décision 125 (5e relevé), écrit « 100 » dans le plan S3 | 14 092 | 26 348 | 53 % |
+| décision 300 (12e relevé) | 64 456 | 93 466 | 69 % |
+| décision 325 (13e relevé), écrit « 300 » dans le plan S3 | 73 376 | 99 940 | 73 % |
+
+**2. Ce que ça change.**
+- Le constat de S2 tient, et le plan gelé aussi : sa lecture porte sur les victoires. Aucun verdict n'est touché. Pas d'amendement à faire.
+- Nos notes ont le même défaut. Les médianes « à 100 » de STR-164 et les classes de taille « à 100 » de STR-261 sont à 125. La part due à la case pour it3 ne bouge pas (0,96 à 100, 1,03 à 125, intervalles qui se recouvrent). STR-249 avait bien pris la valeur n° 4.
+- **Pour S3 :** au 5e relevé, K100 a déjà joué 25 décisions avec it6. Au 13e, K300 aussi. Lire `tuiles_hist[3]` et `tuiles_hist[11]`, jamais `[4]` et `[12]`.
+- **Contrôle gratuit avant de lire S3 :** `tuiles_hist[:4]` identique entre K100 et K300 sur 270 graines sur 270 (déjà demandé par STR-249). Avec `[:5]`, il échouerait sans qu'il y ait de bug.
+
+**3. FauxPasDAgger (méthode inventée, hypothèse).** On sait où l'élève n'est pas d'accord avec son professeur. On ne sait pas quels désaccords coûtent cher. On peut le mesurer sur v5, sans réseau.
+1. v5 joue jusqu'à la décision 300. On garde les parties où il tient au moins 50 000 cases.
+2. Pendant 10 décisions, on lui retire UN type d'ordre : bateaux, expansion neutre, constructions, ou défense. Puis il rejoue normalement.
+3. Témoin placebo : même coupure du flux aléatoire, aucun ordre retiré.
+4. On compare les terres à la décision 375. Le coût d'un type d'ordre est l'écart avec le placebo.
+5. Dans l'imitation, on pondère chaque type d'ordre par ce coût, multiplié par le taux d'erreur réel de l'élève dessus.
+
+Différences : DART bruite le professeur pour visiter d'autres états, ici on mesure un prix. PrécipiceDAgger (STR-261) regarde les chutes après coup, ici la faute est provoquée. Les deux se complètent.
+
+**Pourquoi c'est peu cher.** Deux joueurs lancés depuis le même état restent très proches un moment. Écart-type du rapport de terres (log) entre v5 et OPEN6 dans S2, sur les 219 graines à 50 000 cases ou plus à la décision 300 : 0,10 à 350, 0,23 à 375, 0,38 à 400. À 375, 120 paires suffisent donc pour voir un coût d'environ 6 % (puissance 80 %, sans correction). Budget : 120 graines × 6 bras, arrêtées à 375. C'est un diagnostic coupé exprès : il ne compte ni victoire ni défaite et ne remplace aucune éval (STR-098).
+
+**Abandon :**
+- si aucun type d'ordre ne coûte au moins 10 % de terres par rapport au placebo ;
+- ou si le plus cher coûte moins de 1,5 fois la moyenne des autres : pondérer ne servirait à rien ;
+- ou si l'élève ne se trompe pas plus que la moyenne sur les ordres chers, ce qui se lit dans les données it6 déjà collectées.
+
+**Parenté :** Ciftci, Kang, Sathya et Bansal, « Where Small Mistakes Matter: Quantifying State Criticality for Imitation Learning » (CoRL 2026, https://arxiv.org/abs/2610.17709). Ils entraînent un adversaire qui dérange un peu l'élève, notent où ça fait échouer la tâche, puis pondèrent l'imitation avec cette note. Réussite moyenne sur 4 tâches simulées : 48,5 % sans, 61,5 % avec. Une des quatre ne gagne rien (26 contre 25). Leur limite écrite : pondérer n'aide que si l'élève se trompe déjà plus dans les états critiques. D'où le troisième critère d'abandon. Des bras de robot, pas un jeu. Extraits lus, pas l'article entier.
+
+**Ce qui plaide contre :**
+- Retirer un ordre n'est pas le jouer mal. L'élève se trompe souvent de cible ou de dose, et ça, le test ne le mesure pas.
+- Une erreur qui coûte la partie 400 décisions plus tard ne se voit pas à 375. La défense est le cas le plus exposé.
+- Les terres trompent comme note de victoire (STR-256).
+- L'écart-type vient de deux joueurs différents, après coup, sur les parties encore en vie. Un placebo peut être plus ou moins bruité.
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
