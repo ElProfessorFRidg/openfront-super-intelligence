@@ -2468,3 +2468,19 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Vérifié intact : code et rapports commités (eb63cd8) ; checkpoints it5 et it6 sur le coordinateur (SHA-256 relus) ; S4 : 4 tâches réussies, 104 en attente ; C1 : `c1_B_p59` toujours suspendue. Trois collectes it6 récentes testées : téléchargeables. Les plus anciennes n'ont pas été vérifiées.
 - Conséquence possible pour S4 : si le worker revient avec une autre identité, les trois bras du paquet p01 ne viendraient plus de la même machine. Il serait alors rejoué en entier, choix fait sur les statuts seulement et noté en amendement.
 - Aucune issue de S4 ni de C1 n'a été lue. Réinstallation du worker : accord d'Aubin demandé.
+
+## 26/12 : survie d'it6, lecture EXPLORATOIRE des bruts déjà publiés (aucune partie jouée, graines différentes entre lignes, aucun test)
+NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
+
+| Agent | Source | Villes | Améliorations | SAM | Bombes A | Survie | Victoires |
+|---|---|---|---|---|---|---|---|
+| v5 | S2, 270 | 15,7 | 4,0 | 0,0 | 0,6 | 87,8 % | 28,9 % |
+| Professeur E2 `sam_pression` | E5, 1 080 | 7,5 | 1,7 | 1,7 | 3,7 | 84,4 % | 37,3 % |
+| Professeur E2 complet | E6, 1 080 | 7,3 | 1,8 | 1,7 | 3,6 | 85,6 % | 37,5 % |
+| it6 (argmax) | S2, 270 | 6,4 | 0,9 | 1,6 | 2,3 | 67,0 % | 30,0 % |
+| it6, apparition de v5 (K1) | S3, 270 | 5,6 | 0,6 | 1,9 | 3,0 | 74,4 % | 40,4 % |
+
+- **Hypothèse écartée** : « it6 meurt parce qu'il construit moins de villes que v5 ». Son professeur E2 en construit aussi moitié moins, et il survit presque autant que v5. L'élève copie bien ce style.
+- Ce qui reste : avec une apparition correcte, it6 est au niveau de victoires de son professeur (à graines différentes), mais environ 10 points sous lui en survie. L'écart de comportement le plus net est celui des améliorations (0,6 à 0,9 contre 1,7 à 1,8). Rien ne prouve que ce soit la cause.
+- Les morts d'it6 arrivent surtout après l'ouverture : 72 sur 89 après la décision 300 (S2), 60 sur 69 pour K1 (S3).
+- Suite envisagée après S4 : si la correction d'apparition est confirmée, comparer it6 à son **professeur** sur les mêmes graines, puis cibler la collecte sur les états qui précèdent les morts tardives. À pré-enregistrer.
