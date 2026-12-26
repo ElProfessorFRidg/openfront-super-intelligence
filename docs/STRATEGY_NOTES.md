@@ -6648,3 +6648,50 @@ Différence avec SatiétéDAgger (STR-172), qui écarte un ordre utile devenu in
 - Le critère regarde les effets, pas la frontière. Un petit gain exactement compensé par une petite perte serait compté nul à tort.
 
 **Limites :** 6 graines choisies pour un diagnostic, NorthAmerica, it3 et v5 seulement. it5, it6 et `sam_pression` ne sont pas mesurés ; `sam_pression` part de la même règle. Rien après la décision 498. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-265 — Un poste de défense commandé sur trois n'est plus là 12 décisions plus tard, et un sur quatre à un sur cinq n'est jamais obtenu (8 127 sur 38 129 chez v5, 10 752 sur 43 673 chez it5), contre 2 à 4 % pour les villes et les usines ; v5 les vise exprès sur la case de frontière, là où l'ennemi arrive ; méthode inventée « ContrefortDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `benchmarks/d2bis_v5_n1080.json`, `benchmarks/d2bis_it5_n1080.json`, `reports/s2/bruts/` (bras B et IT6), champs `ledger` et `fin_trace` ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5, cases des ordres) ; `ofsi/rl2/teacher_v2.py` (l. 97, `build("Defense Post", "border")`), `ofsi/rl2/action_ledger.py`, `adapter/state2.mts` (`buildCandsAll`), `docs/MECHANICS_MATRIX.md` (l. 48 et 52). **Apparentées :** STR-167 (la demande part trop tard), STR-240 (v5 demande son poste dès qu'il a l'or). **Ce qui est nouveau :** ces notes comptent les demandes. Ici on compte ce qu'elles donnent, et on regarde où elles visent. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La mesure, sur les parties entières.** « Non obtenu » = le registre ne voit ni poste de plus, ni or débité, dans les 3 décisions. « Encore là » = obtenu, et toujours au moins un poste de plus qu'avant 12 décisions après. Le dénominateur de cette ligne laisse de côté les ordres trop récents pour être jugés. IC95 groupés par partie.
+
+| | v5 (D2bis) | it5 (D2bis) | v5 (S2) | it6 (S2) |
+|---|---|---|---|---|
+| poste non obtenu | 8 127 / 38 129, 21,3 % [20,6 ; 22,0] | 10 752 / 43 673, 24,6 % [23,9 ; 25,4] | 1 904 / 9 019, 21,1 % [19,6 ; 22,6] | 2 700 / 10 576, 25,5 % [24,2 ; 26,9] |
+| poste encore là | 24 876 / 37 392, 66,5 % | 26 555 / 42 835, 62,0 % | 5 915 / 8 841, 66,9 % | 6 344 / 10 401, 61,0 % |
+| ville non obtenue | 7 394 / 185 722, 4,0 % | 1 874 / 73 876, 2,5 % | 2 010 / 47 616, 4,2 % | 315 / 15 847, 2,0 % |
+| usine non obtenue | 605 / 16 993, 3,6 % | 175 / 10 473, 1,7 % | 170 / 4 643, 3,7 % | 30 / 1 905, 1,6 % |
+
+Deux blocs de graines, même résultat.
+
+**2. Ce que l'or raconte, dans les 14 dernières décisions des morts (D2bis).** Demandes isolées : pas de poste demandé juste avant, aucun autre achat.
+- **Pas payées** : 25 sur 96 chez v5 (26 %), 72 sur 232 chez it5 (31 %). L'or ne baisse pas. L'ordre est donc tombé à l'eau sans rien coûter, sauf une décision de retard.
+- **Payées, mais pas de poste en plus au tour suivant** : 32 sur 71 chez v5, 97 sur 160 chez it5. L'or est parti pour rien, ou un autre poste est tombé en même temps : le compte seul ne sépare pas les deux.
+- Ce sont des morts, donc le pire cas. Le tableau du dessus, lui, prend toutes les parties.
+
+**3. Où ils visent.** v5 tire au sort parmi les cases proposées qui sont sur la frontière. Il ne regarde pas de quel côté vient l'attaque, et une côte compte sans doute aussi comme frontière (à vérifier dans le moteur). Dans les rejeux, pour deux demandes de poste à 2 décisions d'écart ou moins :
+- **Même case redemandée** : 33 fois sur 99 chez v5, 23 sur 66 chez it3. La case était donc encore proposée comme légale après le premier ordre.
+- **Une seule attaque visible** : 31 paires sur 40 de v5 sont à 60 cases ou moins l'une de l'autre, donc leurs zones de 30 se touchent. Viser le mauvais côté existe (9 sur 40), mais ce n'est pas le cas général. Seulement 4 graines.
+
+**4. L'explication la plus probable, pas prouvée.** Un poste met 50 ticks à se construire, soit environ 2,5 décisions. Posé sur la ligne même, il est pris avant de servir. Sa portée est de 30 cases : 10 à 20 cases en arrière, il couvrirait encore la ligne. Un guide de joueurs dit aussi de le poser « juste à l'intérieur » du front (https://openfrontpro.pages.dev/buildings/defense-post, source non officielle, ancienne version du jeu). La case redemandée ne colle pas entièrement avec cette explication : si la case avait été prise, elle ne serait plus proposée. Il y a peut-être une deuxième cause de refus dans le moteur, que je n'ai pas trouvée.
+
+**5. ContrefortDAgger (méthode inventée, hypothèse).** Corriger l'étiquette d'endroit, pas celle de l'ordre.
+1. Quand v5 demande un poste, garder l'ordre. Remplacer la case par une case à moi, hors frontière, à 10 à 20 cases du bord tenu par l'attaquant. S'il n'y en a pas dans les 16 proposées, garder l'étiquette de v5.
+2. Donner à l'élève ce qui lui manque pour l'imiter : pour chaque case proposée, la distance au bord de l'attaquant le plus gros. Aujourd'hui il ne voit que la position, la côte, le relief et « frontière oui ou non ».
+3. Une étiquette dont le poste n'est jamais obtenu ne compte plus dans la perte sur la case.
+
+Différence avec DélaiDAgger (STR-167), qui avance l'ordre dans le temps : ici on le recule dans l'espace. Les deux touchent les postes, ne pas les tester dans le même bras.
+
+**Premiers tests, du moins cher au plus cher :**
+1. *Trouver la cause.* Rejouer 2 ou 3 graines déjà publiées en écrivant, à chaque ordre de poste, la réponse du moteur et le propriétaire de la case aux ticks +1, +20 et +50. Si les refus viennent surtout d'autre chose que d'une case perdue, **abandon** de la méthode : c'est l'ordre qu'il faut réparer, pas l'endroit.
+2. *Fourches courtes.* Une centaine de premières demandes de v5, même état, deux branches : sa case, ou une case en retrait. Arrêt 12 décisions après. **Abandon** si les postes finis ne montent pas d'au moins 15 points, ou si les cases perdues ne baissent pas.
+3. Ensuite seulement, v5 avec cette règle contre v5, sur des graines neuves, avec un critère de survie écrit d'avance.
+
+**Parenté :** FABCO (https://arxiv.org/abs/2503.09018) : pondérer les démonstrations selon que le robot peut vraiment les exécuter. Une tâche de pipette avec quatre participants, pas un jeu. Résumé lu, pas l'article.
+
+**Ce qui plaide contre :**
+- Les postes sont demandés sous attaque, les villes surtout au calme. Une partie de l'écart vient de là, pas de l'endroit visé.
+- L'effet défensif d'un poste n'a jamais été mesuré dans le projet. Des postes mieux posés peuvent ne sauver personne face à une attaque très supérieure (STR-166).
+- `defend` 0,3, donc plus de postes, avait fait moins bien (STR-167).
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots. « Non obtenu » passe par un registre indirect : un poste bâti puis perdu dans la même décision peut y tomber si l'or gagné masque la dépense. Moteur non relu. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
