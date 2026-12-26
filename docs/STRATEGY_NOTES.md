@@ -7084,3 +7084,74 @@ Différences : PassationDAgger (STR-180) tire K au hasard et sert à collecter. 
 **Parenté :** Spencer, Choudhury, Venkatraman, Ziebart et Bagnell, « Feedback in Imitation Learning: The Three Regimes of Covariate Shift » (https://arxiv.org/abs/2102.02872) : selon que l'expert passe ou non par les états de l'élève, l'imitation simple peut suffire ou l'expert interactif devient nécessaire. Le bras EP regarde justement ce que vaut l'expert dans les états de l'élève. Petits environnements de contrôle, pas un jeu. Lu par résumé automatique.
 
 **Limites :** NorthAmerica Medium, it6 seulement. Exploratoire, plusieurs découpages regardés. Aucun gain promis. Rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-273 — À faire AVANT le réveil du MSI ce soir : soumettre dès maintenant sa vérification d'identité S4 ; elle n'est pas dans la file, et sans elle il commence par des paquets S4 qui seront jetés si elle échoue
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `docs/PREREGISTRATION_S4.md` (amendement 1), `ops/s4/s4_coord.py` (`tasks`, `idents_machine`) ; feat/coord-autonome `8274ae38` : `distributed/coordinator/planner.py` (`_score`, `_bind`) ; `reports/d1/machines.md` ; compteur public du coordinateur à 11:58 UTC. **Apparentées :** STR-212 (paquets et réveil du MSI), STR-254. **Aucune issue de S4 ni de C1 lue.**
+
+**Faits vérifiés :**
+1. Les paquets 01 à 35 acceptent déjà le MSI (`allow` = cloud et MSI). Il peut donc en prendre dès son retour.
+2. L'amendement lui demande de rejouer E et R sur 4 graines « à son retour ». Le compteur affiche 119 tâches S4 : 6 vérifications d'origine, 4 anciennes, 4 vérifications du cloud, 105 nouvelles. Il ne reste rien pour le MSI : sa vérification n'est pas soumise.
+3. L'ordre compte. Dans le code du coordinateur, une vérification (priorité 70, 2 parties) passe avant un paquet (priorité 55, 15 parties). Si elle est dans la file avant le réveil, elle part en premier.
+
+**Proposé :** lancer maintenant `ops/s4/s4_coord.py submit-machine msi`. Rien d'autre ne change : ni plan, ni graines, ni seuils. Puis `ident-machine msi` dès que les 4 tâches sont finies. En cas d'écart, retirer le MSI des paquets restants tout de suite, au lieu de le découvrir à la fin.
+
+**Ce que ça ne règle pas :**
+- Avec plusieurs emplacements, le MSI prendra quand même quelques paquets en parallèle. La perte possible devient petite, pas nulle.
+- Quatre graines prouvent peu. Si une partie sur quatre différait, comme dans l'audit D1 (10 sur 40, sans doute à cause du GPU), 4 graines passeraient quand même environ 1 fois sur 3. Depuis, le CPU est imposé, et la vérification de S1 donnait 8 fichiers identiques sur 8.
+- Un écart de machine ne crée pas de biais ici, puisque les trois bras d'un paquet restent ensemble. L'enjeu est du temps de calcul, et la règle écrite.
+
+**Au passage :** les 8 parties de vérification tournent plus vite sur la nouvelle machine cloud que sur l'ancienne (durée × 0,85 en médiane, de 0,82 à 0,91). Petit échantillon, charge de la machine inconnue.
+
+## 2026-12-26 — STR-274 — it6 perd surtout contre des attaquants que son professeur repousse : avec la case de v5, 38 morts sur 270 face à un attaquant de moins de 8 fois son plafond de troupes, contre 133 sur 2 160 pour le professeur (+7,9 pts [4,1 ; 12,7]) ; contre les très gros, l'écart n'est pas démontré ; méthode inventée « GabaritDAgger »
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `reports/s2/bruts/` (B, IT6), `reports/s3/bruts/` (K0, K1), `reports/e5/pression.json`, `reports/e6/complet.json`, `benchmarks/{d2bis_it5,d2bis_v5}_n1080.json` ; champs `end`, `fin_trace`, `integrite.spec_id`. **Apparentées :** STR-166 (PlafondDAgger), STR-272 (même retard, vu par les terres). **Ce qui est nouveau :** STR-166 comparait it5 à v5, parmi les morts seulement. Ici les morts sont rapportées à toutes les parties, contre le vrai professeur, et ça dit où est l'excès. **Aucune issue de C1 ni de S4 lue, aucune partie jouée.**
+
+**Mesure.** Pour chaque mort, dans les 14 dernières décisions : troupes du plus fort attaquant (envoyées + restées chez lui), divisées par mon plafond de troupes le plus haut sur ces 14 décisions. Professeur = `sam_pression`, E5 `pression` + E6 `complet`.
+
+| morts pour 100 parties | attaquant < 4 fois | 4 à 8 fois | 8 fois et plus | pas d'attaquant vu | total |
+|---|---|---|---|---|---|
+| professeur (2 160) | 3,6 | 2,5 | 7,3 | 1,5 | 15,0 |
+| v5, D2bis (1 080) | 3,5 | 2,4 | 6,9 | 1,0 | 13,8 |
+| **it6, case de v5 (S3 K1, 270)** | **8,1** | **5,9** | 8,9 | 2,6 | 25,6 |
+| it6 argmax (S3 K0, 270) | 9,6 | 6,3 | 10,4 | 3,0 | 29,3 |
+| it6 argmax (S2, 270) | 11,1 | 6,3 | 14,1 | 1,5 | 33,0 |
+| it5 (D2bis, 1 080) | 9,2 | 6,3 | 14,5 | 3,1 | 33,1 |
+
+**Écarts avec le professeur** (Newcombe, 95 %) :
+
+| | sous 4 fois | sous 8 fois | 8 fois et plus |
+|---|---|---|---|
+| it6 K1 | +4,5 [1,7 ; 8,5] | **+7,9 [4,1 ; 12,7]** | +1,6 [−1,5 ; 5,7] |
+| it6 K0 | +6,0 [2,9 ; 10,2] | +9,8 [5,7 ; 14,7] | +3,1 [−0,3 ; 7,4] |
+| it5 | +5,6 [3,8 ; 7,6] | +9,3 [7,0 ; 11,8] | +7,2 [4,9 ; 9,7] |
+
+- Pour K1, environ les trois quarts de l'excès (7,9 points sur 10,6) viennent d'attaquants sous 8 fois.
+- Le sens tient pour des seuils de 3, 4, 5, 6 et 8, et contre E5 seul comme contre E6 seul.
+- En groupant K1 par graine de v5 (15 groupes), l'écart sous 4 fois devient [0,6 ; 9,2] : il tient de peu.
+- v5 et le professeur ont presque le même profil. Ce sont les élèves qui s'écartent.
+
+**Ce que ça suggère.** Contre un géant, tout le monde meurt. L'élève perd en plus des situations que ses professeurs tiennent plus souvent. Il y a donc quelque chose à copier là, ce qui n'est pas vrai au-dessus de 8 fois. STR-166 laissait ouvert le seuil au-delà duquel les étiquettes ne servent plus. Premier ordre de grandeur : 8 fois, à confirmer.
+
+**Ce que ça ne dit pas :** pourquoi. Une fois la vague partie, l'élève et le professeur passent les mêmes ordres : rien 48 % et 44 %, poste de défense 23 % et 25 %, alliance 22 % et 25 % (K1 et professeur, morts sous 4 fois). La différence se joue donc sans doute avant, là où les traces s'arrêtent.
+
+**GabaritDAgger (méthode inventée, hypothèse).** Doser les étiquettes selon la force du voisin le plus menaçant, lue dans l'observation :
+1. R = troupes du plus fort voisin non allié / mon plafond.
+2. R de 1 à 8 : poids fort. C'est là que le professeur survit et pas l'élève.
+3. R au-dessus de 8 : poids normal, aucun effort de collecte en plus.
+4. Collecter les 100 décisions qui PRÉCÈDENT l'attaque, pas la vague elle-même.
+
+Différence avec PlafondDAgger : là-bas le professeur n'est plus l'autorité dans la zone utile, et trois plans sont comparés depuis des états sauvegardés. Ici le professeur reste la référence, parce qu'on vient de mesurer qu'il fait mieux. Rien à restaurer, donc bien moins cher.
+
+**Premier test, sans partie ni entraînement :** sur les parties de validation d'it6, ranger les décisions par R (sous 1, 1 à 8, au-dessus de 8) et comparer le désaccord entre it6 et l'étiquette du professeur, à taille d'empire égale. **Abandon** si le désaccord entre 1 et 8 ne dépasse pas d'au moins 10 % (en relatif) celui des autres classes : l'élève imiterait alors aussi bien là qu'ailleurs, et pondérer n'aurait rien à corriger.
+
+**Ce qui plaide contre :**
+- Blocs et graines différents, bras non appariés. Découpage choisi après coup.
+- `fin_trace` n'existe que pour les morts. On ne sait pas combien de fois chaque joueur a CROISÉ un attaquant de chaque taille. L'élève peut en croiser plus, au lieu de moins bien résister. Le test sur les données de validation répond en partie.
+- Si la vague a commencé avant les 14 décisions, le plafond est déjà rongé et le rapport est gonflé. Sur les seules vagues vues depuis leur début (K1 36 morts, professeur 185), le sens est le même : médiane 4,2 contre 7,2.
+
+**Horizon.** 0 partie coupée dans toutes ces parties, la plus longue dure 1 630 décisions sur 2 500.
+
+**Parenté :** Liu et al., « How To Guide Your Learner » (https://arxiv.org/abs/2303.02073) : choisir quand le professeur intervient pour qu'il serve le plus. Conduite simulée et Atari, pas un jeu de conquête. Résumé lu seulement.
+
+**Limites :** NorthAmerica Medium. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S4.
