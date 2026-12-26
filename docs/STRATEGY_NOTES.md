@@ -7294,3 +7294,71 @@ Seuils proposés, à figer avant.
 **Parenté :** de Haan, Jayaraman et Levine, « Causal Confusion in Imitation Learning » (https://arxiv.org/abs/1905.11979) : un imitateur peut s'appuyer sur le mauvais indice, et plus d'information peut le rendre moins bon. Eux masquent des entrées et interrogent l'expert sur des états vraiment visités ; ici on retouche l'état. Leurs essais : MountainCar, Hopper, Atari. Leur version avec questions à l'expert n'a pas marché sur Atari. Lu par résumé automatique, antériorités non cherchées à fond.
 
 **Priorité : basse à moyenne.** Après S4. NorthAmerica Medium seulement. Aucun gain promis, rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-279 — Le disque du VPS a un rythme : les quatre grosses remontées qu'on a pu dater tombent dans les 4 minutes après une heure pile ; aujourd'hui il est passé à 14,3 Go, sous la marge, puis à 35,6 Go à 17:02 ; chercher un nettoyage planifié toutes les heures, et ce qui remplit entre deux
+
+**Références :** `/api/v1/public/live` lu le 26/12 de 16:58 à 17:14 UTC (champ `server_disk_gb`) ; main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` (`docs/JOURNAL.md`, incidents des 22/12 et 24/12) ; feat/coord-autonome `8274ae38` (`distributed/coordinator/store.py`, `put_artifact`). **Apparentées :** STR-234 (durée tolérée : 29 min), STR-277 (cas de S4, tâche bloquée sans alerte), STR-194. **Ce qui est nouveau :** l'heure des remontées. STR-234 et STR-277 disaient seulement « la place revient seule ». **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. Mesure d'aujourd'hui (Go libres).** 16:58:24 : **14,3**. 16:58:51 : 15,2. 17:00:33 : 15,2. 17:02:14 : **35,6**. 17:04 : 35,2. 17:06 : 33,1. De 17:07 à 17:13 : 33,6 à 33,7. 17:14 : 32,6. Pendant ce temps, 0 tâche en échec, et S4 est passé de 17 à 21 tâches valides entre 15:58 et 17:04.
+
+**2. Toutes les grosses remontées déjà notées :**
+
+| jour | avant | après | gain |
+|---|---|---|---|
+| 22/12 | 16,5 à 23:00 | 24,3 à 23:04 | +7,8 |
+| 23/12 | 15,0 à 04:58 | 26,6 à 05:03 | +11,6 |
+| 26/12 | 15,1 à 14:01 | 24,6 à 14:02 | +9,5 |
+| 26/12 | 15,2 à 17:00:33 | 35,6 à 17:02:14 | +20,4 |
+
+Les refus du journal vont dans le même sens sur deux cas : 09:40 à 10:00 le 22/12, 17:57 à 18:00 le 24/12, finis à l'heure pile. Deux autres, le 24/12 (15:45 à 15:47 et 16:52), se sont arrêtés avant l'heure : le disque flottait juste autour de la marge, et 0,9 Go de mieux suffit, comme aujourd'hui entre 16:58:24 et 16:58:51.
+
+**3. Lecture (hypothèse).** Un nettoyage planifié passe une fois par heure et rend 8 à 20 Go. Entre deux passages, autre chose remplit. OFSI n'occupait que 3,9 Go le 24/12, donc ce n'est sans doute pas lui. Coolify, qui déploie le coordinateur, a un nettoyage Docker planifiable, avec un seuil d'occupation de 80 % par défaut (https://coolify.io/docs/core/infrastructure/servers/automated-docker-cleanup). Sa doc conseille un passage par jour, à minuit. Un passage par heure voudrait dire que le réglage a été changé, ou que ça vient d'un autre planificateur.
+
+**4. Ce que ça change pour S4.** Le worker tient 29 min de refus (STR-234). Si la place revient à chaque heure pile, une tâche n'est perdue que si les refus commencent avant ≈ la 31e minute. Le plus tôt vu jusqu'ici : la 40e. Le risque de STR-277 est donc réel mais faible. Rien à arrêter.
+
+**5. À faire sur le VPS, en lecture seule :**
+1. `crontab -l`, `ls /etc/cron.hourly /etc/cron.d`, `systemctl list-timers`, et la page « Docker cleanup » du serveur dans Coolify.
+2. Vers la 55e minute : `docker system df`, puis `du -xsh /var/lib/docker/* /var/log /tmp`. Refaire à la 5e minute. Ce qui a fondu entre les deux est le coupable.
+3. Une fois trouvé : limiter ce qui grossit. Ne pas baisser la marge de 15 Go, elle protège aussi les autres services du serveur.
+
+**6. Test, sans accès au serveur.** Relever `server_disk_gb` toutes les 5 minutes pendant 6 heures. **L'hypothèse est fausse** si une remontée d'au moins 5 Go tombe hors des minutes 0 à 5, ou si le disque reste sous 20 Go après une heure pile.
+
+**Ce qui plaide contre :**
+- **Biais d'observation.** Les contrôles horaires lisent le disque surtout autour de l'heure pile. On voit donc les remontées là où on regarde. Ce qui résiste à ce biais : les bornes serrées (1 à 5 min) et les deux refus finis à l'heure pile, notés par la session de développement.
+- Quatre cas, choisis parce que le disque était bas.
+- Je n'ai pas accès au serveur. Ni la cause du remplissage, ni l'outil qui nettoie ne sont vérifiés.
+
+**Limites :** exploitation seulement. Aucun résultat publié n'est touché, rien à changer dans S4 ni dans C1.
+
+## 2026-12-26 — STR-280 — Méthode inventée « MosaïqueDAgger » : nos hybrides coupent la partie dans le temps (v5 d'abord, l'élève ensuite) ; couper plutôt par sorte d'ordre, pour savoir si c'est la défense, l'attaque, la diplomatie ou l'économie qui tue it6 ; premier test sans jouer la partie à deux
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `ofsi/rl2/hybrid_agent.py` (`Open5Agent`, `Guard5Agent`), `ofsi/rl2/space.py` (`TYPES`, `M_SUB = 3`), `ofsi/rl2/teacher_e2.py`. **Apparentées :** STR-274 (it6 meurt face à des attaquants que son maître repousse, et les ordres pendant la vague se ressemblent), STR-272, STR-252 (JaugeDAgger compte les ordres par type), STR-189 (GreffeDAgger ajoute des règles au professeur). **Ce qui est nouveau :** compter les différences par type d'ordre ne dit pas laquelle coûte des morts. Ici on remplace une seule sorte d'ordre et on regarde ce que ça change. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. Pourquoi c'est faisable.** Une décision est une liste d'au plus 3 ordres de types différents, et chaque ordre est écrit (type, cible, dose) sur la même observation. L'élève et le professeur parlent donc exactement la même langue : on peut prendre les ordres de défense de l'un et le reste de l'autre. `Guard5Agent` fait déjà jouer les deux à chaque décision et remet la mémoire de v5 en place quand ses ordres ne sont pas joués.
+
+**2. MosaïqueDAgger (méthode inventée, hypothèse) :**
+1. Quatre sortes : défense (postes, SAM), attaque (neutre, joueur, bateau), diplomatie (alliances, ruptures, dons), économie (villes, ports, usines, améliorations). Silos, bombes et navires restent à l'élève.
+2. Un agent par sorte : l'élève joue tout, sauf cette sorte, qui vient de `sam_pression`, son vrai maître.
+3. La sorte qui rend le plus de survie reçoit un poids plus fort dans les étiquettes d'it7. Les autres gardent leur poids normal.
+
+Différence avec SafeDAgger et `guard5` : là, on choisit QUAND le professeur joue. Ici, on choisit QUOI il joue, tout le temps.
+
+**3. Premier test, sans une seule partie hybride.** it6 joue 20 graines normalement, `sam_pression` note dans l'ombre ce qu'il aurait fait. Pour chaque sorte, compter la part des décisions où l'échange aurait changé la liste d'ordres, entre la décision 200 et la chute.
+- **Abandon d'une sorte** si l'échange change moins de 5 % des décisions : il ne peut presque rien rendre.
+- **Abandon complet** si les quatre sortes changent la même part à 20 % près (en relatif) : le découpage n'isolerait rien.
+
+**4. Deuxième test, seulement si le premier passe, après S4.** Les deux sortes les plus différentes, contre it6 et `sam_pression`, 270 graines neuves, donc 1 080 parties, ≈ 20 h au débit actuel (≈ 53 parties par heure). Mesure principale : la survie. **Continuer** si une sorte rend au moins 7 points, soit environ les deux tiers du retard d'it6 (≈ 10 points). Avec 270 parties par bras et ≈ 75 % de survie, l'écart-type d'une différence est ≈ 3,7 points : un gain de 7 serait à la limite du visible, donc à confirmer sur un bloc neuf. Seuils proposés, à figer avant.
+
+**5. Pièges à coder proprement :**
+- **L'or est commun.** Un poste du maître et une ville de l'élève peuvent coûter plus que la caisse. Fixer l'ordre de passage à l'avance (ordres du maître d'abord) et compter les refus du moteur.
+- **Trois ordres au plus.** Dire à l'avance lequel saute quand la liste déborde.
+- **Contrôles d'identité.** Aucune sorte échangée doit redonner it6 exactement, et toutes les sortes échangées, silos et reste compris, doivent redonner `sam_pression` exactement.
+- **La mémoire du professeur** (alliances demandées, dernier bateau) doit suivre ce qui a vraiment été joué, sinon il se tait 160 décisions pour rien (STR-198).
+
+**Ce qui plaide contre :**
+- Les sortes se tiennent. Un poste de défense sert parce que des troupes ont été gardées, et c'est l'attaque qui les dépense. L'échange d'une seule sorte peut ne rien rendre alors que l'échange de deux rendrait tout.
+- Un ordre du maître sorti de son plan peut être mauvais dans la partie de l'élève.
+- STR-269 et STR-272 suggèrent un retard qui se construit avant la vague. Si la cause est diffuse, aucune sorte ne ressortira.
+- Un hybride qui survit mieux n'est pas un progrès du réseau : c'est un diagnostic.
+
+**Priorité : moyenne**, après S4. Une seule recherche web faite sur cette idée, aucun article équivalent trouvé : ça ne prouve pas qu'il n'existe pas. NorthAmerica Medium. Aucun gain promis, rien à changer dans S4 ni dans C1.
