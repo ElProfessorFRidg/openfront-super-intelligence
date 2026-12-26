@@ -7571,3 +7571,41 @@ C'est petit, mais gratuit à éviter : **décider maintenant que P sera joué qu
 **Parenté :** Shen et How, « Safe adaptation in multiagent competition » (2022, https://arxiv.org/abs/2203.07562) : s'adapter à un adversaire précis peut rendre plus fragile face aux autres. Deux joueurs en simulation physique, pas un jeu de conquête. Article lu en partie, par résumé automatique.
 
 **Priorité : basse**, c'est surtout une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
+
+## 2026-12-26 — STR-286 — L'élève ne papillonne pas plus que son maître : quand il a le choix, il refrappe la même cible 64 fois sur 100, v5 aussi ; « CapDAgger » (lui apprendre à garder sa cible) est abandonné par son premier test, et la seule question qui reste est la règle de v5, qui n'a aucune mémoire de cible
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5, 6 graines ; champs `actions[].intent.targetID`, `ptr_disponibles`), `ofsi/rl2/teacher_v2.py` (l. 74-79), `ofsi/rl2/teacher_v5.py`. **Apparentées :** STR-001D (« garder cible et ordre engagé », proposé au début du projet, jamais mesuré), STR-271 (réserve de 30 %), STR-205 (dose d'expansion neutre), STR-285 (qui tue). **Ce qui est nouveau :** la constance de la cible attaquée. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. L'idée testée (méthode inventée, hypothèse).** L'élève joue en tirant au sort et ne voit pas ses ordres passés. On pouvait craindre qu'il commence une guerre, puis en commence une autre, et n'en finisse aucune. CapDAgger aurait donné plus de poids aux étiquettes qui continuent l'attaque en cours. **Abandon** si l'élève refrappe la même cible à peu près aussi souvent que v5.
+
+**2. Mesure.** Deux ordres ATTACK_PLAYER qui se suivent à W décisions ou moins, en gardant seulement les cas où le second avait au moins deux cibles permises. IC95 par bootstrap sur les 6 graines.
+
+| W | it3, même cible | v5, même cible | écart (points) | IC95 |
+|---|---|---|---|---|
+| 3 | 247 sur 366 (67,5 %) | 333 sur 510 (65,3 %) | +2,2 | −7,8 à 8,7 |
+| 5 | 269 sur 410 (65,6 %) | 351 sur 541 (64,9 %) | +0,7 | −9,5 à 7,2 |
+| 10 | 312 sur 489 (63,8 %) | 386 sur 599 (64,4 %) | −0,6 | −11,2 à 6,9 |
+| 20 | 330 sur 536 (61,6 %) | 399 sur 635 (62,8 %) | −1,3 | −10,2 à 5,9 |
+
+- **Repère.** Une cible tirée au hasard parmi les cibles permises donnerait 30 à 35 %. Les deux joueurs sont donc bien au-dessus.
+- **Même case de départ :** les deux joueurs ont chacun joué leur case et celle de l'autre. Dans les quatre groupes, on reste entre 63 et 67 % (W = 10).
+- **Par tranche de 50 décisions avec au moins 5 attaques :** 3,4 cibles différentes pour it3 (75 tranches), 3,8 pour v5 (60 tranches).
+
+**3. Décision.** CapDAgger est abandonné : il n'y a pas d'écart visible à corriger par l'imitation. L'intervalle n'exclut pas un écart d'une dizaine de points, donc c'est « pas d'écart vu », pas « égalité prouvée ».
+
+**4. D'où viennent les changements de cible.** `teacher_v2.py` prend, à chaque décision, la cible permise qui a le moins de troupes. Rien ne retient la cible d'avant. Si deux voisins ont des troupes proches, la cible peut donc changer d'un coup à l'autre. L'élève a copié ce comportement avec le reste.
+
+**5. Ce qui reste ouvert, et ça concerne le MAÎTRE.** On ne sait pas si changer de cible une fois sur trois coûte quelque chose : attaquer toujours le plus faible peut très bien être bon. Premier test, sans réseau et sans partie complète :
+1. Rejouer les 6 graines de v5 et noter, à chaque changement de cible, les troupes de l'ancienne et de la nouvelle.
+2. Compter les changements « pour rien » : l'ancienne est encore permise et a moins de 1,3 fois les troupes de la nouvelle.
+3. **Abandon** si c'est moins d'un changement sur quatre. Sinon seulement, essayer une version de v5 qui garde sa cible dans ce cas, éteinte par défaut, contre v5 sur des graines neuves. À faire après S4, pas avant.
+
+**Ce qui plaide contre :**
+- it3, pas it6. 6 graines seulement, NorthAmerica Medium.
+- Les traces ne donnent pas les troupes des voisins, donc on ne sépare pas ici un bon changement d'un changement inutile.
+- Une cible éliminée force un changement. Ce cas n'est pas retiré, chez aucun des deux.
+- Les doses n'ont pas été jugées : it3 envoie plus souvent 45 % de ses troupes ou plus (292 ordres sur 898 contre 217 sur 988 pour v5), mais ça varie énormément d'une graine à l'autre et la taille des empires n'est pas la même. Rien à en conclure.
+
+**Parenté :** Ammoura, Kayal et Daher, « Opportunity-Cost Option-Critic » (https://arxiv.org/abs/2611.14099) : faire payer un changement d'option selon ce qu'on perd à garder l'ancienne, plutôt qu'un prix fixe. C'est la version apprise de la règle du point 5. Un labyrinthe et un flipper simulé, pas un jeu de conquête. Article lu en partie, par résumé automatique.
+
+**Priorité : basse.** Une piste fermée côté élève, une petite question ouverte côté maître. Rien à changer dans S4 ni dans C1.
