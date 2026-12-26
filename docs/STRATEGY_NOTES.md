@@ -7362,3 +7362,70 @@ Différence avec SafeDAgger et `guard5` : là, on choisit QUAND le professeur jo
 - Un hybride qui survit mieux n'est pas un progrès du réseau : c'est un diagnostic.
 
 **Priorité : moyenne**, après S4. Une seule recherche web faite sur cette idée, aucun article équivalent trouvé : ça ne prouve pas qu'il n'existe pas. NorthAmerica Medium. Aucun gain promis, rien à changer dans S4 ni dans C1.
+
+## 2026-12-26 — STR-281 — À lire avant d'ouvrir C1, suite de STR-195 : le gain d'OPEN dépend de la graine de v5 dans S2 (de −33 à +33 points selon la graine), pas dans S1 ; en groupant, le « +11,1 points » d'OPEN6 passe de p = 0,036 à p = 0,055, et toutes nos preuves sur OPEN viennent des 15 mêmes graines ; la chaîne du verdict S4, relue, est saine
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `reports/s1/bruts/`, `reports/s2/bruts/` (champs `integrite.spec_id`, `win`, `survit`), `ofsi/rl2/c1_verdict.py` (`grappes`), `ofsi/rl2/s4_verdict.py`, `ops/s4/s4_coord.py`, `ofsi/rl2/collect_v2.py` l. 55 et 97. **Apparentées :** STR-181 et PR #16 (la cause), STR-195 (le test proposé pour C1), STR-270 (le gain dépend du lieu de départ, que la graine de v5 choisit). **Ce qui est nouveau :** STR-195 n'avait que S1 pour juger OPEN et ne voyait pas d'inflation. S2 est sorti depuis. **Aucune issue de C1 ni de S4 lue, aucune partie jouée.**
+
+**1. Mesure.** Écart hybride moins v5, par graine de v5 (15 graines). Corrélation intra-graine centrée par densité, p par permutation (1 000 tirages). Student à 14 degrés de liberté sur les 15 moyennes :
+
+| données | mesure | écart | corrélation | p permutation | Student, IC95 |
+|---|---|---|---|---|---|
+| S1, OPEN (it5), 270 paires | victoires | +9,3 | −0,026 | 0,90 | p = 0,005 [3,4 ; 15,2] |
+| S2, OPEN6 (it6), 270 paires | victoires | +11,1 | **0,048** | 0,023 | **p = 0,055 [−0,3 ; 22,5]** |
+| S1 + S2, 540 paires | victoires | +10,2 | 0,010 | 0,17 | p = 0,006 [3,5 ; 16,9] |
+| S1, OPEN | survie | −7,8 | 0,004 | 0,38 | p = 0,017 [−13,9 ; −1,6] |
+| S2, OPEN6 | survie | −9,3 | −0,004 | 0,54 | p = 0,003 [−14,9 ; −3,6] |
+| S1 + S2 | survie | −8,5 | 0,007 | 0,23 | p = 0,002 [−13,2 ; −3,9] |
+
+- S2 publiait p = 0,036 après Holm pour les victoires d'OPEN6. Le p groupé (0,055) n'est pas corrigé pour les tests multiples : corrigé, il serait plus grand. La décision AMBIGU ne change pas, elle se lit sur des écarts, pas sur ce p.
+- Les graines qui aident dans S1 ne sont pas nettement celles qui aident dans S2 : corrélation 0,11 sur 15 points. Donc rien ne permet de dire « telle graine est bonne ».
+
+**2. Ce que ça change pour C1.** Avec une corrélation de 0,010 et 72 répétitions, l'effet de plan est ≈ 1,7. Simulation refaite (4 000 campagnes, 37 % de discordantes) :
+
+| corrélation | aucun effet : McNemar / Student | gain réel +5 : McNemar / Student | gain réel +10 : McNemar / Student |
+|---|---|---|---|
+| 0 | 5 % / 6 % | 75 % / 71 % | 100 % / 100 % |
+| 0,010 | 12 % / 5 % | 69 % / 47 % | 100 % / 97 % |
+| 0,020 | 18 % / 5 % | 68 % / 37 % | 99 % / 90 % |
+
+Si le gain d'OPEN est bien de ≈ 10 points, C1 le verra avec les deux tests. S'il est de ≈ 5, McNemar peut dire oui et Student non : dans ce cas, écrire « gain non démontré après correction des graines », comme STR-195 le proposait. **À recopier dans un amendement daté avant le `fetch` de C1** : il ne manque qu'une tâche, qui part au réveil du MSI.
+
+**3. La limite que C1 ne lèvera pas.** S1, S2 et C1 utilisent les graines 1 à 15 de v5. Même un C1 très net dira « OPEN fait mieux que v5 sur ces 15 tirages ». Pour toute campagne suivante contre v5 : fusionner la PR #16 après C1, signer une nouvelle version, refaire l'identité.
+
+**4. Vérifié sans trouver de problème (pour ne pas le refaire) :**
+- S4 : le paquet 00 vient de l'ancien cloud, les autres du nouveau. L'empreinte de l'adaptateur est la même dans les 8 fichiers d'identité (`17bafa65…`), donc le verdict ne refusera pas pour ça. Les noms `s4b_*` sont bien ramenés à `s4_*`, et la machine est contrôlée par paquet.
+- S4 : les élèves E et R tirent leurs coups avec une empreinte de la graine moteur, différente à chaque partie. Le test principal E − R n'a donc pas le défaut des graines répétées. Seul E − V l'a (STR-268, point 5).
+- Collecte : `collect_v2.py` donne au professeur une graine `seed × 1000 + n`, propre à chaque tâche. Les données d'it6 n'ont pas ce défaut.
+
+**Ce qui plaide contre :** six corrélations regardées, une seule sort (p = 0,023), ce qui peut être du hasard. 15 groupes, c'est peu. S2 finit avec it6, C1 avec it5. Un seul modèle de simulation (effet de graine normal).
+
+**Limites :** NorthAmerica Medium. Rien à changer dans les règles gelées de C1 ni de S4. Horizon toujours à 2 500 : compter à part les fins `horizon`.
+
+## 2026-12-26 — STR-282 — Méthode inventée « AltitudeDAgger » : collecter dans des parties plus dures que celles de l'examen, pour voir plus de vagues par décision jouée, puis revenir en Medium ; premier test avec le professeur seul, qui peut suffire à la jeter
+
+**Références :** `distributed/campaigns/dagger_it6.json` (feat/coord-autonome `8274ae38` : `--difficulties Medium`, `--maps NorthAmerica`, β = 0,5) ; `docs/JOURNAL.md` (main-vl3jm6 `d200dd37`), collecte `demos_v2` : professeur v2 mort dans 36 parties sur 44 en Hard, 45 sur 51 en Impossible. **Apparentées :** STR-274 (it6 perd contre des attaquants que son maître repousse), STR-203 (CranDAgger, qui change le nombre de bots), STR-231 (trier ce qui reste à apprendre). **Ce qui est nouveau :** la difficulté sert de réglage de collecte. Les anciennes collectes mélangeaient les difficultés pour la variété, pas pour cibler la défense. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**L'idée.** Dans une partie Medium, les grosses attaques sont rares : l'élève voit donc peu d'exemples de ce qui le tue. En Hard, les nations attaquent autrement et l'agent est mis en danger plus souvent. L'étiquette reste celle du professeur sur l'état vu. L'examen, lui, ne change pas.
+
+**AltitudeDAgger (hypothèse) :**
+1. Une part des tâches de collecte (au plus 30 %) passe en Hard, mêmes cartes, même élève, même professeur.
+2. On ne garde de ces parties que les fenêtres « vague encore tenable » : attaque en cours, attaquant sous 8 fois le plafond de troupes de l'agent (le seuil de STR-274). Le reste est jeté, pour ne pas apprendre un style Hard.
+3. Le reste de la collecte reste en Medium.
+
+**Premier test, sans réseau ni entraînement.** 20 parties de `sam_pression` en Medium et 20 en Hard, graines de collecte. Compter, pour 1 000 décisions, les fenêtres tenables, et la part où le professeur est encore en vie 100 décisions après.
+- **Abandon** si Hard donne moins de 2 fois plus de fenêtres tenables par heure de calcul.
+- **Abandon** si le professeur survit à moins de la moitié de ces fenêtres en Hard : on apprendrait à copier quelqu'un qui perd.
+
+**Seulement si ça passe, après S4 :** deux entraînements à même nombre de décisions (Medium seul contre 30 % Hard filtré), criblage de survie en Medium sur graines neuves, issues séparées, sans couper les parties.
+
+**Ce qui plaide contre :**
+- Le professeur meurt beaucoup en Hard. C'est le risque principal, d'où le deuxième critère.
+- Les nations n'y suivent pas les mêmes règles (contre-attaque qui annule, STR-173). L'élève pourrait apprendre une défense réglée sur le mauvais adversaire.
+- STR-269 et STR-272 suggèrent un retard pris avant la vague. Dans ce cas, plus de vagues n'y changera rien.
+
+**Parenté :** Ciftci, Chiu, Feng, Sukhatme et Bansal, SAFE-GIL (2024, https://arxiv.org/abs/2404.05249) : pousser l'expert vers des états dangereux pendant la collecte, pour enregistrer comment il s'en sort. Navigation de robots, roulage d'avion simulé et petit drone. Ils notent aussi que trop de perturbation fait échouer l'expert et baisse le résultat. Pas un jeu de conquête. Article lu en partie, par résumé automatique.
+
+**Priorité : moyenne-basse.** Aucun gain promis.
+
+**Suite de STR-279 (18:04 UTC) :** relevé toutes les 15 secondes de 17:57 à 18:04. Pas de remontée à 18:00 : 27,2 Go à 17:57, entre 26,0 et 26,7 Go de 18:00 à 18:04. Il y avait de la marge, donc ça ne tranche pas : ça colle avec un nettoyage qui ne se déclenche que quand le disque est presque plein, et contredit l'idée d'un nettoyage qui rend toujours 8 à 20 Go à chaque heure.
