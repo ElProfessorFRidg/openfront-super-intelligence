@@ -6978,3 +6978,46 @@ Différences : AiguillageDAgger (STR-196) cherche une règle linéaire sur 8 mes
 **Parenté :** Joshi, Parbhoo et Doshi-Velez, « Learning-to-defer for sequential medical decision-making under uncertainty » (https://arxiv.org/abs/2109.06312) : apprendre quand rendre la main à l'expert selon la suite attendue. Des soins simulés et des données VIH, pas un jeu. Lu par résumé automatique.
 
 **Limites :** NorthAmerica Medium, une seule masse de terre. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-271 — L'élève n'attaque pas « avec une armée trop petite » : la règle des 30 % de réserve est apprise presque parfaitement (juste sous la ligne : v5 0 attaque sur 174, it4 5 sur 179, it5 6 sur 173, it6 1 sur 73) ; ne pas coder de garde de réserve ; méthode inventée « LisièreDAgger », écartée sur cette règle par son propre test
+
+**Références :** main-vl3jm6 `eb63cd8b0ce0d0578cb1a90b8f02f240827edc04` : `ofsi/rl2/teacher_v2.py` (`act`, bloc « guerre / expansion »), `ofsi/rl2/teacher_v5.py`, `ofsi/rl2/teacher_e2.py` (`_pression`), `benchmarks/{d2_v5,d2_it4,d2bis_v5,d2bis_it5}_n1080.json`, `reports/s2/bruts/` (IT6), `reports/s3/bruts/` (K0), champ `fin_trace`. **Apparentées :** STR-171 (HasardDAgger), STR-173, STR-226, STR-240. **Ce qui est nouveau :** la mesure de l'imitation d'un seuil, juste au-dessus et juste en dessous. **Aucune issue de C1 ni du bloc S4 utilisée. Aucune partie jouée.**
+
+**1. L'idée testée.** Nos professeurs sont des règles à seuil net : une troupe de plus et l'ordre change. Un réseau, lui, est lisse. Il pourrait donc attaquer un peu trop tôt, du mauvais côté de la ligne, et vider sa défense. Ça expliquerait une partie des morts en trop.
+
+**2. La règle.** v2 et v5 n'attaquent (neutre ou joueur) que si `troupes − 1,2 × menace > 30 % du maximum`, ou si les troupes dépassent 80 % du maximum. `sam_pression` n'ajoute ses attaques qu'à partir de 60 %. Tous les professeurs de l'élève ont donc la même ligne.
+
+**3. La mesure.** `fin_trace` donne troupes, maximum, menace et ordres pour les 14 dernières décisions des parties perdues par mort. Marge = (troupes − 1,2 × menace) / maximum − 0,30. Décisions au-dessus de 80 % exclues. Part des décisions avec au moins un ordre `ATTACK_NEUTRAL` ou `ATTACK_PLAYER` :
+
+| marge | v5 (D2 + D2bis) | it4 (D2) | it5 (D2bis) | it6 (S2 + S3 K0) |
+|---|---|---|---|---|
+| −20 à −10 pts | 0 / 143 | 1 / 116 | 1 / 123 | 0 / 47 |
+| **−10 à 0 pt** | **0 / 174** | **5 / 179** | **6 / 173** | **1 / 73** |
+| **0 à +10 pts** | **53 / 176** | **95 / 268** | **74 / 222** | **34 / 90** |
+| +10 à +20 pts | 77 / 192 | 91 / 237 | 89 / 212 | 42 / 112 |
+
+- Le zéro de v5 confirme que la marge est bien calculée.
+- Les élèves passent de 1 à 3,5 % juste en dessous à 33 à 38 % juste au-dessus. La ligne est nette.
+- Loin sous la ligne (moins de −20 pts), 0 attaque pour les trois élèves, sur 1 954, 1 686 et 796 décisions.
+
+**4. Ce que ça change.**
+- **Ne pas coder de garde de réserve** sur l'élève : sur ces décisions, elle ne bloquerait presque rien (it5 : 7 décisions avec attaque sur 1 982 sous la ligne).
+- L'élève lit bien ses propres troupes, son maximum et la menace. Chercher plutôt du côté de ce qu'il ne voit pas ou de ce que le professeur tire au hasard.
+- L'élève a aussi hérité du défaut de la règle : sous grosse attaque, il ne contre-attaque jamais, comme v5 (STR-173). Plus d'imitation de v5 ne corrigera pas ça.
+
+**5. LisièreDAgger (méthode inventée, hypothèse).** Pour chaque règle à seuil du professeur, calculer la marge exacte à partir du code, puis surpondérer les décisions collées à la ligne, des deux côtés, là où l'élève se trompe.
+- **Sur la règle des 30 % : abandonnée**, il n'y a rien à corriger.
+- **Reste possible** sur les seuils qui comparent deux joueurs : cible à moins de 1/1,5 de mes troupes, puis au moins 1,22 fois ses troupes après réserve. `fin_trace` ne garde pas les voisins, donc non mesuré.
+- **Test pas cher :** même tableau sur les données de validation déjà collectées, sans partie ni entraînement. **Abandon** si l'élève met moins de 10 % d'attaques dans les 10 points sous la ligne, comme ici.
+
+**Ce qui plaide contre :**
+- Seulement les 14 dernières décisions de parties perdues. Le milieu de partie n'est pas mesuré.
+- Les décisions d'une même partie se suivent, donc elles ne sont pas indépendantes.
+- it4, it5 et it6 n'ont pas joué les mêmes blocs. Le tableau compare chaque élève à la règle, pas les élèves entre eux.
+- Le bon côté de la ligne ne dit rien de la cible ni de la dose.
+
+**Horizon.** Sur les 4 bras D2 et D2bis, 0 partie coupée ; 2 `spawn_failed` chez it4, comptées à part.
+
+**Parenté :** Ross et Bagnell, « Reinforcement and Imitation Learning via Interactive No-Regret Learning » (AggreVaTe, https://arxiv.org/abs/1406.5979) : DAgger compte toutes les erreurs pareil, eux les pèsent par leur coût futur. Ici on pèse par la distance au seuil, ce qui ne demande aucune partie en plus mais ne dit pas ce que l'erreur coûte. Pas un jeu de conquête. Lu par résumé automatique.
+
+**Limites :** NorthAmerica Medium. Descriptif. Aucun gain promis. Rien à changer dans C1 ni dans S4.
