@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/Europe_20_str060/CPU.20261202.123634.32757.0.001.cpuprofile
+# CPU echantillonne (hors idle) 63.4 s ; idle (attente du client Python) 0.5 s
+phase                        fen1     fen2     fen3    total
+ticks                       75.0%    90.3%    91.2%    85.5%
+vue(presentation)            4.7%     4.9%     4.1%     4.6%
+state2                       0.4%     0.2%     0.2%     0.3%
+cands(boat)                 16.0%     6.2%     5.8%     9.3%
+cands(autres)                0.5%     0.7%     0.3%     0.5%
+costs                        0.0%     0.0%     0.0%     0.0%
+grid2                        0.5%     0.3%     0.3%     0.4%
+canBuildTransportShip       18.1%     9.2%     7.1%    11.5%
+closestShoreByWater         15.1%     6.0%     6.2%     9.1%
+closestReachableShore        3.3%     5.7%     1.3%     3.4%
+ipc_json                     0.1%     0.1%     0.1%     0.1%
+gc                           1.9%     1.2%     1.2%     1.4%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   8.6%    5.9   9.8  10.2  floodComponent [PlayerExecution.ts:1]
+   5.8%    8.1   4.1   5.2  add [TileSet.ts:1]
+   5.1%    3.6   6.1   5.8  seedSpan [PlayerExecution.ts:1]
+   3.9%    3.5   4.1   4.1  floodFillWithGen [PlayerExecution.ts:1]
+   3.4%    4.7   2.5   2.8  addNeighbors [AttackExecution.ts:1]
+   3.3%    3.5   3.8   2.5  (anon) [PlayerExecution.ts:1]
+   3.0%    4.9   1.9   2.3  tick [AttackExecution.ts:1]
+   2.5%    2.3   2.5   2.7  delete [TileSet.ts:1]
+   2.2%    1.9   2.4   2.3  (anon) [NationAttackBehavior.ts:1]
+   2.1%    3.5   1.3   1.5  canSee [SmoothingWaterTransformer.ts:1]
+   2.0%    2.0   3.2   0.8  (anon) [SpatialQuery.ts:1]
+   2.0%    1.8   1.8   2.4  largeTerritoryBonus [EngineConfig.ts:1]
+   2.0%    1.6   2.3   2.0  (anon) [SharedWaterCache.ts:1]
+   1.8%    1.7   2.0   1.8  (anon) [PlayerImpl.ts:1]
+   1.8%    0.5   3.5   1.4  closestTwoTiles [Util.ts:1]

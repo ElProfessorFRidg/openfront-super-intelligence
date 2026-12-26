@@ -1,0 +1,222 @@
+{
+ "scanner": "C_couverture_types",
+ "entree": "ledgers eval_big",
+ "regle": "type emis si sum(selectionnees_ledger) > 0 (hors decision d'apparition)",
+ "seuil": 0,
+ "agents": {
+  "v5": {
+   "parties": 108,
+   "types_emis_hors_apparition": [
+    "ATTACK_NEUTRAL",
+    "ATTACK_PLAYER",
+    "BOAT",
+    "BUILD_City",
+    "BUILD_Port",
+    "BUILD_Defense Post",
+    "BUILD_Factory",
+    "BUILD_Missile Silo",
+    "UPGRADE",
+    "NUKE_Atom Bomb",
+    "ALLY_REQUEST"
+   ],
+   "n_hors_apparition": 11,
+   "n_avec_spawn": 12,
+   "jamais_emis": [
+    "BUILD_SAM Launcher",
+    "NUKE_Hydrogen Bomb",
+    "NUKE_MIRV",
+    "BUILD_Warship",
+    "MOVE_WARSHIPS",
+    "CANCEL_ATTACK",
+    "CANCEL_BOAT",
+    "DELETE_UNIT",
+    "ALLY_REJECT",
+    "ALLY_EXTEND",
+    "ALLY_BREAK",
+    "TARGET_PLAYER",
+    "DONATE_GOLD",
+    "DONATE_TROOPS",
+    "EMBARGO_ON",
+    "EMBARGO_OFF",
+    "EMBARGO_ALL_ON",
+    "EMBARGO_ALL_OFF",
+    "EMOJI"
+   ],
+   "comptes": {
+    "ATTACK_NEUTRAL": 17105,
+    "ATTACK_PLAYER": 16958,
+    "BUILD_City": 13456,
+    "ALLY_REQUEST": 9782,
+    "BOAT": 8845,
+    "BUILD_Defense Post": 2736,
+    "UPGRADE": 1116,
+    "BUILD_Factory": 580,
+    "BUILD_Port": 333,
+    "NUKE_Atom Bomb": 189,
+    "BUILD_Missile Silo": 4
+   }
+  },
+  "e08_corrige": {
+   "parties": 108,
+   "types_emis_hors_apparition": [
+    "ATTACK_NEUTRAL",
+    "ATTACK_PLAYER",
+    "BOAT",
+    "BUILD_City",
+    "BUILD_Port",
+    "BUILD_Defense Post",
+    "BUILD_Factory",
+    "BUILD_Missile Silo",
+    "UPGRADE",
+    "NUKE_Atom Bomb",
+    "CANCEL_BOAT",
+    "DELETE_UNIT",
+    "ALLY_REQUEST",
+    "DONATE_GOLD",
+    "DONATE_TROOPS",
+    "EMBARGO_OFF",
+    "EMBARGO_ALL_ON",
+    "EMOJI"
+   ],
+   "n_hors_apparition": 18,
+   "n_avec_spawn": 19,
+   "jamais_emis": [
+    "BUILD_SAM Launcher",
+    "NUKE_Hydrogen Bomb",
+    "NUKE_MIRV",
+    "BUILD_Warship",
+    "MOVE_WARSHIPS",
+    "CANCEL_ATTACK",
+    "ALLY_REJECT",
+    "ALLY_EXTEND",
+    "ALLY_BREAK",
+    "TARGET_PLAYER",
+    "EMBARGO_ON",
+    "EMBARGO_ALL_OFF"
+   ],
+   "comptes": {
+    "ATTACK_PLAYER": 16547,
+    "ATTACK_NEUTRAL": 13110,
+    "BUILD_City": 10215,
+    "ALLY_REQUEST": 8472,
+    "BOAT": 6919,
+    "BUILD_Defense Post": 1991,
+    "BUILD_Factory": 385,
+    "BUILD_Port": 381,
+    "UPGRADE": 220,
+    "NUKE_Atom Bomb": 131,
+    "DELETE_UNIT": 13,
+    "EMBARGO_OFF": 10,
+    "DONATE_GOLD": 4,
+    "CANCEL_BOAT": 3,
+    "EMBARGO_ALL_ON": 2,
+    "DONATE_TROOPS": 1,
+    "BUILD_Missile Silo": 1,
+    "EMOJI": 1
+   }
+  },
+  "e08_ancien": {
+   "parties": 108,
+   "types_emis_hors_apparition": [
+    "ATTACK_NEUTRAL",
+    "ATTACK_PLAYER",
+    "BOAT",
+    "BUILD_City",
+    "BUILD_Port",
+    "BUILD_Defense Post",
+    "BUILD_Factory",
+    "UPGRADE",
+    "NUKE_Atom Bomb",
+    "CANCEL_BOAT",
+    "DELETE_UNIT",
+    "ALLY_REQUEST",
+    "DONATE_TROOPS",
+    "EMBARGO_OFF",
+    "EMBARGO_ALL_ON"
+   ],
+   "n_hors_apparition": 15,
+   "n_avec_spawn": 16,
+   "jamais_emis": [
+    "BUILD_SAM Launcher",
+    "BUILD_Missile Silo",
+    "NUKE_Hydrogen Bomb",
+    "NUKE_MIRV",
+    "BUILD_Warship",
+    "MOVE_WARSHIPS",
+    "CANCEL_ATTACK",
+    "ALLY_REJECT",
+    "ALLY_EXTEND",
+    "ALLY_BREAK",
+    "TARGET_PLAYER",
+    "DONATE_GOLD",
+    "EMBARGO_ON",
+    "EMBARGO_ALL_OFF",
+    "EMOJI"
+   ],
+   "comptes": {
+    "ATTACK_PLAYER": 8914,
+    "ATTACK_NEUTRAL": 8703,
+    "ALLY_REQUEST": 8604,
+    "BOAT": 3331,
+    "BUILD_City": 841,
+    "BUILD_Defense Post": 615,
+    "BUILD_Port": 213,
+    "BUILD_Factory": 80,
+    "UPGRADE": 15,
+    "NUKE_Atom Bomb": 9,
+    "CANCEL_BOAT": 4,
+    "EMBARGO_OFF": 3,
+    "DELETE_UNIT": 3,
+    "DONATE_TROOPS": 2,
+    "EMBARGO_ALL_ON": 2
+   }
+  }
+ },
+ "differences": {
+  "v5_sans_e08_corrige": [],
+  "v5_sans_e08_ancien": [
+   "BUILD_Missile Silo"
+  ],
+  "e08_corrige_sans_v5": [
+   "CANCEL_BOAT",
+   "DELETE_UNIT",
+   "DONATE_GOLD",
+   "DONATE_TROOPS",
+   "EMBARGO_OFF",
+   "EMBARGO_ALL_ON",
+   "EMOJI"
+  ],
+  "e08_corrige_sans_e08_ancien": [
+   "BUILD_Missile Silo",
+   "DONATE_GOLD",
+   "EMOJI"
+  ],
+  "e08_ancien_sans_v5": [
+   "CANCEL_BOAT",
+   "DELETE_UNIT",
+   "DONATE_TROOPS",
+   "EMBARGO_OFF",
+   "EMBARGO_ALL_ON"
+  ],
+  "e08_ancien_sans_e08_corrige": []
+ },
+ "jamais_emis_par_aucun": [
+  "BUILD_SAM Launcher",
+  "NUKE_Hydrogen Bomb",
+  "NUKE_MIRV",
+  "BUILD_Warship",
+  "MOVE_WARSHIPS",
+  "CANCEL_ATTACK",
+  "ALLY_REJECT",
+  "ALLY_EXTEND",
+  "ALLY_BREAK",
+  "TARGET_PLAYER",
+  "EMBARGO_ON",
+  "EMBARGO_ALL_OFF"
+ ],
+ "denominateur": 32,
+ "limites": [
+  "le ledger exclut la decision d'apparition et la derniere decision avant la mort",
+  "emis != legal != utile (aucun masque enregistre)"
+ ]
+}

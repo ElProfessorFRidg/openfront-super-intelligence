@@ -1,0 +1,1395 @@
+{
+ "meta": {
+  "statut": "RETROSPECTIF / EXPLORATOIRE (graines 78 M deja utilisees pour H5 ; p brutes non corrigees ; aucune confirmation)",
+  "sources": {
+   "v5": {
+    "fichier": "benchmarks/sel78_v5_n270.json",
+    "agent": "teacher5",
+    "code": {
+     "git_head": "55a08c2fcd93816bb4fb6eb22e4273eb167396a3",
+     "git_dirty": false,
+     "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+     "adapter_sha256": "89aea64b248e7041d4de059fe29306a6cb57e35f67f63013c94f14fe08042fa7"
+    },
+    "horizon": 2500
+   },
+   "it2b": {
+    "fichier": "benchmarks/sel78_it2b_n270.json",
+    "agent": "spawngreedy:runs/_snap/spawn_it2b_last.pt",
+    "code": {
+     "git_head": "48b03b48775d82d94f11e0b58f1d1ecb2be93f4e",
+     "git_dirty": false,
+     "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+     "adapter_sha256": "89aea64b248e7041d4de059fe29306a6cb57e35f67f63013c94f14fe08042fa7"
+    },
+    "horizon": 2500
+   },
+   "it3": {
+    "fichier": "benchmarks/sel78_it3_n270.json",
+    "agent": "spawngreedy:runs/_snap/spawn_it3_last.pt",
+    "code": {
+     "git_head": "80e6242e6afc076e7f6074b9c1c48fce23ca0060",
+     "git_dirty": false,
+     "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+     "adapter_sha256": "89aea64b248e7041d4de059fe29306a6cb57e35f67f63013c94f14fe08042fa7"
+    },
+    "horizon": 2500
+   }
+  },
+  "strates_nat_r400": [
+   "<=6",
+   "7-21",
+   ">21"
+  ]
+ },
+ "cellules": [
+  {
+   "carte": "NorthAmerica",
+   "bots": 20,
+   "n": 45,
+   "v5": {
+    "victoires": 15,
+    "survie": 37,
+    "classes": {
+     "survie_autre_vainqueur": 22,
+     "victoire": 15,
+     "mort": 8
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 18,
+     "survie_autre_vainqueur:croissance": 2,
+     "survie_autre_vainqueur:stagnation": 2,
+     "mort:tardive": 6,
+     "mort:precoce": 2
+    },
+    "part_territoire_moy": 0.2922624911715438,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.21358874934330035,
+     0.47929511690099585
+    ],
+    "tick_fin_median": 23382
+   },
+   "it2b": {
+    "victoires": 13,
+    "survie": 30,
+    "classes": {
+     "survie_autre_vainqueur": 17,
+     "mort": 15,
+     "victoire": 13
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 15,
+     "mort:precoce": 7,
+     "mort:tardive": 8,
+     "survie_autre_vainqueur:stagnation": 1,
+     "survie_autre_vainqueur:croissance": 1
+    },
+    "part_territoire_moy": 0.24020408519146555,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1773008248284927,
+     0.43368540574761577
+    ],
+    "tick_fin_median": 21222
+   },
+   "it3": {
+    "victoires": 8,
+    "survie": 37,
+    "classes": {
+     "survie_autre_vainqueur": 29,
+     "mort": 8,
+     "victoire": 8
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 23,
+     "survie_autre_vainqueur:croissance": 2,
+     "survie_autre_vainqueur:stagnation": 4,
+     "mort:tardive": 8
+    },
+    "part_territoire_moy": 0.25870859234226723,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.09294389514104148,
+     0.3132982462645977
+    ],
+    "tick_fin_median": 23922
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      3,
+      5,
+      12,
+      25
+     ],
+     "x": 8,
+     "y": 15,
+     "p_mcnemar_exact": 0.143463134765625
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      32,
+      5,
+      5,
+      3
+     ],
+     "x": 37,
+     "y": 37,
+     "p_mcnemar_exact": 1.0
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      9,
+      11,
+      21
+     ],
+     "x": 13,
+     "y": 15,
+     "p_mcnemar_exact": 0.8238029479980469
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      25,
+      5,
+      12,
+      3
+     ],
+     "x": 30,
+     "y": 37,
+     "p_mcnemar_exact": 0.143463134765625
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      4,
+      9,
+      28
+     ],
+     "x": 8,
+     "y": 13,
+     "p_mcnemar_exact": 0.266845703125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      25,
+      12,
+      5,
+      3
+     ],
+     "x": 37,
+     "y": 30,
+     "p_mcnemar_exact": 0.143463134765625
+    }
+   }
+  },
+  {
+   "carte": "NorthAmerica",
+   "bots": 100,
+   "n": 45,
+   "v5": {
+    "victoires": 13,
+    "survie": 37,
+    "classes": {
+     "survie_autre_vainqueur": 24,
+     "victoire": 13,
+     "mort": 8
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 19,
+     "mort:tardive": 7,
+     "survie_autre_vainqueur:croissance": 3,
+     "survie_autre_vainqueur:stagnation": 2,
+     "mort:precoce": 1
+    },
+    "part_territoire_moy": 0.28620569002547463,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1773008248284927,
+     0.43368540574761577
+    ],
+    "tick_fin_median": 23982
+   },
+   "it2b": {
+    "victoires": 7,
+    "survie": 30,
+    "classes": {
+     "survie_autre_vainqueur": 23,
+     "mort": 15,
+     "victoire": 7
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 18,
+     "mort:tardive": 11,
+     "survie_autre_vainqueur:croissance": 4,
+     "mort:precoce": 4,
+     "survie_autre_vainqueur:stagnation": 1
+    },
+    "part_territoire_moy": 0.17614921433147382,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.07745423484758268,
+     0.2878390887239627
+    ],
+    "tick_fin_median": 21522
+   },
+   "it3": {
+    "victoires": 3,
+    "survie": 24,
+    "classes": {
+     "mort": 21,
+     "survie_autre_vainqueur": 21,
+     "victoire": 3
+    },
+    "sous_classes": {
+     "mort:precoce": 9,
+     "survie_autre_vainqueur:declin": 16,
+     "survie_autre_vainqueur:stagnation": 2,
+     "mort:tardive": 12,
+     "survie_autre_vainqueur:croissance": 3
+    },
+    "part_territoire_moy": 0.1312442344315301,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.022932032599250987,
+     0.17856601963591895
+    ],
+    "tick_fin_median": 18522
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      3,
+      0,
+      10,
+      32
+     ],
+     "x": 3,
+     "y": 13,
+     "p_mcnemar_exact": 0.001953125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      19,
+      5,
+      18,
+      3
+     ],
+     "x": 24,
+     "y": 37,
+     "p_mcnemar_exact": 0.010622024536132812
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      0,
+      7,
+      13,
+      25
+     ],
+     "x": 7,
+     "y": 13,
+     "p_mcnemar_exact": 0.26317596435546875
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      26,
+      4,
+      11,
+      4
+     ],
+     "x": 30,
+     "y": 37,
+     "p_mcnemar_exact": 0.11846923828125
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      0,
+      3,
+      7,
+      35
+     ],
+     "x": 3,
+     "y": 7,
+     "p_mcnemar_exact": 0.34375
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      14,
+      10,
+      16,
+      5
+     ],
+     "x": 24,
+     "y": 30,
+     "p_mcnemar_exact": 0.32693958282470703
+    }
+   }
+  },
+  {
+   "carte": "NorthAmerica",
+   "bots": "20+100",
+   "n": 90,
+   "v5": {
+    "victoires": 28,
+    "survie": 74,
+    "classes": {
+     "survie_autre_vainqueur": 46,
+     "victoire": 28,
+     "mort": 16
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 37,
+     "survie_autre_vainqueur:croissance": 5,
+     "survie_autre_vainqueur:stagnation": 4,
+     "mort:tardive": 13,
+     "mort:precoce": 3
+    },
+    "part_territoire_moy": 0.2892340905985092,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.22485854647009124,
+     0.41282824540976554
+    ],
+    "tick_fin_median": 23922.0
+   },
+   "it2b": {
+    "victoires": 20,
+    "survie": 60,
+    "classes": {
+     "survie_autre_vainqueur": 40,
+     "mort": 30,
+     "victoire": 20
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 33,
+     "mort:precoce": 11,
+     "mort:tardive": 19,
+     "survie_autre_vainqueur:stagnation": 2,
+     "survie_autre_vainqueur:croissance": 5
+    },
+    "part_territoire_moy": 0.20817664976146968,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.14871335473639324,
+     0.31847310391045497
+    ],
+    "tick_fin_median": 21472.0
+   },
+   "it3": {
+    "victoires": 11,
+    "survie": 61,
+    "classes": {
+     "survie_autre_vainqueur": 50,
+     "mort": 29,
+     "victoire": 11
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 39,
+     "survie_autre_vainqueur:croissance": 5,
+     "survie_autre_vainqueur:stagnation": 6,
+     "mort:tardive": 20,
+     "mort:precoce": 9
+    },
+    "part_territoire_moy": 0.19497641338689867,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.06963615965482382,
+     0.2057374241048897
+    ],
+    "tick_fin_median": 21822.0
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      6,
+      5,
+      22,
+      57
+     ],
+     "x": 11,
+     "y": 28,
+     "p_mcnemar_exact": 0.0015137195587158203
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      51,
+      10,
+      23,
+      6
+     ],
+     "x": 61,
+     "y": 74,
+     "p_mcnemar_exact": 0.03508203336969018
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      16,
+      24,
+      46
+     ],
+     "x": 20,
+     "y": 28,
+     "p_mcnemar_exact": 0.26818725105476915
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      51,
+      9,
+      23,
+      7
+     ],
+     "x": 60,
+     "y": 74,
+     "p_mcnemar_exact": 0.020061607006937265
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      7,
+      16,
+      63
+     ],
+     "x": 11,
+     "y": 20,
+     "p_mcnemar_exact": 0.0931396484375
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      39,
+      22,
+      21,
+      8
+     ],
+     "x": 61,
+     "y": 60,
+     "p_mcnemar_exact": 1.0
+    }
+   }
+  },
+  {
+   "carte": "Europe",
+   "bots": 20,
+   "n": 45,
+   "v5": {
+    "victoires": 14,
+    "survie": 39,
+    "classes": {
+     "victoire": 14,
+     "survie_autre_vainqueur": 25,
+     "mort": 6
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 22,
+     "mort:precoce": 1,
+     "mort:tardive": 5,
+     "survie_autre_vainqueur:croissance": 3
+    },
+    "part_territoire_moy": 0.2847519646997578,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1952869926365341,
+     0.45664805577366824
+    ],
+    "tick_fin_median": 25362
+   },
+   "it2b": {
+    "victoires": 11,
+    "survie": 30,
+    "classes": {
+     "survie_autre_vainqueur": 19,
+     "victoire": 11,
+     "mort": 15
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 18,
+     "mort:precoce": 2,
+     "mort:tardive": 13,
+     "survie_autre_vainqueur:stagnation": 1
+    },
+    "part_territoire_moy": 0.21030362389092486,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1423547943377172,
+     0.3867338005702035
+    ],
+    "tick_fin_median": 20622
+   },
+   "it3": {
+    "victoires": 14,
+    "survie": 34,
+    "classes": {
+     "victoire": 14,
+     "mort": 11,
+     "survie_autre_vainqueur": 20
+    },
+    "sous_classes": {
+     "mort:tardive": 7,
+     "survie_autre_vainqueur:declin": 18,
+     "mort:precoce": 4,
+     "survie_autre_vainqueur:stagnation": 1,
+     "survie_autre_vainqueur:croissance": 1
+    },
+    "part_territoire_moy": 0.28759036118571285,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1952869926365341,
+     0.45664805577366824
+    ],
+    "tick_fin_median": 24562
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      10,
+      10,
+      21
+     ],
+     "x": 14,
+     "y": 14,
+     "p_mcnemar_exact": 1.0
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      30,
+      4,
+      9,
+      2
+     ],
+     "x": 34,
+     "y": 39,
+     "p_mcnemar_exact": 0.266845703125
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      7,
+      10,
+      24
+     ],
+     "x": 11,
+     "y": 14,
+     "p_mcnemar_exact": 0.629058837890625
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      26,
+      4,
+      13,
+      2
+     ],
+     "x": 30,
+     "y": 39,
+     "p_mcnemar_exact": 0.049041748046875
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      5,
+      9,
+      6,
+      25
+     ],
+     "x": 14,
+     "y": 11,
+     "p_mcnemar_exact": 0.60723876953125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      22,
+      12,
+      8,
+      3
+     ],
+     "x": 34,
+     "y": 30,
+     "p_mcnemar_exact": 0.5034446716308594
+    }
+   }
+  },
+  {
+   "carte": "Europe",
+   "bots": 100,
+   "n": 45,
+   "v5": {
+    "victoires": 14,
+    "survie": 38,
+    "classes": {
+     "survie_autre_vainqueur": 24,
+     "victoire": 14,
+     "mort": 7
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 21,
+     "mort:tardive": 6,
+     "survie_autre_vainqueur:stagnation": 2,
+     "mort:precoce": 1,
+     "survie_autre_vainqueur:croissance": 1
+    },
+    "part_territoire_moy": 0.3064730393514181,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1952869926365341,
+     0.45664805577366824
+    ],
+    "tick_fin_median": 23922
+   },
+   "it2b": {
+    "victoires": 17,
+    "survie": 35,
+    "classes": {
+     "victoire": 17,
+     "survie_autre_vainqueur": 18,
+     "mort": 10
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 17,
+     "mort:tardive": 8,
+     "mort:precoce": 2,
+     "survie_autre_vainqueur:croissance": 1
+    },
+    "part_territoire_moy": 0.2914385679922227,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.25108084672137915,
+     0.5237006551911048
+    ],
+    "tick_fin_median": 24222
+   },
+   "it3": {
+    "victoires": 14,
+    "survie": 32,
+    "classes": {
+     "survie_autre_vainqueur": 18,
+     "mort": 13,
+     "victoire": 14
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 14,
+     "mort:tardive": 10,
+     "mort:precoce": 3,
+     "survie_autre_vainqueur:stagnation": 2,
+     "survie_autre_vainqueur:croissance": 2
+    },
+    "part_territoire_moy": 0.2676480260125263,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.1952869926365341,
+     0.45664805577366824
+    ],
+    "tick_fin_median": 23822
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      3,
+      11,
+      11,
+      20
+     ],
+     "x": 14,
+     "y": 14,
+     "p_mcnemar_exact": 1.0
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      27,
+      5,
+      11,
+      2
+     ],
+     "x": 32,
+     "y": 38,
+     "p_mcnemar_exact": 0.210113525390625
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      4,
+      13,
+      10,
+      18
+     ],
+     "x": 17,
+     "y": 14,
+     "p_mcnemar_exact": 0.6776394844055176
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      31,
+      4,
+      7,
+      3
+     ],
+     "x": 35,
+     "y": 38,
+     "p_mcnemar_exact": 0.548828125
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      7,
+      7,
+      10,
+      21
+     ],
+     "x": 14,
+     "y": 17,
+     "p_mcnemar_exact": 0.629058837890625
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      24,
+      8,
+      11,
+      2
+     ],
+     "x": 32,
+     "y": 35,
+     "p_mcnemar_exact": 0.6476058959960938
+    }
+   }
+  },
+  {
+   "carte": "Europe",
+   "bots": "20+100",
+   "n": 90,
+   "v5": {
+    "victoires": 28,
+    "survie": 77,
+    "classes": {
+     "victoire": 28,
+     "survie_autre_vainqueur": 49,
+     "mort": 13
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 43,
+     "mort:precoce": 2,
+     "mort:tardive": 11,
+     "survie_autre_vainqueur:croissance": 4,
+     "survie_autre_vainqueur:stagnation": 2
+    },
+    "part_territoire_moy": 0.295612502025588,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.22485854647009124,
+     0.41282824540976554
+    ],
+    "tick_fin_median": 24522.0
+   },
+   "it2b": {
+    "victoires": 28,
+    "survie": 65,
+    "classes": {
+     "survie_autre_vainqueur": 37,
+     "victoire": 28,
+     "mort": 25
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 35,
+     "mort:precoce": 4,
+     "mort:tardive": 21,
+     "survie_autre_vainqueur:stagnation": 1,
+     "survie_autre_vainqueur:croissance": 1
+    },
+    "part_territoire_moy": 0.25087109594157375,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.22485854647009124,
+     0.41282824540976554
+    ],
+    "tick_fin_median": 22932.0
+   },
+   "it3": {
+    "victoires": 28,
+    "survie": 66,
+    "classes": {
+     "victoire": 28,
+     "mort": 24,
+     "survie_autre_vainqueur": 38
+    },
+    "sous_classes": {
+     "mort:tardive": 17,
+     "survie_autre_vainqueur:declin": 32,
+     "mort:precoce": 7,
+     "survie_autre_vainqueur:stagnation": 3,
+     "survie_autre_vainqueur:croissance": 3
+    },
+    "part_territoire_moy": 0.2776191935991196,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.22485854647009124,
+     0.41282824540976554
+    ],
+    "tick_fin_median": 24372.0
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      7,
+      21,
+      21,
+      41
+     ],
+     "x": 28,
+     "y": 28,
+     "p_mcnemar_exact": 1.0
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      57,
+      9,
+      20,
+      4
+     ],
+     "x": 66,
+     "y": 77,
+     "p_mcnemar_exact": 0.06142834573984146
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      8,
+      20,
+      20,
+      42
+     ],
+     "x": 28,
+     "y": 28,
+     "p_mcnemar_exact": 1.0
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      57,
+      8,
+      20,
+      5
+     ],
+     "x": 65,
+     "y": 77,
+     "p_mcnemar_exact": 0.03569813817739487
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      12,
+      16,
+      16,
+      46
+     ],
+     "x": 28,
+     "y": 28,
+     "p_mcnemar_exact": 1.0
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      46,
+      20,
+      19,
+      5
+     ],
+     "x": 66,
+     "y": 65,
+     "p_mcnemar_exact": 1.0
+    }
+   }
+  },
+  {
+   "carte": "Asia",
+   "bots": 20,
+   "n": 45,
+   "v5": {
+    "victoires": 36,
+    "survie": 42,
+    "classes": {
+     "victoire": 36,
+     "survie_autre_vainqueur": 6,
+     "mort": 3
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:stagnation": 1,
+     "mort:precoce": 1,
+     "survie_autre_vainqueur:declin": 5,
+     "mort:tardive": 2
+    },
+    "part_territoire_moy": 0.675681380146173,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.6617703088385799,
+     0.8910387319216871
+    ],
+    "tick_fin_median": 8602
+   },
+   "it2b": {
+    "victoires": 33,
+    "survie": 37,
+    "classes": {
+     "victoire": 33,
+     "survie_autre_vainqueur": 4,
+     "mort": 8
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 4,
+     "mort:precoce": 6,
+     "mort:tardive": 2
+    },
+    "part_territoire_moy": 0.6133382835051082,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.5896116224686505,
+     0.8403509647893348
+    ],
+    "tick_fin_median": 8302
+   },
+   "it3": {
+    "victoires": 39,
+    "survie": 42,
+    "classes": {
+     "victoire": 39,
+     "survie_autre_vainqueur": 3,
+     "mort": 3
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 2,
+     "survie_autre_vainqueur:croissance": 1,
+     "mort:precoce": 1,
+     "mort:tardive": 2
+    },
+    "part_territoire_moy": 0.7316064058053792,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.7382269817382293,
+     0.9374285125243192
+    ],
+    "tick_fin_median": 8502
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      30,
+      9,
+      6,
+      0
+     ],
+     "x": 39,
+     "y": 36,
+     "p_mcnemar_exact": 0.60723876953125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      39,
+      3,
+      3,
+      0
+     ],
+     "x": 42,
+     "y": 42,
+     "p_mcnemar_exact": 1.0
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      26,
+      7,
+      10,
+      2
+     ],
+     "x": 33,
+     "y": 36,
+     "p_mcnemar_exact": 0.629058837890625
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      34,
+      3,
+      8,
+      0
+     ],
+     "x": 37,
+     "y": 42,
+     "p_mcnemar_exact": 0.2265625
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      30,
+      9,
+      3,
+      3
+     ],
+     "x": 39,
+     "y": 33,
+     "p_mcnemar_exact": 0.14599609375
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      34,
+      8,
+      3,
+      0
+     ],
+     "x": 42,
+     "y": 37,
+     "p_mcnemar_exact": 0.2265625
+    }
+   }
+  },
+  {
+   "carte": "Asia",
+   "bots": 100,
+   "n": 45,
+   "v5": {
+    "victoires": 39,
+    "survie": 44,
+    "classes": {
+     "victoire": 39,
+     "survie_autre_vainqueur": 5,
+     "mort": 1
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 5,
+     "mort:tardive": 1
+    },
+    "part_territoire_moy": 0.7429477708653234,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.7382269817382293,
+     0.9374285125243192
+    ],
+    "tick_fin_median": 7522
+   },
+   "it2b": {
+    "victoires": 36,
+    "survie": 40,
+    "classes": {
+     "victoire": 36,
+     "mort": 5,
+     "survie_autre_vainqueur": 4
+    },
+    "sous_classes": {
+     "mort:tardive": 4,
+     "survie_autre_vainqueur:declin": 4,
+     "mort:precoce": 1
+    },
+    "part_territoire_moy": 0.6728034067941899,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.6617703088385799,
+     0.8910387319216871
+    ],
+    "tick_fin_median": 7602
+   },
+   "it3": {
+    "victoires": 42,
+    "survie": 44,
+    "classes": {
+     "victoire": 42,
+     "mort": 1,
+     "survie_autre_vainqueur": 2
+    },
+    "sous_classes": {
+     "mort:tardive": 1,
+     "survie_autre_vainqueur:declin": 2
+    },
+    "part_territoire_moy": 0.7847599155115662,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.8214339803640811,
+     0.977067967400749
+    ],
+    "tick_fin_median": 7282
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      36,
+      6,
+      3,
+      0
+     ],
+     "x": 42,
+     "y": 39,
+     "p_mcnemar_exact": 0.5078125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      43,
+      1,
+      1,
+      0
+     ],
+     "x": 44,
+     "y": 44,
+     "p_mcnemar_exact": 1.0
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      32,
+      4,
+      7,
+      2
+     ],
+     "x": 36,
+     "y": 39,
+     "p_mcnemar_exact": 0.548828125
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      39,
+      1,
+      5,
+      0
+     ],
+     "x": 40,
+     "y": 44,
+     "p_mcnemar_exact": 0.21875
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      33,
+      9,
+      3,
+      0
+     ],
+     "x": 42,
+     "y": 36,
+     "p_mcnemar_exact": 0.14599609375
+    },
+    "survie": {
+     "n": 45,
+     "tableau_n11_x_seul_y_seul_n00": [
+      39,
+      5,
+      1,
+      0
+     ],
+     "x": 44,
+     "y": 40,
+     "p_mcnemar_exact": 0.21875
+    }
+   }
+  },
+  {
+   "carte": "Asia",
+   "bots": "20+100",
+   "n": 90,
+   "v5": {
+    "victoires": 75,
+    "survie": 86,
+    "classes": {
+     "victoire": 75,
+     "survie_autre_vainqueur": 11,
+     "mort": 4
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:stagnation": 1,
+     "mort:precoce": 1,
+     "survie_autre_vainqueur:declin": 10,
+     "mort:tardive": 3
+    },
+    "part_territoire_moy": 0.7093145755057482,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.743061136966912,
+     0.8963151126568702
+    ],
+    "tick_fin_median": 7982.0
+   },
+   "it2b": {
+    "victoires": 69,
+    "survie": 77,
+    "classes": {
+     "victoire": 69,
+     "survie_autre_vainqueur": 8,
+     "mort": 13
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 8,
+     "mort:precoce": 7,
+     "mort:tardive": 6
+    },
+    "part_territoire_moy": 0.6430708451496491,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.6694829435426721,
+     0.8420180561563537
+    ],
+    "tick_fin_median": 8042.0
+   },
+   "it3": {
+    "victoires": 81,
+    "survie": 86,
+    "classes": {
+     "victoire": 81,
+     "survie_autre_vainqueur": 5,
+     "mort": 4
+    },
+    "sous_classes": {
+     "survie_autre_vainqueur:declin": 4,
+     "survie_autre_vainqueur:croissance": 1,
+     "mort:precoce": 1,
+     "mort:tardive": 3
+    },
+    "part_territoire_moy": 0.7581831606584727,
+    "horizon_censure": 0,
+    "victoires_wilson95": [
+     0.8207582512456635,
+     0.9464932483028752
+    ],
+    "tick_fin_median": 7732.0
+   },
+   "it3_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      66,
+      15,
+      9,
+      0
+     ],
+     "x": 81,
+     "y": 75,
+     "p_mcnemar_exact": 0.30745625495910645
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      82,
+      4,
+      4,
+      0
+     ],
+     "x": 86,
+     "y": 86,
+     "p_mcnemar_exact": 1.0
+    }
+   },
+   "it2b_vs_v5": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      58,
+      11,
+      17,
+      4
+     ],
+     "x": 69,
+     "y": 75,
+     "p_mcnemar_exact": 0.34492845088243484
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      73,
+      4,
+      13,
+      0
+     ],
+     "x": 77,
+     "y": 86,
+     "p_mcnemar_exact": 0.049041748046875
+    }
+   },
+   "it3_vs_it2b": {
+    "victoires": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      63,
+      18,
+      6,
+      3
+     ],
+     "x": 81,
+     "y": 69,
+     "p_mcnemar_exact": 0.022655844688415527
+    },
+    "survie": {
+     "n": 90,
+     "tableau_n11_x_seul_y_seul_n00": [
+      73,
+      13,
+      4,
+      0
+     ],
+     "x": 86,
+     "y": 77,
+     "p_mcnemar_exact": 0.049041748046875
+    }
+   }
+  }
+ ]
+}

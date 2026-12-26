@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ofsi.invalid/schemas/inbox_event.v1.schema.json",
+  "title": "Evenement de boite de reception v1 (STR-077D)",
+  "description": "Evenement livre par distributed_research/inbox.py. `seq` = events.seq du coordinateur (AUTOINCREMENT, strictement croissant, jamais reutilise) : c'est le curseur. Livraison au moins une fois ; le consommateur deduplique par seq et ACK apres stockage/lecture reussie.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "seq", "type", "t", "result_id", "task_id", "digest"],
+  "properties": {
+    "schema": {"const": "ofsi.inbox_event/v1"},
+    "seq": {"type": "integer", "minimum": 1},
+    "type": {"enum": ["RESULT_READY", "RESULT_PARTIAL", "FAILED", "BLOCKED", "CANCELLED", "RESULT_LATE_DUPLICATE", "AGGREGATE_READY"]},
+    "t": {"type": "number"},
+    "result_id": {"type": "string", "pattern": "^res_[0-9a-z_-]{6,64}$"},
+    "request_id": {"type": ["string", "null"]},
+    "task_id": {"type": "string"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "status": {"type": "string"},
+    "reasons": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,33 @@
+{
+ "date": "2026-11-29 16:50:36",
+ "secondes": 27,
+ "criteres": [
+  {
+   "critere": "determinisme : meme graine, deux processus moteur -> trajectoire identique",
+   "ok": true,
+   "detail": "120 decisions, empreinte 90a1e862d82a = 90a1e862d82a"
+  },
+  {
+   "critere": "sensibilite : une autre graine donne une trajectoire DIFFERENTE (le test discrimine)",
+   "ok": true,
+   "detail": "empreintes 90a1e862d82a != 9fb58d725b9c"
+  },
+  {
+   "critere": "30 scenarios de competence a effet verifie",
+   "ok": true,
+   "detail": "PASS 30 / 30"
+  },
+  {
+   "critere": "sommes de controle SHA-256 des checkpoints",
+   "ok": true,
+   "detail": "tous OK"
+  },
+  {
+   "critere": "moteur au commit epingle",
+   "ok": true,
+   "detail": "db8bf7c4195b"
+  }
+ ],
+ "tout_ok": true,
+ "commande": "python ofsi/repro_check.py"
+}

@@ -1,0 +1,920 @@
+{
+ "version": "j2.0/1",
+ "date": "2026-12-07",
+ "branche": "worktree-agent-aadc08c325b4640be (base perception-v5-programme@9e4d84a)",
+ "statuts": {
+  "present": "même définition",
+  "equivalent": "même grandeur, définition/denominateur différents",
+  "partiel": "sous-ensemble (phase, échelle ou portée)",
+  "absent": "rien"
+ },
+ "nb_canaux_reels": {
+  "v3_grid": 4,
+  "v4_V4_CH": 19,
+  "v4_grid_total": 23,
+  "v4_grid_reg": 19,
+  "v4_grid_loc": 19,
+  "sv5_map": 12,
+  "sv5_cand": 72,
+  "sv5_glob": 14,
+  "remarque": "23 = 4 + 19 est EXACT pour la grille V1 v4, mais les 19 canaux v4 ne sont PAS les 19 proposés par STR-091 §3.1 (7 comptes d'unités, 3 coordonnées, 1 masque)"
+ },
+ "v4_canaux_reels": [
+  {
+   "index_grid": 4,
+   "nom": "onmap",
+   "calcul": "part des points dans la carte (masque de remplissage DANS C)"
+  },
+  {
+   "index_grid": 5,
+   "nom": "land",
+   "calcul": "points terre / points"
+  },
+  {
+   "index_grid": 6,
+   "nom": "shore",
+   "calcul": "points côte / points"
+  },
+  {
+   "index_grid": 7,
+   "nom": "mine",
+   "calcul": "points à moi / points"
+  },
+  {
+   "index_grid": 8,
+   "nom": "ally",
+   "calcul": "points alliés / points"
+  },
+  {
+   "index_grid": 9,
+   "nom": "hostile",
+   "calcul": "points non-moi non-allié / points"
+  },
+  {
+   "index_grid": 10,
+   "nom": "neutral",
+   "calcul": "terre sans propriétaire / points"
+  },
+  {
+   "index_grid": 11,
+   "nom": "my_landmass",
+   "calcul": "terre d'une masse où j'ai une tuile de FRONTIÈRE / points"
+  },
+  {
+   "index_grid": 12,
+   "nom": "my_water",
+   "calcul": "eau d'une composante touchant mes côtes / points"
+  },
+  {
+   "index_grid": 13,
+   "nom": "my_struct",
+   "calcul": "comptes log de mes City/DefensePost/Factory/SAM/Silo"
+  },
+  {
+   "index_grid": 14,
+   "nom": "hostile_struct",
+   "calcul": "idem non-alliés"
+  },
+  {
+   "index_grid": 15,
+   "nom": "my_port",
+   "calcul": "mes ports"
+  },
+  {
+   "index_grid": 16,
+   "nom": "hostile_port",
+   "calcul": "ports non-alliés"
+  },
+  {
+   "index_grid": 17,
+   "nom": "my_ships",
+   "calcul": "mes navires de guerre ET transports"
+  },
+  {
+   "index_grid": 18,
+   "nom": "hostile_warship",
+   "calcul": "navires de guerre non-alliés"
+  },
+  {
+   "index_grid": 19,
+   "nom": "hostile_transport",
+   "calcul": "transports non-alliés"
+  },
+  {
+   "index_grid": 20,
+   "nom": "map_x",
+   "calcul": "centre de cellule x/W"
+  },
+  {
+   "index_grid": 21,
+   "nom": "map_y",
+   "calcul": "centre de cellule y/H"
+  },
+  {
+   "index_grid": 22,
+   "nom": "scale",
+   "calcul": "taille de cellule / max(W,H)"
+  }
+ ],
+ "canaux_str091": [
+  {
+   "index": 0,
+   "canal": "v3 land (STR : inchangé)",
+   "statut": "present",
+   "existant": "adapter/daemon.mts:152-167 ; adapter/fast.mts:127-155 (grid2, canal 0)",
+   "reutilisation": "inchangé",
+   "conflit": "fraction de POINTS échantillonnés 1/2 (eau comprise au dénominateur), arrondie à 0,01, rafraîchie tous les 5 pas (env2.py:95-100), NULLE à l'apparition (env2.py:47,130)"
+  },
+  {
+   "index": 1,
+   "canal": "v3 mine",
+   "statut": "present",
+   "existant": "grid2 canal 1",
+   "reutilisation": "inchangé",
+   "conflit": "idem"
+  },
+  {
+   "index": 2,
+   "canal": "v3 ally",
+   "statut": "present",
+   "existant": "grid2 canal 2",
+   "reutilisation": "inchangé",
+   "conflit": "idem"
+  },
+  {
+   "index": 3,
+   "canal": "v3 other",
+   "statut": "present",
+   "existant": "grid2 canal 3",
+   "reutilisation": "inchangé",
+   "conflit": "« autre » = tout propriétaire non allié (bots compris), pas une relation diplomatique hostile"
+  },
+  {
+   "index": 4,
+   "canal": "land_fraction",
+   "statut": "equivalent",
+   "existant": "adapter/views4.mts:12 V4_CH[1] land ; sv5 RCH[1] land (spawnview.mts:187, exact)",
+   "reutilisation": "réutiliser le calcul sv5 (comptes exacts) ; v4 = sous-échantillonné",
+   "conflit": "à l'index 4 le v4 réel contient `onmap` (masque), pas land : collision d'index"
+  },
+  {
+   "index": 5,
+   "canal": "navigable_water_fraction",
+   "statut": "partiel",
+   "existant": "V4_CH[8] my_water (eau d'une composante touchant MES côtes, getWaterComponent) ; sv5 RCH ocean/lake (apparition seulement)",
+   "reutilisation": "waterComp (views4.mts:21-27) ; sv5 ocean/lake",
+   "conflit": "v4 = eau connectée à moi seulement ; aucune fraction d'eau navigable globale après apparition"
+  },
+  {
+   "index": 6,
+   "canal": "self_fraction",
+   "statut": "equivalent",
+   "existant": "V4_CH[3] mine ; v3 canal 1",
+   "reutilisation": "réutiliser",
+   "conflit": "dénominateur : v4/v3 = points échantillonnés (eau comprise) ; STR = terre observée"
+  },
+  {
+   "index": 7,
+   "canal": "ally_fraction",
+   "statut": "equivalent",
+   "existant": "V4_CH[4] ally ; v3 canal 2",
+   "reutilisation": "réutiliser",
+   "conflit": "même conflit de dénominateur"
+  },
+  {
+   "index": 8,
+   "canal": "enemy_fraction",
+   "statut": "equivalent",
+   "existant": "V4_CH[5] hostile ; v3 canal 3",
+   "reutilisation": "réutiliser",
+   "conflit": "v4 `hostile` = non-moi non-allié (toute relation) ; STR = « hostile » non défini contre Relation moteur (Hostile/Distrustful/Neutral/Friendly)"
+  },
+  {
+   "index": 9,
+   "canal": "neutral_fraction",
+   "statut": "equivalent",
+   "existant": "V4_CH[6] neutral (terre sans propriétaire)",
+   "reutilisation": "réutiliser",
+   "conflit": "dénominateur"
+  },
+  {
+   "index": 10,
+   "canal": "nation_density",
+   "statut": "absent",
+   "existant": "aucun raster ; sv5 nplay_<type>_r<R> par CANDIDAT à l'apparition (spawn_view.py:43, spawnview.mts:158)",
+   "reutilisation": "image intégrale par propriétaire (spawnview.mts:29-40) étendue aux smallID",
+   "conflit": "—"
+  },
+  {
+   "index": 11,
+   "canal": "enemy_dominance",
+   "statut": "absent",
+   "existant": "aucun ; identité perdue dans les rasters v3/v4",
+   "reutilisation": "—",
+   "conflit": "—"
+  },
+  {
+   "index": 12,
+   "canal": "own_frontier_density",
+   "statut": "absent",
+   "existant": "scalaire seulement : self.borderTiles/tiles (space.py:103)",
+   "reutilisation": "—",
+   "conflit": "—"
+  },
+  {
+   "index": 13,
+   "canal": "hostile_frontier_density",
+   "statut": "absent",
+   "existant": "drapeau par joueur `border` (state2.mts, sharesBorderWith) sans géométrie",
+   "reutilisation": "borderOwners (fast.mts)",
+   "conflit": "—"
+  },
+  {
+   "index": 14,
+   "canal": "neutral_frontier_density",
+   "statut": "absent",
+   "existant": "booléen global neutralFront (OPT-IN OFSI_MASKFIX, branche a7c835 state2.mts) ; aucun raster",
+   "reutilisation": "neutralFront = test exact AttackExecution (neighbors4)",
+   "conflit": "—"
+  },
+  {
+   "index": 15,
+   "canal": "distance_own",
+   "statut": "absent",
+   "existant": "aucun après apparition ; sv5 geo_d = distance terrestre au territoire VISIBLE d'autrui (pas propre), par candidat",
+   "reutilisation": "bfsMulti (spawnview.mts:59-68)",
+   "conflit": "sémantique sv5 ≠ distance_own"
+  },
+  {
+   "index": 16,
+   "canal": "distance_enemy",
+   "statut": "partiel",
+   "existant": "sv5 geo_d/geo_unreach par candidat, apparition seulement (spawn_view.py:44,82)",
+   "reutilisation": "bfsMulti multi-sources",
+   "conflit": "coût plein écran 112–271 ms (MESURÉ cout_sv5.json owners_bfs) : inutilisable à chaque décision"
+  },
+  {
+   "index": 17,
+   "canal": "reachable_neutral",
+   "statut": "partiel",
+   "existant": "sv5 acc_g{25..200}/unc_g par candidat, apparition (spawnview.mts:161-177)",
+   "reutilisation": "BFS borné par candidat",
+   "conflit": "après apparition : absent ; atteignabilité = 4-voisinage sans coût de relief"
+  },
+  {
+   "index": 18,
+   "canal": "expansion_potential",
+   "statut": "absent",
+   "existant": "aucun score ; sv5 unc_* (aire non disputée, Voronoï terrestre) est un ingrédient, pas un potentiel calibré",
+   "reutilisation": "—",
+   "conflit": "STR §2.3 exige des poids calibrables : non fait"
+  },
+  {
+   "index": 19,
+   "canal": "relative_enemy_pressure",
+   "statut": "absent",
+   "existant": "scalaires : incomingAttacks (anonymes, space.py:120), ratio troupes par joueur (space.py:88)",
+   "reutilisation": "—",
+   "conflit": "aucune localisation des troupes (le moteur ne fournit qu'un total national)"
+  },
+  {
+   "index": 20,
+   "canal": "chokepoint_score",
+   "statut": "absent",
+   "existant": "aucun ; sv5 4.6 le note comme limite",
+   "reutilisation": "—",
+   "conflit": "—"
+  },
+  {
+   "index": 21,
+   "canal": "coastal_access",
+   "statut": "partiel",
+   "existant": "V4_CH[2] shore (toute côte) ; sv5 shore/ocean_shore/sea_* par candidat",
+   "reutilisation": "réutiliser",
+   "conflit": "accès « légal ou conditionnel » (BOAT) non distingué ; masque BOAT = troupes>5000 et boats<boatsMax (space.py:164), pas le prédicat moteur exact"
+  },
+  {
+   "index": 22,
+   "canal": "territory_delta",
+   "statut": "absent",
+   "existant": "aucun historique dans l'observation (aucune mémoire ; prev = embeddings de type intra-décision, model.py:151-192)",
+   "reutilisation": "—",
+   "conflit": "—"
+  }
+ ],
+ "signaux_s2": [
+  {
+   "signal": "2.1 occupation par relation",
+   "statut": "partiel",
+   "existant": "v3 grid2 (4 canaux) ; v4 mine/ally/hostile/neutral",
+   "ecart": "dénominateur ≠ terre observée ; « hostile » = non allié"
+  },
+  {
+   "signal": "2.1 densité des nations",
+   "statut": "partiel",
+   "existant": "sv5 nplay_* par candidat (apparition seulement) ; othersSummary.count (state2.mts)",
+   "ecart": "absent après apparition"
+  },
+  {
+   "signal": "2.1 concentration ennemie / entropie / part du principal",
+   "statut": "absent",
+   "existant": "players[].tiles (sans secteur) space.py:88",
+   "ecart": "identité absente des rasters"
+  },
+  {
+   "signal": "2.1 puissance des nations",
+   "statut": "present",
+   "existant": "players[] : lg tiles, lg troops, ratio troupes/moi, tiles/max (space.py:88) ; othersSummary",
+   "ecart": "capacité/ressources adverses absentes"
+  },
+  {
+   "signal": "2.1 pression locale",
+   "statut": "absent",
+   "existant": "border (drapeau), incomingAttacks anonymes (attaquant jeté space.py:120, fourni state2.mts `from`)",
+   "ecart": "—"
+  },
+  {
+   "signal": "2.1 dynamique multi-ticks",
+   "statut": "absent",
+   "existant": "aucune mémoire d'observation ; naval_log hors observation",
+   "ecart": "—"
+  },
+  {
+   "signal": "2.2 index de frontières (arêtes par voisin, fronts multiples)",
+   "statut": "absent",
+   "existant": "border par joueur, borderTiles total",
+   "ecart": "moteur : frontière = 4-voisinage (GameMapImpl.isBorder)"
+  },
+  {
+   "signal": "2.2 graphe des nations / régions",
+   "statut": "absent",
+   "existant": "jetons joueurs sans position ni arêtes (space.py:84-91), slot = rang de pertinence",
+   "ecart": "—"
+  },
+  {
+   "signal": "2.2 connectivité terrestre/maritime",
+   "statut": "partiel",
+   "existant": "sv5 lm_*/sea_* (statique, apparition) ; v4 my_landmass/my_water ; cands landmassSize",
+   "ecart": "connectivité maritime = masses ≥ 40 tuiles touchant les mêmes eaux, pas de distance maritime"
+  },
+  {
+   "signal": "2.3 potentiel d'expansion par secteur/candidat",
+   "statut": "partiel",
+   "existant": "sv5 acc/unc/quad (E,N,O,S) par candidat d'apparition",
+   "ecart": "après apparition : AUCUNE direction exprimable (ATTACK_NEUTRAL sans pointeur, space.py:41,251)"
+  }
+ ],
+ "contrat_s5": [
+  {
+   "element": "schema_version / registre versionné des canaux",
+   "statut": "partiel",
+   "existant": "AVANT : aucun ; noms vérifiés à chaque appel (env2.py:18 V4_CH, spawn_view.py:108-110) ; CE LOT : ofsi/rl2/obs_registry.py (registre, hash), schemas/obs_manifest.schema.json"
+  },
+  {
+   "element": "hashes config/données/moteur",
+   "statut": "partiel",
+   "existant": "checkpoint meta.git, sha256 des .pt ; eval_big : adapter_sha256, moteur ; pas de hash de registre dans les checkpoints"
+  },
+  {
+   "element": "views monde/région/local avec origin/extent/mask",
+   "statut": "partiel",
+   "existant": "v4 V1/V2/V3 ; origine (x0,y0,cell) décodée (env2.py:24) mais NON transmise au réseau ; seul onmap/map_x/map_y/scale dans C"
+  },
+  {
+   "element": "monde [B,23,64,64]",
+   "statut": "partiel",
+   "existant": "monde réel = [23,32,32] (v4) ou [4,32,32] (v3)"
+  },
+  {
+   "element": "régions [B,R,23,32,32]",
+   "statut": "partiel",
+   "existant": "R=1, 19 canaux (grid_reg)"
+  },
+  {
+   "element": "local [B,L,64,F_tile]",
+   "statut": "partiel",
+   "existant": "L=1 raster 19×32×32 sur 64×64 tuiles (grid_loc) ; pas de liste de 64 tuiles"
+  },
+  {
+   "element": "nations [B,N,F_nation]",
+   "statut": "present",
+   "existant": "players [64,28] + pmask + agrégat dans self (v3)"
+  },
+  {
+   "element": "fronts [B,E,F_front]",
+   "statut": "absent",
+   "existant": "—"
+  },
+  {
+   "element": "candidats [B,K,F_candidate]",
+   "statut": "present",
+   "existant": "bank [352,24] (15 domaines, OFF fixes) + bmask ; spawn K=64 ; sv5_cand [64,72]"
+  },
+  {
+   "element": "historique [B,T,D]",
+   "statut": "absent",
+   "existant": "—"
+  },
+  {
+   "element": "masques de légalité",
+   "statut": "present",
+   "existant": "type_mask [32], ptr_mask [32,352] exacts depuis le moteur ; paramètres param_valid_table ; MASKFIX opt-in"
+  },
+  {
+   "element": "pré-spawn : self null, seules actions de placement",
+   "statut": "present",
+   "existant": "_blank_state (env2.py:116-121), seul SPAWN autorisé, STOP masqué (space.py:154-157)"
+  },
+  {
+   "element": "action d'attente légale",
+   "statut": "partiel",
+   "existant": "STOP toujours autorisé hors apparition (space.py:158) ; pendant l'apparition WAIT=k = bras de protocole (env2.py:60-63)"
+  },
+  {
+   "element": "JSON Schema + validation croisée",
+   "statut": "partiel",
+   "existant": "CE LOT : JSON Schema du manifeste (contrat EXISTANT), validation croisée IDs/références/tailles/sha256/ordre des canaux/versions ; pas encore nations/fronts/candidats JSON"
+  },
+  {
+   "element": "refus de versions incompatibles",
+   "statut": "partiel",
+   "existant": "model.py:42-58 (obs v4, escorte, n_fracs, n_players, spawnfeat) ; CE LOT : check_ckpt_arch + registry_hash"
+  },
+  {
+   "element": "buffers binaires (pas de grilles JSON par décision)",
+   "statut": "partiel",
+   "existant": "IPC actuelle : grid2 en liste JSON arrondie, views4 en base64 uint8, sv5 en entiers JSON ; CE LOT : buffers .bin little-endian pour debug/replay"
+  }
+ ],
+ "tests_s9": [
+  {
+   "id": "G01",
+   "nom": "Densité",
+   "statut": "partiel",
+   "existant": "test_spawn_view.py (oracle numpy exact des comptes par fenêtre et type, apparition)",
+   "ecart": "pas de densité post-apparition ni fixture 3 nations"
+  },
+  {
+   "id": "G02",
+   "nom": "Frontières",
+   "statut": "partiel",
+   "existant": "test_maskfix.py (branche a7c835) : neutralFront = AttackExecution (195 décisions, 0 écart)",
+   "ecart": "frontière moteur = 4-voisinage ; MAIS détection d'enclaves en 8-voisinage (PlayerExecution.ts:1193 diag=true) : fixture « diagonale » obligatoire"
+  },
+  {
+   "id": "G03",
+   "nom": "Expansion",
+   "statut": "partiel",
+   "existant": "test_spawn_view.py : acc/unc BFS 4-voisinage = oracle",
+   "ecart": "après apparition absent"
+  },
+  {
+   "id": "G04",
+   "nom": "Ennemis",
+   "statut": "absent",
+   "existant": "—",
+   "ecart": "identité perdue dans les rasters"
+  },
+  {
+   "id": "G05",
+   "nom": "Multi-échelles",
+   "statut": "partiel",
+   "existant": "test_obs_v4.py (27/27 RAPPORTÉ) : identité v3, warm start",
+   "ecart": "aucun test aller-retour projection ; V1/V2 SOUS-ÉCHANTILLONNÉES (4×4 points par cellule de 88×88 tuiles sur NA) : petites nations/passages manquables"
+  },
+  {
+   "id": "G06",
+   "nom": "Pré-spawn",
+   "statut": "partiel",
+   "existant": "test_spawn_view.py 25/25 (fuite, permutation, WAIT=4 accepté) ; test_spawn_decode, test_str048_spawn",
+   "ecart": "comparaison par graine = E1/E3 (en cours)"
+  },
+  {
+   "id": "G07",
+   "nom": "État évolutif",
+   "statut": "absent",
+   "existant": "aucun index incrémental ; views4 recalcule tout ; waterComp mémorisé par waterVersion",
+   "ecart": "—"
+  },
+  {
+   "id": "C01",
+   "nom": "Contrat",
+   "statut": "partiel",
+   "existant": "CE LOT : test_obs_registry.py 257/257 (5 profils)",
+   "ecart": "pas de rejeu snapshot→observation→manifeste"
+  },
+  {
+   "id": "C02",
+   "nom": "Robustesse",
+   "statut": "partiel",
+   "existant": "permutation sv5 ; validate_obs (NaN, bornes, remplissage)",
+   "ecart": "0 voisins/tailles extrêmes/permutation des IDs joueurs non testés"
+  },
+  {
+   "id": "D01",
+   "nom": "Décision",
+   "statut": "present",
+   "existant": "test_maskstop, test_parammask, test_maskfix, mask_viol_param, invalid_exec",
+   "ecart": "masques legacy ATTACK_NEUTRAL/DELETE_UNIT non exacts par défaut"
+  },
+  {
+   "id": "D02",
+   "nom": "Plan",
+   "statut": "absent",
+   "existant": "aucun planificateur à préconditions (planner.py = recherche sur snapshot, résultat négatif)",
+   "ecart": "—"
+  },
+  {
+   "id": "R01",
+   "nom": "Moteur officiel",
+   "statut": "partiel",
+   "existant": "snapshot/restore hash identique (JOURNAL 2026-11-25 l.50, l.68) ; eval_resume ; perf/diff_engine --snaphash",
+   "ecart": "5,6 % de snapshots non restaurables (SnapshotError UnitGrid, JOURNAL l.312-319)"
+  },
+  {
+   "id": "P01",
+   "nom": "Performances",
+   "statut": "partiel",
+   "existant": "cout_sv5.json ; micro-banc views4 (OBS_LIMITS l.83-90) ; CE LOT : cout_registre_microbanc.json",
+   "ecart": "débit de bout en bout v4 jamais mesuré (G0)"
+  }
+ ],
+ "questions_ouvertes": {
+  "clone_restore_deterministe": {
+   "reponse": "OUI, officiel, même build seulement ; échecs possibles",
+   "preuves": [
+    "vendor/openfront-engine/packages/engine/src/GameRunner.ts:148 createGameRunnerFromSnapshot, :245 snapshot()",
+    "vendor/openfront-engine/packages/engine/src/snapshot/README.md (continuation exacte garantie seulement sur le build qui a écrit le snapshot ; PRNG = 4 mots d'état sauvegardés)",
+    "adapter/env.mts:90-96 (snapshot/restore) ; adapter/daemon.mts (snapshot, restore, snaphash)",
+    "docs/JOURNAL.md:50 (hash identique 9862040910910476 après 300 ticks) ; :68 (à travers l'IPC)",
+    "docs/JOURNAL.md:312-319 (SnapshotError UnitGrid ; 97/1717 = 5,6 % de snapshots invalides) ; :756 (état Python non restauré : grille)"
+   ],
+   "consequence": "OFSO-0 hors ligne faisable (étiquettes contrefactuelles) avec portes de counterfactual_at.py ; l'état Python de Session (grille, caches de candidats, RNG de décodage) doit être sauvegardé avec le snapshot ; recherche EN JEU sur snapshot abandonnée (information cachée)."
+  },
+  "visibilite_autorisee": {
+   "reponse": "« ce qu'un humain voit à l'écran » ; pas de brouillard de guerre dans le moteur",
+   "preuves": [
+    "adapter/views4.mts:4-5 ; adapter/spawnview.mts:3-9 ; docs/OBS_LIMITS.md:68-73",
+    "aucune occurrence de fog of war dans vendor/openfront-engine/packages et src (grep, 0 résultat)",
+    "adapter/state2.mts : troupes totales de chaque joueur exposées (p.troops())"
+   ],
+   "interdit": [
+    "troupes à bord des transports adverses",
+    "santé des navires",
+    "routes/cibles adverses",
+    "ordres des autres joueurs",
+    "RNG, exécutions en attente, positions futures",
+    "joueurs non apparus"
+   ],
+   "a_trancher_par_le_proprietaire": [
+    "canal `prior` (cellules des nations du manifeste public, OFSI_SPAWNVIEW_PRIOR=1)",
+    "WAIT=k (bras de protocole distinct)"
+   ]
+  },
+  "cout_observation": {
+   "mesure": {
+    "sv5_par_partie_ms": {
+     "NorthAmerica_1er": 967.1,
+     "NorthAmerica_suivant": 591.8,
+     "Europe_1er": 1264.3,
+     "Europe_suivant": 620.9,
+     "World_1er": 665.1,
+     "World_suivant": 404.6,
+     "source": "reports/programme_perception/cout_sv5.json"
+    },
+    "sv5_bfs_proprietaires_plein_ecran_ms": {
+     "NorthAmerica_t4": 233.12,
+     "Europe_t4": 270.82,
+     "World_t4": 83.45
+    },
+    "views4_ms": {
+     "World100": 1.36,
+     "Britannia20": 1.6,
+     "source": "docs/OBS_LIMITS.md:85-88 (RAPPORTÉ)"
+    },
+    "grid2_ms": {
+     "World100": 2.08,
+     "Britannia20": 3.03
+    },
+    "reseau_ms_batch1": {
+     "v3": 7.9,
+     "v4_toutes_vues": 15.7,
+     "source": "docs/OBS_LIMITS.md:90 (RAPPORTÉ)"
+    },
+    "octets_observation_float32": {
+     "v3": 73568,
+     "v3_sv5_apparition": 141272,
+     "v4": 309120,
+     "source": "reports/j2/cout_registre_microbanc.json (MESURÉ ici)"
+    }
+   },
+   "non_mesure": [
+    "débit de bout en bout v4 en partie réelle",
+    "P95 en partie réelle",
+    "mémoire"
+   ],
+   "estime": "budget ≤ 5 % (G0) avec ≈ 0,25 CPU-s/décision RAPPORTÉ ⇒ ≈ 12 ms/décision ESTIMÉ pour le chip : un BFS plein écran (83–271 ms MESURÉ) est 7 à 22 fois trop cher ⇒ J2.1 doit travailler sur grille grossière ou en incrémental."
+  },
+  "adjacence_legale": {
+   "reponse": "4-voisinage pour frontière, attaque et expansion ; 8-voisinage pour la détection d'amas (enclaves annexées)",
+   "preuves": [
+    "vendor/openfront-engine/packages/engine-lib/src/game/GameMapImpl.ts:310-321 isBorder (4 voisins) ; :385-395 neighbors4",
+    "vendor/openfront-engine/packages/engine/src/execution/AttackExecution.ts:330,423,435 neighbors4",
+    "vendor/openfront-engine/packages/engine/src/execution/PlayerExecution.ts:1193 floodFillWithGen(..., true) = 8-voisinage pour les amas ; :927,977 false (4) pour la capture"
+   ]
+  }
+ },
+ "checkpoints": {
+  "it2b": {
+   "fichier": "runs/_snap/spawn_it2b_last.pt",
+   "sha256_prefixe": "611f4274",
+   "arch": {
+    "d": 128,
+    "layers": 4,
+    "heads": 4,
+    "ff": 512,
+    "n_players": 64,
+    "agg": true,
+    "n_fracs": 24,
+    "spawnfeat": "share"
+   },
+   "profil": "v3 (pas de champ obs ; conv.0 = [32,4,3,3] ; aucun module v4/sv5)"
+  },
+  "it3": {
+   "fichier": "runs/_snap/spawn_it3_last.pt",
+   "sha256_prefixe": "c36498f1",
+   "arch": "identique à it2b",
+   "profil": "v3"
+  },
+  "u782": {
+   "fichier": "runs/_snap/ppo_it2b_local_u782.pt",
+   "sha256_prefixe": "52ebc4e4",
+   "arch": "identique",
+   "profil": "v3"
+  },
+  "v5": "professeur à règles (ofsi/rl2/teacher_v5.py) : aucun réseau, lit l'état brut",
+  "verification": "obs_registry --ckpt : compatible sous OFSI_OBS=v3 OFSI_FRACS=fine OFSI_SPAWNFEAT=share, refusé sous OFSI_OBS=v4 (MESURÉ ici)",
+  "entrees_lues_par_PolicyV2_v3": [
+   "self[56]",
+   "players[64,28]+pmask",
+   "units[48,20]+umask",
+   "atts[16,6]+amask",
+   "grid[4,32,32] -> conv -> 64 jetons 8x8",
+   "bank[352,24] (domaines, dom_emb)",
+   "type_mask[32]",
+   "ptr_mask[32,352]"
+  ],
+  "tete_spawn_tick1": "voit 64 candidats × (x/W, y/H, part de masse) (space.py:144, SPAWNFEAT=share) ; self quasi nul ; aucun joueur ; grille nulle ; ctx = fonction de tick seulement ⇒ le pointeur est une fonction FIXE de (x, y, masse) par candidat"
+ },
+ "lots": [
+  {
+   "lot": "J2.1",
+   "nom": "Géographie (chip)",
+   "programme": [
+    "P1",
+    "T3",
+    "T8"
+   ],
+   "gate": "G0",
+   "statut": "à faire",
+   "modules": [
+    "adapter/geocore.mts (NOUVEAU : extraire integral/label/bfsMulti de spawnview.mts)",
+    "adapter/geoindex.mts (NOUVEAU, lecture seule)",
+    "adapter/daemon.mts (commande geo_index AJOUTÉE)",
+    "ofsi/rl2/geo_index.py (NOUVEAU)",
+    "ofsi/rl2/obs_registry.py (étendre)"
+   ],
+   "tests": [
+    "ofsi/rl2/test_geo_index.py : oracle numpy G01/G02/G03/G04, fixture diagonale (4 vs 8 voisins), G07 incrémental = complet"
+   ],
+   "artefacts": [
+    "reports/j2/cout_chip.json",
+    "fixtures"
+   ],
+   "sortie": "oracle exact, parité moteur, coût ≤ 12 ms/décision ESTIMÉ (≤ 5 % G0)",
+   "dependances": [],
+   "cout_estime": "ESTIMÉ 2–4 h-CPU de tests ; 0 entraînement",
+   "reutilise": [
+    "spawnview.mts",
+    "views4.mts waterComp/sample",
+    "fast.mts landComp/borderOwners",
+    "state2.mts neutralFront",
+    "test_spawn_view.py oracle"
+   ]
+  },
+  {
+   "lot": "J2.2",
+   "nom": "Vision",
+   "programme": [
+    "P1",
+    "T1",
+    "T2",
+    "T3",
+    "T5"
+   ],
+   "gate": "G0",
+   "statut": "C01 partiel livré (registre)",
+   "modules": [
+    "ofsi/rl2/space.py (profil AJOUTÉ, ex. OFSI_OBS=v5p ; v2/v3/v4 inchangés)",
+    "ofsi/rl2/model.py (modules ajoutés, portes fermées)",
+    "ofsi/rl2/obs_v4.py (warm start généralisé)",
+    "ofsi/rl2/collect_v2.py (pack/unpack)",
+    "ofsi/rl2/ckpt.py (obs_registry_hash dans arch)"
+   ],
+   "tests": [
+    "identité bit à bit porte fermée",
+    "C01/C02",
+    "G05 aller-retour",
+    "pack/unpack ≤ 40 Ko/décision"
+   ],
+   "artefacts": [
+    "registres versionnés",
+    "reports/j2/cout_vision.json"
+   ],
+   "sortie": "observation et checkpoint versionnés, refus des incompatibilités, débit v4 de bout en bout MESURÉ",
+   "dependances": [
+    "J2.1"
+   ],
+   "cout_estime": "ESTIMÉ ≈ 5 h-CPU (P1)",
+   "reutilise": [
+    "v4_gate",
+    "obs_v4.warm_start",
+    "sv5_head.py (autre sous-agent)"
+   ]
+  },
+  {
+   "lot": "J2.3",
+   "nom": "Collecte",
+   "programme": [
+    "P2"
+   ],
+   "gate": "G0→G1",
+   "statut": "en cours pour l'apparition (autre sous-agent : sv5_collect.py)",
+   "modules": [
+    "ofsi/rl2/sv5_collect.py (autre sous-agent, ne pas dupliquer)",
+    "collecte post-apparition riche (NOUVEAU, à partir de collect_v2.py)",
+    "ofsi/rl2/dataset_check.py (étendre : fuite, couverture)"
+   ],
+   "tests": [
+    "fuite train/test par graine/carte",
+    "aucune clé d'étiquette dans les entrées (liste blanche INPUT_KEYS)"
+   ],
+   "artefacts": [
+    "manifestes de jeux de données"
+   ],
+   "sortie": "couverture mesurée, aucune fuite",
+   "dependances": [
+    "J2.2",
+    "verdict E1/E3 (CPU)"
+   ],
+   "cout_estime": "ESTIMÉ ≈ 35 h-CPU (P2)",
+   "reutilise": [
+    "collect_v2",
+    "counterfactual_at portes"
+   ]
+  },
+  {
+   "lot": "J2.4",
+   "nom": "Modèle",
+   "programme": [
+    "P3",
+    "bras A–E"
+   ],
+   "gate": "G1",
+   "statut": "pilote apparition en cours (autre sous-agent)",
+   "modules": [
+    "ofsi/rl2/pretrain.py",
+    "ofsi/rl2/ppo2.py",
+    "mémoire GRU (NOUVEAU)"
+   ],
+   "tests": [
+    "G1 : influence (KL vs porte fermée, IC) + utilité prédictive ΔR² ≥ 0,05"
+   ],
+   "artefacts": [
+    "checkpoints + SHA",
+    "courbes"
+   ],
+   "sortie": "G1 passé ou NO-GO publié",
+   "dependances": [
+    "J2.3"
+   ],
+   "cout_estime": "ESTIMÉ ≈ 60 h-CPU pour 5 bras (P3)",
+   "reutilise": [
+    "it3 warm start",
+    "train_sv5_pilot.py"
+   ]
+  },
+  {
+   "lot": "J2.5",
+   "nom": "Neural Lab / Specialist Lab",
+   "programme": [
+    "P6",
+    "T6",
+    "T7"
+   ],
+   "gate": "G1/G2",
+   "statut": "squelettes",
+   "modules": [
+    "ofsi/rl2/neural_lab/",
+    "ofsi/rl2/academy/"
+   ],
+   "tests": [
+    "D03 par compétence",
+    "sondes causales"
+   ],
+   "artefacts": [
+    "rapport d'ablations"
+   ],
+   "sortie": "chaque compétence entraînée et testée isolément puis en présence des autres",
+   "dependances": [
+    "J2.4"
+   ],
+   "cout_estime": "ESTIMÉ, à chiffrer après G2",
+   "reutilise": [
+    "forge*.py",
+    "probe_vision.py"
+   ]
+  },
+  {
+   "lot": "J2.6",
+   "nom": "OFCI / OFSO",
+   "programme": [
+    "STR-069",
+    "STR-075"
+   ],
+   "gate": "G1/G2",
+   "statut": "à faire",
+   "modules": [
+    "ofsi/rl2/counterfactual_at.py (étiquettes hors ligne)",
+    "préconditions BOAT exactes (NOUVEAU, depuis le moteur)",
+    "arbitre simple"
+   ],
+   "tests": [
+    "D01",
+    "D02",
+    "R01 (snapshot + état Python)"
+   ],
+   "artefacts": [
+    "banque d'états versionnée"
+   ],
+   "sortie": "actions légales, plans réévalués, comparaison à budget égal",
+   "dependances": [
+    "J2.4",
+    "R01"
+   ],
+   "cout_estime": "ESTIMÉ ≥ 20 h-CPU d'étiquettes",
+   "reutilise": [
+    "planner.py",
+    "counterfactual_at.py"
+   ]
+  },
+  {
+   "lot": "J2.7",
+   "nom": "Intégration",
+   "programme": [
+    "P4",
+    "P5"
+   ],
+   "gate": "G2 (270) puis G3 (540)",
+   "statut": "à faire",
+   "modules": [
+    "ofsi/rl2/eval_big.py",
+    "ofsi/rl2/h5_verdict.py / e1e3_verdict.py",
+    "coordinateur/dashboard"
+   ],
+   "tests": [
+    "A01",
+    "R01",
+    "P01"
+   ],
+   "artefacts": [
+    "plans JSON gelés (SHA)",
+    "dossier promotion/rollback"
+   ],
+   "sortie": "critères G3 remplis ou résultat négatif publié",
+   "dependances": [
+    "J2.4",
+    "J2.5",
+    "J2.6"
+   ],
+   "cout_estime": "ESTIMÉ ≈ 130 h (P4, 5 bras) + 87 h (P5)",
+   "reutilise": [
+    "power.py",
+    "compare_big.py",
+    "reserved.py"
+   ]
+  }
+ ],
+ "code_livre": {
+  "commit": "a1fcedf",
+  "fichiers": [
+   "ofsi/rl2/obs_registry.py",
+   "ofsi/rl2/schemas/obs_manifest.schema.json",
+   "ofsi/rl2/test_obs_registry.py",
+   "reports/j2/registre_*.json",
+   "reports/j2/cout_registre_microbanc.json"
+  ],
+  "test": "PYTHONPATH=. python ofsi/rl2/test_obs_registry.py -> TOTAL 257/257 PASS",
+  "defaut_inchange": "importé par aucun module existant (vérifié par le test)"
+ }
+}

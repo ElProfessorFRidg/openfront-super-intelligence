@@ -1,0 +1,58 @@
+{
+ "dsl_version": 1,
+ "id": "naval_escorte_v1",
+ "family": "naval_instrumentation",
+ "purpose": "test_instrumentation",
+ "description": "TEST D'INSTRUMENTATION (pas une mesure de comportement) : le slot 0 est un pilote scripte declare, l'adversaire (slot 1) est pilote par le harnais ; uniquement des actions LEGALES (masques de space.py) decodees en intents moteur. Overrides officiels infiniteGold + instantBuild (test seulement). Bifurcation (snapshot) quand l'adversaire a poste un navire de guerre sur sa cote et que le joueur 0 peut lancer un transport vers l'ile adverse. Bras : seul (transport immediat vers la cote gardee), escorte (3 navires construits puis MOVE_WARSHIPS_N, toute la flotte, vers une destination pres de la cote cible, 6 decisions d'attente, transport), sans_danger (transport immediat vers une TROISIEME ile, loin du navire adverse), embuscade (l'adversaire poste sa flotte par MOVE_WARSHIPS_N pres de la cote de depart du joueur 0, 25 decisions d'attente, transport), interception (idem, 10 decisions : navire adverse encore en route). Attendus : seul / embuscade -> coule par l'adversaire ; sans_danger -> arrive ; escorte / interception -> issue NON presumee (consignee).",
+ "engine": {
+  "map": "FourIslands",
+  "compact": true,
+  "bots": 0,
+  "nations": "disabled",
+  "difficulty": "Medium",
+  "overtime": false,
+  "decide_every": 20,
+  "ofsi_fast": "1",
+  "overrides": {
+   "infiniteGold": true,
+   "instantBuild": true
+  }
+ },
+ "seeds": {
+  "prefix": "nav-esc-v1-",
+  "n": 3
+ },
+ "agents": {
+  "policy": {
+   "slot": 0,
+   "driver": "instrumentation_script"
+  },
+  "adversary": {
+   "slot": 1,
+   "spawn": "ile_differente_la_plus_proche"
+  }
+ },
+ "setup": {
+  "max_decisions": 60,
+  "expand_decisions": 12,
+  "min_decision": 14
+ },
+ "arms": [
+  "seul",
+  "escorte",
+  "sans_danger",
+  "embuscade",
+  "interception"
+ ],
+ "arms_cfg": {
+  "boat_fraction": 0.3,
+  "escort_ships": 3,
+  "escort_fraction": 0.95,
+  "wait_decisions": 6,
+  "ambush_wait": 25,
+  "intercept_wait": 10
+ },
+ "observe": {
+  "follow_decisions": 40
+ }
+}

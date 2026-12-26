@@ -1,0 +1,4204 @@
+{
+ "info": {
+  "nom": "it2",
+  "checkpoint": "runs/_snap/spawn_it2_last.pt",
+  "recette": "bc_v5_spawn_it2 ckpt_e11 (agrege it5 : demos_v5+spawn x5 liens+dagger_v5_it1/it2+dagger_spawn_it1(it3)+dagger_spawn_it2)",
+  "donnees": "data/agg_v5_it5/*.npz",
+  "pretrain_meta": {
+   "epoch": 11,
+   "val": 1.7637161720508032,
+   "wh_encodeur_ema": true
+  },
+  "arch": {
+   "d": 128,
+   "layers": 4,
+   "heads": 4,
+   "ff": 512,
+   "n_players": 64,
+   "agg": true,
+   "n_fracs": 24,
+   "spawnfeat": "share"
+  },
+  "sha256_checkpoint": "6484354ba9bb36ea16f1e51e601c1bb49f0cb09e14b878e900c60db2c833948f",
+  "val_eps_sha256": "15d120cac80886106773079972efa5d3e6d027f307c707376cd80d7639ae8bc3",
+  "n_val_decisions": 23136,
+  "n_train_decisions": 159948,
+  "val_eps_sha256_rapport": "15d120cac80886106773079972efa5d3e6d027f307c707376cd80d7639ae8bc3",
+  "hash_val_identique": true,
+  "n_val_decisions_rapport": 23136,
+  "n_train_decisions_rapport": 159948,
+  "val_bc_global_derniere_epoque_rapport": 1.7637161720508032,
+  "controle_tp0_max_ecart": 8.940696716308594e-08,
+  "controle_logp_max_ecart": 3.0199997127056122e-05,
+  "val_nll_totale_moy": 1.7637161850081666,
+  "val_nll_composantes": {
+   "type": 0.6429362501070748,
+   "pointeur": 0.8699118392817097,
+   "param": 0.2508681278587652
+  },
+  "temps_tf_val_s": 113,
+  "n_episodes_val": 489,
+  "n_episodes_val_de_jeu": 30,
+  "temps_total_s": 528,
+  "flags": {
+   "PARAMMASK": true,
+   "MASKSTOP": true,
+   "PACKENC": true,
+   "FASTINF": true,
+   "max_val": 0,
+   "train_sub": 20000,
+   "boot": 400
+  }
+ },
+ "stats_donnees": {
+  "n_rows": 183084,
+  "n_train": 159948,
+  "n_val": 23136,
+  "eps_train": 2772,
+  "eps_val": 489,
+  "val_eps_sha256": "15d120cac80886106773079972efa5d3e6d027f307c707376cd80d7639ae8bc3",
+  "oversample_max": 1.0,
+  "oversample_min": 1.0,
+  "n_fichiers": 76,
+  "fichiers_dupliques": [
+   "spawn_x2.npz",
+   "spawn_x3.npz",
+   "spawn_x4.npz",
+   "spawn_x5.npz"
+  ],
+  "train": {
+   "STOP": {
+    "step0": 61949,
+    "pct_step0": 0.38730712481556506,
+    "decisions_contenant": 158942,
+    "pour_1000_decisions": 993.7104558981669
+   },
+   "ATTACK_NEUTRAL": {
+    "step0": 23566,
+    "pct_step0": 0.14733538399979992,
+    "decisions_contenant": 25420,
+    "pour_1000_decisions": 158.92665116162752
+   },
+   "ATTACK_PLAYER": {
+    "step0": 26575,
+    "pct_step0": 0.1661477480181059,
+    "decisions_contenant": 29501,
+    "pour_1000_decisions": 184.44119338785106
+   },
+   "BOAT": {
+    "step0": 7422,
+    "pct_step0": 0.0464025808387726,
+    "decisions_contenant": 11274,
+    "pour_1000_decisions": 70.4854077575212
+   },
+   "BUILD_City": {
+    "step0": 7654,
+    "pct_step0": 0.047853052241978646,
+    "decisions_contenant": 14677,
+    "pour_1000_decisions": 91.76107234851327
+   },
+   "BUILD_Port": {
+    "step0": 293,
+    "pct_step0": 0.001831845349738665,
+    "decisions_contenant": 772,
+    "pour_1000_decisions": 4.826568634806312
+   },
+   "BUILD_Defense Post": {
+    "step0": 2871,
+    "pct_step0": 0.01794958361467477,
+    "decisions_contenant": 3477,
+    "pour_1000_decisions": 21.738314952359516
+   },
+   "BUILD_Factory": {
+    "step0": 533,
+    "pct_step0": 0.003332333008227674,
+    "decisions_contenant": 1127,
+    "pour_1000_decisions": 7.046039962987971
+   },
+   "BUILD_SAM Launcher": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "BUILD_Missile Silo": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 12,
+    "pour_1000_decisions": 0.07502438292445045
+   },
+   "UPGRADE": {
+    "step0": 1036,
+    "pct_step0": 0.006477105059144222,
+    "decisions_contenant": 1844,
+    "pour_1000_decisions": 11.528746842723885
+   },
+   "NUKE_Atom Bomb": {
+    "step0": 5,
+    "pct_step0": 3.1260159551854356e-05,
+    "decisions_contenant": 224,
+    "pour_1000_decisions": 1.400455147923075
+   },
+   "NUKE_Hydrogen Bomb": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "NUKE_MIRV": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "BUILD_Warship": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "MOVE_WARSHIPS": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "CANCEL_ATTACK": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "CANCEL_BOAT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DELETE_UNIT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_REQUEST": {
+    "step0": 15108,
+    "pct_step0": 0.09445569810188312,
+    "decisions_contenant": 15108,
+    "pour_1000_decisions": 94.45569810188312
+   },
+   "ALLY_REJECT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_EXTEND": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_BREAK": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "TARGET_PLAYER": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DONATE_GOLD": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DONATE_TROOPS": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ON": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_OFF": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ALL_ON": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ALL_OFF": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "SPAWN": {
+    "step0": 12936,
+    "pct_step0": 0.08087628479255758,
+    "decisions_contenant": 12936,
+    "pour_1000_decisions": 80.87628479255758
+   },
+   "EMOJI": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   }
+  },
+  "train_par_tranche_de_pas": {
+   "[0,1)": {
+    "n": 12936,
+    "UPGRADE": 0.0,
+    "BUILD_City": 0.0,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 0.0,
+    "ATTACK_NEUTRAL": 0.0,
+    "BOAT": 0.0,
+    "BUILD_Port": 0.0,
+    "BUILD_Factory": 0.0
+   },
+   "[1,100)": {
+    "n": 22833,
+    "UPGRADE": 0.04379625979941313,
+    "BUILD_City": 13.182674199623353,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 371.8740419568169,
+    "ATTACK_NEUTRAL": 200.8058511803092,
+    "BOAT": 20.978408443918887,
+    "BUILD_Port": 12.700915341829807,
+    "BUILD_Factory": 0.4379625979941313
+   },
+   "[100,250)": {
+    "n": 33870,
+    "UPGRADE": 1.919102450546206,
+    "BUILD_City": 45.14319456746383,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 193.56362562739886,
+    "ATTACK_NEUTRAL": 145.64511366991437,
+    "BOAT": 42.22025391201653,
+    "BUILD_Port": 6.229701801003839,
+    "BUILD_Factory": 8.65072335400059
+   },
+   "[250,500)": {
+    "n": 46749,
+    "UPGRADE": 12.813108301781856,
+    "BUILD_City": 126.48398896233074,
+    "NUKE_Atom Bomb": 1.0267599306937047,
+    "ATTACK_PLAYER": 208.13279428436974,
+    "ATTACK_NEUTRAL": 155.46856617253846,
+    "BOAT": 77.75567391815868,
+    "BUILD_Port": 3.443923934201801,
+    "BUILD_Factory": 7.401227833750455
+   },
+   "[500,750)": {
+    "n": 26892,
+    "UPGRADE": 24.170757102484007,
+    "BUILD_City": 165.1420496802023,
+    "NUKE_Atom Bomb": 3.830135356239774,
+    "ATTACK_PLAYER": 111.96638405473746,
+    "ATTACK_NEUTRAL": 195.59720362933214,
+    "BOAT": 121.67187267588874,
+    "BUILD_Port": 3.1236055332440875,
+    "BUILD_Factory": 5.615052803807824
+   },
+   "[750,1000)": {
+    "n": 16668,
+    "UPGRADE": 31.737461003119748,
+    "BUILD_City": 149.56803455723542,
+    "NUKE_Atom Bomb": 4.379649628029758,
+    "ATTACK_PLAYER": 102.77177825773938,
+    "ATTACK_NEUTRAL": 202.42380609551236,
+    "BOAT": 147.4682025437965,
+    "BUILD_Port": 1.5598752099832012,
+    "BUILD_Factory": 19.618430525557955
+   }
+  },
+  "train_step_max": 999,
+  "train_groups": {
+   "dagger_spawn_it2": {
+    "n": 55374,
+    "UPGRADE": 15.007043016578178,
+    "BUILD_City": 108.24574710152778,
+    "NUKE_Atom Bomb": 1.7878426698450536,
+    "ATTACK_PLAYER": 198.50471340340232,
+    "ATTACK_NEUTRAL": 175.1002275436125,
+    "BOAT": 82.11434969480263,
+    "BUILD_Port": 5.309350958933795,
+    "BUILD_Factory": 8.54191497814859,
+    "STOP": 993.0111604724239
+   },
+   "dagger_v5_it1": {
+    "n": 23521,
+    "UPGRADE": 17.77135325879002,
+    "BUILD_City": 86.56094553802984,
+    "NUKE_Atom Bomb": 1.998214361634284,
+    "ATTACK_PLAYER": 192.63636750138176,
+    "ATTACK_NEUTRAL": 185.36626844096764,
+    "BOAT": 79.46090727435057,
+    "BUILD_Port": 6.164703881637685,
+    "BUILD_Factory": 8.035372645720846,
+    "STOP": 993.5376897240764
+   },
+   "dagger_v5_it2": {
+    "n": 28682,
+    "UPGRADE": 9.76222020779583,
+    "BUILD_City": 106.51279548148665,
+    "NUKE_Atom Bomb": 1.0808172372916813,
+    "ATTACK_PLAYER": 202.00822815703228,
+    "ATTACK_NEUTRAL": 180.77539920507635,
+    "BOAT": 74.01854821839481,
+    "BUILD_Port": 4.811379959556516,
+    "BUILD_Factory": 8.751133114845548,
+    "STOP": 992.817795132836
+   },
+   "demos_v5": {
+    "n": 39666,
+    "UPGRADE": 7.941309937982151,
+    "BUILD_City": 90.55614380073615,
+    "NUKE_Atom Bomb": 1.1848938637624162,
+    "ATTACK_PLAYER": 206.32279534109819,
+    "ATTACK_NEUTRAL": 155.7757273231483,
+    "BOAT": 68.95073866787676,
+    "BUILD_Port": 4.916049009227046,
+    "BUILD_Factory": 5.395048656279938,
+    "STOP": 993.4200574799577
+   },
+   "spawn_v5": {
+    "n": 12705,
+    "UPGRADE": 0.0,
+    "BUILD_City": 0.0,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 0.0,
+    "ATTACK_NEUTRAL": 0.0,
+    "BOAT": 0.0,
+    "BUILD_Port": 0.0,
+    "BUILD_Factory": 0.0,
+    "STOP": 1000.0
+   }
+  },
+  "val": {
+   "STOP": {
+    "step0": 8784,
+    "pct_step0": 0.3796680497925311,
+    "decisions_contenant": 22982,
+    "pour_1000_decisions": 993.3437067773168
+   },
+   "ATTACK_NEUTRAL": {
+    "step0": 3569,
+    "pct_step0": 0.15426175656984786,
+    "decisions_contenant": 3846,
+    "pour_1000_decisions": 166.2344398340249
+   },
+   "ATTACK_PLAYER": {
+    "step0": 3819,
+    "pct_step0": 0.1650674273858921,
+    "decisions_contenant": 4179,
+    "pour_1000_decisions": 180.62759336099586
+   },
+   "BOAT": {
+    "step0": 1161,
+    "pct_step0": 0.050181535269709546,
+    "decisions_contenant": 1747,
+    "pour_1000_decisions": 75.51002766251729
+   },
+   "BUILD_City": {
+    "step0": 1237,
+    "pct_step0": 0.053466459197786996,
+    "decisions_contenant": 2447,
+    "pour_1000_decisions": 105.76590594744121
+   },
+   "BUILD_Port": {
+    "step0": 18,
+    "pct_step0": 0.0007780082987551867,
+    "decisions_contenant": 70,
+    "pour_1000_decisions": 3.0255878284923927
+   },
+   "BUILD_Defense Post": {
+    "step0": 283,
+    "pct_step0": 0.012232019363762102,
+    "decisions_contenant": 336,
+    "pour_1000_decisions": 14.522821576763485
+   },
+   "BUILD_Factory": {
+    "step0": 26,
+    "pct_step0": 0.001123789764868603,
+    "decisions_contenant": 66,
+    "pour_1000_decisions": 2.8526970954356843
+   },
+   "BUILD_SAM Launcher": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "BUILD_Missile Silo": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "UPGRADE": {
+    "step0": 51,
+    "pct_step0": 0.002204356846473029,
+    "decisions_contenant": 93,
+    "pour_1000_decisions": 4.019709543568465
+   },
+   "NUKE_Atom Bomb": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 13,
+    "pour_1000_decisions": 0.5618948824343015
+   },
+   "NUKE_Hydrogen Bomb": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "NUKE_MIRV": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "BUILD_Warship": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "MOVE_WARSHIPS": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "CANCEL_ATTACK": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "CANCEL_BOAT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DELETE_UNIT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_REQUEST": {
+    "step0": 1863,
+    "pct_step0": 0.08052385892116183,
+    "decisions_contenant": 1863,
+    "pour_1000_decisions": 80.52385892116183
+   },
+   "ALLY_REJECT": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_EXTEND": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "ALLY_BREAK": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "TARGET_PLAYER": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DONATE_GOLD": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "DONATE_TROOPS": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ON": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_OFF": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ALL_ON": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "EMBARGO_ALL_OFF": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   },
+   "SPAWN": {
+    "step0": 2325,
+    "pct_step0": 0.10049273858921162,
+    "decisions_contenant": 2325,
+    "pour_1000_decisions": 100.49273858921163
+   },
+   "EMOJI": {
+    "step0": 0,
+    "pct_step0": 0.0,
+    "decisions_contenant": 0,
+    "pour_1000_decisions": 0.0
+   }
+  },
+  "val_par_tranche_de_pas": {
+   "[0,1)": {
+    "n": 2325,
+    "UPGRADE": 0.0,
+    "BUILD_City": 0.0,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 0.0,
+    "ATTACK_NEUTRAL": 0.0,
+    "BOAT": 0.0,
+    "BUILD_Port": 0.0,
+    "BUILD_Factory": 0.0
+   },
+   "[1,100)": {
+    "n": 2970,
+    "UPGRADE": 0.0,
+    "BUILD_City": 13.131313131313131,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 399.66329966329965,
+    "ATTACK_NEUTRAL": 197.64309764309766,
+    "BOAT": 23.905723905723907,
+    "BUILD_Port": 14.141414141414142,
+    "BUILD_Factory": 0.3367003367003367
+   },
+   "[100,250)": {
+    "n": 4438,
+    "UPGRADE": 3.1545741324921135,
+    "BUILD_City": 47.99459215863001,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 176.8814781433078,
+    "ATTACK_NEUTRAL": 163.81252816584046,
+    "BOAT": 43.26273095989185,
+    "BUILD_Port": 4.73186119873817,
+    "BUILD_Factory": 8.111762054979721
+   },
+   "[250,500)": {
+    "n": 6472,
+    "UPGRADE": 9.270704573547588,
+    "BUILD_City": 145.3955500618047,
+    "NUKE_Atom Bomb": 0.7725587144622991,
+    "ATTACK_PLAYER": 218.63411619283065,
+    "ATTACK_NEUTRAL": 169.65389369592089,
+    "BOAT": 75.71075401730532,
+    "BUILD_Port": 0.7725587144622991,
+    "BUILD_Factory": 4.171817058096416
+   },
+   "[500,750)": {
+    "n": 4204,
+    "UPGRADE": 4.519505233111323,
+    "BUILD_City": 173.6441484300666,
+    "NUKE_Atom Bomb": 0.9514747859181732,
+    "ATTACK_PLAYER": 124.40532825880115,
+    "ATTACK_NEUTRAL": 220.26641294005708,
+    "BOAT": 139.39105613701236,
+    "BUILD_Port": 0.4757373929590866,
+    "BUILD_Factory": 0.4757373929590866
+   },
+   "[750,1000)": {
+    "n": 2727,
+    "UPGRADE": 0.0,
+    "BUILD_City": 192.15254858819213,
+    "NUKE_Atom Bomb": 1.466813348001467,
+    "ATTACK_PLAYER": 98.64319765309865,
+    "ATTACK_NEUTRAL": 186.28529519618627,
+    "BOAT": 149.61496149614962,
+    "BUILD_Port": 0.0,
+    "BUILD_Factory": 0.0
+   }
+  },
+  "val_step_max": 999,
+  "val_groups": {
+   "dagger_spawn_it2": {
+    "n": 4974,
+    "UPGRADE": 4.624045034177724,
+    "BUILD_City": 137.31403297145155,
+    "NUKE_Atom Bomb": 0.6031363088057901,
+    "ATTACK_PLAYER": 252.71411338962608,
+    "ATTACK_NEUTRAL": 159.83112183353438,
+    "BOAT": 87.85685564937675,
+    "BUILD_Port": 2.010454362685967,
+    "BUILD_Factory": 4.2219541616405305,
+    "STOP": 989.9477281865702
+   },
+   "dagger_v5_it1": {
+    "n": 6617,
+    "UPGRADE": 0.1511258878645912,
+    "BUILD_City": 134.65316608735077,
+    "NUKE_Atom Bomb": 1.2090071029167295,
+    "ATTACK_PLAYER": 196.61478011183317,
+    "ATTACK_NEUTRAL": 175.1549040350612,
+    "BOAT": 78.88771346531661,
+    "BUILD_Port": 4.382650748073146,
+    "BUILD_Factory": 1.511258878645912,
+    "STOP": 992.5948314946351
+   },
+   "dagger_v5_it2": {
+    "n": 1601,
+    "UPGRADE": 0.0,
+    "BUILD_City": 155.52779512804497,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 201.74890693316678,
+    "ATTACK_NEUTRAL": 194.87820112429733,
+    "BOAT": 101.81136789506559,
+    "BUILD_Port": 1.8738288569643973,
+    "BUILD_Factory": 1.8738288569643973,
+    "STOP": 993.7539038101187
+   },
+   "demos_v5": {
+    "n": 7649,
+    "UPGRADE": 9.020787030984444,
+    "BUILD_City": 81.5792914106419,
+    "NUKE_Atom Bomb": 0.26147208785462156,
+    "ATTACK_PLAYER": 169.69538501764936,
+    "ATTACK_NEUTRAL": 206.562949405151,
+    "BOAT": 81.71002745456921,
+    "BUILD_Port": 3.6606092299647015,
+    "BUILD_Factory": 4.183553405673945,
+    "STOP": 994.1168780232709
+   },
+   "spawn_v5": {
+    "n": 2295,
+    "UPGRADE": 0.0,
+    "BUILD_City": 0.0,
+    "NUKE_Atom Bomb": 0.0,
+    "ATTACK_PLAYER": 0.0,
+    "ATTACK_NEUTRAL": 0.0,
+    "BOAT": 0.0,
+    "BUILD_Port": 0.0,
+    "BUILD_Factory": 0.0,
+    "STOP": 1000.0
+   }
+  }
+ },
+ "par_type": {
+  "sous_pas_0": {
+   "n_lignes": 23136,
+   "types": {
+    "STOP": {
+     "n_prof": 8784,
+     "freq_prof": 0.3796680497925311,
+     "freq_argmax": 0.5345349239280774,
+     "freq_echant_attendue": 0.3840341866016388,
+     "n_argmax": 12367,
+     "nll_type": 0.39408597363343173,
+     "top1": 0.9602686703096539,
+     "p_moy_correct": 0.7027491331100464,
+     "legal": 1.0,
+     "precision_argmax": 0.6820570874100429,
+     "argmax_dist": {
+      "STOP": 8435,
+      "ATTACK_NEUTRAL": 123,
+      "ATTACK_PLAYER": 43,
+      "BUILD_City": 8,
+      "BUILD_Defense Post": 2,
+      "ALLY_REQUEST": 173
+     }
+    },
+    "ATTACK_NEUTRAL": {
+     "n_prof": 3569,
+     "freq_prof": 0.15426175656984786,
+     "freq_argmax": 0.035831604426002764,
+     "freq_echant_attendue": 0.14895161986351013,
+     "n_argmax": 829,
+     "nll_type": 1.1574786975723423,
+     "top1": 0.1599887923788176,
+     "p_moy_correct": 0.3481724262237549,
+     "legal": 1.0,
+     "precision_argmax": 0.6887816646562123,
+     "argmax_dist": {
+      "STOP": 2523,
+      "ATTACK_NEUTRAL": 571,
+      "ATTACK_PLAYER": 2,
+      "BOAT": 1,
+      "BUILD_City": 420,
+      "BUILD_Port": 5,
+      "BUILD_Defense Post": 3,
+      "BUILD_Factory": 2,
+      "UPGRADE": 8,
+      "ALLY_REQUEST": 34
+     }
+    },
+    "ATTACK_PLAYER": {
+     "n_prof": 3819,
+     "freq_prof": 0.1650674273858921,
+     "freq_argmax": 0.1675311203319502,
+     "freq_echant_attendue": 0.16438791155815125,
+     "n_argmax": 3876,
+     "nll_type": 0.102823437239386,
+     "top1": 0.9659596753076721,
+     "p_moy_correct": 0.9268231987953186,
+     "legal": 1.0,
+     "precision_argmax": 0.9517543859649122,
+     "argmax_dist": {
+      "STOP": 64,
+      "ATTACK_PLAYER": 3689,
+      "BUILD_City": 8,
+      "UPGRADE": 1,
+      "ALLY_REQUEST": 57
+     }
+    },
+    "BOAT": {
+     "n_prof": 1161,
+     "freq_prof": 0.050181535269709546,
+     "freq_argmax": 0.00034578146611341634,
+     "freq_echant_attendue": 0.05108678340911865,
+     "n_argmax": 8,
+     "nll_type": 1.8954713057075256,
+     "top1": 0.002583979328165375,
+     "p_moy_correct": 0.1577295958995819,
+     "legal": 1.0,
+     "precision_argmax": 0.375,
+     "argmax_dist": {
+      "STOP": 901,
+      "ATTACK_NEUTRAL": 29,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 3,
+      "BUILD_City": 211,
+      "BUILD_Port": 1,
+      "BUILD_Defense Post": 8,
+      "UPGRADE": 5,
+      "ALLY_REQUEST": 2
+     }
+    },
+    "BUILD_City": {
+     "n_prof": 1237,
+     "freq_prof": 0.053466459197786996,
+     "freq_argmax": 0.08195020746887967,
+     "freq_echant_attendue": 0.055044278502464294,
+     "n_argmax": 1896,
+     "nll_type": 0.4356673563079172,
+     "top1": 0.9757477768795473,
+     "p_moy_correct": 0.6673137545585632,
+     "legal": 1.0,
+     "precision_argmax": 0.6366033755274262,
+     "argmax_dist": {
+      "STOP": 1,
+      "ATTACK_NEUTRAL": 9,
+      "ATTACK_PLAYER": 8,
+      "BUILD_City": 1207,
+      "BUILD_Defense Post": 1,
+      "UPGRADE": 4,
+      "ALLY_REQUEST": 7
+     }
+    },
+    "BUILD_Port": {
+     "n_prof": 18,
+     "freq_prof": 0.0007780082987551867,
+     "freq_argmax": 0.0006483402489626556,
+     "freq_echant_attendue": 0.0010462524369359016,
+     "n_argmax": 15,
+     "nll_type": 1.3624562331371837,
+     "top1": 0.3888888888888889,
+     "p_moy_correct": 0.33204346895217896,
+     "legal": 1.0,
+     "precision_argmax": 0.4666666666666667,
+     "argmax_dist": {
+      "ATTACK_NEUTRAL": 6,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 1,
+      "BUILD_City": 2,
+      "BUILD_Port": 7,
+      "BUILD_Factory": 1
+     }
+    },
+    "BUILD_Defense Post": {
+     "n_prof": 283,
+     "freq_prof": 0.012232019363762102,
+     "freq_argmax": 0.013226141078838174,
+     "freq_echant_attendue": 0.012156564742326736,
+     "n_argmax": 306,
+     "nll_type": 0.21346743247560604,
+     "top1": 0.9434628975265018,
+     "p_moy_correct": 0.8392941355705261,
+     "legal": 1.0,
+     "precision_argmax": 0.8725490196078431,
+     "argmax_dist": {
+      "STOP": 9,
+      "BOAT": 1,
+      "BUILD_Defense Post": 267,
+      "ALLY_REQUEST": 6
+     }
+    },
+    "BUILD_Factory": {
+     "n_prof": 26,
+     "freq_prof": 0.001123789764868603,
+     "freq_argmax": 0.0003025587828492393,
+     "freq_echant_attendue": 0.0011040272656828165,
+     "n_argmax": 7,
+     "nll_type": 2.4897744151262136,
+     "top1": 0.07692307692307693,
+     "p_moy_correct": 0.1459893137216568,
+     "legal": 1.0,
+     "precision_argmax": 0.2857142857142857,
+     "argmax_dist": {
+      "STOP": 2,
+      "ATTACK_NEUTRAL": 9,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 2,
+      "BUILD_City": 3,
+      "BUILD_Port": 1,
+      "BUILD_Factory": 2,
+      "UPGRADE": 1,
+      "ALLY_REQUEST": 5
+     }
+    },
+    "BUILD_SAM Launcher": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.945700097877761e-09,
+     "n_argmax": 0
+    },
+    "BUILD_Missile Silo": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.850038178323302e-06,
+     "n_argmax": 0
+    },
+    "UPGRADE": {
+     "n_prof": 51,
+     "freq_prof": 0.002204356846473029,
+     "freq_argmax": 0.002377247579529737,
+     "freq_echant_attendue": 0.001862712437286973,
+     "n_argmax": 55,
+     "nll_type": 1.6838706369493521,
+     "top1": 0.6274509803921569,
+     "p_moy_correct": 0.42805057764053345,
+     "legal": 1.0,
+     "precision_argmax": 0.5818181818181818,
+     "argmax_dist": {
+      "STOP": 3,
+      "ATTACK_NEUTRAL": 2,
+      "BUILD_City": 7,
+      "UPGRADE": 32,
+      "ALLY_REQUEST": 7
+     }
+    },
+    "NUKE_Atom Bomb": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.561007179087028e-05,
+     "n_argmax": 0
+    },
+    "NUKE_Hydrogen Bomb": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.0782017639821007e-11,
+     "n_argmax": 0
+    },
+    "NUKE_MIRV": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "BUILD_Warship": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.4599853557228926e-06,
+     "n_argmax": 0
+    },
+    "MOVE_WARSHIPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.4201602027696936e-07,
+     "n_argmax": 0
+    },
+    "CANCEL_ATTACK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.0625493587212986e-06,
+     "n_argmax": 0
+    },
+    "CANCEL_BOAT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 9.489979788668279e-07,
+     "n_argmax": 0
+    },
+    "DELETE_UNIT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.2319412639481016e-06,
+     "n_argmax": 0
+    },
+    "ALLY_REQUEST": {
+     "n_prof": 1863,
+     "freq_prof": 0.08052385892116183,
+     "freq_argmax": 0.06275933609958506,
+     "freq_echant_attendue": 0.079723060131073,
+     "n_argmax": 1452,
+     "nll_type": 0.9294058734497911,
+     "top1": 0.6231884057971014,
+     "p_moy_correct": 0.6150722503662109,
+     "legal": 1.0,
+     "precision_argmax": 0.7995867768595041,
+     "argmax_dist": {
+      "STOP": 429,
+      "ATTACK_NEUTRAL": 80,
+      "ATTACK_PLAYER": 131,
+      "BUILD_City": 30,
+      "BUILD_Port": 1,
+      "BUILD_Defense Post": 25,
+      "BUILD_Factory": 2,
+      "UPGRADE": 4,
+      "ALLY_REQUEST": 1161
+     }
+    },
+    "ALLY_REJECT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.660063943148998e-07,
+     "n_argmax": 0
+    },
+    "ALLY_EXTEND": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.847972038784064e-06,
+     "n_argmax": 0
+    },
+    "ALLY_BREAK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.433197889535222e-06,
+     "n_argmax": 0
+    },
+    "TARGET_PLAYER": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.538944267551415e-06,
+     "n_argmax": 0
+    },
+    "DONATE_GOLD": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.1573143789719325e-06,
+     "n_argmax": 0
+    },
+    "DONATE_TROOPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.197027116490062e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.567794803733705e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.96121992910048e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 9.750447134138085e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 6.400056918209884e-06,
+     "n_argmax": 0
+    },
+    "SPAWN": {
+     "n_prof": 2325,
+     "freq_prof": 0.10049273858921162,
+     "freq_argmax": 0.10049273858921162,
+     "freq_echant_attendue": 0.10049273818731308,
+     "n_argmax": 2325,
+     "nll_type": -0.0,
+     "top1": 1.0,
+     "p_moy_correct": 1.0,
+     "legal": 1.0,
+     "precision_argmax": 1.0,
+     "argmax_dist": {
+      "SPAWN": 2325
+     }
+    },
+    "EMOJI": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.726790732296649e-06,
+     "n_argmax": 0
+    }
+   }
+  },
+  "sous_pas_1": {
+   "n_lignes": 14352,
+   "types": {
+    "STOP": {
+     "n_prof": 11873,
+     "freq_prof": 0.8272714604236343,
+     "freq_argmax": 0.8597408026755853,
+     "freq_echant_attendue": 0.8244725465774536,
+     "n_argmax": 12339,
+     "nll_type": 0.05361010715303599,
+     "top1": 0.9942727196159353,
+     "p_moy_correct": 0.9554806351661682,
+     "legal": 1.0,
+     "precision_argmax": 0.9567225869195235,
+     "argmax_dist": {
+      "STOP": 11805,
+      "ATTACK_NEUTRAL": 26,
+      "ATTACK_PLAYER": 23,
+      "BUILD_City": 6,
+      "BUILD_Port": 7,
+      "BUILD_Defense Post": 2,
+      "BUILD_Factory": 4
+     }
+    },
+    "ATTACK_NEUTRAL": {
+     "n_prof": 277,
+     "freq_prof": 0.019300445930880712,
+     "freq_argmax": 0.017697881828316612,
+     "freq_echant_attendue": 0.01960150897502899,
+     "n_argmax": 254,
+     "nll_type": 0.3317039507480728,
+     "top1": 0.8194945848375451,
+     "p_moy_correct": 0.7886059284210205,
+     "legal": 1.0,
+     "precision_argmax": 0.8937007874015748,
+     "argmax_dist": {
+      "STOP": 43,
+      "ATTACK_NEUTRAL": 227,
+      "BUILD_City": 5,
+      "BUILD_Port": 2
+     }
+    },
+    "ATTACK_PLAYER": {
+     "n_prof": 360,
+     "freq_prof": 0.02508361204013378,
+     "freq_argmax": 0.025919732441471572,
+     "freq_echant_attendue": 0.025599133223295212,
+     "n_argmax": 372,
+     "nll_type": 0.12184315431474696,
+     "top1": 0.9694444444444444,
+     "p_moy_correct": 0.9111475348472595,
+     "legal": 1.0,
+     "precision_argmax": 0.9381720430107527,
+     "argmax_dist": {
+      "STOP": 9,
+      "ATTACK_PLAYER": 349,
+      "BUILD_Port": 2
+     }
+    },
+    "BOAT": {
+     "n_prof": 580,
+     "freq_prof": 0.040412486064659976,
+     "freq_argmax": 0.0002787068004459309,
+     "freq_echant_attendue": 0.040734827518463135,
+     "n_argmax": 4,
+     "nll_type": 1.819410825803362,
+     "top1": 0.0017241379310344827,
+     "p_moy_correct": 0.17860755324363708,
+     "legal": 1.0,
+     "precision_argmax": 0.25,
+     "argmax_dist": {
+      "STOP": 465,
+      "ATTACK_NEUTRAL": 1,
+      "BOAT": 1,
+      "BUILD_City": 103,
+      "BUILD_Port": 3,
+      "BUILD_Factory": 4,
+      "UPGRADE": 3
+     }
+    },
+    "BUILD_City": {
+     "n_prof": 1096,
+     "freq_prof": 0.07636566332218506,
+     "freq_argmax": 0.08486622073578595,
+     "freq_echant_attendue": 0.07677716761827469,
+     "n_argmax": 1218,
+     "nll_type": 0.11551224014676774,
+     "top1": 0.9917883211678832,
+     "p_moy_correct": 0.9066237807273865,
+     "legal": 1.0,
+     "precision_argmax": 0.8924466338259441,
+     "argmax_dist": {
+      "STOP": 1,
+      "BUILD_City": 1087,
+      "BUILD_Port": 2,
+      "BUILD_Factory": 2,
+      "UPGRADE": 4
+     }
+    },
+    "BUILD_Port": {
+     "n_prof": 40,
+     "freq_prof": 0.002787068004459309,
+     "freq_argmax": 0.004389632107023411,
+     "freq_echant_attendue": 0.003630629973486066,
+     "n_argmax": 63,
+     "nll_type": 0.6500231369398535,
+     "top1": 0.825,
+     "p_moy_correct": 0.6271978616714478,
+     "legal": 1.0,
+     "precision_argmax": 0.5238095238095238,
+     "argmax_dist": {
+      "BUILD_City": 3,
+      "BUILD_Port": 33,
+      "BUILD_Factory": 3,
+      "UPGRADE": 1
+     }
+    },
+    "BUILD_Defense Post": {
+     "n_prof": 53,
+     "freq_prof": 0.003692865105908584,
+     "freq_argmax": 0.0035535117056856185,
+     "freq_echant_attendue": 0.0035385966766625643,
+     "n_argmax": 51,
+     "nll_type": 0.16103250148512846,
+     "top1": 0.9245283018867925,
+     "p_moy_correct": 0.8853441476821899,
+     "legal": 1.0,
+     "precision_argmax": 0.9607843137254902,
+     "argmax_dist": {
+      "STOP": 3,
+      "BOAT": 1,
+      "BUILD_Defense Post": 49
+     }
+    },
+    "BUILD_Factory": {
+     "n_prof": 32,
+     "freq_prof": 0.002229654403567447,
+     "freq_argmax": 0.0011845039018952062,
+     "freq_echant_attendue": 0.0025996877811849117,
+     "n_argmax": 17,
+     "nll_type": 1.7315538981929421,
+     "top1": 0.125,
+     "p_moy_correct": 0.25378280878067017,
+     "legal": 1.0,
+     "precision_argmax": 0.23529411764705882,
+     "argmax_dist": {
+      "STOP": 2,
+      "BOAT": 2,
+      "BUILD_City": 9,
+      "BUILD_Port": 13,
+      "BUILD_Factory": 4,
+      "UPGRADE": 2
+     }
+    },
+    "BUILD_SAM Launcher": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.226242993927599e-09,
+     "n_argmax": 0
+    },
+    "BUILD_Missile Silo": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.969789006281644e-05,
+     "n_argmax": 0
+    },
+    "UPGRADE": {
+     "n_prof": 36,
+     "freq_prof": 0.002508361204013378,
+     "freq_argmax": 0.0023690078037904125,
+     "freq_echant_attendue": 0.002213301369920373,
+     "n_argmax": 34,
+     "nll_type": 0.9015008096272746,
+     "top1": 0.6666666666666666,
+     "p_moy_correct": 0.602160632610321,
+     "legal": 1.0,
+     "precision_argmax": 0.7058823529411765,
+     "argmax_dist": {
+      "STOP": 6,
+      "BUILD_City": 5,
+      "BUILD_Port": 1,
+      "UPGRADE": 24
+     }
+    },
+    "NUKE_Atom Bomb": {
+     "n_prof": 5,
+     "freq_prof": 0.0003483835005574136,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0005576529074460268,
+     "n_argmax": 0,
+     "nll_type": 3.954336166381836,
+     "top1": 0.0,
+     "p_moy_correct": 0.032700687646865845,
+     "legal": 1.0,
+     "precision_argmax": null,
+     "argmax_dist": {
+      "STOP": 5
+     }
+    },
+    "NUKE_Hydrogen Bomb": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.0151874960405713e-12,
+     "n_argmax": 0
+    },
+    "NUKE_MIRV": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "BUILD_Warship": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.1062194472706324e-08,
+     "n_argmax": 0
+    },
+    "MOVE_WARSHIPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.0994332373145426e-09,
+     "n_argmax": 0
+    },
+    "CANCEL_ATTACK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 9.392275757136304e-08,
+     "n_argmax": 0
+    },
+    "CANCEL_BOAT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.59056012197334e-08,
+     "n_argmax": 0
+    },
+    "DELETE_UNIT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.221290587722251e-08,
+     "n_argmax": 0
+    },
+    "ALLY_REQUEST": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0002247733500553295,
+     "n_argmax": 0
+    },
+    "ALLY_REJECT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.927776421302042e-08,
+     "n_argmax": 0
+    },
+    "ALLY_EXTEND": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.9392919032034115e-07,
+     "n_argmax": 0
+    },
+    "ALLY_BREAK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.2546623767993879e-07,
+     "n_argmax": 0
+    },
+    "TARGET_PLAYER": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.1876408002062817e-07,
+     "n_argmax": 0
+    },
+    "DONATE_GOLD": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.3634748913536896e-07,
+     "n_argmax": 0
+    },
+    "DONATE_TROOPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.896738457522588e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.9869482293397596e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.1412836187219e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.9571196452925506e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.5568525074959325e-07,
+     "n_argmax": 0
+    },
+    "SPAWN": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "EMOJI": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.329805622342974e-07,
+     "n_argmax": 0
+    }
+   }
+  },
+  "sous_pas_2": {
+   "n_lignes": 2479,
+   "types": {
+    "STOP": {
+     "n_prof": 2325,
+     "freq_prof": 0.9378781766841469,
+     "freq_argmax": 0.9423154497781363,
+     "freq_echant_attendue": 0.9365374445915222,
+     "n_argmax": 2336,
+     "nll_type": 0.009062742094427046,
+     "top1": 0.9987096774193548,
+     "p_moy_correct": 0.9924502372741699,
+     "legal": 1.0,
+     "precision_argmax": 0.9940068493150684,
+     "argmax_dist": {
+      "STOP": 2322,
+      "BUILD_City": 1,
+      "BUILD_Port": 2
+     }
+    },
+    "ATTACK_NEUTRAL": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 6.259303063416155e-06,
+     "n_argmax": 0
+    },
+    "ATTACK_PLAYER": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.973566895685508e-06,
+     "n_argmax": 0
+    },
+    "BOAT": {
+     "n_prof": 6,
+     "freq_prof": 0.0024203307785397336,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0031329987104982138,
+     "n_argmax": 0,
+     "nll_type": 1.9367719491322835,
+     "top1": 0.0,
+     "p_moy_correct": 0.17166422307491302,
+     "legal": 1.0,
+     "precision_argmax": null,
+     "argmax_dist": {
+      "STOP": 6
+     }
+    },
+    "BUILD_City": {
+     "n_prof": 114,
+     "freq_prof": 0.045986284792254944,
+     "freq_argmax": 0.048406615570794675,
+     "freq_echant_attendue": 0.047146253287792206,
+     "n_argmax": 120,
+     "nll_type": 0.027239059219075563,
+     "top1": 1.0,
+     "p_moy_correct": 0.9757627248764038,
+     "legal": 1.0,
+     "precision_argmax": 0.95,
+     "argmax_dist": {
+      "BUILD_City": 114
+     }
+    },
+    "BUILD_Port": {
+     "n_prof": 12,
+     "freq_prof": 0.004840661557079467,
+     "freq_argmax": 0.006857603872529245,
+     "freq_echant_attendue": 0.006506101693958044,
+     "n_argmax": 17,
+     "nll_type": 0.10681974018613498,
+     "top1": 1.0,
+     "p_moy_correct": 0.8993921875953674,
+     "legal": 1.0,
+     "precision_argmax": 0.7058823529411765,
+     "argmax_dist": {
+      "BUILD_Port": 12
+     }
+    },
+    "BUILD_Defense Post": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.5189291843853425e-05,
+     "n_argmax": 0
+    },
+    "BUILD_Factory": {
+     "n_prof": 8,
+     "freq_prof": 0.003227107704719645,
+     "freq_argmax": 0.0012101653892698668,
+     "freq_echant_attendue": 0.0022058007307350636,
+     "n_argmax": 3,
+     "nll_type": 1.408865574747324,
+     "top1": 0.375,
+     "p_moy_correct": 0.40631163120269775,
+     "legal": 1.0,
+     "precision_argmax": 1.0,
+     "argmax_dist": {
+      "BUILD_City": 2,
+      "BUILD_Port": 3,
+      "BUILD_Factory": 3
+     }
+    },
+    "BUILD_SAM Launcher": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.334818453685438e-11,
+     "n_argmax": 0
+    },
+    "BUILD_Missile Silo": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 8.444389823125675e-05,
+     "n_argmax": 0
+    },
+    "UPGRADE": {
+     "n_prof": 6,
+     "freq_prof": 0.0024203307785397336,
+     "freq_argmax": 0.0012101653892698668,
+     "freq_echant_attendue": 0.0013262921711429954,
+     "n_argmax": 3,
+     "nll_type": 1.1109119690954685,
+     "top1": 0.5,
+     "p_moy_correct": 0.47318005561828613,
+     "legal": 1.0,
+     "precision_argmax": 1.0,
+     "argmax_dist": {
+      "BUILD_City": 3,
+      "UPGRADE": 3
+     }
+    },
+    "NUKE_Atom Bomb": {
+     "n_prof": 8,
+     "freq_prof": 0.003227107704719645,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.003033488057553768,
+     "n_argmax": 0,
+     "nll_type": 3.9625910818576813,
+     "top1": 0.0,
+     "p_moy_correct": 0.0559508316218853,
+     "legal": 1.0,
+     "precision_argmax": null,
+     "argmax_dist": {
+      "STOP": 8
+     }
+    },
+    "NUKE_Hydrogen Bomb": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.83979825502712e-12,
+     "n_argmax": 0
+    },
+    "NUKE_MIRV": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "BUILD_Warship": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.0376016429679566e-09,
+     "n_argmax": 0
+    },
+    "MOVE_WARSHIPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 9.290936769934532e-11,
+     "n_argmax": 0
+    },
+    "CANCEL_ATTACK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.3872135440351485e-08,
+     "n_argmax": 0
+    },
+    "CANCEL_BOAT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.4460735942023462e-09,
+     "n_argmax": 0
+    },
+    "DELETE_UNIT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.222600798378437e-09,
+     "n_argmax": 0
+    },
+    "ALLY_REQUEST": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.0770158951345365e-06,
+     "n_argmax": 0
+    },
+    "ALLY_REJECT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.0528018457023336e-09,
+     "n_argmax": 0
+    },
+    "ALLY_EXTEND": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.366164140876208e-07,
+     "n_argmax": 0
+    },
+    "ALLY_BREAK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.812983209172671e-07,
+     "n_argmax": 0
+    },
+    "TARGET_PLAYER": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.9005034346264438e-07,
+     "n_argmax": 0
+    },
+    "DONATE_GOLD": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.0996150119099184e-07,
+     "n_argmax": 0
+    },
+    "DONATE_TROOPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.749832325818716e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.756069648057746e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 8.458578726333599e-09,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.9563867681426927e-07,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.318918035371098e-07,
+     "n_argmax": 0
+    },
+    "SPAWN": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "EMOJI": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.041959703547036e-07,
+     "n_argmax": 0
+    }
+   }
+  },
+  "groupes_pooles": {
+   "n_lignes": 39967,
+   "types": {
+    "STOP": {
+     "n_prof": 22982,
+     "freq_prof": 0.5750243951259789,
+     "freq_argmax": 0.6766082017664573,
+     "freq_echant_attendue": 0.5764625668525696,
+     "n_argmax": 27042,
+     "nll_type": 0.17923744104053624,
+     "top1": 0.9817248281263597,
+     "p_moy_correct": 0.8626236319541931,
+     "legal": 1.0,
+     "precision_argmax": 0.8343317801937726,
+     "argmax_dist": {
+      "STOP": 22562,
+      "ATTACK_NEUTRAL": 149,
+      "ATTACK_PLAYER": 66,
+      "BUILD_City": 15,
+      "BUILD_Port": 9,
+      "BUILD_Defense Post": 4,
+      "BUILD_Factory": 4,
+      "ALLY_REQUEST": 173
+     }
+    },
+    "ATTACK_NEUTRAL": {
+     "n_prof": 3846,
+     "freq_prof": 0.09622938924612806,
+     "freq_argmax": 0.027097355318137464,
+     "freq_echant_attendue": 0.09326352924108505,
+     "n_argmax": 1083,
+     "nll_type": 1.0980040213190083,
+     "top1": 0.20748829953198128,
+     "p_moy_correct": 0.3798937201499939,
+     "legal": 1.0,
+     "precision_argmax": 0.7368421052631579,
+     "argmax_dist": {
+      "STOP": 2566,
+      "ATTACK_NEUTRAL": 798,
+      "ATTACK_PLAYER": 2,
+      "BOAT": 1,
+      "BUILD_City": 425,
+      "BUILD_Port": 7,
+      "BUILD_Defense Post": 3,
+      "BUILD_Factory": 2,
+      "UPGRADE": 8,
+      "ALLY_REQUEST": 34
+     }
+    },
+    "ATTACK_PLAYER": {
+     "n_prof": 4179,
+     "freq_prof": 0.10456126304200966,
+     "freq_argmax": 0.1062876873420572,
+     "freq_echant_attendue": 0.10435261577367783,
+     "n_argmax": 4248,
+     "nll_type": 0.10446189097164969,
+     "top1": 0.9662598707824839,
+     "p_moy_correct": 0.9254728555679321,
+     "legal": 1.0,
+     "precision_argmax": 0.9505649717514124,
+     "argmax_dist": {
+      "STOP": 73,
+      "ATTACK_PLAYER": 4038,
+      "BUILD_City": 8,
+      "BUILD_Port": 2,
+      "UPGRADE": 1,
+      "ALLY_REQUEST": 57
+     }
+    },
+    "BOAT": {
+     "n_prof": 1747,
+     "freq_prof": 0.04371106162584132,
+     "freq_argmax": 0.00030024770435609375,
+     "freq_echant_attendue": 0.04439493268728256,
+     "n_argmax": 12,
+     "nll_type": 1.870361245899932,
+     "top1": 0.0022896393817973667,
+     "p_moy_correct": 0.16470888257026672,
+     "legal": 1.0,
+     "precision_argmax": 0.3333333333333333,
+     "argmax_dist": {
+      "STOP": 1372,
+      "ATTACK_NEUTRAL": 30,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 4,
+      "BUILD_City": 314,
+      "BUILD_Port": 4,
+      "BUILD_Defense Post": 8,
+      "BUILD_Factory": 4,
+      "UPGRADE": 8,
+      "ALLY_REQUEST": 2
+     }
+    },
+    "BUILD_City": {
+     "n_prof": 2447,
+     "freq_prof": 0.06122551104661346,
+     "freq_argmax": 0.08091675632396728,
+     "freq_echant_attendue": 0.062358610332012177,
+     "n_argmax": 3234,
+     "nll_type": 0.2732436402553027,
+     "top1": 0.9840621168778095,
+     "p_moy_correct": 0.7888695597648621,
+     "legal": 1.0,
+     "precision_argmax": 0.7445887445887446,
+     "argmax_dist": {
+      "STOP": 2,
+      "ATTACK_NEUTRAL": 9,
+      "ATTACK_PLAYER": 8,
+      "BUILD_City": 2408,
+      "BUILD_Port": 2,
+      "BUILD_Defense Post": 1,
+      "BUILD_Factory": 2,
+      "UPGRADE": 8,
+      "ALLY_REQUEST": 7
+     }
+    },
+    "BUILD_Port": {
+     "n_prof": 70,
+     "freq_prof": 0.0017514449420772138,
+     "freq_argmax": 0.0023769609928190757,
+     "freq_echant_attendue": 0.002312942873686552,
+     "n_argmax": 95,
+     "nll_type": 0.7400996365185295,
+     "top1": 0.7428571428571429,
+     "p_moy_correct": 0.5979629158973694,
+     "legal": 1.0,
+     "precision_argmax": 0.5473684210526316,
+     "argmax_dist": {
+      "ATTACK_NEUTRAL": 6,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 1,
+      "BUILD_City": 5,
+      "BUILD_Port": 52,
+      "BUILD_Factory": 4,
+      "UPGRADE": 1
+     }
+    },
+    "BUILD_Defense Post": {
+     "n_prof": 336,
+     "freq_prof": 0.008406935721970626,
+     "freq_argmax": 0.00893236920459379,
+     "freq_echant_attendue": 0.0083086509257555,
+     "n_argmax": 357,
+     "nll_type": 0.20519644633722714,
+     "top1": 0.9404761904761905,
+     "p_moy_correct": 0.8465579748153687,
+     "legal": 1.0,
+     "precision_argmax": 0.8851540616246498,
+     "argmax_dist": {
+      "STOP": 12,
+      "BOAT": 2,
+      "BUILD_Defense Post": 316,
+      "ALLY_REQUEST": 6
+     }
+    },
+    "BUILD_Factory": {
+     "n_prof": 66,
+     "freq_prof": 0.0016513623739585158,
+     "freq_argmax": 0.000675557334801211,
+     "freq_echant_attendue": 0.0017094423528760672,
+     "n_argmax": 27,
+     "nll_type": 1.9911330929308226,
+     "top1": 0.13636363636363635,
+     "p_moy_correct": 0.2298070639371872,
+     "legal": 1.0,
+     "precision_argmax": 0.3333333333333333,
+     "argmax_dist": {
+      "STOP": 4,
+      "ATTACK_NEUTRAL": 9,
+      "ATTACK_PLAYER": 1,
+      "BOAT": 4,
+      "BUILD_City": 14,
+      "BUILD_Port": 17,
+      "BUILD_Factory": 9,
+      "UPGRADE": 3,
+      "ALLY_REQUEST": 5
+     }
+    },
+    "BUILD_SAM Launcher": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 6.4771383812001204e-09,
+     "n_argmax": 0
+    },
+    "BUILD_Missile Silo": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.647036853886675e-05,
+     "n_argmax": 0
+    },
+    "UPGRADE": {
+     "n_prof": 93,
+     "freq_prof": 0.002326919708759727,
+     "freq_argmax": 0.002301899066730052,
+     "freq_echant_attendue": 0.0019553308375179768,
+     "n_argmax": 92,
+     "nll_type": 1.3440527252212007,
+     "top1": 0.6344086021505376,
+     "p_moy_correct": 0.4983595907688141,
+     "legal": 1.0,
+     "precision_argmax": 0.6413043478260869,
+     "argmax_dist": {
+      "STOP": 9,
+      "ATTACK_NEUTRAL": 2,
+      "BUILD_City": 15,
+      "BUILD_Port": 1,
+      "UPGRADE": 59,
+      "ALLY_REQUEST": 7
+     }
+    },
+    "NUKE_Atom Bomb": {
+     "n_prof": 13,
+     "freq_prof": 0.00032526834638576824,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0004090206348337233,
+     "n_argmax": 0,
+     "nll_type": 3.9594161143669715,
+     "top1": 0.0,
+     "p_moy_correct": 0.0470084622502327,
+     "legal": 1.0,
+     "precision_argmax": null,
+     "argmax_dist": {
+      "STOP": 13
+     }
+    },
+    "NUKE_Hydrogen Bomb": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 7.451386729862008e-12,
+     "n_argmax": 0
+    },
+    "NUKE_MIRV": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 0.0,
+     "n_argmax": 0
+    },
+    "BUILD_Warship": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 8.636059192212997e-07,
+     "n_argmax": 0
+    },
+    "MOVE_WARSHIPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 8.368778026124346e-08,
+     "n_argmax": 0
+    },
+    "CANCEL_ATTACK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 6.496678679468459e-07,
+     "n_argmax": 0
+    },
+    "CANCEL_BOAT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.587427267528255e-07,
+     "n_argmax": 0
+    },
+    "DELETE_UNIT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 1.896871594908589e-06,
+     "n_argmax": 0
+    },
+    "ALLY_REQUEST": {
+     "n_prof": 1863,
+     "freq_prof": 0.046613456101283555,
+     "freq_argmax": 0.036329972227087344,
+     "freq_echant_attendue": 0.046229321509599686,
+     "n_argmax": 1452,
+     "nll_type": 0.9294058734497911,
+     "top1": 0.6231884057971014,
+     "p_moy_correct": 0.6150722503662109,
+     "legal": 1.0,
+     "precision_argmax": 0.7995867768595041,
+     "argmax_dist": {
+      "STOP": 429,
+      "ATTACK_NEUTRAL": 80,
+      "ATTACK_PLAYER": 131,
+      "BUILD_City": 30,
+      "BUILD_Port": 1,
+      "BUILD_Defense Post": 25,
+      "BUILD_Factory": 2,
+      "UPGRADE": 4,
+      "ALLY_REQUEST": 1161
+     }
+    },
+    "ALLY_REJECT": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.540025599908404e-07,
+     "n_argmax": 0
+    },
+    "ALLY_EXTEND": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.378698354732478e-06,
+     "n_argmax": 0
+    },
+    "ALLY_BREAK": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.0919837879773695e-06,
+     "n_argmax": 0
+    },
+    "TARGET_PLAYER": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.7537078040040797e-06,
+     "n_argmax": 0
+    },
+    "DONATE_GOLD": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.516836275390233e-06,
+     "n_argmax": 0
+    },
+    "DONATE_TROOPS": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 4.413540864334209e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.804406221912359e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 2.913399839599151e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_ON": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 5.79844572712318e-06,
+     "n_argmax": 0
+    },
+    "EMBARGO_ALL_OFF": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.810974021689617e-06,
+     "n_argmax": 0
+    },
+    "SPAWN": {
+     "n_prof": 2325,
+     "freq_prof": 0.05817299271899317,
+     "freq_argmax": 0.05817299271899317,
+     "freq_echant_attendue": 0.05817299336194992,
+     "n_argmax": 2325,
+     "nll_type": -0.0,
+     "top1": 1.0,
+     "p_moy_correct": 1.0,
+     "legal": 1.0,
+     "precision_argmax": 1.0,
+     "argmax_dist": {
+      "SPAWN": 2325
+     }
+    },
+    "EMOJI": {
+     "n_prof": 0,
+     "freq_prof": 0.0,
+     "freq_argmax": 0.0,
+     "freq_echant_attendue": 3.4472805054974742e-06,
+     "n_argmax": 0
+    }
+   }
+  }
+ },
+ "decomposition_perte": {
+  "types": {
+   "STOP": {
+    "n": 22982,
+    "nll_type_moy": 0.17923744104053624,
+    "nll_ptr_moy": -0.0,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 0.17923744104053624,
+    "part_de_la_perte_totale": 0.10094843055553607
+   },
+   "ATTACK_NEUTRAL": {
+    "n": 3846,
+    "nll_type_moy": 1.0980040213190083,
+    "nll_ptr_moy": -0.0,
+    "nll_param_moy": 0.5686672437895629,
+    "nll_ligne_moy": 1.6666712651085713,
+    "part_de_la_perte_totale": 0.1570877227489381
+   },
+   "ATTACK_PLAYER": {
+    "n": 4179,
+    "nll_type_moy": 0.10446189097164969,
+    "nll_ptr_moy": 0.02146481270048659,
+    "nll_param_moy": 0.5447226383055414,
+    "nll_ligne_moy": 0.6706493419776777,
+    "part_de_la_perte_totale": 0.068683258364325
+   },
+   "BOAT": {
+    "n": 1747,
+    "nll_type_moy": 1.870361245899932,
+    "nll_ptr_moy": 0.27723374421366015,
+    "nll_param_moy": 0.7673697086702211,
+    "nll_ligne_moy": 2.9149646987838134,
+    "part_de_la_perte_totale": 0.12479845844130678
+   },
+   "BUILD_City": {
+    "n": 2447,
+    "nll_type_moy": 0.2732436402553027,
+    "nll_ptr_moy": 2.767739196675234,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 3.0409828369305365,
+    "part_de_la_perte_totale": 0.18236057568292735
+   },
+   "BUILD_Port": {
+    "n": 70,
+    "nll_type_moy": 0.7400996365185295,
+    "nll_ptr_moy": 2.57646039383752,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 3.3165600303560496,
+    "part_de_la_perte_totale": 0.005689432099212369
+   },
+   "BUILD_Defense Post": {
+    "n": 336,
+    "nll_type_moy": 0.20519644633722714,
+    "nll_ptr_moy": 1.075013056223646,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 1.280209502560873,
+    "part_de_la_perte_totale": 0.010541522499341597
+   },
+   "BUILD_Factory": {
+    "n": 66,
+    "nll_type_moy": 1.9911330929308226,
+    "nll_ptr_moy": 2.7733297203526353,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 4.764462813283458,
+    "part_de_la_perte_totale": 0.007706210951541861
+   },
+   "UPGRADE": {
+    "n": 93,
+    "nll_type_moy": 1.3440527252212007,
+    "nll_ptr_moy": 0.43295392741859245,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 1.7770066526397932,
+    "part_de_la_perte_totale": 0.004049999955065477
+   },
+   "NUKE_Atom Bomb": {
+    "n": 13,
+    "nll_type_moy": 3.9594161143669715,
+    "nll_ptr_moy": 2.2398003798264723,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 6.199216494193444,
+    "part_de_la_perte_totale": 0.0019749821366532813
+   },
+   "ALLY_REQUEST": {
+    "n": 1863,
+    "nll_type_moy": 0.9294058734497911,
+    "nll_ptr_moy": 1.908488994542119,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 2.83789486799191,
+    "part_de_la_perte_totale": 0.12956633484943209
+   },
+   "SPAWN": {
+    "n": 2325,
+    "nll_type_moy": -0.0,
+    "nll_ptr_moy": 3.625849549642173,
+    "nll_param_moy": -0.0,
+    "nll_ligne_moy": 3.625849549642173,
+    "part_de_la_perte_totale": 0.2065930717157201
+   }
+  },
+  "nll_totale_lignes": 40805.33840223931
+ },
+ "decisions_libre": {
+  "n_decisions": 23136,
+  "types": {
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 166.2344398340249,
+    "n_prof": 3846,
+    "echant_pour_1000": [
+     155.38554633471645,
+     161.1773858921162
+    ],
+    "glouton_pour_1000": 45.12448132780083,
+    "ratio_echant_sur_prof": [
+     0.9347373894955798,
+     0.9695787831513261
+    ],
+    "ratio_glouton_sur_prof": 0.2714508580343214,
+    "ratio_echant_g0_ic95": [
+     0.9347373894955798,
+     0.9037688193002013,
+     0.9659602387077872
+    ],
+    "ratio_echant_g1_ic95": [
+     0.9695787831513261,
+     0.9323714285714286,
+     1.0021283767742355
+    ],
+    "ratio_glouton_ic95": [
+     0.2714508580343214,
+     0.2111332986255274,
+     0.33776227087986804
+    ]
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 180.62759336099586,
+    "n_prof": 4179,
+    "echant_pour_1000": [
+     179.84958506224066,
+     179.89280774550485
+    ],
+    "glouton_pour_1000": 180.41147994467497,
+    "ratio_echant_sur_prof": [
+     0.9956927494615937,
+     0.9959320411581718
+    ],
+    "ratio_glouton_sur_prof": 0.9988035415171094,
+    "ratio_echant_g0_ic95": [
+     0.9956927494615937,
+     0.988125303427627,
+     1.0041496152750071
+    ],
+    "ratio_echant_g1_ic95": [
+     0.9959320411581718,
+     0.9849343913331534,
+     1.0079466380330093
+    ],
+    "ratio_glouton_ic95": [
+     0.9988035415171094,
+     0.989066475134188,
+     1.0070311694995886
+    ]
+   },
+   "BOAT": {
+    "prof_pour_1000": 75.51002766251729,
+    "n_prof": 1747,
+    "echant_pour_1000": [
+     73.73789764868603,
+     77.49827109266944
+    ],
+    "glouton_pour_1000": 0.6051175656984786,
+    "ratio_echant_sur_prof": [
+     0.976531196336577,
+     1.0263308528906696
+    ],
+    "ratio_glouton_sur_prof": 0.008013737836290785,
+    "ratio_echant_g0_ic95": [
+     0.976531196336577,
+     0.9292555326053962,
+     1.0474043036111071
+    ],
+    "ratio_echant_g1_ic95": [
+     1.0263308528906696,
+     0.962921442958487,
+     1.095925625607142
+    ],
+    "ratio_glouton_ic95": [
+     0.008013737836290785,
+     0.0036672859293526037,
+     0.013412931358447042
+    ]
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 105.76590594744121,
+    "n_prof": 2447,
+    "echant_pour_1000": [
+     105.50656984785616,
+     105.72268326417704
+    ],
+    "glouton_pour_1000": 107.14903181189487,
+    "ratio_echant_sur_prof": [
+     0.9975480179812015,
+     0.9995913363302003
+    ],
+    "ratio_glouton_sur_prof": 1.0130772374335921,
+    "ratio_echant_g0_ic95": [
+     0.9975480179812015,
+     0.9894106109284168,
+     1.0059346056731675
+    ],
+    "ratio_echant_g1_ic95": [
+     0.9995913363302003,
+     0.9880544815667962,
+     1.0110359835440423
+    ],
+    "ratio_glouton_ic95": [
+     1.0130772374335921,
+     0.9962577456269298,
+     1.037676736335018
+    ]
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 3.0255878284923927,
+    "n_prof": 70,
+    "echant_pour_1000": [
+     3.414591977869986,
+     3.8035961272475793
+    ],
+    "glouton_pour_1000": 3.544260027662517,
+    "ratio_echant_sur_prof": [
+     1.1285714285714286,
+     1.2571428571428571
+    ],
+    "ratio_glouton_sur_prof": 1.1714285714285715,
+    "ratio_echant_g0_ic95": [
+     1.1285714285714286,
+     0.8082978723404255,
+     1.558937448218724
+    ],
+    "ratio_echant_g1_ic95": [
+     1.2571428571428571,
+     0.8999264705882353,
+     1.7060924369747896
+    ],
+    "ratio_glouton_ic95": [
+     1.1714285714285715,
+     0.9629148629148628,
+     1.4167438271604937
+    ]
+   },
+   "BUILD_Defense Post": {
+    "prof_pour_1000": 14.522821576763485,
+    "n_prof": 336,
+    "echant_pour_1000": [
+     13.57192254495159,
+     13.87448132780083
+    ],
+    "glouton_pour_1000": 14.220262793914246,
+    "ratio_echant_sur_prof": [
+     0.9345238095238095,
+     0.9553571428571429
+    ],
+    "ratio_glouton_sur_prof": 0.9791666666666666
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 2.8526970954356843,
+    "n_prof": 66,
+    "echant_pour_1000": [
+     2.9823651452282154,
+     2.6798063623789763
+    ],
+    "glouton_pour_1000": 1.5560165975103732,
+    "ratio_echant_sur_prof": [
+     1.0454545454545454,
+     0.9393939393939394
+    ],
+    "ratio_glouton_sur_prof": 0.5454545454545454,
+    "ratio_echant_g0_ic95": [
+     1.0454545454545454,
+     0.538235294117647,
+     1.9610184372256363
+    ],
+    "ratio_echant_g1_ic95": [
+     0.9393939393939394,
+     0.6382495164410058,
+     1.4630555555555556
+    ],
+    "ratio_glouton_ic95": [
+     0.5454545454545454,
+     0.32640306122448975,
+     0.8377634447674414
+    ]
+   },
+   "BUILD_Missile Silo": {
+    "prof_pour_1000": 0.0,
+    "n_prof": 0,
+    "echant_pour_1000": [
+     0.12966804979253113,
+     0.04322268326417704
+    ],
+    "glouton_pour_1000": 0.0
+   },
+   "UPGRADE": {
+    "prof_pour_1000": 4.019709543568465,
+    "n_prof": 93,
+    "echant_pour_1000": [
+     3.0255878284923927,
+     2.9823651452282154
+    ],
+    "glouton_pour_1000": 3.155255878284924,
+    "ratio_echant_sur_prof": [
+     0.7526881720430108,
+     0.7419354838709677
+    ],
+    "ratio_glouton_sur_prof": 0.7849462365591398,
+    "ratio_echant_g0_ic95": [
+     0.7526881720430108,
+     0.47811831789023523,
+     1.3333333333333333
+    ],
+    "ratio_echant_g1_ic95": [
+     0.7419354838709677,
+     0.2,
+     1.0333845366103436
+    ],
+    "ratio_glouton_ic95": [
+     0.7849462365591398,
+     0.14207792207792208,
+     1.0354140328697852
+    ]
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.5618948824343015,
+    "n_prof": 13,
+    "echant_pour_1000": [
+     0.6915629322268326,
+     0.6051175656984786
+    ],
+    "glouton_pour_1000": 0.0,
+    "ratio_echant_sur_prof": [
+     1.2307692307692308,
+     1.0769230769230769
+    ],
+    "ratio_glouton_sur_prof": 0.0,
+    "ratio_echant_g0_ic95": [
+     1.2307692307692308,
+     0.5,
+     3.0
+    ],
+    "ratio_echant_g1_ic95": [
+     1.0769230769230769,
+     0.39113712374581944,
+     3.201249999999999
+    ],
+    "ratio_glouton_ic95": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "ALLY_REQUEST": {
+    "prof_pour_1000": 80.52385892116183,
+    "n_prof": 1863,
+    "echant_pour_1000": [
+     79.18395573997233,
+     79.70262793914246
+    ],
+    "glouton_pour_1000": 62.75933609958506,
+    "ratio_echant_sur_prof": [
+     0.9833601717659689,
+     0.989801395598497
+    ],
+    "ratio_glouton_sur_prof": 0.7793880837359098
+   },
+   "DONATE_GOLD": {
+    "prof_pour_1000": 0.0,
+    "n_prof": 0,
+    "echant_pour_1000": [
+     0.0,
+     0.04322268326417704
+    ],
+    "glouton_pour_1000": 0.0
+   },
+   "EMBARGO_OFF": {
+    "prof_pour_1000": 0.0,
+    "n_prof": 0,
+    "echant_pour_1000": [
+     0.0,
+     0.04322268326417704
+    ],
+    "glouton_pour_1000": 0.0
+   },
+   "SPAWN": {
+    "prof_pour_1000": 100.49273858921163,
+    "n_prof": 2325,
+    "echant_pour_1000": [
+     100.49273858921163,
+     100.49273858921163
+    ],
+    "glouton_pour_1000": 100.49273858921163,
+    "ratio_echant_sur_prof": [
+     1.0,
+     1.0
+    ],
+    "ratio_glouton_sur_prof": 1.0
+   }
+  },
+  "n_emis_moy_echant": [
+   0.7179719917012448,
+   0.7285615491009682
+  ],
+  "n_emis_moy_glouton": 0.5190179806362379,
+  "n_emis_moy_prof": 0.734137275242047,
+  "stop_au_pas0": {
+   "prof": 0.3796680497925311,
+   "echant": [
+    0.38904737206085754,
+    0.38342842323651455
+   ],
+   "glouton": 0.5345349239280774,
+   "prob_moy_attendue": 0.3840361535549164
+  }
+ },
+ "ic95_sous_pas0": {
+  "UPGRADE": {
+   "top1": [
+    0.6274509803921569,
+    0.0,
+    0.9666666666666667
+   ],
+   "p_moy_correct": [
+    0.4280505701968008,
+    0.0718345020381604,
+    0.641507022287553
+   ],
+   "nll_type": [
+    1.6838706369493521,
+    0.5098817328937718,
+    4.247415686908521
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.058823529411764705,
+    0.0,
+    0.3157894736842105
+   ],
+   "calibration_masse_sur_freq_prof": [
+    0.8450143326207178,
+    0.22492257557782178,
+    2.3384500673788806
+   ]
+  },
+  "BUILD_City": {
+   "top1": [
+    0.9757477768795473,
+    0.9612306369509663,
+    0.9869006175814438
+   ],
+   "p_moy_correct": [
+    0.6673137553581304,
+    0.6473722915775866,
+    0.6951525992492078
+   ],
+   "nll_type": [
+    0.4356673563079172,
+    0.39774392052002827,
+    0.464016594259798
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.0008084074373484236,
+    0.0,
+    0.0028576222435282832
+   ],
+   "calibration_masse_sur_freq_prof": [
+    1.0295108034890956,
+    0.9993804660739255,
+    1.061940785761131
+   ]
+  },
+  "ATTACK_PLAYER": {
+   "top1": [
+    0.9659596753076721,
+    0.9535501720134899,
+    0.9763366504388479
+   ],
+   "p_moy_correct": [
+    0.9268232077139699,
+    0.9106248486703652,
+    0.9399721808911697
+   ],
+   "nll_type": [
+    0.102823437239386,
+    0.08273818041720583,
+    0.12912821451882267
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.016758313694684474,
+    0.009829488795807544,
+    0.026544423637120267
+   ],
+   "calibration_masse_sur_freq_prof": [
+    0.9958913697338443,
+    0.9809445493487119,
+    1.010520779316441
+   ]
+  },
+  "ATTACK_NEUTRAL": {
+   "top1": [
+    0.1599887923788176,
+    0.11027736835052927,
+    0.22303617600457806
+   ],
+   "p_moy_correct": [
+    0.348172455788941,
+    0.32255299765182716,
+    0.37819077215344055
+   ],
+   "nll_type": [
+    1.1574786975723423,
+    1.0965808145984859,
+    1.213616763211376
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.7069207060801345,
+    0.6576683362380785,
+    0.747446736190205
+   ],
+   "calibration_masse_sur_freq_prof": [
+    0.9655868637906466,
+    0.933879883016068,
+    0.9949460355869778
+   ]
+  },
+  "BOAT": {
+   "top1": [
+    0.002583979328165375,
+    0.0,
+    0.006188374519270109
+   ],
+   "p_moy_correct": [
+    0.1577295968862544,
+    0.15382852949378348,
+    0.16181199277224323
+   ],
+   "nll_type": [
+    1.8954713057075256,
+    1.8652620199514574,
+    1.9297274869465484
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.7760551248923342,
+    0.7290843366097937,
+    0.8322316771402631
+   ],
+   "calibration_masse_sur_freq_prof": [
+    1.018058153849823,
+    0.9733257879959493,
+    1.0926032351962838
+   ]
+  },
+  "BUILD_Port": {
+   "top1": [
+    0.3888888888888889,
+    0.125,
+    0.6666666666666666
+   ],
+   "p_moy_correct": [
+    0.33204348095589215,
+    0.21681209103435392,
+    0.45518807897513563
+   ],
+   "nll_type": [
+    1.3624562331371837,
+    0.9843276700493008,
+    1.7702025830202426
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "calibration_masse_sur_freq_prof": [
+    1.344783334006925,
+    0.8280444487830534,
+    2.331499685975067
+   ]
+  },
+  "BUILD_Factory": {
+   "top1": [
+    0.07692307692307693,
+    0.0,
+    0.25
+   ],
+   "p_moy_correct": [
+    0.14598930081746614,
+    0.09196487450732398,
+    0.2047900228264431
+   ],
+   "nll_type": [
+    2.4897744151262136,
+    1.9050574786464372,
+    3.0268232673074937
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.07692307692307693,
+    0.0,
+    0.1935877261998426
+   ],
+   "calibration_masse_sur_freq_prof": [
+    0.9824133507640858,
+    0.6978173795452488,
+    1.5537089243053137
+   ]
+  },
+  "STOP": {
+   "top1": [
+    0.9602686703096539,
+    0.9465706694660564,
+    0.9717707573175441
+   ],
+   "p_moy_correct": [
+    0.7027491003488081,
+    0.6835116787121346,
+    0.7246498190603077
+   ],
+   "nll_type": [
+    0.39408597363343173,
+    0.36506716998082267,
+    0.4255018501475748
+   ],
+   "rappel_STOP_quand_prof_emet": [
+    0.9602686703096539,
+    0.9465706694660564,
+    0.9717707573175441
+   ],
+   "calibration_masse_sur_freq_prof": [
+    1.0115050963042582,
+    0.999367567078715,
+    1.023448447841988
+   ]
+  }
+ },
+ "par_tranche_de_pas": {
+  "[0,1)": {
+   "n": 2325,
+   "UPGRADE": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "BOAT": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   }
+  },
+  "[1,100)": {
+   "n": 2970,
+   "UPGRADE": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.025160836230497807
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 13.131313131313131,
+    "echant_pour_1000": 12.962962962962962,
+    "glouton_pour_1000": 13.804713804713804,
+    "masse_pas0_pour_1000": 1.049927668645978
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.0
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 399.66329966329965,
+    "echant_pour_1000": 401.01010101010104,
+    "glouton_pour_1000": 405.3872053872054,
+    "masse_pas0_pour_1000": 305.4479658603668
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 197.64309764309766,
+    "echant_pour_1000": 194.44444444444446,
+    "glouton_pour_1000": 172.72727272727272,
+    "masse_pas0_pour_1000": 131.8429410457611
+   },
+   "BOAT": {
+    "prof_pour_1000": 23.905723905723907,
+    "echant_pour_1000": 22.55892255892256,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 15.850050374865532
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 14.141414141414142,
+    "echant_pour_1000": 11.11111111111111,
+    "glouton_pour_1000": 13.804713804713804,
+    "masse_pas0_pour_1000": 1.6488052206113935
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 0.3367003367003367,
+    "echant_pour_1000": 1.3468013468013467,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.12515603157225996
+   }
+  },
+  "[100,250)": {
+   "n": 4438,
+   "UPGRADE": {
+    "prof_pour_1000": 3.1545741324921135,
+    "echant_pour_1000": 2.4785939612438037,
+    "glouton_pour_1000": 2.253267237494367,
+    "masse_pas0_pour_1000": 2.0701789762824774
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 47.99459215863001,
+    "echant_pour_1000": 46.867958539882835,
+    "glouton_pour_1000": 47.99459215863001,
+    "masse_pas0_pour_1000": 25.348693132400513
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.004570930286718067
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 176.8814781433078,
+    "echant_pour_1000": 178.00811176205497,
+    "glouton_pour_1000": 176.65615141955837,
+    "masse_pas0_pour_1000": 166.86959564685822
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 163.81252816584046,
+    "echant_pour_1000": 157.3907165389815,
+    "glouton_pour_1000": 42.586750788643535,
+    "masse_pas0_pour_1000": 148.25701713562012
+   },
+   "BOAT": {
+    "prof_pour_1000": 43.26273095989185,
+    "echant_pour_1000": 41.46011716989635,
+    "glouton_pour_1000": 1.3519603424966202,
+    "masse_pas0_pour_1000": 28.900016099214554
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 4.73186119873817,
+    "echant_pour_1000": 7.773771969355565,
+    "glouton_pour_1000": 7.435781883731411,
+    "masse_pas0_pour_1000": 2.8484349604696035
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 8.111762054979721,
+    "echant_pour_1000": 6.7598017124831005,
+    "glouton_pour_1000": 5.633168093735917,
+    "masse_pas0_pour_1000": 3.025057492777705
+   }
+  },
+  "[250,500)": {
+   "n": 6472,
+   "UPGRADE": {
+    "prof_pour_1000": 9.270704573547588,
+    "echant_pour_1000": 7.802843016069221,
+    "glouton_pour_1000": 8.343634116192831,
+    "masse_pas0_pour_1000": 4.825965967029333
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 145.3955500618047,
+    "echant_pour_1000": 143.00061804697157,
+    "glouton_pour_1000": 146.63164400494438,
+    "masse_pas0_pour_1000": 71.99171930551529
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.7725587144622991,
+    "echant_pour_1000": 0.3090234857849196,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.05169759242562577
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 218.63411619283065,
+    "echant_pour_1000": 214.07601977750306,
+    "glouton_pour_1000": 215.23485784919654,
+    "masse_pas0_pour_1000": 211.83842420578003
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 169.65389369592089,
+    "echant_pour_1000": 161.3875154511743,
+    "glouton_pour_1000": 31.829419035846726,
+    "masse_pas0_pour_1000": 160.6181263923645
+   },
+   "BOAT": {
+    "prof_pour_1000": 75.71075401730532,
+    "echant_pour_1000": 74.78368355995055,
+    "glouton_pour_1000": 0.6180469715698392,
+    "masse_pas0_pour_1000": 50.27196556329727
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 0.7725587144622991,
+    "echant_pour_1000": 2.1631644004944377,
+    "glouton_pour_1000": 1.0815822002472189,
+    "masse_pas0_pour_1000": 0.7463031215593219
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 4.171817058096416,
+    "echant_pour_1000": 3.167490729295426,
+    "glouton_pour_1000": 1.5451174289245981,
+    "masse_pas0_pour_1000": 1.175313605926931
+   }
+  },
+  "[500,750)": {
+   "n": 4204,
+   "UPGRADE": {
+    "prof_pour_1000": 4.519505233111323,
+    "echant_pour_1000": 1.9029495718363465,
+    "glouton_pour_1000": 2.1408182683158894,
+    "masse_pas0_pour_1000": 0.6115111173130572
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 173.6441484300666,
+    "echant_pour_1000": 177.80685061845864,
+    "glouton_pour_1000": 178.87725975261657,
+    "masse_pas0_pour_1000": 94.72471475601196
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 0.9514747859181732,
+    "echant_pour_1000": 1.4272121788772598,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.05679054811480455
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 124.40532825880115,
+    "echant_pour_1000": 126.07040913415796,
+    "glouton_pour_1000": 125.83254043767842,
+    "masse_pas0_pour_1000": 123.81815910339355
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 220.26641294005708,
+    "echant_pour_1000": 198.38249286393912,
+    "glouton_pour_1000": 27.354900095147478,
+    "masse_pas0_pour_1000": 198.040172457695
+   },
+   "BOAT": {
+    "prof_pour_1000": 139.39105613701236,
+    "echant_pour_1000": 145.21883920076118,
+    "glouton_pour_1000": 0.9514747859181732,
+    "masse_pas0_pour_1000": 96.95243835449219
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 0.4757373929590866,
+    "echant_pour_1000": 0.4757373929590866,
+    "glouton_pour_1000": 0.2378686964795433,
+    "masse_pas0_pour_1000": 0.41155837243422866
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 0.4757373929590866,
+    "echant_pour_1000": 1.9029495718363463,
+    "glouton_pour_1000": 0.2378686964795433,
+    "masse_pas0_pour_1000": 0.8119812118820846
+   }
+  },
+  "[750,1000)": {
+   "n": 2727,
+   "UPGRADE": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.010672357348084915
+   },
+   "BUILD_City": {
+    "prof_pour_1000": 192.15254858819213,
+    "echant_pour_1000": 192.15254858819213,
+    "glouton_pour_1000": 192.15254858819213,
+    "masse_pas0_pour_1000": 107.7139675617218
+   },
+   "NUKE_Atom Bomb": {
+    "prof_pour_1000": 1.466813348001467,
+    "echant_pour_1000": 2.566923359002567,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.08443507249467075
+   },
+   "ATTACK_PLAYER": {
+    "prof_pour_1000": 98.64319765309865,
+    "echant_pour_1000": 97.17638430509717,
+    "glouton_pour_1000": 96.8096809680968,
+    "masse_pas0_pour_1000": 96.81390970945358
+   },
+   "ATTACK_NEUTRAL": {
+    "prof_pour_1000": 186.28529519618627,
+    "echant_pour_1000": 186.1019435276861,
+    "glouton_pour_1000": 7.700770077007701,
+    "masse_pas0_pour_1000": 192.3578977584839
+   },
+   "BOAT": {
+    "prof_pour_1000": 149.61496149614962,
+    "echant_pour_1000": 148.14814814814815,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 100.36096721887589
+   },
+   "BUILD_Port": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 0.0,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.03943096089642495
+   },
+   "BUILD_Factory": {
+    "prof_pour_1000": 0.0,
+    "echant_pour_1000": 1.1001100110011,
+    "glouton_pour_1000": 0.0,
+    "masse_pas0_pour_1000": 0.2660907048266381
+   }
+  }
+ },
+ "sachant_legal_pas0": {
+  "UPGRADE": {
+   "frac_decisions_legal": 0.050181535269709546,
+   "n_legal": 1161,
+   "prof_emet_pas0_sachant_legal": 0.04392764857881137,
+   "masse_moy_sachant_legal": 0.03711949288845062,
+   "argmax_sachant_legal": 0.047372954349698536,
+   "n_prof_pas0_illegal": 0
+  },
+  "BUILD_City": {
+   "frac_decisions_legal": 0.11886237897648685,
+   "n_legal": 2750,
+   "prof_emet_pas0_sachant_legal": 0.44981818181818184,
+   "masse_moy_sachant_legal": 0.4630926847457886,
+   "argmax_sachant_legal": 0.6894545454545454,
+   "n_prof_pas0_illegal": 0
+  },
+  "NUKE_Atom Bomb": {
+   "frac_decisions_legal": 0.19739799446749653,
+   "n_legal": 4567,
+   "prof_emet_pas0_sachant_legal": 0.0,
+   "masse_moy_sachant_legal": 0.00018039732822217047,
+   "argmax_sachant_legal": 0.0,
+   "n_prof_pas0_illegal": 0
+  },
+  "ATTACK_PLAYER": {
+   "frac_decisions_legal": 0.4527576071922545,
+   "n_legal": 10475,
+   "prof_emet_pas0_sachant_legal": 0.364582338902148,
+   "masse_moy_sachant_legal": 0.3630844056606293,
+   "argmax_sachant_legal": 0.3700238663484487,
+   "n_prof_pas0_illegal": 0
+  },
+  "ATTACK_NEUTRAL": {
+   "frac_decisions_legal": 0.89942081604426,
+   "n_legal": 20809,
+   "prof_emet_pas0_sachant_legal": 0.17151232639723196,
+   "masse_moy_sachant_legal": 0.16561006009578705,
+   "argmax_sachant_legal": 0.03983853140468067,
+   "n_prof_pas0_illegal": 0
+  },
+  "BOAT": {
+   "frac_decisions_legal": 0.7161134163208852,
+   "n_legal": 16568,
+   "prof_emet_pas0_sachant_legal": 0.0700748430709802,
+   "masse_moy_sachant_legal": 0.07134027034044266,
+   "argmax_sachant_legal": 0.0004828585224529213,
+   "n_prof_pas0_illegal": 0
+  },
+  "BUILD_Port": {
+   "frac_decisions_legal": 0.12201763485477178,
+   "n_legal": 2823,
+   "prof_emet_pas0_sachant_legal": 0.006376195536663124,
+   "masse_moy_sachant_legal": 0.008574601262807846,
+   "argmax_sachant_legal": 0.005313496280552604,
+   "n_prof_pas0_illegal": 0
+  },
+  "BUILD_Factory": {
+   "frac_decisions_legal": 0.12296853388658367,
+   "n_legal": 2845,
+   "prof_emet_pas0_sachant_legal": 0.009138840070298769,
+   "masse_moy_sachant_legal": 0.008978118188679218,
+   "argmax_sachant_legal": 0.002460456942003515,
+   "n_prof_pas0_illegal": 0
+  }
+ },
+ "confusion_reduite_sous_pas0": {
+  "UPGRADE": {
+   "UPGRADE": 0.6274509803921569,
+   "BUILD_City": 0.13725490196078433,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.0,
+   "ATTACK_NEUTRAL": 0.0392156862745098,
+   "BOAT": 0.0,
+   "BUILD_Port": 0.0,
+   "BUILD_Factory": 0.0,
+   "STOP": 0.058823529411764705,
+   "autre": 0.13725490196078438,
+   "n": 51
+  },
+  "BUILD_City": {
+   "UPGRADE": 0.0032336297493936943,
+   "BUILD_City": 0.9757477768795473,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.0064672594987873885,
+   "ATTACK_NEUTRAL": 0.007275666936135812,
+   "BOAT": 0.0,
+   "BUILD_Port": 0.0,
+   "BUILD_Factory": 0.0,
+   "STOP": 0.0008084074373484236,
+   "autre": 0.006467259498787459,
+   "n": 1237
+  },
+  "ATTACK_PLAYER": {
+   "UPGRADE": 0.0002618486514794449,
+   "BUILD_City": 0.002094789211835559,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.9659596753076721,
+   "ATTACK_NEUTRAL": 0.0,
+   "BOAT": 0.0,
+   "BUILD_Port": 0.0,
+   "BUILD_Factory": 0.0,
+   "STOP": 0.016758313694684474,
+   "autre": 0.014925373134328401,
+   "n": 3819
+  },
+  "ATTACK_NEUTRAL": {
+   "UPGRADE": 0.002241524236480807,
+   "BUILD_City": 0.11768002241524236,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.0005603810591202018,
+   "ATTACK_NEUTRAL": 0.1599887923788176,
+   "BOAT": 0.0002801905295601009,
+   "BUILD_Port": 0.0014009526478005044,
+   "BUILD_Factory": 0.0005603810591202018,
+   "STOP": 0.7069207060801345,
+   "autre": 0.01036704959372381,
+   "n": 3569
+  },
+  "BOAT": {
+   "UPGRADE": 0.004306632213608958,
+   "BUILD_City": 0.181739879414298,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.0008613264427217916,
+   "ATTACK_NEUTRAL": 0.024978466838931956,
+   "BOAT": 0.002583979328165375,
+   "BUILD_Port": 0.0008613264427217916,
+   "BUILD_Factory": 0.0,
+   "STOP": 0.7760551248923342,
+   "autre": 0.008613264427217882,
+   "n": 1161
+  },
+  "BUILD_Port": {
+   "UPGRADE": 0.0,
+   "BUILD_City": 0.1111111111111111,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.05555555555555555,
+   "ATTACK_NEUTRAL": 0.3333333333333333,
+   "BOAT": 0.05555555555555555,
+   "BUILD_Port": 0.3888888888888889,
+   "BUILD_Factory": 0.05555555555555555,
+   "STOP": 0.0,
+   "autre": 0.0,
+   "n": 18
+  },
+  "BUILD_Factory": {
+   "UPGRADE": 0.038461538461538464,
+   "BUILD_City": 0.11538461538461539,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.038461538461538464,
+   "ATTACK_NEUTRAL": 0.34615384615384615,
+   "BOAT": 0.07692307692307693,
+   "BUILD_Port": 0.038461538461538464,
+   "BUILD_Factory": 0.07692307692307693,
+   "STOP": 0.07692307692307693,
+   "autre": 0.1923076923076923,
+   "n": 26
+  },
+  "STOP": {
+   "UPGRADE": 0.0,
+   "BUILD_City": 0.0009107468123861566,
+   "NUKE_Atom Bomb": 0.0,
+   "ATTACK_PLAYER": 0.004895264116575592,
+   "ATTACK_NEUTRAL": 0.014002732240437158,
+   "BOAT": 0.0,
+   "BUILD_Port": 0.0,
+   "BUILD_Factory": 0.0,
+   "STOP": 0.9602686703096539,
+   "autre": 0.01992258652094714,
+   "n": 8784
+  }
+ },
+ "par_groupe_val_sous_pas0": {
+  "dagger_spawn_it2": {
+   "n": 4974,
+   "UPGRADE": {
+    "n": 10,
+    "top1": 0.2,
+    "p_moy_correct": 0.12775510549545288
+   },
+   "BUILD_City": {
+    "n": 329,
+    "top1": 0.9756838905775076,
+    "p_moy_correct": 0.6734803915023804
+   },
+   "ATTACK_PLAYER": {
+    "n": 1160,
+    "top1": 0.971551724137931,
+    "p_moy_correct": 0.936263918876648
+   },
+   "ATTACK_NEUTRAL": {
+    "n": 752,
+    "top1": 0.08643617021276596,
+    "p_moy_correct": 0.31321388483047485
+   },
+   "BOAT": {
+    "n": 284,
+    "top1": 0.0,
+    "p_moy_correct": 0.15450070798397064
+   },
+   "BUILD_Port": {
+    "n": 3,
+    "top1": 0.3333333333333333,
+    "p_moy_correct": 0.3910874128341675
+   },
+   "BUILD_Factory": {
+    "n": 5,
+    "top1": 0.0,
+    "p_moy_correct": 0.14129891991615295
+   },
+   "STOP": {
+    "n": 2003,
+    "top1": 0.9735396904643036,
+    "p_moy_correct": 0.7284967303276062
+   }
+  },
+  "dagger_v5_it1": {
+   "n": 6617,
+   "UPGRADE": {
+    "n": 1,
+    "top1": 0.0,
+    "p_moy_correct": 0.09013332426548004
+   },
+   "BUILD_City": {
+    "n": 471,
+    "top1": 0.9830148619957537,
+    "p_moy_correct": 0.6884981989860535
+   },
+   "ATTACK_PLAYER": {
+    "n": 1199,
+    "top1": 0.9591326105087573,
+    "p_moy_correct": 0.9176250100135803
+   },
+   "ATTACK_NEUTRAL": {
+    "n": 1074,
+    "top1": 0.1610800744878957,
+    "p_moy_correct": 0.3418382406234741
+   },
+   "BOAT": {
+    "n": 347,
+    "top1": 0.002881844380403458,
+    "p_moy_correct": 0.1565677523612976
+   },
+   "BUILD_Port": {
+    "n": 10,
+    "top1": 0.4,
+    "p_moy_correct": 0.3562173843383789
+   },
+   "BUILD_Factory": {
+    "n": 2,
+    "top1": 0.0,
+    "p_moy_correct": 0.15149709582328796
+   },
+   "STOP": {
+    "n": 2835,
+    "top1": 0.9537918871252205,
+    "p_moy_correct": 0.7110951542854309
+   }
+  },
+  "dagger_v5_it2": {
+   "n": 1601,
+   "BUILD_City": {
+    "n": 121,
+    "top1": 0.9834710743801653,
+    "p_moy_correct": 0.6284027099609375
+   },
+   "ATTACK_PLAYER": {
+    "n": 307,
+    "top1": 0.9609120521172638,
+    "p_moy_correct": 0.9457955956459045
+   },
+   "ATTACK_NEUTRAL": {
+    "n": 291,
+    "top1": 0.08934707903780069,
+    "p_moy_correct": 0.3286748230457306
+   },
+   "BOAT": {
+    "n": 112,
+    "top1": 0.008928571428571428,
+    "p_moy_correct": 0.15616090595722198
+   },
+   "BUILD_Port": {
+    "n": 1,
+    "top1": 1.0,
+    "p_moy_correct": 0.4270983338356018
+   },
+   "BUILD_Factory": {
+    "n": 2,
+    "top1": 0.0,
+    "p_moy_correct": 0.1693587303161621
+   },
+   "STOP": {
+    "n": 635,
+    "top1": 0.9700787401574803,
+    "p_moy_correct": 0.6716396808624268
+   }
+  },
+  "demos_v5": {
+   "n": 7649,
+   "UPGRADE": {
+    "n": 40,
+    "top1": 0.75,
+    "p_moy_correct": 0.5115723609924316
+   },
+   "BUILD_City": {
+    "n": 316,
+    "top1": 0.9620253164556962,
+    "p_moy_correct": 0.644217312335968
+   },
+   "ATTACK_PLAYER": {
+    "n": 1153,
+    "top1": 0.96877710320902,
+    "p_moy_correct": 0.9218387007713318
+   },
+   "ATTACK_NEUTRAL": {
+    "n": 1452,
+    "top1": 0.21143250688705234,
+    "p_moy_correct": 0.37487053871154785
+   },
+   "BOAT": {
+    "n": 418,
+    "top1": 0.0023923444976076554,
+    "p_moy_correct": 0.1613081991672516
+   },
+   "BUILD_Port": {
+    "n": 4,
+    "top1": 0.25,
+    "p_moy_correct": 0.20356208086013794
+   },
+   "BUILD_Factory": {
+    "n": 17,
+    "top1": 0.11764705882352941,
+    "p_moy_correct": 0.1439715027809143
+   },
+   "STOP": {
+    "n": 3311,
+    "top1": 0.9559045605557234,
+    "p_moy_correct": 0.6859930753707886
+   }
+  },
+  "spawn_v5": {
+   "n": 2295
+  }
+ },
+ "train_sous_echantillon": {
+  "n_decisions": 20000,
+  "nll_totale_moy": 1.6228092932224274,
+  "types_pooles": {
+   "STOP": {
+    "n_prof": 19858,
+    "freq_prof": 0.5765300197421902,
+    "freq_argmax": 0.6700731622343514,
+    "freq_echant_attendue": 0.5792916417121887,
+    "n_argmax": 23080,
+    "nll_type": 0.1717787882369055,
+    "top1": 0.9800584147446872,
+    "p_moy_correct": 0.8669328689575195,
+    "legal": 1.0,
+    "precision_argmax": 0.8432409012131715,
+    "argmax_dist": {
+     "STOP": 19462,
+     "ATTACK_NEUTRAL": 186,
+     "ATTACK_PLAYER": 43,
+     "BOAT": 3,
+     "BUILD_City": 4,
+     "BUILD_Port": 5,
+     "BUILD_Defense Post": 3,
+     "BUILD_Factory": 7,
+     "ALLY_REQUEST": 145
+    }
+   },
+   "ATTACK_NEUTRAL": {
+    "n_prof": 3221,
+    "freq_prof": 0.09351410985948205,
+    "freq_argmax": 0.0350133550110324,
+    "freq_echant_attendue": 0.09164953231811523,
+    "n_argmax": 1206,
+    "nll_type": 1.0201152164974931,
+    "top1": 0.2676187519403912,
+    "p_moy_correct": 0.4125925898551941,
+    "legal": 1.0,
+    "precision_argmax": 0.714759535655058,
+    "argmax_dist": {
+     "STOP": 2003,
+     "ATTACK_NEUTRAL": 862,
+     "BOAT": 2,
+     "BUILD_City": 285,
+     "BUILD_Port": 6,
+     "BUILD_Defense Post": 2,
+     "BUILD_Factory": 4,
+     "UPGRADE": 31,
+     "ALLY_REQUEST": 26
+    }
+   },
+   "ATTACK_PLAYER": {
+    "n_prof": 3683,
+    "freq_prof": 0.10692718615724074,
+    "freq_argmax": 0.10887237254674254,
+    "freq_echant_attendue": 0.10667034983634949,
+    "n_argmax": 3750,
+    "nll_type": 0.09909024683861642,
+    "top1": 0.9736627749117567,
+    "p_moy_correct": 0.9249657392501831,
+    "legal": 1.0,
+    "precision_argmax": 0.9562666666666667,
+    "argmax_dist": {
+     "STOP": 65,
+     "ATTACK_PLAYER": 3586,
+     "BUILD_City": 3,
+     "BUILD_Port": 2,
+     "UPGRADE": 1,
+     "ALLY_REQUEST": 26
+    }
+   },
+   "BOAT": {
+    "n_prof": 1369,
+    "freq_prof": 0.03974567413773081,
+    "freq_argmax": 0.0004064568575078388,
+    "freq_echant_attendue": 0.03981378301978111,
+    "n_argmax": 14,
+    "nll_type": 1.91675180680043,
+    "top1": 0.0029218407596785976,
+    "p_moy_correct": 0.15986031293869019,
+    "legal": 1.0,
+    "precision_argmax": 0.2857142857142857,
+    "argmax_dist": {
+     "STOP": 1076,
+     "ATTACK_NEUTRAL": 41,
+     "ATTACK_PLAYER": 1,
+     "BOAT": 4,
+     "BUILD_City": 191,
+     "BUILD_Port": 1,
+     "BUILD_Defense Post": 10,
+     "BUILD_Factory": 4,
+     "UPGRADE": 38,
+     "ALLY_REQUEST": 3
+    }
+   },
+   "BUILD_City": {
+    "n_prof": 1842,
+    "freq_prof": 0.053478109394959936,
+    "freq_argmax": 0.06921379630704912,
+    "freq_echant_attendue": 0.05438459664583206,
+    "n_argmax": 2384,
+    "nll_type": 0.27595124519709924,
+    "top1": 0.9820846905537459,
+    "p_moy_correct": 0.7898344397544861,
+    "legal": 1.0,
+    "precision_argmax": 0.7588087248322147,
+    "argmax_dist": {
+     "STOP": 5,
+     "ATTACK_NEUTRAL": 10,
+     "ATTACK_PLAYER": 5,
+     "BOAT": 1,
+     "BUILD_City": 1809,
+     "BUILD_Defense Post": 2,
+     "BUILD_Factory": 1,
+     "UPGRADE": 7,
+     "ALLY_REQUEST": 2
+    }
+   },
+   "BUILD_Port": {
+    "n_prof": 97,
+    "freq_prof": 0.0028161653698757405,
+    "freq_argmax": 0.002845198002554872,
+    "freq_echant_attendue": 0.0029449344146996737,
+    "n_argmax": 98,
+    "nll_type": 1.1309722733597474,
+    "top1": 0.6185567010309279,
+    "p_moy_correct": 0.5248412489891052,
+    "legal": 1.0,
+    "precision_argmax": 0.6122448979591837,
+    "argmax_dist": {
+     "STOP": 4,
+     "ATTACK_NEUTRAL": 7,
+     "BOAT": 2,
+     "BUILD_City": 11,
+     "BUILD_Port": 60,
+     "BUILD_Factory": 7,
+     "UPGRADE": 3,
+     "ALLY_REQUEST": 3
+    }
+   },
+   "BUILD_Defense Post": {
+    "n_prof": 437,
+    "freq_prof": 0.012687260480780397,
+    "freq_argmax": 0.013442108930437811,
+    "freq_echant_attendue": 0.012611695565283298,
+    "n_argmax": 463,
+    "nll_type": 0.1781670106020788,
+    "top1": 0.954233409610984,
+    "p_moy_correct": 0.8620176911354065,
+    "legal": 1.0,
+    "precision_argmax": 0.9006479481641468,
+    "argmax_dist": {
+     "STOP": 11,
+     "BUILD_City": 2,
+     "BUILD_Defense Post": 417,
+     "ALLY_REQUEST": 7
+    }
+   },
+   "BUILD_Factory": {
+    "n_prof": 154,
+    "freq_prof": 0.004471025432586227,
+    "freq_argmax": 0.0018000232261061433,
+    "freq_echant_attendue": 0.0036113495007157326,
+    "n_argmax": 62,
+    "nll_type": 1.492908002300696,
+    "top1": 0.24025974025974026,
+    "p_moy_correct": 0.2686923146247864,
+    "legal": 1.0,
+    "precision_argmax": 0.5967741935483871,
+    "argmax_dist": {
+     "STOP": 9,
+     "ATTACK_NEUTRAL": 18,
+     "ATTACK_PLAYER": 2,
+     "BOAT": 2,
+     "BUILD_City": 48,
+     "BUILD_Port": 20,
+     "BUILD_Factory": 37,
+     "UPGRADE": 14,
+     "ALLY_REQUEST": 4
+    }
+   },
+   "BUILD_SAM Launcher": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.6909703737819655e-08,
+    "n_argmax": 0
+   },
+   "BUILD_Missile Silo": {
+    "n_prof": 2,
+    "freq_prof": 5.806526535826269e-05,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.7204124964773655e-05,
+    "n_argmax": 0,
+    "nll_type": 5.69255518913269,
+    "top1": 0.0,
+    "p_moy_correct": 0.004234469961374998,
+    "legal": 1.0,
+    "precision_argmax": null,
+    "argmax_dist": {
+     "STOP": 2
+    }
+   },
+   "UPGRADE": {
+    "n_prof": 224,
+    "freq_prof": 0.006503309720125421,
+    "freq_argmax": 0.00885495296713506,
+    "freq_echant_attendue": 0.006487294100224972,
+    "n_argmax": 305,
+    "nll_type": 0.47012144619865076,
+    "top1": 0.9375,
+    "p_moy_correct": 0.6676715016365051,
+    "legal": 1.0,
+    "precision_argmax": 0.6885245901639344,
+    "argmax_dist": {
+     "STOP": 5,
+     "ATTACK_NEUTRAL": 2,
+     "BUILD_City": 4,
+     "BUILD_Port": 1,
+     "BUILD_Factory": 2,
+     "UPGRADE": 210
+    }
+   },
+   "NUKE_Atom Bomb": {
+    "n_prof": 39,
+    "freq_prof": 0.0011322726744861225,
+    "freq_argmax": 2.9032632679131344e-05,
+    "freq_echant_attendue": 0.0006242041708901525,
+    "n_argmax": 1,
+    "nll_type": 2.8362334355329857,
+    "top1": 0.02564102564102564,
+    "p_moy_correct": 0.10707894712686539,
+    "legal": 1.0,
+    "precision_argmax": 1.0,
+    "argmax_dist": {
+     "STOP": 37,
+     "ATTACK_NEUTRAL": 1,
+     "NUKE_Atom Bomb": 1
+    }
+   },
+   "NUKE_Hydrogen Bomb": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.876450354629469e-09,
+    "n_argmax": 0
+   },
+   "NUKE_MIRV": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 0.0,
+    "n_argmax": 0
+   },
+   "BUILD_Warship": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.0823993079611682e-06,
+    "n_argmax": 0
+   },
+   "MOVE_WARSHIPS": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.5018619592410687e-07,
+    "n_argmax": 0
+   },
+   "CANCEL_ATTACK": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 6.568685080310388e-07,
+    "n_argmax": 0
+   },
+   "CANCEL_BOAT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.177997539045464e-07,
+    "n_argmax": 0
+   },
+   "DELETE_UNIT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.024690502366866e-06,
+    "n_argmax": 0
+   },
+   "ALLY_REQUEST": {
+    "n_prof": 1847,
+    "freq_prof": 0.05362327255835559,
+    "freq_argmax": 0.0409360120775752,
+    "freq_echant_attendue": 0.05331999063491821,
+    "n_argmax": 1410,
+    "nll_type": 0.8279448278166791,
+    "top1": 0.6464537087168382,
+    "p_moy_correct": 0.6341747641563416,
+    "legal": 1.0,
+    "precision_argmax": 0.8468085106382979,
+    "argmax_dist": {
+     "STOP": 401,
+     "ATTACK_NEUTRAL": 79,
+     "ATTACK_PLAYER": 113,
+     "BUILD_City": 27,
+     "BUILD_Port": 3,
+     "BUILD_Defense Post": 29,
+     "UPGRADE": 1,
+     "ALLY_REQUEST": 1194
+    }
+   },
+   "ALLY_REJECT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 6.885589982630336e-07,
+    "n_argmax": 0
+   },
+   "ALLY_EXTEND": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.654756372066913e-06,
+    "n_argmax": 0
+   },
+   "ALLY_BREAK": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.0842458070546854e-06,
+    "n_argmax": 0
+   },
+   "TARGET_PLAYER": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.63397100752627e-06,
+    "n_argmax": 0
+   },
+   "DONATE_GOLD": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.9714078664255794e-06,
+    "n_argmax": 0
+   },
+   "DONATE_TROOPS": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.937587618769612e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ON": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.5809424641920486e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_OFF": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.4652081265230663e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ALL_ON": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.732797151518753e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ALL_OFF": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.6832232126471354e-06,
+    "n_argmax": 0
+   },
+   "SPAWN": {
+    "n_prof": 1671,
+    "freq_prof": 0.04851352920682848,
+    "freq_argmax": 0.04851352920682848,
+    "freq_echant_attendue": 0.04851352795958519,
+    "n_argmax": 1671,
+    "nll_type": -0.0,
+    "top1": 1.0,
+    "p_moy_correct": 1.0,
+    "legal": 1.0,
+    "precision_argmax": 1.0,
+    "argmax_dist": {
+     "SPAWN": 1671
+    }
+   },
+   "EMOJI": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.856533683370799e-06,
+    "n_argmax": 0
+   }
+  },
+  "sous_pas_0": {
+   "STOP": {
+    "n_prof": 7763,
+    "freq_prof": 0.38815,
+    "freq_argmax": 0.5253,
+    "freq_echant_attendue": 0.39029043912887573,
+    "n_argmax": 10506,
+    "nll_type": 0.374624348347447,
+    "top1": 0.953368543089012,
+    "p_moy_correct": 0.7151817679405212,
+    "legal": 1.0,
+    "precision_argmax": 0.7044545973729297,
+    "argmax_dist": {
+     "STOP": 7401,
+     "ATTACK_NEUTRAL": 175,
+     "ATTACK_PLAYER": 36,
+     "BOAT": 2,
+     "BUILD_Port": 1,
+     "BUILD_Defense Post": 2,
+     "BUILD_Factory": 1,
+     "ALLY_REQUEST": 145
+    }
+   },
+   "ATTACK_NEUTRAL": {
+    "n_prof": 2974,
+    "freq_prof": 0.1487,
+    "freq_argmax": 0.04935,
+    "freq_echant_attendue": 0.14557836949825287,
+    "n_argmax": 987,
+    "nll_type": 1.0775957246440655,
+    "top1": 0.2219233355749832,
+    "p_moy_correct": 0.38157007098197937,
+    "legal": 1.0,
+    "precision_argmax": 0.668693009118541,
+    "argmax_dist": {
+     "STOP": 1961,
+     "ATTACK_NEUTRAL": 660,
+     "BOAT": 2,
+     "BUILD_City": 285,
+     "BUILD_Port": 4,
+     "BUILD_Defense Post": 1,
+     "BUILD_Factory": 4,
+     "UPGRADE": 31,
+     "ALLY_REQUEST": 26
+    }
+   },
+   "ATTACK_PLAYER": {
+    "n_prof": 3310,
+    "freq_prof": 0.1655,
+    "freq_argmax": 0.16925,
+    "freq_echant_attendue": 0.1654970347881317,
+    "n_argmax": 3385,
+    "nll_type": 0.09609459933289449,
+    "top1": 0.9755287009063444,
+    "p_moy_correct": 0.9271479845046997,
+    "legal": 1.0,
+    "precision_argmax": 0.9539143279172821,
+    "argmax_dist": {
+     "STOP": 50,
+     "ATTACK_PLAYER": 3229,
+     "BUILD_City": 3,
+     "BUILD_Port": 1,
+     "UPGRADE": 1,
+     "ALLY_REQUEST": 26
+    }
+   },
+   "BOAT": {
+    "n_prof": 870,
+    "freq_prof": 0.0435,
+    "freq_argmax": 0.0003,
+    "freq_echant_attendue": 0.04529948905110359,
+    "n_argmax": 6,
+    "nll_type": 1.9266588554985222,
+    "top1": 0.0,
+    "p_moy_correct": 0.15487392246723175,
+    "legal": 1.0,
+    "precision_argmax": 0.0,
+    "argmax_dist": {
+     "STOP": 672,
+     "ATTACK_NEUTRAL": 38,
+     "ATTACK_PLAYER": 1,
+     "BUILD_City": 115,
+     "BUILD_Defense Post": 10,
+     "BUILD_Factory": 2,
+     "UPGRADE": 29,
+     "ALLY_REQUEST": 3
+    }
+   },
+   "BUILD_City": {
+    "n_prof": 964,
+    "freq_prof": 0.0482,
+    "freq_argmax": 0.0695,
+    "freq_echant_attendue": 0.048666808754205704,
+    "n_argmax": 1390,
+    "nll_type": 0.42820084993548774,
+    "top1": 0.9719917012448133,
+    "p_moy_correct": 0.6823691129684448,
+    "legal": 1.0,
+    "precision_argmax": 0.6741007194244605,
+    "argmax_dist": {
+     "STOP": 4,
+     "ATTACK_NEUTRAL": 9,
+     "ATTACK_PLAYER": 4,
+     "BUILD_City": 937,
+     "BUILD_Defense Post": 2,
+     "UPGRADE": 6,
+     "ALLY_REQUEST": 2
+    }
+   },
+   "BUILD_Port": {
+    "n_prof": 31,
+    "freq_prof": 0.00155,
+    "freq_argmax": 0.00155,
+    "freq_echant_attendue": 0.001803261344321072,
+    "n_argmax": 31,
+    "nll_type": 1.6344401192280553,
+    "top1": 0.3548387096774194,
+    "p_moy_correct": 0.2923492193222046,
+    "legal": 1.0,
+    "precision_argmax": 0.3548387096774194,
+    "argmax_dist": {
+     "STOP": 3,
+     "ATTACK_NEUTRAL": 5,
+     "BOAT": 1,
+     "BUILD_City": 3,
+     "BUILD_Port": 11,
+     "BUILD_Factory": 4,
+     "UPGRADE": 1,
+     "ALLY_REQUEST": 3
+    }
+   },
+   "BUILD_Defense Post": {
+    "n_prof": 364,
+    "freq_prof": 0.0182,
+    "freq_argmax": 0.01955,
+    "freq_echant_attendue": 0.018182486295700073,
+    "n_argmax": 391,
+    "nll_type": 0.18744804671003515,
+    "top1": 0.9532967032967034,
+    "p_moy_correct": 0.8533428907394409,
+    "legal": 1.0,
+    "precision_argmax": 0.887468030690537,
+    "argmax_dist": {
+     "STOP": 9,
+     "BUILD_City": 1,
+     "BUILD_Defense Post": 347,
+     "ALLY_REQUEST": 7
+    }
+   },
+   "BUILD_Factory": {
+    "n_prof": 79,
+    "freq_prof": 0.00395,
+    "freq_argmax": 0.00135,
+    "freq_echant_attendue": 0.0030086624901741743,
+    "n_argmax": 27,
+    "nll_type": 1.666881565806232,
+    "top1": 0.20253164556962025,
+    "p_moy_correct": 0.2235887050628662,
+    "legal": 1.0,
+    "precision_argmax": 0.5925925925925926,
+    "argmax_dist": {
+     "STOP": 3,
+     "ATTACK_NEUTRAL": 18,
+     "ATTACK_PLAYER": 2,
+     "BOAT": 1,
+     "BUILD_City": 17,
+     "BUILD_Port": 11,
+     "BUILD_Factory": 16,
+     "UPGRADE": 7,
+     "ALLY_REQUEST": 4
+    }
+   },
+   "BUILD_SAM Launcher": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 6.156221132869177e-08,
+    "n_argmax": 0
+   },
+   "BUILD_Missile Silo": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.0154071787837893e-05,
+    "n_argmax": 0
+   },
+   "UPGRADE": {
+    "n_prof": 126,
+    "freq_prof": 0.0063,
+    "freq_argmax": 0.0098,
+    "freq_echant_attendue": 0.006275602150708437,
+    "n_argmax": 196,
+    "nll_type": 0.5982398062589622,
+    "top1": 0.9523809523809523,
+    "p_moy_correct": 0.5789477825164795,
+    "legal": 1.0,
+    "precision_argmax": 0.6122448979591837,
+    "argmax_dist": {
+     "STOP": 2,
+     "ATTACK_NEUTRAL": 2,
+     "BUILD_City": 2,
+     "UPGRADE": 120
+    }
+   },
+   "NUKE_Atom Bomb": {
+    "n_prof": 1,
+    "freq_prof": 5e-05,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 6.463238241849467e-05,
+    "n_argmax": 0,
+    "nll_type": 4.2564849853515625,
+    "top1": 0.0,
+    "p_moy_correct": 0.014172029681503773,
+    "legal": 1.0,
+    "precision_argmax": null,
+    "argmax_dist": {
+     "ATTACK_NEUTRAL": 1
+    }
+   },
+   "NUKE_Hydrogen Bomb": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 8.085406122404493e-09,
+    "n_argmax": 0
+   },
+   "NUKE_MIRV": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 0.0,
+    "n_argmax": 0
+   },
+   "BUILD_Warship": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.8179491689807037e-06,
+    "n_argmax": 0
+   },
+   "MOVE_WARSHIPS": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 2.530326241867442e-07,
+    "n_argmax": 0
+   },
+   "CANCEL_ATTACK": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.054901872521441e-06,
+    "n_argmax": 0
+   },
+   "CANCEL_BOAT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 7.028859840829682e-07,
+    "n_argmax": 0
+   },
+   "DELETE_UNIT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.4331958431721432e-06,
+    "n_argmax": 0
+   },
+   "ALLY_REQUEST": {
+    "n_prof": 1847,
+    "freq_prof": 0.09235,
+    "freq_argmax": 0.0705,
+    "freq_echant_attendue": 0.09170645475387573,
+    "n_argmax": 1410,
+    "nll_type": 0.8279448278166791,
+    "top1": 0.6464537087168382,
+    "p_moy_correct": 0.6341747641563416,
+    "legal": 1.0,
+    "precision_argmax": 0.8468085106382979,
+    "argmax_dist": {
+     "STOP": 401,
+     "ATTACK_NEUTRAL": 79,
+     "ATTACK_PLAYER": 113,
+     "BUILD_City": 27,
+     "BUILD_Port": 3,
+     "BUILD_Defense Post": 29,
+     "UPGRADE": 1,
+     "ALLY_REQUEST": 1194
+    }
+   },
+   "ALLY_REJECT": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 1.150340608546685e-06,
+    "n_argmax": 0
+   },
+   "ALLY_EXTEND": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.322019776736852e-06,
+    "n_argmax": 0
+   },
+   "ALLY_BREAK": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.4344609503023094e-06,
+    "n_argmax": 0
+   },
+   "TARGET_PLAYER": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.2127317101403605e-06,
+    "n_argmax": 0
+   },
+   "DONATE_GOLD": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.924303993902868e-06,
+    "n_argmax": 0
+   },
+   "DONATE_TROOPS": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 8.00985890236916e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ON": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 3.9955634747457225e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_OFF": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.163518042332726e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ALL_ON": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 7.828271009202581e-06,
+    "n_argmax": 0
+   },
+   "EMBARGO_ALL_OFF": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 6.061392923584208e-06,
+    "n_argmax": 0
+   },
+   "SPAWN": {
+    "n_prof": 1671,
+    "freq_prof": 0.08355,
+    "freq_argmax": 0.08355,
+    "freq_echant_attendue": 0.08354999870061874,
+    "n_argmax": 1671,
+    "nll_type": -0.0,
+    "top1": 1.0,
+    "p_moy_correct": 1.0,
+    "legal": 1.0,
+    "precision_argmax": 1.0,
+    "argmax_dist": {
+     "SPAWN": 1671
+    }
+   },
+   "EMOJI": {
+    "n_prof": 0,
+    "freq_prof": 0.0,
+    "freq_argmax": 0.0,
+    "freq_echant_attendue": 4.693030405178433e-06,
+    "n_argmax": 0
+   }
+  }
+ }
+}

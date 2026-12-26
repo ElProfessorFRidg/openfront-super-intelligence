@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/World_100_str060/CPU.20261202.123414.32680.0.001.cpuprofile
+# CPU echantillonne (hors idle) 38.5 s ; idle (attente du client Python) 0.5 s
+phase                        fen1     fen2     fen3    total
+ticks                       78.2%    87.1%    73.5%    79.6%
+vue(presentation)            8.9%     8.7%     7.4%     8.3%
+state2                       0.6%     0.5%     0.4%     0.5%
+cands(boat)                 12.7%     6.9%     9.9%     9.9%
+cands(autres)                0.7%     2.2%    13.3%     5.4%
+costs                        0.1%     0.0%     0.0%     0.0%
+grid2                        0.3%     0.2%     0.1%     0.2%
+canBuildTransportShip       15.1%     8.6%    11.0%    11.6%
+closestShoreByWater         14.1%     8.1%    10.7%    11.0%
+closestReachableShore        1.2%     0.7%     0.5%     0.8%
+ipc_json                     0.2%     0.2%     0.1%     0.1%
+gc                           2.2%     1.9%     1.8%     2.0%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   4.6%    0.3   3.2  10.4  findPath [AStar.ts:1]
+   3.7%    2.9   4.3   3.8  floodComponent [PlayerExecution.ts:1]
+   3.4%    5.2   2.7   2.4  add [TileSet.ts:1]
+   3.2%    2.6   3.7   3.3  searchBounded [AStar.WaterBounded.ts:1]
+   2.3%    1.8   3.0   2.2  seedSpan [PlayerExecution.ts:1]
+   2.3%    2.2   2.5   2.2  toFullUpdate [PlayerImpl.ts:1]
+   2.3%    2.8   2.3   1.8  floodFillWithGen [PlayerExecution.ts:1]
+   2.3%    0.5   3.0   3.4  nearbyUnits [UnitGrid.ts:1]
+   2.1%    2.2   2.4   1.8  (anon) [PlayerExecution.ts:1]
+   2.0%    0.6   2.4   3.1  next [PathFinderStepper.ts:1]
+   2.0%    3.2   1.6   1.2  addNeighbors [AttackExecution.ts:1]
+   2.0%    2.1   2.5   1.4  (anon) [PlayerImpl.ts:1]
+   2.0%    2.2   1.9   1.8  (garbage collector) [(native):0]
+   1.9%    3.7   1.2   0.8  tick [AttackExecution.ts:1]
+   1.8%    2.5   1.4   1.3  delete [TileSet.ts:1]

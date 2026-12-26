@@ -1,0 +1,111 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "economie.amelioration_structures",
+ "version": "0.1.0",
+ "role": "generator",
+ "family": "economie",
+ "status": "spec",
+ "title": "Ameliorer une structure (ville, port, usine) plutot que construire, attendre ou depenser ailleurs",
+ "question": "A cette decision, l'or disponible doit-il servir a ameliorer une structure existante (laquelle), a construire une nouvelle structure, ou rester en caisse ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": "economie.eval_revenu_plafond",
+ "actions": ["UPGRADE", "BUILD_City", "BUILD_Port"],
+ "sources": [
+  {"id": "upgrade_cost", "ref": "E/game/PlayerImpl.ts:1520-1525", "token": "increaseLevel", "fact": "ameliorer coute le prix d'une NOUVELLE unite du meme type, est instantane (niveau + 1) et compte comme une unite construite"},
+  {"id": "can_upgrade", "ref": "E/game/PlayerImpl.ts:1507-1518", "token": "canUpgradeUnitType", "fact": "amelioration permise si le type est ameliorable, l'or suffit et l'unite est valide"},
+  {"id": "valid_upgrade", "ref": "E/game/PlayerImpl.ts:1494-1505", "token": "isUnderConstruction", "fact": "unite non en construction, non marquee pour suppression, a moi"},
+  {"id": "upgradable_types", "ref": "L/configuration/Config.ts:220-248", "token": "upgradable: true", "fact": "ameliorables : Port, Missile Silo, SAM, City, Factory ; Defense Post ne l'est pas"},
+  {"id": "city_build_time", "ref": "L/configuration/Config.ts:243-248", "token": "2 * 10", "fact": "ville/usine neuve : 20 ticks de construction (amelioration : 0)"},
+  {"id": "owned_levels", "ref": "E/game/PlayerImpl.ts:553-567", "token": "unit.level()", "fact": "unitsOwned somme les NIVEAUX (une unite en construction compte 1)"},
+  {"id": "cost_count", "ref": "E/configuration/EngineConfig.ts:449-466", "token": "unitsConstructed", "fact": "le cout depend de min(unitsOwned, unitsConstructed) : chaque niveau renchérit la suivante du meme groupe"},
+  {"id": "city_cost", "ref": "E/configuration/EngineConfig.ts:389-393", "token": "UnitType.City", "fact": "ville : min(1 M, 2^n x 125 k), n = niveaux de villes"},
+  {"id": "port_cost", "ref": "E/configuration/EngineConfig.ts:357-362", "token": "UnitType.Factory", "fact": "port : meme formule, n = niveaux de ports + d'usines (groupe partage)"},
+  {"id": "troopcap_city", "ref": "L/configuration/Config.ts:344-351", "token": "city.level()", "fact": "max de troupes : + cityTroopIncrease x somme des niveaux de villes terminees"},
+  {"id": "city_increase", "ref": "L/configuration/Config.ts:162-163", "token": "250_000", "fact": "cityTroopIncrease = 250 000"},
+  {"id": "regen", "ref": "L/configuration/Config.ts:385-391", "token": "1 - player.troops() / max", "fact": "croissance proportionnelle a (1 - T/max) : relever max relance la croissance a reserve pleine"},
+  {"id": "port_spawn", "ref": "E/execution/PortExecution.ts:87-104", "token": "this.port!.level()", "fact": "un port tire une chance de navire de commerce PAR NIVEAU"},
+  {"id": "spawn_rate", "ref": "E/configuration/EngineConfig.ts:314-331", "token": "smallEconomySpawnBoost", "fact": "probabilite 1/taux ; taux = 100/boost^2 corrige du minuteur de pitie et de la saturation mondiale"},
+  {"id": "small_boost", "ref": "E/configuration/EngineConfig.ts:242-245", "token": "within((6 - levels) / 5, 0, 1)", "fact": "bonus des petites economies, decroissant jusqu'a 6 niveaux de port/usine"},
+  {"id": "trading_ports", "ref": "E/execution/PortExecution.ts:118-129", "token": "canTrade", "fact": "un navire n'a de destination que vers un port d'un joueur avec qui le commerce est possible, sur la meme composante d'eau"},
+  {"id": "trade_gold", "ref": "E/configuration/EngineConfig.ts:279-284", "token": "75_000", "fact": "or d'un navire : sigmoide de la distance (jusqu'a ~75 k + 50 x distance)"},
+  {"id": "upgrade_exec", "ref": "E/execution/UpgradeStructureExecution.ts:37-47", "token": "canUpgradeUnit", "fact": "l'intent est rejete sans effet si canUpgradeUnit est faux"},
+  {"id": "mask_upgrade", "ref": "R/ofsi/rl2/space.py:162-163", "token": "UPGRADE", "fact": "masque OFSI : candidat avec cout et or >= cout"},
+  {"id": "obs_unit_count", "ref": "R/adapter/state2.mts:25", "token": "unitCount[u.type]", "fact": "self.units compte les unites physiques (pas les niveaux) : un professeur qui compare un nombre de villes a une cible ignore les ameliorations"},
+  {"id": "v2_upgrade_rule", "ref": "R/ofsi/rl2/teacher_v2.py:96-104", "token": "gold > 400000", "fact": "v2/v5 : UPGRADE seulement si aucune construction n'a ete retenue, or > 400 k, cible = la moins chere"}
+ ],
+ "visibility": {
+  "profile": "v3",
+  "fields_used": ["self.gold", "self.troops", "self.maxTroops", "self.tiles", "self.unit_counts", "self.tradingPartners", "self.tradeGold", "self.afford", "my_units.type_level_xy", "my_units.upgradable", "cands.upgrade", "cands.tiles", "players.flags", "incoming.troops"],
+  "oracle": false,
+  "label_use": "train",
+  "markov": true,
+  "notes": "Le nombre de navires de commerce en mer (saturation, EngineConfig.ts:307-311) n'est pas observable (world.trade_ships) : la competence ne l'utilise pas. tradingPartners et players.flags.canTrade sont visibles."
+ },
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "UPGRADE n'a d'effet que sur une unite d'un type ameliorable, terminee, a moi, avec or >= cout d'une unite neuve du meme type", "sources": ["can_upgrade", "valid_upgrade", "upgradable_types", "upgrade_exec"]},
+  {"id": "E2", "kind": "exact", "text": "ameliorer et construire coutent la meme chose (meme groupe, meme compteur de niveaux) ; l'amelioration est immediate et n'exige ni tuile ni 20 ticks de construction", "sources": ["upgrade_cost", "owned_levels", "cost_count", "city_cost", "port_cost", "city_build_time"]},
+  {"id": "E3", "kind": "exact", "text": "un niveau de ville = +250 000 de max de troupes, exactement comme une ville neuve terminee", "sources": ["troopcap_city", "city_increase"]},
+  {"id": "E4", "kind": "exact", "text": "a reserve pleine (T = max) la croissance est nulle ; relever max la relance", "sources": ["regen"]},
+  {"id": "E5", "kind": "exact", "text": "un niveau de port = une chance supplementaire de navire de commerce par tirage, SANS effet si aucun partenaire commercial n'a de port sur la meme eau", "sources": ["port_spawn", "spawn_rate", "small_boost", "trading_ports", "trade_gold"]},
+  {"id": "I1", "kind": "interface", "text": "le masque UPGRADE ne teste que l'or ; self.units ne compte pas les niveaux", "sources": ["mask_upgrade", "obs_unit_count"]}
+ ],
+ "preferences": [
+  {"id": "P1", "kind": "empirique", "status": "mesure", "text": "v5 emet 1 116 UPGRADE contre 220 pour e08 corrige sur les ledgers sel74 (comptes bruts, parties de selection)", "evidence": "reports/ofal_lite/C_couverture_sel74.json"},
+  {"id": "P2", "kind": "empirique", "status": "mesure", "text": "l'ecart d'or e08/v5 vient a ~92 % du commerce maritime ; sa cause directe est l'absence de partenaires (embargo parasite a l'apparition), pas le choix de construction", "evidence": "docs/DIAGNOSTIC_REVENUS.md:6-11"},
+  {"id": "P3", "kind": "empirique", "status": "mesure", "text": "ports moins ameliores chez e08 (niveaux moyens 0,64 contre 1,07 pour v5) ; part de l'ecart residuel attribuable non isolee", "evidence": "docs/DIAGNOSTIC_REVENUS.md:72 et :135 (H2, non testee)"},
+  {"id": "P4", "kind": "empirique", "status": "hypothese", "text": "a reserve pleine et sans menace, ameliorer une ville rapporte plus de troupes par or qu'une attaque neutre a effet nul ou qu'un poste de defense"},
+  {"id": "P5", "kind": "empirique", "status": "hypothese", "text": "ameliorer un port n'a d'interet qu'avec au moins un partenaire commercial (tradingPartners > 0) ; sinon l'or est mieux garde ou mis en ville"}
+ ],
+ "states_useful": [
+  {"id": "U1", "text": "troupes >= 0,9 x max, aucune attaque entrante, or >= cout d'une ville : proposer UPGRADE de ville ET BUILD_City (equivalents pour le max de troupes, E2/E3), avec abstention"},
+  {"id": "U2", "text": "tradingPartners > 0, au moins un port termine, or >= cout : proposer UPGRADE du port (E5)"},
+  {"id": "U3", "text": "aucune tuile constructible utile (cands.tiles vides ou toutes frontalieres sous menace) mais une ville ameliorable : UPGRADE est la seule facon de relever max (E2)"}
+ ],
+ "states_useless": [
+  {"id": "X1", "text": "UPGRADE de port sans partenaire commercial (E5) : e08 sous embargo total, DIAGNOSTIC_REVENUS.md:8"},
+  {"id": "X2", "text": "UPGRADE alors que l'or est requis par une defense imminente (attaque entrante et reserve sous la cible de reserve.engagement_sous_menace) : la competence s'abstient, l'arbitrage n'est pas le sien"},
+  {"id": "X3", "text": "UPGRADE d'un Defense Post : impossible (non ameliorable)"}
+ ],
+ "alternatives": ["s'abstenir (garder l'or)", "BUILD_City (meme cout, +20 ticks, occupe une tuile, cree une gare)", "BUILD_Port (si aucun port et une cote)", "BUILD_Factory (trains ; non couvert ici)", "EMBARGO_ALL_OFF / EMBARGO_OFF (retablir le commerce : condition prealable de U2 ; non couvert ici)"],
+ "parameters": {
+  "full_reserve_frac": {"default": 0.9, "range": [0.7, 1.0], "origin": "choix", "note": "seuil de 'reserve pleine' (E4)"},
+  "gold_floor": {"default": 400000, "origin": "professeur", "note": "teacher_v2.py:102"},
+  "min_trading_partners": {"default": 1, "origin": "moteur", "note": "E5 : zero partenaire = aucun navire"},
+  "city_troop_increase": {"default": 250000, "origin": "moteur", "note": "Config.ts:162-163"}
+ },
+ "expected_effects": [
+  "max de troupes plus haut a or depense egal sur la fenetre (E3 : attendu exact pour les villes)",
+  "aucune amelioration de port proposee sans partenaire",
+  "revenu commercial par decision non inferieur (effet des niveaux de port non mesure isolement)"
+ ],
+ "success_criteria": [
+  {"metric": "or_commerce_par_decision_et_max_troupes_sur_100_decisions", "comparator": ">= reference (non-inferiorite pre-enregistree), puis superiorite sur au moins une des deux", "reference": "v5 seul (regle residuelle teacher_v2.py:102-104), memes etats bifurques", "tool": "ofsi/rl2/diag_revenus.py (tradeGold, goldEarned, maxTroops par decision) ; economie.eval_revenu_plafond", "level": "utilite tactique", "primary": true},
+  {"metric": "ameliorations_sans_partenaire", "comparator": "== 0", "reference": "0", "tool": "trace (tradingPartners au moment de l'ordre)", "level": "execution correcte", "primary": false},
+  {"metric": "decisions_sous_attaque", "comparator": "<= reference (veto)", "reference": "v5 seul", "tool": "diag_composantes_summary.py", "level": "utilite tactique", "primary": false},
+  {"metric": "frequence_usage", "comparator": "descriptif seulement", "reference": "v5 1 116 / e08 220 (sel74)", "tool": "ofsi/rl2/academy/coverage.py", "level": "couverture technique", "primary": false}
+ ],
+ "cases": {
+  "positive": [
+   {"code": "reserve_pleine_ville", "state": "T = 0,97 max, aucune attaque entrante, 1,2 M d'or, 4 villes de niveau 1, aucune tuile interieure libre", "expect": "options : UPGRADE d'une ville (et BUILD_City si une tuile existe), abstention possible", "source": "E2, E3, E4"},
+   {"code": "port_avec_partenaires", "state": "tradingPartners = 12, 1 port niveau 1 termine, or >= cout", "expect": "UPGRADE du port propose", "source": "E5"}
+  ],
+  "negative": [
+   {"code": "port_sous_embargo_total", "state": "tradingPartners = 0 (embargo de toutes les nations par moi, DIAGNOSTIC_REVENUS.md:8)", "expect": "UPGRADE de port jamais propose", "source": "PortExecution.ts:118-129"},
+   {"code": "poste_de_defense", "state": "seule unite : Defense Post", "expect": "aucune option UPGRADE", "source": "Config.ts:232-234"}
+  ],
+  "abstention": [
+   {"code": "or_insuffisant", "state": "or < cout de la moins chere des structures ameliorables", "expect": "abstention"},
+   {"code": "menace_prioritaire", "state": "attaque entrante non en retraite et troupes sous la reserve cible", "expect": "abstention (laisser reserve.* et la defense decider)"},
+   {"code": "phase_apparition", "state": "spawnPhase", "expect": "abstention"}
+  ]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats authentiques bifurques depuis les rejeux fideles de diag_revenus (apparition d'e08 et de v5) ; les graines 72-74 M sont consommees : diagnostic seulement, toute mesure de decision sur graines neuves 79 M", "tool": "ofsi/rl2/diag_revenus.py"},
+  {"id": "F2", "kind": "reachable", "what": "famille Forge 'eco_upgrade' a creer (meme DSL que menace_reserve_v1 : etat atteint par jeu normal, aucun override), bras : regle residuelle v5 / cette competence / abstention", "tool": "ofsi/rl2/neural_lab/forge.py (DSL v1)"},
+  {"id": "F3", "kind": "identity", "what": "mode OMBRE : propositions enregistrees sans ordre transmis -> trajectoire identique a v5 seul", "tool": "a ecrire"},
+  {"id": "F4", "kind": "unit", "what": "etats synthetiques : Defense Post seul, embargo total, or juste sous le cout, prefixe plein", "tool": "a ecrire"}
+ ],
+ "measurable_now": ["or gagne par source (commerce, trains, travail) par decision (diag_revenus.py)", "maxTroops, troupes, niveaux de ports/villes par decision (state2 via diag_revenus.py)", "tradingPartners par decision", "acceptation des UPGRADE (action_ledger.py)"],
+ "risks": ["confondre l'ecart d'usage 1 116 / 220 avec une cause : il est en aval du revenu (P2)", "metrique de revenu dominee par l'embargo parasite si le decodage n'est pas corrige (OFSI_MASKSTOP=1, OFSI_DECODE_SEED=hash)", "l'or depense en ameliorations manque a une defense : interaction avec reserve.* non mesuree (STR-030)", "parametre de saturation mondiale (navires en mer) invisible : l'effet d'un niveau de port depend du lobby"]
+}

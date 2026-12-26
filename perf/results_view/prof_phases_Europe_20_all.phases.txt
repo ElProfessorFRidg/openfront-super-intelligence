@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/Europe_20_all/CPU.20261202.123739.317.0.001.cpuprofile
+# CPU echantillonne (hors idle) 62.8 s ; idle (attente du client Python) 0.6 s
+phase                        fen1     fen2     fen3    total
+ticks                       75.8%    91.2%    91.5%    86.2%
+vue(presentation)            1.4%     1.9%     1.6%     1.6%
+state2                       0.3%     0.2%     0.2%     0.3%
+cands(boat)                 15.7%     5.6%     5.8%     9.0%
+cands(autres)                0.6%     0.7%     0.3%     0.5%
+costs                        0.0%     0.0%     0.0%     0.0%
+grid2                        0.5%     0.3%     0.3%     0.4%
+canBuildTransportShip        2.7%     3.4%     1.6%     2.6%
+closestShoreByWater         15.7%     6.0%     6.6%     9.4%
+closestReachableShore        2.5%     5.7%     1.1%     3.1%
+ipc_json                     0.1%     0.1%     0.1%     0.1%
+gc                           1.8%     0.7%     0.8%     1.1%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   9.0%    6.4  10.3  10.2  floodComponent [PlayerExecution.ts:1]
+   5.4%    3.7   6.5   5.9  seedSpan [PlayerExecution.ts:1]
+   5.3%    8.1   3.6   4.4  add [TileSet.ts:1]
+   4.2%    3.6   4.7   4.2  floodFillWithGen [PlayerExecution.ts:1]
+   3.6%    5.0   2.9   3.0  addNeighbors [AttackExecution.ts:1]
+   3.4%    3.5   4.1   2.7  (anon) [PlayerExecution.ts:1]
+   3.1%    3.3   2.7   3.3  delete [TileSet.ts:1]
+   3.1%    5.1   1.8   2.5  tick [AttackExecution.ts:1]
+   2.3%    1.8   2.7   2.5  (anon) [NationAttackBehavior.ts:1]
+   2.1%    3.4   1.5   1.6  canSee [SmoothingWaterTransformer.ts:1]
+   2.1%    1.7   2.3   2.2  (anon) [SharedWaterCache.ts:1]
+   2.0%    1.7   2.0   2.3  largeTerritoryBonus [EngineConfig.ts:1]
+   1.9%    1.7   3.4   0.7  (anon) [SpatialQuery.ts:1]
+   1.9%    0.5   3.5   1.6  closestTwoTiles [Util.ts:1]
+   1.8%    1.2   2.7   1.7  (anon) [Util.ts:1]

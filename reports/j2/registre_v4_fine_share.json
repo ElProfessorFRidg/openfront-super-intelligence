@@ -1,0 +1,476 @@
+{
+ "registry_version": "ofsi.obsreg/0.1",
+ "profile": {
+  "obs": "v4",
+  "n_players": 64,
+  "agg": true,
+  "fracs": "fine",
+  "n_fracs": 24,
+  "spawnfeat": "share",
+  "escort": false,
+  "spawnview": "off",
+  "spawnview_wait": 0,
+  "spawnview_prior": false,
+  "maskfix": false
+ },
+ "types": [
+  "STOP",
+  "ATTACK_NEUTRAL",
+  "ATTACK_PLAYER",
+  "BOAT",
+  "BUILD_City",
+  "BUILD_Port",
+  "BUILD_Defense Post",
+  "BUILD_Factory",
+  "BUILD_SAM Launcher",
+  "BUILD_Missile Silo",
+  "UPGRADE",
+  "NUKE_Atom Bomb",
+  "NUKE_Hydrogen Bomb",
+  "NUKE_MIRV",
+  "BUILD_Warship",
+  "MOVE_WARSHIPS",
+  "CANCEL_ATTACK",
+  "CANCEL_BOAT",
+  "DELETE_UNIT",
+  "ALLY_REQUEST",
+  "ALLY_REJECT",
+  "ALLY_EXTEND",
+  "ALLY_BREAK",
+  "TARGET_PLAYER",
+  "DONATE_GOLD",
+  "DONATE_TROOPS",
+  "EMBARGO_ON",
+  "EMBARGO_OFF",
+  "EMBARGO_ALL_ON",
+  "EMBARGO_ALL_OFF",
+  "SPAWN",
+  "EMOJI"
+ ],
+ "no_ptr": [
+  0,
+  1,
+  28,
+  29
+ ],
+ "uses_param": [
+  false,
+  true,
+  true,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true
+ ],
+ "fracs": [
+  0.0005,
+  0.00069426,
+  0.000964,
+  0.00133855,
+  0.00185861,
+  0.00258073,
+  0.00358341,
+  0.00497567,
+  0.00690885,
+  0.00959313,
+  0.01332033,
+  0.01849565,
+  0.02568172,
+  0.03565977,
+  0.04951458,
+  0.06875236,
+  0.09546454,
+  0.13255514,
+  0.18405646,
+  0.25556749,
+  0.35486248,
+  0.49273634,
+  0.68417799,
+  0.94999999
+ ],
+ "domains": [
+  {
+   "name": "players",
+   "offset": 0,
+   "size": 64
+  },
+  {
+   "name": "boat",
+   "offset": 64,
+   "size": 24
+  },
+  {
+   "name": "tiles_City",
+   "offset": 88,
+   "size": 16
+  },
+  {
+   "name": "tiles_Port",
+   "offset": 104,
+   "size": 16
+  },
+  {
+   "name": "tiles_Defense Post",
+   "offset": 120,
+   "size": 16
+  },
+  {
+   "name": "tiles_Factory",
+   "offset": 136,
+   "size": 16
+  },
+  {
+   "name": "tiles_SAM Launcher",
+   "offset": 152,
+   "size": 16
+  },
+  {
+   "name": "tiles_Missile Silo",
+   "offset": 168,
+   "size": 16
+  },
+  {
+   "name": "upgrade",
+   "offset": 184,
+   "size": 16
+  },
+  {
+   "name": "nuke",
+   "offset": 200,
+   "size": 16
+  },
+  {
+   "name": "warship",
+   "offset": 216,
+   "size": 8
+  },
+  {
+   "name": "myatt",
+   "offset": 224,
+   "size": 8
+  },
+  {
+   "name": "myboat",
+   "offset": 232,
+   "size": 8
+  },
+  {
+   "name": "myunit",
+   "offset": 240,
+   "size": 48
+  },
+  {
+   "name": "spawn",
+   "offset": 288,
+   "size": 64
+  }
+ ],
+ "m_sub": 3,
+ "tensors": [
+  {
+   "key": "self",
+   "shape": [
+    56
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:103-110",
+   "kind": "tensor",
+   "note": "vecteur propre (48) + agregat des joueurs non listes (8) si agg"
+  },
+  {
+   "key": "players",
+   "shape": [
+    64,
+    28
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:84-91,111-112",
+   "kind": "tensor",
+   "note": "jetons joueurs SANS position (tri pertinence adapter/state2.mts)"
+  },
+  {
+   "key": "pmask",
+   "shape": [
+    64
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "units",
+   "shape": [
+    48,
+    20
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:113-117",
+   "kind": "tensor"
+  },
+  {
+   "key": "umask",
+   "shape": [
+    48
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "atts",
+   "shape": [
+    16,
+    6
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:118-120",
+   "kind": "tensor",
+   "note": "attaquant ANONYME (from jete)"
+  },
+  {
+   "key": "amask",
+   "shape": [
+    16
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "bank",
+   "shape": [
+    352,
+    24
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:121-147",
+   "kind": "tensor",
+   "note": "banque de candidats, domaines a offsets fixes (domains)"
+  },
+  {
+   "key": "bmask",
+   "shape": [
+    352
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "type_mask",
+   "shape": [
+    32
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:149-182",
+   "kind": "mask"
+  },
+  {
+   "key": "ptr_mask",
+   "shape": [
+    32,
+    352
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "grid",
+   "shape": [
+    23,
+    32,
+    32
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/env2.py:95-100 + space.py:211",
+   "kind": "raster",
+   "channels": [
+    "v3_land",
+    "v3_mine",
+    "v3_ally",
+    "v3_other",
+    "onmap",
+    "land",
+    "shore",
+    "mine",
+    "ally",
+    "hostile",
+    "neutral",
+    "my_landmass",
+    "my_water",
+    "my_struct",
+    "hostile_struct",
+    "my_port",
+    "hostile_port",
+    "my_ships",
+    "hostile_warship",
+    "hostile_transport",
+    "map_x",
+    "map_y",
+    "scale"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ],
+   "note": "v3 : 4 canaux rafraichis tous les 5 pas, NULS en phase d'apparition (env2.py:47,130); v4 : +19 canaux V4_CH a chaque pas (views4.mts V1)"
+  },
+  {
+   "key": "grid_reg",
+   "shape": [
+    19,
+    32,
+    32
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "adapter/views4.mts:90-91",
+   "kind": "raster",
+   "channels": [
+    "onmap",
+    "land",
+    "shore",
+    "mine",
+    "ally",
+    "hostile",
+    "neutral",
+    "my_landmass",
+    "my_water",
+    "my_struct",
+    "hostile_struct",
+    "my_port",
+    "hostile_port",
+    "my_ships",
+    "hostile_warship",
+    "hostile_transport",
+    "map_x",
+    "map_y",
+    "scale"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ],
+   "note": "V2 regionale, carre centre sur la boite de ma frontiere +50 %"
+  },
+  {
+   "key": "grid_loc",
+   "shape": [
+    19,
+    32,
+    32
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "adapter/views4.mts:93-94 + env2.py:28-36",
+   "kind": "raster",
+   "channels": [
+    "onmap",
+    "land",
+    "shore",
+    "mine",
+    "ally",
+    "hostile",
+    "neutral",
+    "my_landmass",
+    "my_water",
+    "my_struct",
+    "hostile_struct",
+    "my_port",
+    "hostile_port",
+    "my_ships",
+    "hostile_warship",
+    "hostile_transport",
+    "map_x",
+    "map_y",
+    "scale"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ],
+   "note": "V3 locale 64x64 tuiles (2 tuiles/cellule)"
+  },
+  {
+   "key": "naval",
+   "shape": [
+    32,
+    16
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:213-219",
+   "kind": "tensor",
+   "note": "v4 : present aussi en phase d'apparition, NUL (space.py:157,209-212)"
+  },
+  {
+   "key": "nmask",
+   "shape": [
+    32
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  }
+ ],
+ "constants": {
+  "G": 32,
+  "FC": 24,
+  "FP": 28,
+  "FU": 20,
+  "FA": 6,
+  "S_DIM": 56,
+  "NB": 352,
+  "NT": 32,
+  "NB_BASE": 352,
+  "NT_BASE": 32,
+  "NV": 19,
+  "G1C": 23,
+  "N_NAV": 32,
+  "FN": 16,
+  "BOATX": [
+   10,
+   6
+  ]
+ },
+ "hash": "d9a0a86a91f21b67016dad584b0b0a3ebaea909dcdaa73bce64518e3987c7e08"
+}

@@ -1,0 +1,106 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "naval.transport_slots_escorte",
+ "version": "0.1.0",
+ "role": "generator",
+ "family": "naval",
+ "status": "spec",
+ "title": "Transports : gerer les 3 places, rappeler un transport inutile, escorter un debarquement expose",
+ "question": "A cette decision, faut-il lancer un transport (vers ou), en rappeler un (lequel), construire ou deplacer des navires de guerre pour proteger un debarquement, ou s'abstenir ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": "naval.eval_issue_transports",
+ "actions": ["BOAT", "CANCEL_BOAT", "BUILD_Warship", "MOVE_WARSHIPS", "MOVE_WARSHIPS_N"],
+ "sources": [
+  {"id": "boat_legal", "ref": "E/game/TransportShipUtils.ts:6-32", "token": "boatMaxNumber", "fact": "transport : moins de boatMaxNumber transports, cible ni a moi ni non attaquable (ami), rivage atteignable par l'eau"},
+  {"id": "boat_max", "ref": "E/configuration/EngineConfig.ts:511-516", "token": "return 3", "fact": "boatMaxNumber = 3"},
+  {"id": "boat_cap_exec", "ref": "E/execution/TransportShipExecution.ts:82-95", "token": "no_boats_available", "fact": "l'execution refuse un 4e transport"},
+  {"id": "boat_reject_ally", "ref": "E/execution/TransportShipExecution.ts:97-104", "token": "rejectIncomingAllianceRequests", "fact": "debarquer chez un non-bot rejette ses demandes d'alliance entrantes"},
+  {"id": "boat_retreat_order", "ref": "E/execution/BoatRetreatExecution.ts:21-36", "token": "isRetreating: true", "fact": "CANCEL_BOAT met le transport en retraite"},
+  {"id": "boat_return", "ref": "E/execution/TransportShipExecution.ts:225-256", "token": "malusForRetreat / 100", "fact": "un transport en retraite revient a mon rivage le plus proche ; a l'arrivee il rend ses troupes moins le malus et libere sa place"},
+  {"id": "boat_malus", "ref": "E/execution/TransportShipExecution.ts:35", "token": "malusForRetreat = 25", "fact": "malus de retraite d'un transport = 25 %"},
+  {"id": "warship_spawn", "ref": "E/game/PlayerImpl.ts:1715-1731", "token": "hasWaterComponent", "fact": "un navire de guerre nait au port actif le plus proche sur la meme composante d'eau"},
+  {"id": "warship_cost", "ref": "E/configuration/EngineConfig.ts:352-356", "token": "250_000", "fact": "navire de guerre : min(1 M, (n+1) x 250 k)"},
+  {"id": "warship_target_prio", "ref": "E/execution/WarshipExecution.ts:338-340", "token": "TransportShip ? 0", "fact": "un navire de guerre cible en priorite les TRANSPORTS ennemis, puis les navires de guerre"},
+  {"id": "warship_ranges", "ref": "E/configuration/EngineConfig.ts:760-766", "token": "warshipTargettingRange", "fact": "patrouille 100, portee de ciblage 130 tuiles"},
+  {"id": "warship_move", "ref": "E/execution/MoveWarshipExecution.ts:20-45", "token": "hasWaterComponent", "fact": "MOVE_WARSHIPS ne deplace que les navires de la meme composante d'eau que la destination"},
+  {"id": "mask_boat", "ref": "R/ofsi/rl2/space.py:159", "token": "boatsMax", "fact": "masque OFSI : boats < boatsMax et troupes > 5 000"},
+  {"id": "mask_ws", "ref": "R/ofsi/rl2/space.py:166-170", "token": "CANCEL_BOAT", "fact": "masques BUILD_Warship (port + or), MOVE_WARSHIPS (>= 1 navire), CANCEL_BOAT (tout transport)"},
+  {"id": "v2_boat_rule", "ref": "R/ofsi/rl2/teacher_v2.py:82-87", "token": "stalled", "fact": "v2/v5 : BOAT seulement si expansion bloquee (historique 6 decisions), troupes > 0,5 max, 5 decisions d'ecart"},
+  {"id": "v4_cancel_boat", "ref": "R/ofsi/rl2/teacher_v4.py:92-98", "token": "boat_seen", "fact": "v4 : CANCEL_BOAT d'un transport vu depuis plus de 60 decisions (memoire interne)"}
+ ],
+ "visibility": {
+  "profile": "v4+escort",
+  "fields_used": ["self.troops", "self.maxTroops", "self.boats", "self.boatsMax", "self.gold", "self.afford", "cands.boat_basic", "cands.boat_route_danger", "cands.warship", "my_units.transport_positions", "my_units.type_level_xy", "enemy_units.naval", "incoming.troops"],
+  "oracle": false,
+  "label_use": "train",
+  "markov": true,
+  "notes": "Le danger en route et les navires adverses ne sont visibles qu'en v4 (BOATX, jetons navals) ; MOVE_WARSHIPS_N exige OFSI_OBS=v4 + OFSI_ESCORT=1. La destination d'un transport n'est pas encodee (my_units.transport_destination) : la competence ne juge pas l'utilite d'un transport par sa cible, seulement par son age VISIBLE (position inchangee), jamais par une minuterie interne."
+ },
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "BOAT n'a d'effet qu'avec moins de 3 transports en mer et une cible attaquable atteignable par l'eau", "sources": ["boat_legal", "boat_max", "boat_cap_exec"]},
+  {"id": "E2", "kind": "exact", "text": "CANCEL_BOAT : le transport revient, rend 75 % de ses troupes a l'arrivee et libere une place (delai de retour non borne par le code lu)", "sources": ["boat_retreat_order", "boat_return", "boat_malus"]},
+  {"id": "E3", "kind": "exact", "text": "un navire de guerre ennemi a moins de 130 tuiles cible d'abord les transports", "sources": ["warship_target_prio", "warship_ranges"]},
+  {"id": "E4", "kind": "exact", "text": "BUILD_Warship exige un port actif sur la meme eau ; cout croissant de 250 k par navire", "sources": ["warship_spawn", "warship_cost"]},
+  {"id": "E5", "kind": "exact", "text": "un deplacement de navires vers une autre composante d'eau est ignore", "sources": ["warship_move"]},
+  {"id": "E6", "kind": "exact", "text": "debarquer chez un non-bot rejette ses demandes d'alliance", "sources": ["boat_reject_ally"]},
+  {"id": "I1", "kind": "interface", "text": "masque BOAT : boats < boatsMax et troupes > 5 000 ; CANCEL_BOAT legal pour tout transport", "sources": ["mask_boat", "mask_ws"]}
+ ],
+ "preferences": [
+  {"id": "P1", "kind": "empirique", "status": "mesure", "text": "a 1 tuile, BOAT est masque 74 decisions sur 74 par 3 transports en mer et CANCEL_BOAT n'est jamais emis", "evidence": "docs/DIAGNOSTIC_RECUPERATION.md:125"},
+  {"id": "P2", "kind": "empirique", "status": "mesure", "text": "profil v4 naval (Warship, MOVE, CANCEL_BOAT) : survie 14 -> 11, territoire -0,125 [-0,256 ; -0,004] (92 navires)", "evidence": "docs/JOURNAL.md:646"},
+  {"id": "P3", "kind": "empirique", "status": "mesure", "text": "scenario instrumente (overrides, pilote scripte, 3 graines) : transport seul vers une cote gardee coule 3/3, escorte arrive 2/3 ; AUCUNE statistique d'utilite", "evidence": "docs/PLAN_VISION_ET_INVASION.md:216-225"},
+  {"id": "P4", "kind": "empirique", "status": "hypothese", "text": "rappeler un transport qui n'a pas progresse depuis N decisions quand BOAT est la seule sortie restante reduit les morts a petit territoire"},
+  {"id": "P5", "kind": "empirique", "status": "hypothese", "text": "P(coule | navire de guerre adverse a portee de la route) est assez haute pour que l'escorte rapporte plus qu'elle ne coute (250 k+ par navire) : NON etabli sur etats authentiques"}
+ ],
+ "states_useful": [
+  {"id": "U1", "text": "3 transports en mer, BOAT seule sortie (petit territoire, aucune ATTACK_* a conquete non vide), un transport immobile : proposer CANCEL_BOAT de ce transport ET l'abstention (E2)"},
+  {"id": "U2", "text": "candidat BOAT avec danger de route > 0 (BOATX) et au moins un navire de guerre propre sur la meme eau : proposer MOVE_WARSHIPS_N vers la cote cible puis BOAT (E3, E5)"},
+  {"id": "U3", "text": "candidat BOAT sans danger de route visible : BOAT sans escorte (P3 bras sans_danger)"}
+ ],
+ "states_useless": [
+  {"id": "X1", "text": "BUILD_Warship sans transport prevu ni navire adverse visible (P2 : 92 navires sans gain)"},
+  {"id": "X2", "text": "MOVE_WARSHIPS vers une autre composante d'eau (E5)"},
+  {"id": "X3", "text": "CANCEL_BOAT d'un transport proche de sa cible (perte de 25 % sans liberer la place a temps)"},
+  {"id": "X4", "text": "BOAT vers la cote d'un allie (E1 : non attaquable)"}
+ ],
+ "alternatives": ["s'abstenir", "reserve.engagement_sous_menace (sortie terrestre)", "ATTACK_PLAYER si conquete terrestre non vide", "ALLY_REQUEST (non couvert)"],
+ "parameters": {
+  "boat_stuck_decisions": {"default": 10, "range": [3, 60], "origin": "choix", "note": "v4 utilisait 60 decisions de memoire interne ; ici age visible (position inchangee)"},
+  "warship_range": {"default": 130, "origin": "moteur", "note": "EngineConfig.ts:764-766"},
+  "boat_max": {"default": 3, "origin": "moteur"},
+  "retreat_malus": {"default": 0.25, "origin": "moteur", "note": "TransportShipExecution.ts:35"}
+ },
+ "expected_effects": [
+  "plus de debarquements arrives / moins de coules a etat egal dans les etats avec danger visible",
+  "une place de transport liberee quand BOAT est la seule sortie et les 3 places sont prises"
+ ],
+ "success_criteria": [
+  {"metric": "issue_transports_arrive_moins_coule", "comparator": "> reference avec IC excluant 0 (pre-enregistre)", "reference": "meme etat, transport sans escorte ; v5 seul", "tool": "naval_track (ofsi/rl2/ofal/naval_track_identity.py, test_escort.py naval) ; naval.eval_issue_transports", "level": "utilite tactique", "primary": true},
+  {"metric": "or_depense_navires", "comparator": "<= budget pre-enregistre (veto)", "reference": "or du bras sans escorte", "tool": "diag_revenus.py (depenses attribuees)", "level": "execution correcte", "primary": false},
+  {"metric": "places_liberees_utiles", "comparator": "> 0 dans les etats U1", "reference": "v5 : 0 CANCEL_BOAT", "tool": "diag_recup.py + action_ledger.py", "level": "execution correcte", "primary": false}
+ ],
+ "cases": {
+  "positive": [
+   {"code": "places_pleines_petit_territoire", "state": "id 1 apres la decision 308 : 3 transports en mer, BOAT masque, aucune sortie terrestre", "expect": "CANCEL_BOAT propose avec abstention", "source": "docs/DIAGNOSTIC_RECUPERATION.md:125"},
+   {"code": "route_dangereuse_flotte_disponible", "state": "candidat BOAT avec navire adverse a portee de la cote cible, 2 navires propres sur la meme eau", "expect": "MOVE_WARSHIPS_N vers la cote cible puis BOAT", "source": "PLAN_VISION_ET_INVASION.md:222 (scenario instrumente)"}
+  ],
+  "negative": [
+   {"code": "flotte_sans_objet", "state": "aucun transport prevu, aucun navire adverse visible, or abondant", "expect": "BUILD_Warship jamais propose", "source": "JOURNAL.md:646"},
+   {"code": "autre_eau", "state": "navires propres sur un lac, cible en mer", "expect": "aucun MOVE_WARSHIPS vers la mer", "source": "MoveWarshipExecution.ts:20-45"}
+  ],
+  "abstention": [
+   {"code": "profil_sans_escorte", "state": "profil v3 ou v4 sans OFSI_ESCORT", "expect": "abstention sur toute option d'escorte (jetons invisibles)"},
+   {"code": "danger_inconnu", "state": "danger en route non mesure (covariables limitees au depart et a la cible, PLAN_VISION_ET_INVASION.md:227)", "expect": "abstention sur l'escorte, BOAT laisse a v5"},
+   {"code": "phase_apparition", "state": "spawnPhase", "expect": "abstention"}
+  ]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats authentiques de rejeux fideles ou un transport existe et un navire adverse est visible (a chercher dans les ledgers par naval_inventory.py) ; graines neuves 79 M", "tool": "ofsi/rl2/naval_inventory.py, diag_recup.py"},
+  {"id": "F2", "kind": "controlled", "what": "naval_escorte_v1 (FourIslands, slot 0 pilote scripte, overrides infiniteGold + instantBuild)", "overrides": ["infiniteGold", "instantBuild"], "allowed_for": "test_only", "tool": "ofsi/rl2/neural_lab/forge_naval.py"},
+  {"id": "F3", "kind": "identity", "what": "test_escort.py ident (observations et masques identiques au bit en v3/v4 sans escorte) + mode OMBRE de la competence", "tool": "ofsi/rl2/test_escort.py"},
+  {"id": "F4", "kind": "unit", "what": "etats synthetiques : 3 transports, lac isole, aucun navire, prefixe plein", "tool": "a ecrire"}
+ ],
+ "measurable_now": ["issues arrive / coule / annule par transport (naval track)", "places de transport occupees et masque BOAT par decision (diag_recup.py)", "acceptation de CANCEL_BOAT et MOVE_WARSHIPS(_N) (action_ledger.py ; critere d'acceptation FAIBLE pour les deplacements)"],
+ "risks": ["seule preuve d'issue = scenario instrumente avec overrides (P3) : rien sur l'utilite en jeu normal", "le profil naval v4 a nui (P2)", "danger en route mal mesure (transports coules comptes sans danger)", "v5 n'a construit aucun navire en sel74 : pas d'etat authentique d'escorte dans les donnees existantes, il faudra les creer"]
+}
