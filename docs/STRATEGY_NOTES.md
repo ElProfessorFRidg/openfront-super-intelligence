@@ -6601,3 +6601,50 @@ Les chutes de 30 % ou plus sont plus fréquentes entre 600 et 700 dans les deux 
 - it6 n'imite pas v5 mais surtout `sam_pression` (STR-197). « Aussi bien que v5 » n'est pas « aussi bien que son professeur ».
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée. Exploratoire, plusieurs fenêtres regardées. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-264 — Un tiers au moins des ordres « neutre » de v5 ne font rien (397 sur 1 148 sans une seule case de changée, et 6 sur 10 quand l'empire stagne) ; l'élève apprend donc à imiter du vide ; mais ces ordres ne coûtent presque rien en jeu, donc ne pas payer l'éval de 756 parties proposée pour `OFSI_MASKFIX` ; méthode inventée « CoupBlancDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/diag_northamerica/replay/trace_*.jsonl` et `suivi_*.json` (24 rejeux it3 et v5 déjà publiés, 6 graines), `ofsi/rl2/teacher_v2.py` (l. 80), `ofsi/rl2/space.py` (l. 179), `adapter/state2.mts` (`neutralFront`), `ofsi/rl2/collect_v2.py` (champs `types`, `x_types`, `step`, `ep`), `docs/TRIAGE_STR_2026-12-07.md` (l. 17 et 115). **Apparentées :** STR-002 et STR-085 (le masque laisse passer des ordres nuls, 21 cas sur 21 chez e08), STR-226 (l'horloge de v5 en stagnation), STR-205 (température). **Ce qui est nouveau :** le défaut était connu côté masque. Ici il est compté dans les étiquettes du professeur, et ça change la valeur de deux tests déjà proposés. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. D'où ça vient.** Quand v5 n'a pas de voisin à attaquer, il ordonne « neutre » par défaut, sans regarder s'il reste une terre neutre à son contact. Le masque l'autorise dès 2 000 troupes. S'il n'y a rien à prendre, le moteur annule l'ordre tout de suite.
+
+**2. La mesure.** Décisions avec un ordre « neutre », sans attaque de joueur ni bateau dans la même décision, jusqu'à la décision 498. Un ordre est compté nul si deux choses sont vraies : aucune attaque n'est en cours à la décision suivante, et le nombre de cases est exactement le même au début et à la fin de la tranche de 5 décisions qui le contient. IC95 groupés par graine (6 graines).
+
+| | v5 | it3 |
+|---|---|---|
+| tous | 397 / 1 148, 34,6 % [27,9 ; 43,4] | 476 / 1 088, 43,8 % [34,0 ; 53,5] |
+| empire qui stagne | 67 / 113, 59,3 % [51,7 ; 67,3] | 96 / 164, 58,5 % [47,9 ; 67,0] |
+| empire qui grandit | 17 / 106, 16,0 % [8,9 ; 26,0] | 10 / 73, 13,7 % [5,4 ; 27,8] |
+
+- Les deux dernières lignes ne portent que sur les décisions qui ouvrent une tranche, là où la stagnation se recalcule (règle de `teacher_v2`).
+- C'est plutôt un minimum : si un autre ordre fait gagner une case dans la même tranche, l'ordre nul passe pour utile.
+- Ça commence tôt. Avec le critère un peu plus large « pas de case gagnée », v5 en a déjà 136 sur 320 avant la décision 100.
+
+**3. Ce que ça change.**
+- **En jeu, presque rien à gagner.** Aucune de ces 873 décisions ne contient trois ordres, le maximum permis. L'ordre nul n'a donc pas pris la place d'un ordre utile. Le TRIAGE propose 216 parties de criblage puis 540 de confirmation pour `OFSI_MASKFIX` : je les mettrais tout en bas de la liste.
+- **Attention si on active le masque sur un élève déjà entraîné.** La probabilité qu'il mettait sur « neutre » se reporte sur les autres ordres (joueur, bateau, constructions, rien). Ce n'est pas un simple nettoyage, c'est un autre joueur. À n'activer qu'avec un élève entraîné avec le même masque.
+- **MontreDAgger (STR-226) vaut sans doute moins que prévu.** L'horloge qu'il voulait montrer à l'élève règle, en stagnation, surtout des ordres qui ne font rien. La partie « bateaux » de STR-226 n'est pas touchée.
+- **Température (STR-205).** Perdre une partie des « neutre » en baissant la température n'est pas grave en soi. Perdre les bateaux, si.
+
+**4. CoupBlancDAgger (méthode inventée, hypothèse).** Ne plus noter l'élève sur des ordres qui ne changent rien.
+1. Une étiquette « neutre » est dite à blanc quand l'ordre ne pouvait rien prendre.
+2. Sur ces décisions, « neutre » et « pas neutre » sont comptés comme deux bonnes réponses. La perte devient −log de la somme des deux probabilités. Le projet fait déjà ça pour les cases de départ équivalentes (`--spawn-group-loss`, STR-048).
+3. Pour la prochaine collecte, enregistrer `neutralFront` à chaque décision, sans changer le masque. Le calcul existe déjà dans l'adaptateur.
+
+Différence avec SatiétéDAgger (STR-172), qui écarte un ordre utile devenu inutile à force d'être répété : ici l'ordre n'a jamais pu agir, et on ne le remplace pas, on cesse de le noter.
+
+**Premier test, sans partie ni entraînement**, sur la validation d'it6 :
+- Garder les décisions où « neutre » est à la fois l'étiquette et l'ordre joué (`types` et `x_types`). Chercher les nuls avec la décision suivante du même épisode.
+- À vérifier d'abord : que le nombre de cases, tel qu'il est stocké, distingue bien un gain de quelques cases. Je ne l'ai pas contrôlé.
+- Calculer la part de la perte « type d'ordre » d'it6 qui tombe sur ces décisions.
+- **Abandon** si elle est sous 5 %, ou si moins de 10 % des « neutre » sont nuls : il n'y aurait rien à libérer.
+- Ensuite seulement, deux entraînements courts sur les mêmes lots. **Abandon** si les autres ordres (joueur, bateau, constructions) ne sont pas mieux imités sur la validation.
+
+**Parenté :** Zhang et al., « Scizor: A Self-Supervised Approach to Data Curation for Large-Scale Imitation Learning » (https://arxiv.org/abs/2505.22626) : ils retirent des démonstrations les passages sans progrès et les doublons, et annoncent +15,4 % en moyenne sur leurs bancs d'essai. Des bras de robot, pas un jeu. Ils préviennent que leur détecteur se trompe quand il est normal d'attendre. D'où le choix de ne rien retirer ici. Page lue en partie.
+
+**Ce qui plaide contre :**
+- Une perte plus propre ne veut pas dire un meilleur joueur. it6 a eu 8 fois plus de données sans progrès net.
+- Savoir quand le neutre est épuisé peut servir au réseau. En cessant de noter ces décisions, on retire peut-être un signal.
+- Le critère regarde les effets, pas la frontière. Un petit gain exactement compensé par une petite perte serait compté nul à tort.
+
+**Limites :** 6 graines choisies pour un diagnostic, NorthAmerica, it3 et v5 seulement. it5, it6 et `sam_pression` ne sont pas mesurés ; `sam_pression` part de la même règle. Rien après la décision 498. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
