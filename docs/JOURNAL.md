@@ -2450,3 +2450,10 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 ## 25/12, 10:03 UTC : S3 soumis après l'identité technique
 - `open5:0` rejoue it6 seul à l'identique : 4 parties sur 4 (20 et 100 bots). Fumée K1 et K100 : 4 parties sans erreur. `reports/s3/identite/`.
 - 72 tâches S3 soumises (priorité 55, cloud-principal). Une tâche de collecte commencée à 10:01 passe avant la première.
+
+## 26/12, 08:00 UTC : S3 terminé (72/72, aucun échec) — lecture APPARITION, et cause trouvée
+- Laisser v5 choisir seulement l'apparition redonne à it6 tout le gain de victoires de l'ouverture : 109 contre 79 sur 270 (+11,1 pts, Holm 0,0475). Stabilité 79 %. Survie : +3,7 pts seulement, non significatif. `reports/s3/verdict.json`.
+- Cause : v5 tire son apparition au hasard parmi les candidats de la plus grande terre. it6 a appris cette même règle (100 % de probabilité dessus, entropie normalisée 0,998), mais notre décodage `spawngreedy:` prend toujours le score maximal et le fait apparaître presque toujours dans la même zone.
+- Contradicteur neuf : recalcul identique, aucune objection bloquante, limites dans CHALLENGES.
+- Rien n'est démontré contre v5. Aucun progrès d'apprentissage revendiqué.
+- S4 gelé (`docs/PREREGISTRATION_S4.md`, bloc 89 M, 540 graines, 3 bras) : it6 tire lui-même son apparition. Aucun réentraînement.

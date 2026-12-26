@@ -153,3 +153,21 @@ proposé (classé) :
 2) Entraînement ciblé selon S3 : tête d'apparition ou données concentrées sur les 300 premières décisions.
 3) OPEN avec garde-fou tardif : seulement si C1 confirme.
 lancé : S3 après l'identité technique (voir JOURNAL).
+
+## 26/12 — reports/s3/verdict.json (S3, ablation de l'ouverture d'it6, bloc 88 M, 270 graines)
+verdict : **APPARITION** (criblage ; stabilité 79 %, donc pas FRAGILE). Victoires : K0 79, K1 109, K100 93, K300 107. K1 − K0 : +11,11 pts (78/48, Holm 0,0475). K300 − K0 : +10,37 (73/45, Holm 0,0504). Survie : 191, 201, 219, 219 ; K1 − K0 : +3,70 (Holm 0,755) ; K300 − K0 : +10,37 (Holm 0,028).
+contradicteur neuf sur les bruts : chiffres et lecture identiques (code écrit avant de lire le verdict), aucune objection bloquante.
+objections retenues :
+1. **v5 ne choisit pas mieux son lieu : il tire au hasard** parmi les candidats de la plus grande terre. C'est l'argmax d'it6 qui fait moins bien que le hasard (214 apparitions sur 270 dans une seule zone, contre 9 pour v5).
+2. E1 (it3, 300 paires) avait déjà testé ce correctif sans le confirmer (+3,7 pts de victoires, Holm 0,545 ; −7,2 pts sur Europe et Asia, descriptif).
+3. La survie ne suit pas la lecture : P/G = 0,36. Or le retard connu sur v5 est surtout la survie.
+4. P/G est imprécis (environ 0,4 à 2,1) et les tests tiennent à une paire.
+5. L'effet vient surtout des parties à 100 bots (+17,0 contre +5,2 à 20 bots ; interaction non démontrée).
+6. P est probablement surestimé : prévoir plutôt 4 à 9 pts.
+ce que le résultat NE dit PAS : « v5 choisit mieux son lieu » ; « l'ouverture ne compte pas » ; « K1 = K300 » ; un progrès neuronal ; quoi que ce soit contre v5 ou hors NorthAmerica Medium.
+symptômes : **mauvaise géographie par défaut de décodage** (hors ligne, 54 graines : la tête d'it6 met 100 % de sa probabilité sur les candidats de masse maximale, entropie normalisée 0,998 ; `spawngreedy:` la réduit à un choix figé) ; **survie** toujours en retard.
+proposé (classé) :
+1) **S4** : it6 qui tire son apparition selon ses propres probabilités, contre argmax et contre v5, 540 graines neuves. Critères dans `docs/PREREGISTRATION_S4.md`.
+2) Travail sur la survie après l'ouverture (collecte ciblée sur les morts tardives), quel que soit S4.
+3) Apprendre un vrai choix de lieu (mieux que le hasard) : seulement avec une perception des voisins ; l'essai sv5 n'avait rien donné.
+lancé : S4 après l'identité technique (voir JOURNAL).

@@ -273,3 +273,11 @@ OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, c
 | S2 : criblage OPEN6 (v5 ouvre, puis it6) contre v5 | victoires 108 contre 78 (+11,11 pts, p_holm = 0,036) ; survie 212 contre 237 (−9,26 pts, p_holm = 0,0088) | idem | **AMBIGU** : criblage, 30,9 % des décisions viennent de v5 |
 
 **« Battre v5 » reste NON DÉMONTRÉ.**
+
+## Mise à jour 2026-12-26 — S3 : ablation de l'ouverture d'it6
+
+| Exigence / affirmation | Résultat mesuré | Preuve | Statut |
+|---|---|---|---|
+| S3 : le gain d'ouverture vient du lieu d'apparition (270 paires, bloc 88 M) | victoires K1 109 contre K0 79 (+11,11 pts, p_holm = 0,0475) ; K300 107 ; lecture APPARITION, stabilité 79 % | `reports/s3/verdict.json`, bruts + SHA256SUMS | **CRIBLAGE** : oriente S4, aucune supériorité |
+| S3 : effet du lieu sur la survie | 201 contre 191 (p_holm = 0,755) | idem | **NON DÉMONTRÉ** |
+| it6 a appris la règle d'apparition de v5 | 54 graines hors ligne : 100 % de la probabilité sur les candidats de masse maximale, entropie normalisée médiane 0,998 | `ops/s4/apparition_hors_ligne.py`, `reports/s4/apparition_hors_ligne.json` | **MESURÉ** (hors ligne) |
