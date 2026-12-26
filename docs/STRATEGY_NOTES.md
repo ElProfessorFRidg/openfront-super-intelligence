@@ -7212,3 +7212,30 @@ Différence avec DART (piste 11 du tableau de bord) : pas de mauvais coup joué,
 **Priorité : basse.** À passer après les tests qui ne demandent aucune partie (STR-220, STR-274).
 
 **Limites :** aucun gain promis. Rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-277 — S4 : le disque du VPS est remonté au bord du refus (15,1 Go libres, marge de 15) ; si ça bloque plus de 29 minutes, une tâche S4 refusée reste « prête » pour toujours, sans alerte, et le MSI ne peut pas la reprendre ; reproduit, une commande suffit
+
+**Références :** compteur public du coordinateur (`/api/v1/public/live`), 26/12 entre 13:58 et 14:01 UTC ; plan/worker-manager-v2 `cfe8ef1a` (`distributed/deploy/COOLIFY.md`) ; feat/coord-autonome `8274ae38` (`distributed/coordinator/planner.py` : `_finish_failure`, `_bound`, `_fit`) ; main-vl3jm6 `d200dd37` (`ops/s4/s4_coord.py`, `tasks`). **Apparentées :** STR-234 (durée tolérée, mauvais classement du refus, correctif d'une ligne), STR-273 (vérification du MSI). **Ce qui est nouveau :** le cas de S4 est pire que celui de S2, parce que l'alerte ne s'allume pas. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**Mesure.** 15,1 Go libres sur toutes les lectures, pendant environ 3 minutes. La doc de déploiement donne une marge de 15 Go, et le refus du 24/12 à 14,76 Go va dans ce sens. S4 tourne et rien n'indique un refus pour l'instant : c'est un risque, pas un constat. Les fois précédentes, la place est revenue seule.
+
+**Ce qui change avec S4.** Les paquets 01 à 35 utilisent `allow` + `group` + `sticky`, là où S2 utilisait `workers`. J'ai rejoué le refus avec les vraies classes du coordinateur, base temporaire, deux machines fictives en ligne :
+
+| placement | après le refus épuisé | alerte `attention` | qui reprend la tâche |
+|---|---|---|---|
+| S2 (`workers`) | ready, cloud exclu | oui | personne |
+| **S4 (`allow` + `group`)** | ready, cloud exclu | **non** | **personne, même avec le MSI libre** |
+| S4, après `unexclude` | ready | non | le cloud, et le paquet se termine |
+
+Deux règles se croisent. Le cloud est exclu, car le refus est pris pour une panne de sa part. Le paquet est lié au cloud, donc le MSI n'y a pas droit. Et le test qui lève l'alerte (`stuck`) ne regarde que `workers`, jamais `allow` ni le lien du paquet.
+
+**À faire si S4 s'arrête avec des tâches prêtes :**
+1. Lire `excluded` et `reason` de ces tâches.
+2. Vérifier que la place est revenue, puis `ofsi_dist.py task-ctl <id> unexclude`. Même tâche, mêmes graines, même machine : pas d'amendement, le choix se fait sur un statut.
+3. Ne pas libérer le paquet pour le donner au MSI : ses trois bras seraient à rejouer.
+
+**À faire avant, si possible :** regarder sur le VPS ce qui prend la place (`docker system df`, sauvegardes). OFSI n'en occupait que 3,9 Go le 24/12.
+
+**Correctif, après S4 :** celui de STR-234 (classer `HTTP 507` en `network`), plus calculer `stuck` avec `allow` et la machine liée au paquet. Test : la deuxième ligne du tableau doit donner une alerte, ou une reprise automatique.
+
+**Limites :** pas d'accès au serveur. La marge réelle (`OFSI_MIN_FREE_DISK_GB`) n'est pas lue, le journal du 22/12 parlait de 8 Go. Le code testé est celui de la branche, la version déployée peut différer un peu.
