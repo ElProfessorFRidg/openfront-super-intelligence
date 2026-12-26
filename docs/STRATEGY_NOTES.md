@@ -7533,3 +7533,41 @@ C'est petit, mais gratuit à éviter : **décider maintenant que P sera joué qu
 **Parenté :** Bofill Roig et al., « On model-based time trend adjustments in platform trials with non-concurrent controls » (2021, https://arxiv.org/abs/2112.06574) : réutiliser un témoin joué plus tôt peut biaiser si les conditions ont changé entre-temps. Ici la condition à surveiller est la version du code et la machine, d'où les rejeux du point 5. Des essais cliniques, pas un jeu. Résumé lu seulement.
 
 **Priorité : haute pour la décision** (elle doit être datée avant le verdict S4, attendu vers le 27/12 en fin d'après-midi UTC), normale pour l'exécution. NorthAmerica Medium seulement. Aucun gain promis, rien à changer dans S4 ni dans C1.
+
+## 2026-12-26 — STR-285 — Il n'y a pas de bourreau attitré : même graine et même case de départ, ce n'est presque jamais la même nation qui tue l'agent (2 fois sur 41) ; « NémésisDAgger » (apprendre à se méfier d'une nation précise) est donc abandonné par son propre premier test, sans une partie jouée
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `reports/s1/bruts/`, `reports/s2/bruts/`, `reports/s3/bruts/`, `benchmarks/d2bis_{it5,v5}_n1080.json` ; champs `end`, `steps`, `spawn`, `fin_trace` (`inc_from`), `integrite.graine_moteur`. **Apparentées :** STR-255 (la survie d'un joueur ne dit rien de celle d'un autre), STR-256 (l'issue reste longtemps indécise), STR-274 (taille de l'attaquant), STR-282 et STR-283 (d'autres façons de voir plus d'attaques). **Ce qui est nouveau :** QUI tue. Les notes précédentes regardaient si l'agent meurt, quand, et face à quelle taille. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. L'idée testée (méthode inventée, hypothèse).** NorthAmerica a toujours 71 nations au départ. Si, sur une graine donnée, c'est souvent la même qui finit par tuer l'agent, on peut la repérer dans une première partie, puis collecter surtout des états contre elle. **Critère :** abandon si la même nation tue dans moins d'un quart des couples à même graine et même case.
+
+**2. Mesure.** On prend les graines où deux bras meurent tous les deux. Le tueur est l'attaquant qui totalise le plus de troupes entrantes sur les 14 dernières décisions. IC95 exact (Clopper-Pearson).
+
+| ce que les deux parties partagent | même tueur | IC95 |
+|---|---|---|
+| la graine, départs à 300 cases ou plus l'un de l'autre | 6 sur 154 | 1,4 à 8,3 % |
+| la graine et la case exacte, au plus 1 décision commune | 2 sur 41 | 0,6 à 16,5 % |
+| la graine, la case et 100 décisions de v5 (K100 / K300) | 0 sur 12 | 0 à 26,5 % |
+| la graine, la case et 300 décisions de v5 (v5 / OPEN) | 4 sur 16 | 7,3 à 52,4 % |
+
+- **Contrôle des identifiants.** Ils sont bien comparables d'un bras à l'autre : au moins un attaquant commun dans 32 couples sur 225 à même graine, 0 sur 1 099 à graines différentes.
+- **Repère.** Il reste 15 nations en vie au moment de la mort (médiane). Un tirage au hasard parmi elles donnerait environ 7 %. Les trois premières lignes n'en sont pas loin.
+- **Piège évité.** Sans filtre, v5 / OPEN donne 11 sur 23. Mais 7 de ces couples meurent avant la décision 300 : c'est alors la même partie, jouée deux fois par v5. Ils sont retirés.
+
+**3. Décision.** 2 sur 41, borne haute à 16,5 % : NémésisDAgger est abandonné. Même règle pour ses cousins : liste noire de nations, ou entrée « nation déjà vue dangereuse sur cette graine ».
+
+**4. Ce que ça apprend :**
+- La menace n'est pas écrite dans la graine ni dans la case. Elle se forme en cours de partie. Il faut apprendre à lire l'état (taille, frontière, attaque en route), pas un nom.
+- **Pour la collecte :** rejouer une graine déjà vue avec un autre joueur donne un autre tueur. Pas besoin d'interdire les graines répétées par peur de revoir la même menace. Ça ne dit rien des 100 premières décisions, qui, elles, se ressemblent.
+- **Pour les états de reprise (RewindDAgger, ForkDAgger) :** repartir avant la décision 100 ne garantit pas de retrouver l'attaquant qui a tué. Pour travailler CETTE attaque, il faut repartir plus tard. Le tableau suggère qu'à 300 le tueur est un peu plus souvent fixé (4 sur 16 contre 2 sur 53, Fisher p = 0,02, non corrigé), mais un des 4 couples meurt à la décision 323, donc presque dans la partie commune.
+
+**5. Suite pas chère, si une session code RewindDAgger :** noter le tueur de la partie d'origine et celui de chaque reprise, à 200, 100 et 50 décisions de la mort. Le point de reprise utile est le plus ancien où le même attaquant revient au moins une fois sur deux. Une ligne de plus dans la sortie, aucune partie de plus.
+
+**Ce qui plaide contre :**
+- Seulement les graines où les deux bras meurent, donc de petits nombres et un tri.
+- Une même partie peut servir dans plusieurs couples : 154 couples pour 131 graines dans la première ligne.
+- « Le plus de troupes sur 14 décisions » n'est pas toujours celui qui a fait le vrai dégât. 62 des 751 morts de S1, S2 et S3 n'ont aucun attaquant visible dans la trace.
+- L'identifiant ne donne pas le nom du pays. On ne sait donc pas si une nation précise tue plus souvent, toutes graines confondues : ce serait une autre question, qui demande d'enregistrer le nom.
+
+**Parenté :** Shen et How, « Safe adaptation in multiagent competition » (2022, https://arxiv.org/abs/2203.07562) : s'adapter à un adversaire précis peut rendre plus fragile face aux autres. Deux joueurs en simulation physique, pas un jeu de conquête. Article lu en partie, par résumé automatique.
+
+**Priorité : basse**, c'est surtout une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
