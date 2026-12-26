@@ -2461,3 +2461,10 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 ## 26/12, 08:19 UTC : S4 soumis après l'identité technique
 - E (apparition tirée) rejoué deux fois : identique, 4 parties sur 4. Apparition toujours sur la plus grande terre, et différente de l'argmax 4 fois sur 4. Aucune erreur. `reports/s4/identite/`.
 - 108 tâches S4 soumises (priorité 55, cloud-principal).
+
+## 26/12, 10:50 UTC : conteneur cloud remplacé, S4 en pause (4/108)
+- Le conteneur a d'abord redémarré vers 08:37 (worker et file relancés en une minute), puis il a été **remplacé** vers 10:50 : son disque est perdu.
+- Perdu : installation du worker cloud, script qui remplit la file, environnement Python, moteur, données d'entraînement locales non commitées.
+- Vérifié intact : code et rapports commités (eb63cd8) ; checkpoints it5 et it6 sur le coordinateur (SHA-256 relus) ; S4 : 4 tâches réussies, 104 en attente ; C1 : `c1_B_p59` toujours suspendue. Trois collectes it6 récentes testées : téléchargeables. Les plus anciennes n'ont pas été vérifiées.
+- Conséquence possible pour S4 : si le worker revient avec une autre identité, les trois bras du paquet p01 ne viendraient plus de la même machine. Il serait alors rejoué en entier, choix fait sur les statuts seulement et noté en amendement.
+- Aucune issue de S4 ni de C1 n'a été lue. Réinstallation du worker : accord d'Aubin demandé.
