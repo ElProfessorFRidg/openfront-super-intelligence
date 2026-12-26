@@ -2484,3 +2484,9 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Ce qui reste : avec une apparition correcte, it6 est au niveau de victoires de son professeur (à graines différentes), mais environ 10 points sous lui en survie. L'écart de comportement le plus net est celui des améliorations (0,6 à 0,9 contre 1,7 à 1,8). Rien ne prouve que ce soit la cause.
 - Les morts d'it6 arrivent surtout après l'ouverture : 72 sur 89 après la décision 300 (S2), 60 sur 69 pour K1 (S3).
 - Suite envisagée après S4 : si la correction d'apparition est confirmée, comparer it6 à son **professeur** sur les mêmes graines, puis cibler la collecte sur les états qui précèdent les morts tardives. À pré-enregistrer.
+
+## 26/12, 11:43 UTC : worker cloud réinstallé, S4 reprend
+- Accord d'Aubin reçu. Moteur db8bf7c4, Node 24, PyTorch 2.15.0 (`./ofsi.sh setup` avait installé 2.16.0 : version du verrou remise), agent 3.4. Même jeton d'ajout « cloud ». Nouvelle identité : `w_7f4dd1bc`.
+- Identité technique : E et R sur bg99990001-04 donnent exactement les résultats de l'ancien cloud (4 fichiers sur 4). `reports/s4/identite/cloud/`.
+- S4, amendement 1 : 104 tâches en attente annulées, 105 resoumises (`s4b_*`, paquets 01 à 35), chaque paquet lié à une seule machine. Aucune issue lue.
+- `ops/keepbusy` réécrit : il lit son état sur le coordinateur, donc plus rien à perdre avec le conteneur.

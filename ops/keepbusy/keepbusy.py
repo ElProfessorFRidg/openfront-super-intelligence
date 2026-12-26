@@ -1,31 +1,24 @@
 #!/usr/bin/env python3
-"""File jamais vide (consigne d'Aubin, 17/12) : sans IA. S'il reste < MIN_READY tâches en attente sur le coordinateur, soumet les collectes DAgger
-it5 suivantes (recette d'it4 : sam_pression complet, élève it4, NorthAmerica 20/100 bots, horizon 2500 + overtime), graine suivante, après contrôle par le
-filtre d'arguments du worker. Plafond : 300 000 décisions au total. Aucune issue lue. État : state.json ; journal : keepbusy.log."""
-import json, os, pathlib, subprocess, sys, time
-sys.path.insert(0, "/home/user/ofsi-worker/release"); from distributed.worker.runners import _safe
-D = pathlib.Path(__file__).parent; C = "https://ofsi.57.128.183.60.sslip.io"; TOK = (pathlib.Path("/root/.ofsi_admin_token").read_text().strip() if pathlib.Path("/root/.ofsi_admin_token").is_file() else os.environ.get("OPEN_SI_ADMIN_TOKEN", ""))
-VERSION = "0fabd38ff740"; MIN_READY = 2; PER_TASK = 10000; CAP = 300000; WORKERS = ["w_40f01106", "w_b820a1a1"]
+"""File jamais vide (consigne d'Aubin, 17/12), sans IA. S'il reste < MIN_READY taches en attente, soumet les collectes DAgger it6 suivantes en recopiant la derniere tache reussie
+du coordinateur (seules la graine et les sorties changent). Etat = le coordinateur lui-meme : rien a sauver localement (conteneur perdu le 26/12). Aucune issue lue. Journal : keepbusy.log."""
+import json, os, pathlib, subprocess, sys, time, urllib.request
+REL = "/home/user/ofsi-worker/release"; sys.path.insert(0, REL); from distributed.worker.runners import _safe
+D = pathlib.Path("/home/user/ofsi-worker/keepbusy"); D.mkdir(exist_ok=True); C = "https://ofsi.57.128.183.60.sslip.io"; MIN_READY, MAX_SEED, EXP = 3, 1100, "dagger_it6"
+T = pathlib.Path("/root/.ofsi_admin_token"); TOK = T.read_text().strip() if T.is_file() else os.environ["OPEN_SI_ADMIN_TOKEN"]
 def log(m): open(D / "keepbusy.log", "a").write(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + m + "\n")
-def api(path): return json.loads(subprocess.run(["curl", "-s", "-f", "-m", "60", "-H", f"Authorization: Bearer {TOK}", C + path], capture_output=True, text=True, check=True).stdout)
-st_p = D / "state.json"; st = json.loads(st_p.read_text()) if st_p.exists() else {"next_seed": 722, "submitted": 60000}
-if st["submitted"] >= CAP: log(f"plafond atteint ({st['submitted']} décisions) : rien soumis — à relancer avec une nouvelle recette"); sys.exit(0)
-tasks = api("/api/v1/tasks"); ready = sum(t["status"] == "ready" for t in tasks); running = sum(t["status"] in ("running", "leased") for t in tasks)
-if ready >= MIN_READY: log(f"file ok (ready {ready}, en cours {running})"); sys.exit(0)
-ref = json.loads(pathlib.Path("/home/user/ofsi-worker/d1/spec_dagger_it5_r2.json").read_text())["tasks"][0]
-new = []
-for _ in range(MIN_READY - ready + 1):
-    if st["submitted"] + PER_TASK > CAP: break
-    s = st["next_seed"]; t = json.loads(json.dumps(ref)); out = f"data/dagger_e2na_it5_s{s}"
-    a = t["params"]["args"]; a[a.index("--seed") + 1] = str(s); a[a.index("--out") + 1] = out
-    t["params"]["outputs"] = [f"{out}/meta_{s}.json"] + [f"{out}/shard_{s}_{i:04d}.npz" for i in range(8)]
-    t["id"] = f"dagger_it5_s{s}"; t["version"] = VERSION; t["placement"] = {"workers": WORKERS}
-    for x in a + t["params"]["outputs"] + [t["params"]["script"]]: _safe(x)          # refus = exception : rien n'est soumis
-    new.append(t); st["next_seed"] += 1; st["submitted"] += PER_TASK
-if not new: log("rien à soumettre"); sys.exit(0)
-spec = {"experiment": {"id": "dagger_it5", "title": "DAgger it5 : démonstrations sam_pression, élève it4", "priority": 30}, "tasks": new}
-f = D / "spec_next.json"; f.write_text(json.dumps(spec))
-env = dict(os.environ, OFSI_COORD_URL=C, OFSI_COORD_TOKEN=TOK)
-r = subprocess.run([sys.executable, "/home/user/ofsi-worker/release/distributed/cli/ofsi_dist.py", "submit", str(f)], env=env, capture_output=True, text=True)
-if r.returncode == 0: st_p.write_text(json.dumps(st)); log(f"soumis {[t['id'] for t in new]} (total {st['submitted']} décisions ; ready avant {ready})")
-else: log("ECHEC soumission : " + (r.stderr or r.stdout)[-300:])
+def api(p): return json.loads(urllib.request.urlopen(urllib.request.Request(C + p, headers={"Authorization": "Bearer " + TOK}), timeout=120).read())
+tasks = api("/api/v1/tasks"); ready = sum(t["status"] == "ready" for t in tasks)
+if ready >= MIN_READY: log(f"file ok (en attente {ready})"); sys.exit(0)
+num = lambda t: int(t["id"].rsplit("_s", 1)[1]); mine = [t for t in tasks if t["id"].startswith(EXP + "_s")]; ok = [t for t in mine if t["status"] == "succeeded"]
+if not ok: log("aucune collecte de reference : rien soumis"); sys.exit(1)
+s0, ref = max(map(num, mine)), api("/api/v1/tasks/" + max(ok, key=num)["id"]); old, new = str(num(ref)), []
+for s in range(s0 + 1, min(s0 + MIN_READY - ready + 1, MAX_SEED) + 1):
+    t = {k: json.loads(json.dumps(ref[k])) for k in ("kind", "version", "env", "inputs", "device_mode", "params", "req", "est_cost", "unit", "priority", "value")}; a = t["params"]["args"]
+    a[a.index("--seed") + 1] = str(s); a[a.index("--out") + 1] = f"data/dagger_e2na_it6_s{s}"; t["params"]["outputs"] = [x.replace("_s" + old, f"_s{s}").replace(f"_{old}", f"_{s}") for x in t["params"]["outputs"]]; t["id"] = f"{EXP}_s{s}"
+    for x in a + t["params"]["outputs"] + [t["params"]["script"]]: _safe(x)
+    new.append(t)
+if not new: log("plafond de graines atteint : rien soumis"); sys.exit(0)
+if "--dry" in sys.argv: print(json.dumps(new[0]["params"])); sys.exit(0)
+f = D / "spec_next.json"; f.write_text(json.dumps({"experiment": {"id": EXP, "title": "DAgger it6 : demonstrations sam_pression, eleve it5", "priority": 30}, "tasks": new}))
+r = subprocess.run([sys.executable, REL + "/distributed/cli/ofsi_dist.py", "submit", str(f)], env=dict(os.environ, OFSI_COORD_URL=C, OFSI_COORD_TOKEN=TOK), capture_output=True, text=True)
+log(("soumis " + str([t["id"] for t in new])) if r.returncode == 0 else "ECHEC soumission : " + (r.stderr or r.stdout)[-300:])
