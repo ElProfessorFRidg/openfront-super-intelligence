@@ -7241,3 +7241,56 @@ Deux règles se croisent. Le cloud est exclu, car le refus est pris pour une pan
 **Limites :** pas d'accès au serveur. La marge réelle (`OFSI_MIN_FREE_DISK_GB`) n'est pas lue, le journal du 22/12 parlait de 8 Go. Le code testé est celui de la branche, la version déployée peut différer un peu.
 
 **Suite de STR-277 (14:02 UTC) :** la place est revenue seule, 24,6 Go libres à la lecture suivante, 0 tâche en échec. Plus rien à faire dans l’urgence. Le défaut du coordinateur reste, à corriger après S4.
+
+## 2026-12-26 — STR-278 — Méthode inventée « EtSiDAgger » : nos professeurs sont des règles, donc on peut changer un seul chiffre de la situation et leur redemander l'ordre, sans jouer ; déjà vérifié : inutile sur le seuil du poste de défense, que les élèves ont bien appris
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `ofsi/rl2/teacher_v2.py` (`act`), `ofsi/rl2/teacher_v5.py`, `ofsi/rl2/teacher_e2.py` (`_pression`), `ofsi/rl2/collect_v2.py` (boucle de collecte), `ofsi/rl2/space.py` (`build_obs`), `ofsi/rl2/env2.py` ; bruts D2, D2bis, E5 `pression`, E6 `complet`, S2 (B, IT6), S3 (K0, K1), champ `fin_trace`. **Apparentées :** STR-271 (LisièreDAgger), STR-240 (RéflexeDAgger), STR-171 (HasardDAgger). **Ce qui est nouveau :** fabriquer des situations voisines et les faire étiqueter. Les notes précédentes pèsent, trient ou corrigent des décisions déjà vécues. **Aucune issue de C1 ni de S4 lue, aucune partie jouée.**
+
+**1. L'idée.** Pendant la collecte, le professeur reçoit l'état complet (`st`, `costs`, `cands`) et rend ses ordres par calcul, sans appeler le moteur. On peut donc copier cet état, changer un chiffre, et lui redemander. On obtient deux situations presque identiques, avec deux ordres différents. C'est ce qui montre à l'élève quel chiffre compte.
+
+**2. EtSiDAgger (méthode inventée, hypothèse) :**
+1. Sur une décision sur 20, tirer une règle à seuil du professeur.
+2. Changer le chiffre concerné pour passer juste de l'autre côté du seuil. Exemple : les troupes du voisin le plus faible, de 0,60 à 0,72 fois les miennes. v2 n'attaque que si j'ai plus de 1,5 fois ses troupes.
+3. Refaire l'observation avec `build_obs` et redemander l'ordre à une copie du professeur.
+4. Garder la paire seulement si l'ordre change. Poids total plafonné, par exemple à 5 % des données.
+
+Différence avec LisièreDAgger : là-bas on attend que la partie passe près du seuil. Ici on y va exprès.
+
+**3. Premier contrôle, fait sur les bruts publiés.** Règle : poste de défense si les troupes entrantes dépassent la moitié des miennes. Quatorze dernières décisions des parties perdues par mort, or d'au moins 250 000 (le poste est toujours payable), au moins 50 cases. Part des décisions avec un ordre de poste :
+
+| entrantes / miennes | v5 (D2 + D2bis) | professeur (E5 + E6) | it4 | it5 | it6 (S2 + S3 K0) | it6, case de v5 (K1) |
+|---|---|---|---|---|---|---|
+| 0 | 0 / 309 | 0 / 319 | 0 / 529 | 0 / 421 | 0 / 203 | 0 / 70 |
+| plus de 0, moins de 0,5 | 0 / 29 | 0 / 25 | 0 / 24 | 1 / 26 | 0 / 17 | 0 / 9 |
+| 0,5 à 1 | 14 / 14 | 5 / 7 | 25 / 31 | 7 / 14 | 5 / 8 | 1 / 1 |
+| 1 et plus | 292 / 310 | 239 / 250 | 364 / 462 | 267 / 360 | 116 / 148 | 51 / 55 |
+
+- Sous le seuil, 1 poste sur 76 décisions menacées pour les quatre groupes d'élèves : la ligne est apprise. **EtSiDAgger est donc abandonné sur cette règle**, comme LisièreDAgger l'était sur la réserve de 30 %.
+- Au-dessus, les élèves oublient encore le poste environ une fois sur quatre ou cinq. Ça prolonge STR-240 à it6 : 116 / 148 avec sa case habituelle. K1 est à 51 / 55, sur trop peu de décisions pour conclure.
+- Les situations proches du seuil sont rares : la vague passe d'habitude de rien à plus que mes troupes.
+
+**4. Où ça peut encore servir.** Les règles qui comparent deux joueurs : attaquer seulement si j'ai plus de 1,5 fois ses troupes, et envoyer au moins 1,22 fois ses troupes après réserve. STR-271 les laissait ouvertes, parce que `fin_trace` ne garde pas les voisins attaquables. C'est aussi là que l'élève doit croiser deux chiffres au lieu d'en lire un.
+
+**5. Premier test, sans entraînement.** 20 parties courtes d'it6 avec `sam_pression` en étiqueteur, après S4. Pour chaque décision où un voisin est attaquable, créer les deux versions, juste sous et juste au-dessus de 1,5. Mesure : quand le professeur passe de « pas d'attaque » à « attaque », de combien monte la probabilité d'attaque de l'élève ?
+- **Abandon** si l'élève fait au moins 80 % du saut du professeur, en moyenne par partie : il lit déjà la règle.
+- **Continuer** s'il en fait moins de la moitié. Entre les deux : ne rien lancer, garder la mesure.
+
+Seuils proposés, à figer avant.
+
+**6. Pièges à coder proprement :**
+- Le professeur a une mémoire (`hist`, `i`, `last_boat`, `asked`, `pending`, tirage au sort). Il faut l'interroger sur une copie complète, sinon la collecte change.
+- Les troupes d'un voisin apparaissent aussi dans les candidats bateau (`ownerTroops`). Changer un seul des deux donne un état impossible.
+- Changer mon or ou mes troupes change aussi les ordres légaux : toujours repasser par `build_obs`, jamais retoucher l'observation déjà codée.
+- Test attendu : collecte avec et sans EtSi, mêmes graines, parties et étiquettes normales identiques.
+
+**Ce qui plaide contre :**
+- Les deux règles déjà vérifiées sont bien apprises. La troisième peut l'être aussi.
+- Mieux copier une règle ne fait pas dépasser le professeur. Ça ne vise que le retard sur lui (STR-272, STR-274).
+- Une situation retouchée peut ne jamais arriver en vrai.
+- Le tableau ne couvre que la fin des parties perdues. Les décisions d'une même partie se suivent, elles ne sont pas indépendantes. La trace ne dit pas si une case de poste était disponible.
+
+**Horizon.** 0 partie coupée dans les parties utilisées, la plus longue dure 1 697 décisions sur 2 500.
+
+**Parenté :** de Haan, Jayaraman et Levine, « Causal Confusion in Imitation Learning » (https://arxiv.org/abs/1905.11979) : un imitateur peut s'appuyer sur le mauvais indice, et plus d'information peut le rendre moins bon. Eux masquent des entrées et interrogent l'expert sur des états vraiment visités ; ici on retouche l'état. Leurs essais : MountainCar, Hopper, Atari. Leur version avec questions à l'expert n'a pas marché sur Atari. Lu par résumé automatique, antériorités non cherchées à fond.
+
+**Priorité : basse à moyenne.** Après S4. NorthAmerica Medium seulement. Aucun gain promis, rien à changer dans C1 ni dans S4.
