@@ -6695,3 +6695,67 @@ Différence avec DélaiDAgger (STR-167), qui avance l'ordre dans le temps : ici 
 - `defend` 0,3, donc plus de postes, avait fait moins bien (STR-167).
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots. « Non obtenu » passe par un registre indirect : un poste bâti puis perdu dans la même décision peut y tomber si l'or gagné masque la dépense. Moteur non relu. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-266 — La « deuxième cause de refus » de STR-265 est trouvée, et elle est chez nous : la liste des cases à bâtir est gardée 4 décisions, donc v5 et l'élève recommandent un poste sur une case déjà servie ; 63 demandes de poste sur 228 sont dans ce cas ; ContrefortDAgger passe en second ; méthode inventée « ListeFraîcheDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `ofsi/rl2/env2.py` (l. 8, `TTL = {"tiles": 4, ...}` ; l. 72-87, `_fresh` et `_cands`), `adapter/state2.mts` (`buildCandsAll`), `ofsi/rl2/teacher_v2.py` (l. 91-97), `docs/MECHANICS_MATRIX.md` (l. 48, rayon 15) ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5) ; `benchmarks/d2bis_{v5,it5}_n1080.json` (`fin_trace`). **Apparentées :** STR-265 (corrigée ici), STR-214 (même soupçon pour les bateaux, liste gardée 8 décisions, non prouvé), STR-020 et STR-057, `docs/AUDIT_R&D_STR075_076.md` (l. 99, « candidats périmés », vu pour les bateaux). **Ce qui est nouveau :** la preuve et la mesure pour les constructions. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. Ce que fait le code.** `_cands` demande au moteur les cases où bâtir, puis garde la réponse 4 décisions tant que les types abordables ne changent pas. Construire ne vide pas ce cache. Le moteur, lui, refuse une structure à moins de 15 cases d'une autre. Donc après un poste posé, sa case et ses voisines restent proposées jusqu'à 3 décisions de plus, alors qu'elles ne sont plus bonnes. v5 tire au hasard parmi les cases de frontière de cette liste : il retombe souvent sur la même.
+
+**2. La preuve.** J'ai reconstruit l'âge de la liste dans les 24 rejeux (clé = types de construction disponibles, durée 4). Pour deux demandes de poste à 3 décisions d'écart ou moins :
+
+| | même case | autre case |
+|---|---|---|
+| même liste gardée | 87 | 94 |
+| liste refaite entre les deux | **0** | 202 |
+
+La même case ne revient jamais quand la liste a été refaite. Et les séries sur une même case ne dépassent jamais 4 demandes, la durée du cache. STR-265 écrivait « la case était donc encore proposée comme légale après le premier ordre » : elle était proposée, mais personne n'avait revérifié.
+
+**3. Combien.** Sur les 228 demandes de poste de ces rejeux (décisions 0 à 498) :
+
+| | v5 | it3 |
+|---|---|---|
+| première demande sur sa liste | 63 | 53 |
+| case déjà demandée sur la même liste | **39 / 132** | **24 / 96** |
+| à moins de 15 cases d'une demande de la même liste | 2 | 6 |
+| 15 cases ou plus | 28 | 13 |
+
+Les deux lignes du milieu font 71 demandes sur 228 (31 %). Sauf si le premier poste a disparu entre-temps, au plus une demande de chaque groupe peut réussir. L'ordre de grandeur colle avec les 21 à 25 % de « non obtenus » de STR-265, mais ce ne sont pas les mêmes parties : je ne dis pas que ça explique tout.
+
+**4. Ce que l'or raconte.** Dans les 14 dernières décisions des morts de D2bis, demandes de poste sans autre achat, part où l'or ne baisse pas (IC95 groupés par partie) :
+
+| | v5 | it5 |
+|---|---|---|
+| aucun poste demandé dans les 3 décisions d'avant | 19 / 81, 23 % [15 ; 33] | 45 / 174, 26 % [20 ; 33] |
+| un poste demandé, et l'or avait baissé | 51 / 85, 60 % [49 ; 70] | 91 / 135, 67 % [60 ; 76] |
+| un poste demandé, et l'or n'avait pas baissé | 33 / 48, 69 % [51 ; 83] | 71 / 107, 66 % [56 ; 75] |
+
+Une demande qui suit une autre échoue donc bien plus souvent. Attention : redemander arrive aussi quand l'attaque est plus dure, donc l'écart n'est pas dû au cache seul.
+
+**5. Ce que ça corrige dans STR-265.**
+- Les taux « non obtenu » restent exacts. Mais une bonne partie, ce sont des doublons, pas des postes perdus au front. Ils ne coûtent pas d'or : ils coûtent une place d'ordre, et une décision de défense.
+- « Un poste sur trois n'est plus là 12 décisions plus tard » n'est pas touché : cette ligne ne compte que les postes obtenus.
+- Les ≈ 25 % d'échecs des demandes isolées restent sans cause prouvée. Une case de frontière perdue pendant que la liste vieillit est possible.
+- **Ordre conseillé :** régler la liste d'abord, puis seulement juger ContrefortDAgger. Sinon on lui attribuerait un gain qui vient du cache.
+
+**6. Est-ce que ça fausse des résultats publiés ?** Non, à ma connaissance. v5 et les élèves passent par le même code, dans tous les bras. Les verdicts comparent des joueurs avec le même défaut. C'est pour ça que je n'ouvre pas de PR : changer ce cache change v5 lui-même, donc toutes les références. À décider après les verdicts C1 et S3, pas pendant.
+
+**7. ListeFraîcheDAgger (méthode inventée, hypothèse).**
+1. *Environnement, en option, éteint par défaut :* vider `tiles_all|...` dès qu'un ordre de construction est parti. Entre deux constructions, le cache reste, donc le surcoût devrait être faible (à mesurer).
+2. *Étiquettes :* dans les données déjà collectées, une demande de construction sur une case déjà demandée dans la même liste ne compte plus dans la perte, ni pour le type ni pour la case. On n'apprend plus à l'élève à répéter un ordre mort.
+3. *Collecte suivante :* les deux ensemble, avec v5 dans le même environnement.
+
+Différence avec STR-264, qui cesse de noter les attaques « neutre » sans effet : ici on sait d'avance que l'ordre est mort, sans regarder la suite de la partie.
+
+**Premiers tests, du moins cher au plus cher :**
+1. *Sans partie :* compter ces doublons dans les étiquettes d'it6, par type de construction. **Abandon** du point 2 s'ils font moins de 5 % des étiquettes de poste.
+2. *6 graines déjà publiées, v5 avec et sans l'option :* contrôle d'abord, option éteinte = partie identique. Puis option allumée : les doublons doivent tomber à presque 0. **Abandon** si les postes « non obtenus » ne baissent pas d'au moins 5 points, ou si le temps par décision monte de plus de 5 %.
+3. Ensuite seulement, v5 avec contre v5 sans, graines neuves, règle de survie écrite d'avance.
+
+**Parenté :** Liotet et al., « Delayed Reinforcement Learning by Imitation » (ICML 2022, https://proceedings.mlr.press/v162/liotet22a.html) : apprendre par imitation, avec un DAgger adapté, quand l'observation arrive en retard. Robots simulés, contrôle classique et trading, pas un jeu de stratégie. Résumé lu, pas l'article. Chez nous le retard est fabriqué par un cache, donc mieux vaut l'enlever que l'apprendre.
+
+**Ce qui plaide contre :**
+- Un poste de plus ne sauve peut-être personne face à une attaque très supérieure (STR-166). L'effet défensif d'un poste n'a jamais été mesuré ici.
+- Sans doublons, v5 posera plus de postes, donc dépensera plus d'or sous attaque. Ça peut aussi lui coûter des villes.
+
+**Limites :** âge de la liste reconstruit depuis les types disponibles, pas lu dans le moteur. 24 rejeux, 6 graines choisies pour un diagnostic, NorthAmerica Medium, it3 et v5, rien après la décision 498. Pour it5, seulement l'or des fins de partie perdues. Règle des 15 cases lue dans la matrice du projet, pas dans le moteur. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
