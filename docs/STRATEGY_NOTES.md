@@ -6559,3 +6559,45 @@ Différences : DART bruite le professeur pour visiter d'autres états, ici on me
 - L'écart-type vient de deux joueurs différents, après coup, sur les parties encore en vie. Un placebo peut être plus ou moins bruité.
 
 **Limites :** NorthAmerica Medium, 20 et 100 bots. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-263 — Vérifié à état égal : partis du même état que v5 à la décision 300, it5 et it6 tiennent au moins autant de terres 200 décisions plus tard (rapport 1,09, 531 fourches) ; ce n'était donc pas un effet de tri ; leurs morts en trop viennent plus tard, surtout après 500 ; prévision sur les terres de K100, écrite avant l'ouverture de S3
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/s1/bruts/` (B, OPEN) et `reports/s2/bruts/` (B, OPEN6), verdicts publiés, champs `tuiles_hist`, `end`, `steps`, `integrite.spec_id` ; `docs/PREREGISTRATION_S3.md`. **Apparentées :** STR-261 (même vitesse à taille égale, avec la réserve « on compare des survivants »), STR-193 (fourche exacte de S1), STR-204, STR-262 (indices des relevés). **Ce qui est nouveau :** la réserve de STR-261 est levée pour les 200 premières décisions, sur deux blocs, et une prévision de terres pour K100. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. La mesure.** Dans OPEN et OPEN6, v5 joue 300 décisions, puis l'élève prend la main. Le bras v5 continue seul. Les 12 premiers relevés sont identiques sur 270 graines sur 270 dans chaque bloc. On garde les 532 parties encore en cours à 300. Un mort compte 0 case, une partie finie autrement est écartée (1 seule à 500). IC95 groupés par graine de v5, 15 groupes par bloc.
+
+| terres moyennes, élève / v5 | it5 (S1) | it6 (S2) | ensemble |
+|---|---|---|---|
+| 100 décisions après | 0,97 [0,95 ; 0,98] | 1,02 [0,97 ; 1,06] | 0,99 [0,97 ; 1,01] |
+| 200 décisions après | 1,06 [0,98 ; 1,14] | 1,12 [1,05 ; 1,20] | 1,09 [1,04 ; 1,15] |
+
+En médiane à 200, les rapports sont de 1,01 et 1,05, intervalles contenant 1. Une partie du gain moyen vient donc de quelques gros empires.
+
+**2. Où sont les morts en trop.** Mêmes 532 fourches :
+
+| décisions | morts élève / v5 | écart en points [IC95] |
+|---|---|---|
+| 300 à 500 | 16 / 10 | +1,1 [−0,4 ; 2,8] |
+| 500 à 800 | 41 / 25 | +3,0 [−0,2 ; 6,0] |
+| après 800 | 47 / 23 | +4,5 [1,5 ; 7,7] |
+
+Les chutes de 30 % ou plus sont plus fréquentes entre 600 et 700 dans les deux blocs (39 parties contre 23, puis 41 contre 23). Sur tout l'intervalle 300 à 800, l'écart n'est pas démontré (235 parties contre 216, +3,6 pts [−1,3 ; 8,3]). La fenêtre 600 à 700 a été repérée après coup : une piste, pas un résultat.
+
+**3. Ce que ça change.**
+- Un élève qui prend la main dans un bon état ne perd pas de terrain tout de suite. Ça appuie STR-261 : ne pas payer d'étiquettes pour « apprendre à grandir » en milieu de partie.
+- Un test court, arrêté 75 à 200 décisions après une fourche, ne verra pas l'essentiel du retard de survie. Ça vaut pour FauxPasDAgger (STR-262, arrêt à 375) : il peut mesurer le prix d'une expansion ratée, pas celui d'une défense ratée. Pour la défense, il faut aller au bout de la partie.
+
+**4. Prévision pour S3, écrite avant l'ouverture, sans toucher au plan gelé.** K100 et K300 partagent le même état à la décision 100. Ils ne diffèrent que par le joueur des décisions 101 à 300.
+- Terres moyennes à la décision 300 (`tuiles_hist[11]`, 0 si mort) : **K100 / K300 entre 0,88 et 1,15**.
+- **Faux** sous 0,80 : it6 perdrait alors du terrain entre 100 et 300, et l'étiquetage des 300 premières décisions aurait un sens.
+- **Si c'est juste :** même avec une classe JEU_OUVERTURE, resserrer d'abord la collecte sur les 100 premières décisions au lieu de 300.
+- À faire avant : `tuiles_hist[:4]` identique entre K100 et K300 sur les 270 graines.
+
+**Parenté :** Foster, Block et Misra, « Is Behavior Cloning All You Need? Understanding Horizon in Imitation Learning » (https://arxiv.org/abs/2407.15007) : sous des hypothèses précises (perte logarithmique, professeur représentable par l'élève, gains totaux bornés), l'imitation simple ne se dégrade pas forcément avec la durée. Page de résumé lue, pas l'article. Ici ces hypothèses ne sont pas vérifiées, et les morts tardives restent bien là.
+
+**Ce qui plaide contre :**
+- La prise de main à 300 n'est pas la prise de main à 100 : les empires y sont trois fois plus petits et l'incertitude plus large (sous 50 000 cases à 300 : 1,08 [0,86 ; 1,34] pour it5, 1,02 [0,76 ; 1,41] pour it6).
+- Autant de terres ne veut pas dire un empire aussi solide : troupes, or, villes et alliances ne sont pas dans cette mesure.
+- it6 n'imite pas v5 mais surtout `sam_pression` (STR-197). « Aussi bien que v5 » n'est pas « aussi bien que son professeur ».
+
+**Limites :** NorthAmerica Medium, 20 et 100 bots, horizon 2 500, aucune partie coupée. Exploratoire, plusieurs fenêtres regardées. Aucun gain promis. Rien à changer dans C1 ni dans S3.
