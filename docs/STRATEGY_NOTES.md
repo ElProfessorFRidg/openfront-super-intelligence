@@ -7021,3 +7021,66 @@ Différences : AiguillageDAgger (STR-196) cherche une règle linéaire sur 8 mes
 **Parenté :** Ross et Bagnell, « Reinforcement and Imitation Learning via Interactive No-Regret Learning » (AggreVaTe, https://arxiv.org/abs/1406.5979) : DAgger compte toutes les erreurs pareil, eux les pèsent par leur coût futur. Ici on pèse par la distance au seuil, ce qui ne demande aucune partie en plus mais ne dit pas ce que l'erreur coûte. Pas un jeu de conquête. Lu par résumé automatique.
 
 **Limites :** NorthAmerica Medium. Descriptif. Aucun gain promis. Rien à changer dans C1 ni dans S4.
+
+## 2026-12-26 — STR-272 — Le retard de survie d'it6 sur son PROFESSEUR n'est pas une affaire de terres : avec la case de v5, it6 a plus de terres que `sam_pression` à la décision 300 et meurt quand même plus à taille égale (+9,6 pts [5,5 ; 14,3]) ; les améliorations et les « morts tardives » du journal ne sont pas de bonnes pistes ; méthode inventée « ChasséCroiséDAgger »
+
+**Références :** main-vl3jm6 `092cb9bf6f4973b3ce0a4efb8eb6023570d67cb8` : `docs/JOURNAL.md` (entrée « survie d'it6 »), `reports/s2/bruts/`, `reports/s3/bruts/`, `reports/e5/pression.json`, `reports/e6/complet.json`, champs `tuiles_hist`, `steps`, `survit`, `end`, `ledger`, `integrite.spec_id` ; `ofsi/rl2/teacher_v2.py` l. 102-104, `ofsi/rl2/hybrid_agent.py`. **Apparentées :** STR-252 (cadences), STR-261 et STR-263 (chutes, fourches contre v5), STR-269 (K1 contre K100), STR-228. **Ce qui est nouveau :** la comparaison de survie avec le professeur à taille égale, et le contrôle des deux indices du journal. **Aucune issue de C1 ni de S4 lue, aucune partie jouée.**
+
+**1. Le tableau du journal est juste.** Victoires, survies et cadences recalculées sur les bruts : mêmes valeurs. Ce sont les deux indices qu'il en tire qui ne tiennent pas.
+
+**2. « Les morts d'it6 arrivent surtout après l'ouverture » : celles du professeur aussi.** Morts après la décision 300 : it6 72 / 89 (S2) et 60 / 69 (K1), professeur 155 / 169 (E5) et 136 / 155 (E6), v5 28 / 33 (S2). C'est la forme normale d'une partie, pas la signature d'it6.
+
+**3. Les améliorations : un thermomètre, pas une cause probable.**
+- Dans le code, `UPGRADE` est l'ordre des restes : seulement s'il n'y a rien d'autre à bâtir et plus de 400 000 d'or.
+- Entre deux bras d'it6 sur les mêmes 270 graines, celui qui améliore le moins ne survit pas moins : K1 0,64 pour 100 décisions et 201 survies, K0 1,05 et 191 survies. Aucun des deux écarts n'est démontré (améliorations −0,41 [−0,83 ; 0,08], survie 57 / 47).
+- Le professeur en fait moins dans ses parties gagnées (1,02) que sur l'ensemble (1,79).
+
+Ne pas construire de collecte autour des améliorations.
+
+**4. Ce qui tient.** Professeur = E5 `pression` + E6 `complet`, 2 160 parties. Terres moyennes à la décision 300, mort comptée 0 : it6 K1 **109 087**, professeur **95 624**. Survie finale : 74,4 % contre 85,0 %. À palier de terres égal à 300 (8 paliers du professeur, parties encore en cours) :
+
+| it6 contre professeur | morts en plus, IC95 |
+|---|---|
+| K1, case de v5 (S3) | **+9,6 pts [5,5 ; 14,3]** |
+| K0, argmax (S3) | +6,7 pts [1,7 ; 11,2] |
+| argmax (S2) | +10,2 pts [6,9 ; 13,4] |
+
+IC groupés par graine de v5 côté it6 (15 groupes). Avec 16 paliers, avec les bots ou le côté nord / sud en plus, K1 reste entre +8,3 et +10,3, et aucun intervalle ne touche 0. Un exemple brut, entre 100 000 et 200 000 cases à 300 : 18 morts sur 118 pour K1, 66 sur 853 pour le professeur.
+
+**Ce que ça dit pour S4 :** si le tirage est confirmé, attendre des victoires, pas la fin du retard de survie. Ce retard ne se voit pas dans les terres.
+
+**5. La question qui reste.** À la décision 300, l'empire d'it6 est-il déjà plus fragile à terres égales (troupes, or, alliances, forme), ou joue-t-il moins bien la suite ? Les bruts ne peuvent pas répondre. Et la réponse décide de ce qu'on étiquette pour it7.
+
+**6. ChasséCroiséDAgger (méthode inventée, hypothèse).** On échange les joueurs au milieu, dans les deux sens. Même case tirée comme v5, mêmes graines :
+
+| bras | décisions 2 à 300 | après 300 |
+|---|---|---|
+| EE | it6 | it6 |
+| EP | it6 | professeur |
+| PE | professeur | it6 |
+| PP | professeur | professeur |
+
+- *Effet de la suite* = morts (EE − EP) et (PE − PP). S'il domine : collecter après 300, it6 aux commandes, étiquettes du professeur.
+- *Effet du début* = morts (EE − PE) et (EP − PP). S'il domine : collecter avant 300, et enregistrer troupes, or et alliances à 300.
+- *Les deux :* le budget de collecte est partagé dans la même proportion. C'est la mesure qui règle la dose, pas une intuition.
+
+Différences : PassationDAgger (STR-180) tire K au hasard et sert à collecter. S1 à S3 ne testent que v5 vers l'élève, jamais l'élève vers un professeur. Ici les deux sens sont joués et le professeur est le vrai, `sam_pression`.
+
+**Premier test.** Le journal prévoit déjà it6 contre son professeur sur les mêmes graines : ajouter EP et PE à ce plan, en criblage sur 270 graines neuves, soit 1 080 parties. À la cadence de S3 (16 à 18 min par tâche de 15), ça fait ≈ 19 à 22 h de cloud (estimation).
+- *À coder avant :* `open5` n'accepte que v5 en premier joueur. Il faut un professeur E2 et le sens inverse. Le professeur doit observer toutes les décisions, et ses mémoires d'ordres non joués être restaurées, comme dans `Guard5Agent`.
+- *Contrôle technique :* EE et EP identiques jusqu'à 300 sur toutes les graines, PP et PE aussi. Sinon on s'arrête.
+- *Puissance :* pour un écart de 10 pts avec 33 % de paires discordantes, ≈ 80 % par contraste (approximation normale). L'interaction, elle, ne sera pas mesurable à cette taille.
+- **Abandon** si les deux effets, moyennés sur leurs deux contrastes, font moins de 4 pts chacun : le retard de survie serait alors surtout une différence de blocs, et l'idée n'a plus d'objet.
+- Après S4, sans lui prendre la machine.
+
+**Ce qui plaide contre :**
+- Ni les mêmes graines ni les mêmes blocs. v5 n'a que 15 graines aléatoires dans S3, et sa case est imposée à K1. Le professeur choisit la sienne.
+- Le palier de terres à 300 est une variable d'après-départ : on compare des parties triées.
+- Contre E5 seul l'écart est de +7,2 pts, contre E6 seul +9,7 (16 paliers). Une partie du chiffre est du bruit de bloc.
+- it6 a aussi été entraîné avec un peu de v5 (STR-197) : « son professeur » est une simplification.
+
+**Horizon.** 0 partie coupée dans ces 2 970 parties, la plus longue dure 1 630 décisions sur 2 500.
+
+**Parenté :** Spencer, Choudhury, Venkatraman, Ziebart et Bagnell, « Feedback in Imitation Learning: The Three Regimes of Covariate Shift » (https://arxiv.org/abs/2102.02872) : selon que l'expert passe ou non par les états de l'élève, l'imitation simple peut suffire ou l'expert interactif devient nécessaire. Le bras EP regarde justement ce que vaut l'expert dans les états de l'élève. Petits environnements de contrôle, pas un jeu. Lu par résumé automatique.
+
+**Limites :** NorthAmerica Medium, it6 seulement. Exploratoire, plusieurs découpages regardés. Aucun gain promis. Rien à changer dans C1 ni dans S4.
