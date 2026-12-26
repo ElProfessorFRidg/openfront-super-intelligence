@@ -7429,3 +7429,40 @@ Si le gain d'OPEN est bien de ≈ 10 points, C1 le verra avec les deux tests. S'
 **Priorité : moyenne-basse.** Aucun gain promis.
 
 **Suite de STR-279 (18:04 UTC) :** relevé toutes les 15 secondes de 17:57 à 18:04. Pas de remontée à 18:00 : 27,2 Go à 17:57, entre 26,0 et 26,7 Go de 18:00 à 18:04. Il y avait de la marge, donc ça ne tranche pas : ça colle avec un nettoyage qui ne se déclenche que quand le disque est presque plein, et contredit l'idée d'un nettoyage qui rend toujours 8 à 20 Go à chaque heure.
+
+## 2026-12-26 — STR-283 — Méthode inventée « VoisinageDAgger » : dans chaque partie, 71 nations vivent aussi des vagues, des famines et des fronts ; demander au professeur ce qu'il ferait à LEUR place, sans jouer une partie de plus ; le branchement tient en une fonction, mais trois pièges peuvent la tuer, et le premier test les vise
+
+**Références :** main-vl3jm6 `d200dd3702f244a9b1570d5be4d95d5efe640237` : `adapter/observe.mts` (`playerOf`, l. 10), `adapter/state2.mts` et `adapter/cands.mts` (appels à `playerOf`), `adapter/daemon.mts` (`req.agent ?? 0`), `ofsi/rl2/teacher_v2.py` (l. 17-18, 52, 66, 87), `ofsi/rl2/collect_v2.py`, `reports/s2/bruts/` (champs `types_depart`, `types`). **Apparentées :** STR-282 (parties plus dures pour voir plus de vagues), STR-231 (choisir quoi montrer), STR-274 (it6 perd contre des attaquants que son maître repousse), STR-198 (mémoire du professeur faussée). **Ce qui est nouveau :** toutes les notes précédentes prennent leurs états dans le siège de l'agent. Ici on en prend dans le siège des autres. Recherche faite dans les notes sur « point de vue », « perspective », « à la place d'une nation » : rien. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. Le constat.** Une partie donne une seule suite d'états, celle de l'agent. Autour de lui, dans les 1 080 parties de S2, il y a 71 nations au départ, et il en reste 13 en moyenne à la fin (10 à 16 selon le bras et le nombre de bots). Donc une bonne cinquantaine d'empires disparaissent par partie, chacun avec sa propre défense ratée, et on ne garde rien de tout ça.
+
+**2. Pourquoi c'est faisable (lu dans le code, pas exécuté).** L'état, les coûts et les candidats passent tous par `playerOf(env, agentIdx)`, qui cherche le joueur par son `clientID`. Les commandes du démon acceptent déjà un numéro d'agent. Il « suffit » donc d'une variante qui rend une nation choisie par son identifiant, en lecture seule : aucun ordre n'est envoyé au moteur, la partie ne change pas.
+
+**3. VoisinageDAgger (hypothèse) :**
+1. Pendant une collecte normale, suivre en plus quelques nations (par exemple 4), tirées parmi celles qui touchent l'agent ou qui ont une taille proche de la sienne.
+2. À chaque décision, construire leur état comme si l'agent était à leur place, et demander l'ordre à un professeur qui leur est propre.
+3. Ne garder que les états rares chez l'agent : attaque en cours, attaquant sous 8 fois le plafond de troupes (seuil de STR-274).
+4. L'élève les apprend avec un poids réduit. L'examen ne change pas.
+
+**4. Les trois pièges, à vérifier avant tout :**
+- **Une nation n'est pas un joueur.** Son plafond de troupes et sa croissance peuvent suivre d'autres règles que ceux d'un humain, selon la difficulté. Je ne l'ai pas vérifié, le moteur n'est pas dans ce dépôt. Si c'est le cas, l'étiquette reste celle d'une règle, mais l'état n'existe jamais pour l'agent.
+- **Le professeur a une mémoire.** Il se souvient de ses 6 dernières tailles (pour savoir s'il stagne), de ses demandes de paix et de son dernier bateau. Interrogé à froid sur un instant isolé, il se trompe sur ces trois points. Il faut un professeur par nation, suivi depuis le début, et ne pas garder ses étiquettes de paix : la nation ne les a jamais envoyées (même défaut que STR-198).
+- **Les états d'une même partie se ressemblent.** 4 nations de plus ne valent pas 4 parties de plus. Et la suite montre ce que la nation a fait, pas ce que le professeur aurait donné : pas de cible de victoire à en tirer, seulement l'ordre. Dans `pretrain.py`, passer par le masque `outcome_unknown`.
+
+**5. Premier test, sans réseau ni entraînement, après S4.** 10 parties de `sam_pression`, graines de collecte, 4 nations suivies.
+- Contrôle d'identité d'abord : la même partie avec et sans les sièges en plus doit donner le même résultat au tick près. Sinon la lecture modifie la partie, et on arrête.
+- Compter, par heure de calcul, les états « vague encore tenable » côté agent et côté nations.
+- Entraîner un petit classifieur (régression logistique) à deviner « agent ou nation » sur ces états, à taille et heure proches.
+- **Abandon** si les nations n'apportent pas au moins 2 fois plus d'états tenables par heure de calcul.
+- **Abandon** si le classifieur dépasse une AUC de 0,80 : ce serait un autre jeu que celui de l'agent.
+
+**Seulement si ça passe :** deux entraînements à même nombre de décisions (avec ou sans ces états), criblage de survie en Medium sur graines neuves, issues séparées, sans couper les parties.
+
+**Ce qui plaide contre :**
+- it6 a déjà eu environ 8 fois plus de données qu'it5 sans progrès net dans S2. Si le manque n'est pas dans les exemples de défense, en ajouter ne changera rien.
+- STR-272 suggère un retard qui se construit avant la vague.
+- Construire un état coûte du calcul. Si c'est l'état qui domine le temps, et pas le moteur, autant jouer d'autres parties.
+
+**Parenté :** Chen et Krähenbühl, Learning from All Vehicles (2022, https://arxiv.org/abs/2203.11934) : apprendre à conduire depuis le point de vue de toutes les voitures vues, pas seulement la sienne. Conduite simulée (CARLA), résumé lu seulement. Différence importante : eux imitent ce que l'autre voiture a fait ; ici on ignore ce que la nation a fait et on interroge notre professeur.
+
+**Priorité : moyenne-basse**, après S4, derrière l'examen d'it6 contre son professeur. NorthAmerica Medium. Aucun gain promis, rien à changer dans S4 ni dans C1.
