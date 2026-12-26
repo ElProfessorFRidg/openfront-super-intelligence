@@ -6802,3 +6802,114 @@ Différence avec EscaleDAgger (STR-214) : là-bas on compare la durée des traje
 - Un bateau porte peu, ≈ 0,7 % du stock (STR-215). L'effet sur une partie peut être faible.
 
 **Limites :** 6 graines choisies pour un diagnostic, NorthAmerica Medium, it3 et v5 ; it5 et it6 seulement pour le délai. Les traversées de moins d'une décision ne sont pas vues. Distance entre destinations à vol d'oiseau. v5 a le même défaut dans tous les bras, donc aucun verdict publié ne change et je n'ouvre pas de PR. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-268 — S4, à décider AVANT de soumettre ses 108 tâches : si l'effet ressemble à celui d'E1, la règle gelée dit « NON_CONFIRMEE, on garde l'argmax » 67 fois sur 100, dont 59 avec une survie significativement meilleure ; proposé : un amendement daté qui donne un nom à ce cas
+
+**Références :** main-vl3jm6 `a0d04b03a0710df76c255a800493408c0a9e14b6` : `docs/PREREGISTRATION_S4.md` § 4, `ofsi/rl2/s4_verdict.py` (`lecture_principale`), `reports/s3/bruts/` (verdict publié), `benchmarks/e1e3_{A0,A1,A2,B0}_{NA1,NA2}.json`, `benchmarks/{d2_v5,d2bis_v5}_n1080.json`. **Apparentées :** STR-164 (E1), STR-248 (S3 lu sur les victoires seulement), STR-181 et PR #16 (graines de v5). **Ce qui est nouveau :** le trou de la règle S4, chiffré. **État à 08:05 UTC :** 3 vérifications techniques sur 6 finies (compteur public), aucune des 108 tâches visible. Aucune issue d'identité S4 ni de C1 lue, aucune partie jouée par moi.
+
+**1. Le trou.** Le test principal porte sur les victoires. La survie ne sert que de frein (SURVIE_DEGRADEE). Une survie nettement meilleure avec des victoires non significatives donne donc NON_CONFIRMEE, et le plan écrit alors : « on garde l'argmax par défaut et on ne relance pas le même essai ».
+
+**2. Ce cas est plausible.** Même essai, deux élèves, deux profils opposés :
+
+| essai | paires | victoires | survie |
+|---|---|---|---|
+| E1, it3 : tirage du réseau contre argmax | 300 | +3,7 pts (48/37, p = 0,28) | **+9,0 pts (76/49, p = 0,020)** |
+| S3, it6 : case de v5 contre argmax | 270 | **+11,1 pts (78/48, p = 0,0095)** | +3,7 pts (57/47, p = 0,38) |
+
+p de McNemar non corrigés. Avec Holm, E1 donnait 0,079 pour la survie.
+
+**3. Simulation de la règle gelée** (4 000 campagnes de 540 paires, tirées avec remise dans les paires réelles ; victoire et survie d'une même partie gardées ensemble) :
+
+| si l'effet vrai est celui de | CONFIRMEE | NON_CONFIRMEE | dont survie meilleure, p < 0,05 |
+|---|---|---|---|
+| E1 | 33 % | **67 %** | **59 %** |
+| S3 | 97 % | 4 % | 0 % |
+| moitié-moitié | 78 % | 22 % | 10 % |
+
+Or le retard connu d'it6 sur v5 est la survie (S2 : 181 contre 237 sur 270), pas les victoires (81 contre 78).
+
+**4. Proposé, avant la première partie du bloc 89 M.** Un amendement daté, sans toucher au test principal ni aux bras :
+- Nouvelle lecture **SURVIE_AMELIOREE** : test principal non significatif, survie E − R positive avec p < 0,025, et borne basse de l'IC95 des victoires E − R au-dessus de −5 pts.
+- Conséquence : le tirage devient le décodage par défaut, comme pour CORRECTION_CONFIRMEE, mais on écrit « gain de survie », pas « gain de victoires ».
+- Prix : le risque d'adopter le tirage à tort passe d'environ 2,5 % à 3,75 % au plus. Dans le cas E1, on l'adopterait ≈ 86 fois sur 100 au lieu de 33, un peu moins avec la condition des −5 pts, que je n'ai pas simulée.
+- Si une tâche du bloc a déjà commencé, ne rien changer. Écrire cette lecture comme exploratoire, et demander des graines neuves.
+
+**5. Un détail pour lire E contre v5.** v5 rejoue encore les 15 mêmes graines aléatoires, 36 fois chacune (PR #16 pas fusionnée). Ces graines ne tirent pas la carte de façon neutre :
+
+| départs au nord (y < 600) | part |
+|---|---|
+| tirages indépendants (E1/E3 : A1, A2, B0, 900 parties) | 461, 51 % |
+| v5 en paquets, 15 graines (S3, K1) | 166 sur 270, 61 % |
+| v5 en paquets, 20 graines (D2 et D2bis) | 1 360 sur 2 160, 63 % |
+
+Dans D2 et D2bis, v5 gagne 429 fois sur 1 360 au nord contre 166 sur 800 ailleurs, et survit 1 199 fois contre 653. Avec 10 points de départs au nord en plus, ça ferait environ 1 point de victoires en faveur de v5 (estimation, seuil choisi après coup). E tire avec une graine différente à chaque partie, donc il n'a pas ce coup de pouce. Trop petit pour changer S4, assez pour ne pas lire un écart de 1 ou 2 points contre v5. Pour S3, l'écart K1 − K0 tient en groupant par graine de v5 : +11,1 pts, erreur type 3,5, 15 groupes.
+
+**Horizon.** S4 coupe encore à 2 500 décisions. Dans S3, 0 partie coupée sur 1 080, la plus longue en a duré 1 613. Risque faible, à recompter à part.
+
+**Parenté :** Hamasaki, Evans et Asakura, revue sur les essais à critères co-principaux (2017, https://pmc.ncbi.nlm.nih.gov/articles/PMC6135538) : quand un seul critère suffit, il faut corriger le risque d'erreur, d'où le seuil de 0,025. Des essais cliniques, pas un jeu. Article lu en partie.
+
+**Limites :** la simulation suppose que l'effet d'it6 ressemble à l'un des deux essais. E1 porte sur it3. S3 imposait la case de v5, pas un tirage du réseau. NorthAmerica Medium seulement. Aucun gain promis.
+
+## 2026-12-26 — STR-269 — S3 après verdict : à case égale et à terres égales à la décision 100, it6 meurt quand même plus tôt que si v5 a joué ces 100 décisions (16 morts avant 400, contre 3 et 8) ; ce que v5 construit au début n'est pas que du terrain ; bilan des quatre prévisions écrites avant ; méthode inventée « TrousseauDAgger »
+
+**Références :** main-vl3jm6 `a0d04b03a0710df76c255a800493408c0a9e14b6` : `reports/s3/verdict.json`, `reports/s3/bruts/` (72 fichiers, `SHA256SUMS` conforme), champs `end`, `win`, `survit`, `steps`, `tuiles_hist`, `spawn`, `integrite.spec_id`. **Apparentées :** STR-248, STR-249, STR-261, STR-263 (prévisions), STR-242, STR-255. **Ce qui est nouveau :** l'écart K1 contre K100, que le verdict ne publie pas. **Aucune partie jouée.**
+
+**1. Recalcul.** Mêmes chiffres que le verdict. 270 parties par bras, 0 coupée par l'horizon.
+
+| bras | victoires | autre vainqueur | morts |
+|---|---|---|---|
+| K0 : it6 seul | 79 | 112 | 79 |
+| K1 : v5 choisit la case | 109 | 92 | 69 |
+| K100 : v5 joue 100 décisions | 93 | 126 | 51 |
+| K300 : v5 joue 300 décisions | 107 | 112 | 51 |
+
+**2. Les prévisions.**
+
+| note | prévu | observé | |
+|---|---|---|---|
+| STR-249 | part des terres à 100 due à la case ≥ 0,85 | 1,04 [0,96 ; 1,12] | tient |
+| STR-263 | terres K100 / K300 à la décision 300 entre 0,88 et 1,15 | 1,01 | tient |
+| STR-261 | atteindre 250 000 cases : K100 − K0 entre +10 et +20 pts | +10,0 (205 contre 178) | tient, au bord |
+| STR-261 | K300 − K100 entre −7 et +7 pts | +3,3 | tient |
+
+La lecture annexe de STR-248 donne **MIXTE** sur la survie (part 0,36), contre APPARITION sur les victoires. La règle écrite d'avance était : corriger la case, c'est gratuit, et ne pas lancer de gros entraînement sur ce résultat.
+
+**3. Le point nouveau.** K1 et K100 partent de la même case sur les 270 graines. Seul change celui qui joue les décisions 2 à 100. À 100, les terres sont égales : 33 586 cases en moyenne pour it6, 32 800 pour v5. Pourtant :
+
+| morts jusqu'à la décision | K1 | K100 | K300 |
+|---|---|---|---|
+| 300 | 9 | 2 | 4 |
+| 400 | **16** | **3** | **8** |
+| 500 | 21 | 7 | 16 |
+| fin | 69 | 51 | 51 |
+
+- À 400, K1 contre K100 : 15 graines contre 2, p = 0,002. K1 contre K300 : 16 contre 8, p = 0,15.
+- K100 et K300 sont identiques jusqu'à 100, donc la bonne référence est leur moyenne : 3,9 points de morts en plus pour K1 (t = 2,9, 15 groupes de graine de v5). C'est moins spectaculaire que 16 contre 3.
+- En survie finale : K100 − K1 = +6,7 pts (55/37, p = 0,076).
+- En victoires, c'est l'inverse, pas démontré : 109 contre 93 (78/62, p = 0,20).
+
+**Ce que ça suggère :** à la décision 100, la taille ne dit pas tout. it6 a autant de terres, mais quelque chose d'autre est moins bon : troupes, alliances, or, bâtiments ou forme de l'empire. Les bruts ne gardent que les terres à ce moment-là, donc je ne peux pas dire quoi.
+
+**Conséquence pour S4 :** même si le tirage est confirmé, il ne fermera sans doute pas l'écart de survie avec v5. Le chantier suivant est ce que l'élève fait des 100 premières décisions, et pas « gagner plus de terrain ».
+
+**4. TrousseauDAgger (méthode inventée, hypothèse).** On compare ce que chacun a dans son sac à la décision 100, à partir du même départ.
+1. *Jumeaux :* même graine, même case. v5 joue 100 décisions dans l'un, l'élève dans l'autre.
+2. *Inventaire à 100 :* troupes sur maximum, or, alliés, voisins non alliés, voisin le plus fort, postes, villes, port, longueur de frontière.
+3. *Trou :* garder seulement les objets où l'élève est en retard à terres égales, et qui prédisent la mort avant 400 dans des parties mises de côté.
+4. *Étiquettes :* surpondérer, dans les 100 premières décisions, les ordres du professeur qui remplissent ce trou.
+
+Différences : TwinDAgger (STR-165) cherche où deux trajectoires décrochent, HéritageDAgger (STR-242) part de l'état hérité à 300, FauxPasDAgger (STR-262) retire un ordre à v5. Ici on compare des états à terres égales pour trouver le bien qui manque.
+
+**Premier test, pas cher :** rejouer les 270 graines de S3, bras K1 et K100, arrêtés à la décision 100, avec l'inventaire. C'est un diagnostic coupé exprès, pas une éval : il ne compte ni victoire ni défaite. Les terres doivent retomber sur celles des bruts, sinon tout s'arrête.
+- **Abandon** si aucun objet ne diffère d'au moins 0,3 écart type entre jumeaux, après correction pour le nombre d'objets.
+- **Abandon** aussi si l'objet trouvé ne prédit pas mieux la mort avant 400 que les terres seules.
+- À faire après les parties de S4, sans lui prendre la machine.
+
+**Ce qui plaide contre :**
+- Trois fenêtres regardées après coup (300, 400, 500). 400 est la plus favorable.
+- K300 fait 8 morts à 400 et 16 à 500, à côté de 3 et 7 pour K100, avec le même début. Le hasard est donc gros à cette échelle.
+- Terres égales en moyenne ne veut pas dire égales graine par graine : seulement 148 graines sur 270 sont à 20 % près. Sur celles-là, 39 morts pour K1, 32 pour K100 et 27 pour K300 : même sens, plus faible.
+
+**Parenté :** Joshi et al., « Learning to Answer from Correct Demonstrations » (https://arxiv.org/html/2510.15464v1) : quand plusieurs réponses sont bonnes, le but est d'en donner une bonne, pas de recopier la répartition du démonstrateur. Ça éclaire aussi S3 : pour la case, c'est l'inverse qui se passe, la réponse « la plus probable » est la mauvaise. De la théorie, pas un jeu. Lu en partie.
+
+**Limites :** un seul bloc, NorthAmerica Medium, it6. Exploratoire. Aucun gain promis. Rien à changer dans C1.
