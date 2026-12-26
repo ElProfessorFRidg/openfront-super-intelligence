@@ -25,7 +25,7 @@ RELEASE = pathlib.Path("/home/user/ofsi-worker/release")
 MAIN = pathlib.Path(__file__).resolve().parents[2]
 EXP = "d2b_eval"
 SEED0, GAMES, BOTS, MAP, HORIZON, PACK = 84000000, 540, (20, 100), "NorthAmerica", 2500, 20
-MACHINES = {"cloud": "w_b820a1a1", "msi": "w_40f01106"}
+MACHINES = {"cloud": "w_7f4dd1bc", "msi": "w_40f01106"}      # cloud : w_b820a1a1 jusqu au 26/12 (conteneur perdu)
 AGENTS = {"A": "spawngreedy:runs/_snap/spawn_it5_last.pt", "B": "teacher5"}
 IT4 = [{"sha": "d0533cf1fa4c663ba898d20e894fdebd3a5e9d232fd38affa6371fde820454fa", "path": "runs/_snap/spawn_it5_last.pt"},
        {"sha": "d862564582ced479029cb1d23741042acc866848946b7a9cf431d9c1e0da1885", "path": "runs/_snap/spawn_it5_last.pt.sha256"}]

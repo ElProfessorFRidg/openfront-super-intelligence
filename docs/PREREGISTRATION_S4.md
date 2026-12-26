@@ -36,3 +36,12 @@ Empreinte du `PLAN` (`ofsi/rl2/s4_verdict.py`) : **5f45d267165e2ae59046579e79242
 - Puissance simulée (46 % de paires discordantes) : 93 % pour un écart réel de 10 pts, 78 % pour 8, 54 % pour 6, 27 % pour 4. L'écart de S3 est probablement surestimé (sélection) : un résultat NON_CONFIRMEE n'exclura pas un petit gain.
 - Rien hors NorthAmerica Medium. E1 avait montré, à titre descriptif, un signal inverse sur Europe et Asia pour le tirage uniforme.
 - Un gain ici corrige un défaut de décodage ; ce n'est pas un progrès d'apprentissage.
+
+## Amendement 1 — 26/12, 11:25 UTC, avant toute lecture d'issue
+- **Constat :** le conteneur cloud (`w_b820a1a1`) a été remplacé vers 10:50 UTC et son disque est perdu. S4 en était à 4 tâches réussies : le paquet 00 complet et `s4_E_p01`. La nouvelle machine (`w_7f4dd1bc`, même processeur, PyTorch 2.15.0, même moteur) a forcément une autre identité.
+- **Paquet 00** : gardé, ses trois bras viennent de l'ancienne machine.
+- **Paquet 01** : coupé, donc rejoué en entier. Le résultat de `s4_E_p01` est écarté sans être lu.
+- **Paquets 01 à 35** : tâches d'origine en attente annulées et resoumises sous le nom `s4b_*`, mêmes graines, mêmes agents, même version signée.
+- **Machines** : cloud **ou** MSI, pour finir plus vite. Le coordinateur lie chaque paquet à une seule machine (`group`, `allow`, `sticky`). Le verdict refuse toujours un paquet partagé.
+- **Identité par machine** : E et R rejouent bg99990001-04 et doivent donner exactement les résultats de `reports/s4/identite`. Le cloud le fait avant de jouer S4. Le MSI le fait à son retour ; en cas d'écart, ses paquets sont écartés sans être lus et rejoués sur le cloud.
+- PLAN, empreinte, graines, bras, tests et seuils inchangés.
