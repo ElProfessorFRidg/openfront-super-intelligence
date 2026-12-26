@@ -6759,3 +6759,46 @@ Différence avec STR-264, qui cesse de noter les attaques « neutre » sans effe
 - Sans doublons, v5 posera plus de postes, donc dépensera plus d'or sous attaque. Ça peut aussi lui coûter des villes.
 
 **Limites :** âge de la liste reconstruit depuis les types disponibles, pas lu dans le moteur. 24 rejeux, 6 graines choisies pour un diagnostic, NorthAmerica Medium, it3 et v5, rien après la décision 498. Pour it5, seulement l'or des fins de partie perdues. Règle des 15 cases lue dans la matrice du projet, pas dans le moteur. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
+
+## 2026-12-26 — STR-267 — Les trois places de bateau servent souvent au même voyage : avant la décision 300, un départ sur cinq vise une côte où un autre de nos bateaux va déjà, et quand les 3 places sont prises, 7 fois sur 10 au moins deux bateaux vont au même endroit ; ni v5 ni l'élève ne voient où vont leurs bateaux ; méthode inventée « DispatchDAgger »
+
+**Références :** main-vl3jm6 `d753ce9b43d105a05dc7fc3100d9c8ce94ec1fef` : `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5, 6 graines, champ `transports`), `ofsi/rl2/teacher_v2.py` (l. 82-87), `ofsi/rl2/space.py` (`build_obs`, `myboat` et `units`), `ofsi/rl2/env2.py` (`TTL["boat"] = 8`), `ofsi/rl2/academy/specs/naval_transport_slots_escorte.json` (l. 38, « la destination d'un transport n'est pas encodée ») ; `benchmarks/d2bis_{v5,it5}_n1080.json` et `reports/s2/bruts/` (`fin_trace`). **Apparentées :** STR-214 (places prises par des trajets longs, EscaleDAgger), STR-226 (l'élève ne voit pas l'horloge de v5), STR-266 (postes redemandés). **Ce qui est nouveau :** la destination des bateaux comparée entre eux. **Aucune issue de C1 ni de S3 lue, aucune partie jouée.**
+
+**1. L'exemple.** it3, `bg78000096`, sa propre case. Il envoie un bateau à la décision 52, un à la 56, un à la 57. Les trois partent du même point et vont à (223, 235), (223, 235) et (219, 237), à 1 400 cases de là. Le premier et le deuxième arrivent 141 décisions plus tard. Pendant ce temps, aucune autre traversée n'est possible.
+
+**2. La mesure.** « Doublon » = au départ, un autre de nos bateaux est déjà en mer vers un point à 20 cases ou moins. Départs d'avant la décision 300, IC95 groupés par graine :
+
+| | v5 | it3 |
+|---|---|---|
+| départs vus | 127 | 93 |
+| doublons | 28, 22 % [16 ; 31] | 20, 22 % [16 ; 26] |
+| part du temps de place prise par les doublons | 27 % [19 ; 37] | 30 % [19 ; 39] |
+| décisions avec les 3 places prises | 1 253 | 1 416 |
+| dont au moins deux bateaux vers le même endroit | **869 (69 %)** | **1 060 (75 %)** |
+
+Le seuil ne fait pas tout : à 5 cases, 19 et 17 % de doublons ; à 50 cases, 28 et 25 %. Les doublons sont surtout des trajets de 300 cases ou plus (20 sur 28 et 20 sur 20).
+
+**3. Le deuxième n'est pas une assurance.** Sur 48 paires, les deux bateaux finissent pareil 47 fois : 37 fois ils arrivent tous les deux, 9 fois ils coulent tous les deux, 1 fois ils finissent autrement tous les deux. Une seule fois le premier arrive et le deuxième coule. Jamais le deuxième n'a sauvé un premier coulé.
+
+**4. Pourquoi.** v5 prend une côte neutre, sinon le plus faible, puis la plus grande masse de terre. Rien ne lui dit qu'un bateau y va déjà. Après 5 décisions d'attente, la même côte est encore la meilleure : l'écart médian entre les deux départs est de 5 décisions, exactement son délai. L'élève copie. Il voit où sont ses bateaux, pas où ils vont. En plus, il ne voit pas le délai de 5 décisions : dans les fins de partie perdues par mort, il redemande un bateau dès la décision suivante 34 fois sur 219 pour it5 (D2bis) et 10 sur 65 pour it6 (S2), contre 0 sur 87 et 0 sur 23 pour v5.
+
+**5. DispatchDAgger (méthode inventée, hypothèse).** Une côte déjà servie vaut moins.
+1. *Mémoire :* l'environnement garde la destination de chaque bateau en mer. C'est une information légale, puisque c'est nous qui l'avons choisie.
+2. *Étiquette :* v5 choisit comme avant, mais dans la liste privée des côtes à 20 cases ou moins d'une destination en cours. S'il ne reste rien d'acceptable, l'étiquette devient « pas de bateau » et la place reste libre.
+3. *Entrée :* une colonne « un bateau y va déjà » sur chaque côte candidate. Des colonnes de la banque `boat` valent toujours zéro en v3, donc la taille du réseau ne change pas. Il faut quand même réentraîner : à garder pour it7.
+
+Différence avec EscaleDAgger (STR-214) : là-bas on compare la durée des trajets, ici on interdit de payer deux fois le même. Les deux se cumulent, mais il faut les tester séparément.
+
+**Premiers tests, du moins cher au plus cher :**
+1. *Sans partie :* dans les données it6, compter les étiquettes `BOAT` dont la côte est à 20 cases ou moins d'une côte étiquetée ou jouée dans les 10 décisions d'avant. **Abandon** sous 10 %.
+2. *6 graines déjà publiées, v5 avec et sans le filtre :* option éteinte = partie identique. Option allumée : regarder où partent les bateaux libérés. **Abandon** si plus de la moitié ne partent nulle part, car il n'y aurait alors pas d'autre côte utile.
+3. *40 graines neuves, v5 contre v5 filtré :* cases à la décision 300. **Abandon** sous 5 % de gain médian. Ensuite seulement un criblage, avec victoires, autres vainqueurs, morts et parties coupées à part.
+
+**Parenté :** Ross et al., « Learning Policies for Contextual Submodular Prediction » (https://arxiv.org/abs/1305.2532) : apprendre à choisir une liste où un élément qui répète les précédents rapporte moins. Testé sur des trajectoires de robot, des articles à recommander et des résumés de texte, pas sur un jeu. Début de l'article lu, pas tout.
+
+**Ce qui plaide contre :**
+- Un deuxième bateau n'est pas forcément perdu : il peut agrandir la tête de pont. Les cases gagnées par débarquement ne sont pas mesurées ici.
+- La liste des côtes proposées n'est pas dans les traces. Je ne sais donc pas s'il y avait mieux à faire à ce moment-là.
+- Un bateau porte peu, ≈ 0,7 % du stock (STR-215). L'effet sur une partie peut être faible.
+
+**Limites :** 6 graines choisies pour un diagnostic, NorthAmerica Medium, it3 et v5 ; it5 et it6 seulement pour le délai. Les traversées de moins d'une décision ne sont pas vues. Distance entre destinations à vol d'oiseau. v5 a le même défaut dans tous les bras, donc aucun verdict publié ne change et je n'ouvre pas de PR. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S3.
