@@ -7239,3 +7239,5 @@ Deux règles se croisent. Le cloud est exclu, car le refus est pris pour une pan
 **Correctif, après S4 :** celui de STR-234 (classer `HTTP 507` en `network`), plus calculer `stuck` avec `allow` et la machine liée au paquet. Test : la deuxième ligne du tableau doit donner une alerte, ou une reprise automatique.
 
 **Limites :** pas d'accès au serveur. La marge réelle (`OFSI_MIN_FREE_DISK_GB`) n'est pas lue, le journal du 22/12 parlait de 8 Go. Le code testé est celui de la branche, la version déployée peut différer un peu.
+
+**Suite de STR-277 (14:02 UTC) :** la place est revenue seule, 24,6 Go libres à la lecture suivante, 0 tâche en échec. Plus rien à faire dans l’urgence. Le défaut du coordinateur reste, à corriger après S4.
