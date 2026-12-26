@@ -6913,3 +6913,68 @@ Différences : TwinDAgger (STR-165) cherche où deux trajectoires décrochent, H
 **Parenté :** Joshi et al., « Learning to Answer from Correct Demonstrations » (https://arxiv.org/html/2510.15464v1) : quand plusieurs réponses sont bonnes, le but est d'en donner une bonne, pas de recopier la répartition du démonstrateur. Ça éclaire aussi S3 : pour la case, c'est l'inverse qui se passe, la réponse « la plus probable » est la mauvaise. De la théorie, pas un jeu. Lu en partie.
 
 **Limites :** un seul bloc, NorthAmerica Medium, it6. Exploratoire. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-26 — STR-270 — À lire avant d'ouvrir C1 : sur une case de départ riche en terres, laisser l'élève finir ne rapporte plus rien (61 victoires contre 65 pour v5 sur 180) ; ailleurs il en rapporte 59 de plus sur 360 ; vu séparément dans S1 et S2 ; prévision et critère d'abandon écrits avant C1 ; et le test promis par STR-255 est fait ; méthode inventée « TerroirDAgger »
+
+**Références :** main-vl3jm6 `eb63cd8b0ce0d0578cb1a90b8f02f240827edc04` : `reports/s1/bruts/` (B, OPEN), `reports/s2/bruts/` (B, OPEN6), `reports/s3/bruts/`, `benchmarks/{d2_v5,d2_it4,d2bis_v5,d2bis_it5}_n1080.json`, `benchmarks/e1e3_{A0,A1,A2,B0,B1,B2,B3}_{NA1,NA2}.json` ; champs `spawn_acceptee`, `spec_id`, `tuiles_hist`, `win`, `survit`, `end`. **Apparentées :** STR-196 (AiguillageDAgger), STR-219 et STR-255 (cartes des cases), STR-182, STR-195. **Ce qui est nouveau :** le lieu de départ change le gain de l'hybride. **Aucune issue de C1 ni de S4 lue. Aucune partie jouée.**
+
+**1. Le test promis par STR-255.** Carte des terres à la décision 100, faite avec D2, D2bis et E1/E3 (6 420 parties), appliquée aux 270 graines de S3 :
+
+| prévu | observé |
+|---|---|
+| corrélation de survie K0 / K1 sous 0,15 | 0,03 [−0,08 ; 0,16] : tient, l'IC déborde un peu |
+| la carte trouve la case qui donne le plus de terres au moins 60 fois sur 100 | 190 sur 263, 72 % : tient |
+
+Mais ce succès est trompeur. Répondre « toujours la case de v5 » donne 215 sur 270, donc mieux que la carte. Et pour la survie, la carte fait 51 sur 103 : pile ou face. **ArpenteurDAgger, tel qu'écrit, n'apporte rien ici. Je conseille de le ranger.**
+
+**2. Ce que la même carte montre ailleurs.** OPEN et v5 ont la même case et les mêmes terres jusqu'à la décision 300, dans 540 paires sur 540. Paires de S1 et S2 rangées en trois tiers selon la carte. Ni S1 ni S2 n'ont servi à la faire.
+
+| case de départ | paires | victoires v5 | victoires hybride | survies v5 | survies hybride |
+|---|---|---|---|---|---|
+| pauvre en terres | 180 | 44 | 75 | 156 | 142 |
+| moyenne | 180 | 48 | 76 | 155 | 145 |
+| **riche en terres** | 180 | **65** | **61** | 163 | 141 |
+
+- Gain de victoires, tiers riche moins tiers pauvre : −19,4 pts [−29,7 ; −8,8], 15 groupes de graine de v5. Permutation : p = 0,005, non corrigé.
+- Bloc par bloc : S1 (it5) −16,7 [−31,2 ; −1,7], S2 (it6) −23,3 [−37,6 ; −7,6].
+- Même sens avec un noyau de 50 ou 200, une carte faite avec v5 seul ou avec les élèves seuls (−16,7 à −20,0).
+- v5 profite d'une case riche : +10,8 à +13,6 pts de victoires entre tiers dans D2 et D2bis (carte sans le bloc testé). L'hybride, non.
+- **Ce n'est pas la taille de l'empire.** Trié par les vraies terres à la décision 300, l'effet disparaît et change de signe (+7,2 pts [−0,8 ; 14,9]). C'est le lieu, pas la taille. Je ne sais pas pourquoi. Pistes : voisins, côte, forme du front.
+
+**3. La règle que ça suggère.** Sur une case riche, v5 garde la main jusqu'au bout. Ailleurs, on fait comme OPEN. Les deux suites partent du même état, donc la règle se calcule en recollant les parties, sans rien rejouer. Sur S1 et S2, 540 paires :
+
+| qui finit | victoires | survies |
+|---|---|---|
+| v5 | 157 | 474 |
+| l'élève (OPEN, OPEN6) | 212 | 428 |
+| **règle du lieu** | **216** | **450** |
+| hasard, même part de v5 | 194 | 443 |
+
+Face à l'hybride : survie +4,1 pts [1,7 ; 6,9], victoires +0,7 [−1,7 ; 3,3]. **C'est mesuré sur les données qui ont servi à trouver la règle, donc flatteur.** Et même là, la survie reste 4,4 pts sous v5 [−7,4 ; −1,5]. Seule, cette règle ne battrait sans doute pas v5.
+
+**4. Prévision pour C1, écrite maintenant.** Après le verdict officiel, en annexe, une seule fois, sans toucher au plan :
+1. *Score d'une case* = Σ w·e / (Σ w + 5), avec w = exp(−d² / 20 000), d la distance en cases, e = terres au 4e relevé de `tuiles_hist` moins la moyenne du groupe (0 si moins de 4 relevés). Groupes : `d2_v5`, `d2_it4`, `d2bis_v5`, `d2bis_it5`, et chaque bras E1/E3 (NA1 et NA2 ensemble). NorthAmerica seulement.
+2. *Case riche* : score au-dessus de **6 731**. Pauvre : sous **−4 429**.
+3. *Contrôle de la carte :* (800, 400) → 11 444 ; (1200, 400) → 5 931 ; (1000, 800) → −14 571 ; (1470, 1260) → −1 139. Si ça ne retombe pas dessus, on s'arrête.
+- **Prévu :** gain de victoires d'OPEN plus faible d'au moins 8 pts sur les cases riches que sur les pauvres.
+- **On continue** si l'IC95 par groupe de graine exclut 0 dans ce sens, ET si la règle rend au moins 2 pts de survie à OPEN sans lui coûter plus de 1 pt de victoires.
+- **Abandon** sinon. Pas de nouveau seuil, pas de nouvelle carte sur C1.
+
+**5. TerroirDAgger (méthode inventée, hypothèse), seulement si C1 confirme.**
+1. *Aiguillage :* le lieu décide qui finit la partie, pas l'horloge ni la taille.
+2. *Collecte :* depuis les cases riches, l'état de la décision 300 est donné à l'élève, et v5 étiquette la suite avec un poids fort. C'est là que v5 convertit et que l'élève n'y arrive pas.
+3. *Ailleurs :* on garde les étiquettes habituelles, pour ne pas effacer ce que l'élève fait mieux.
+
+Différences : AiguillageDAgger (STR-196) cherche une règle linéaire sur 8 mesures, dont la case, et n'avait rien trouvé sur S1. BerceauDAgger (STR-219) choisit la case. Ici la case est subie, et c'est le professeur qu'on choisit.
+
+**Ce qui plaide contre :**
+- Trouvé après coup, en cherchant autre chose. J'ai regardé 12 bras, deux cartes, victoires et survie. p = 0,005 ne survivrait pas forcément à une correction.
+- v5 n'a que 15 graines aléatoires, les mêmes dans S1, S2 et C1. Selon la graine, la part de cases riches va de 11 à 78 %. C1 n'est donc pas une réplication tout à fait indépendante. Un vrai test demanderait des graines de v5 neuves (PR #16).
+- S1 finit avec it5, S2 avec it6. C1 ne teste qu'it5.
+- L'écart de survie entre tiers n'est pas démontré : −4,4 pts [−14,4 ; 4,9].
+
+**Horizon.** 0 partie coupée dans ces 1 080 parties, la plus longue dure 1 654 décisions sur 2 500.
+
+**Parenté :** Joshi, Parbhoo et Doshi-Velez, « Learning-to-defer for sequential medical decision-making under uncertainty » (https://arxiv.org/abs/2109.06312) : apprendre quand rendre la main à l'expert selon la suite attendue. Des soins simulés et des données VIH, pas un jeu. Lu par résumé automatique.
+
+**Limites :** NorthAmerica Medium, une seule masse de terre. Exploratoire. Aucun gain promis. Rien à changer dans C1 ni dans S4.
