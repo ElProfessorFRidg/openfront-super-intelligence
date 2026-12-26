@@ -2457,3 +2457,7 @@ Fusion OK (1 080 + 1 080 parties ; 960 cloud, 120 MSI) après trois corrections 
 - Contradicteur neuf : recalcul identique, aucune objection bloquante, limites dans CHALLENGES.
 - Rien n'est démontré contre v5. Aucun progrès d'apprentissage revendiqué.
 - S4 gelé (`docs/PREREGISTRATION_S4.md`, bloc 89 M, 540 graines, 3 bras) : it6 tire lui-même son apparition. Aucun réentraînement.
+
+## 26/12, 08:19 UTC : S4 soumis après l'identité technique
+- E (apparition tirée) rejoué deux fois : identique, 4 parties sur 4. Apparition toujours sur la plus grande terre, et différente de l'argmax 4 fois sur 4. Aucune erreur. `reports/s4/identite/`.
+- 108 tâches S4 soumises (priorité 55, cloud-principal).
