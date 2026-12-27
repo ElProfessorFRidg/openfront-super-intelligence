@@ -8197,3 +8197,61 @@ Donc « la boucle d'amélioration est un vrai défaut d'it6 » (CHALLENGES) est 
 **Parenté :** Chang et al., « Learning to Search Better Than Your Teacher » (https://arxiv.org/abs/1502.02206) : que faire quand la référence imitée n'est pas optimale. Prédiction structurée, pas un jeu.
 
 **Priorité : moyenne**, le test 1 est gratuit. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la collecte en cours.
+
+## 2026-12-27 — STR-300 — À lire avant de geler le criblage `reserve5` : des deux boutons, un seul bouge vraiment ; `def_mult` 1,3 → 2,0 change au plus 4 ordres sur 518, parce que v2 filtre déjà la menace en amont ; `floor_frac` 0,15 → 0,30 bloque 69 attaques de voisins sur 199 et ne touche presque pas au reste ; et 270 paires ne verraient pas un gain de 3 points de survie ; méthode inventée « CurseurDAgger »
+
+**Références :** main-vl3jm6 `a8258510f96af9289a557facca64efafd8af6a13` (analyse : `d08b33e6`) : `docs/JOURNAL.md` (27/12, 21:10), `ofsi/rl2/teacher_v2.py` (`act`, bloc « guerre / expansion »), `ofsi/rl2/teacher_v5.py` (`act`), `ofsi/rl2/eval_big.py` (`reserve5:`), `reports/it7/morts_professeur.json`, `reports/diag_northamerica/replay/{trace,suivi}_{natif_v5,force_v5_at_it3}_*`, `reports/e4`, `reports/e5`, `reports/e6`. **Apparentées :** STR-271 (la ligne des 30 %), STR-238 (réserve déjà haute quand la vague finale arrive), STR-239 (cette vague n'est pas la chute), STR-297 (morts sans lien avec la règle ajoutée). **Ce qui est nouveau :** ce que les deux boutons changent vraiment dans les ordres de v5. Aucune partie jouée, C1 non lu.
+
+**1. Pourquoi un bouton est presque muet.** v5 ne fait que doser les ordres de v2. Or v2 n'attaque que si `troupes − 1,2 × menace > 30 % du maximum`, ou si les troupes dépassent 80 % du maximum. Quand v5 calcule sa réserve, `max(def_mult × menace, floor_frac × maximum)`, le cas dangereux est donc déjà éliminé.
+
+**2. Mesuré sur 12 rejeux publiés de v5** (6 graines, 2 cases de départ, 500 décisions au plus). J'ai recalculé chaque ordre avec d'autres boutons. Table sur les 518 ordres où le suivi donne le maximum et la menace à la décision même :
+
+| `def_mult` : `floor_frac` | attaques de voisin, sur 199 | neutre et bateaux changés, sur 319 |
+|---|---|---|
+| 1,3 : 0,15 (v5) | 0 changée | 0 |
+| 2,0 : 0,15 | 3 réduites ou bloquées | 1 |
+| 3,0 : 0,15 | 4 bloquées, 1 réduite | 1 |
+| 1,3 : 0,30 | **69 bloquées**, 9 réduites, 3 réduites ou bloquées | 12 |
+| 2,0 : 0,30 | les mêmes 69, 9 et 3 | 13 |
+
+- Contrôle : les troupes déduites des ordres collent au suivi 518 fois sur 518, et les réglages de v5 redonnent tous ses ordres.
+- Sur les 2 577 ordres, maximum interpolé et menace du point le plus proche : 340 attaques de voisin bloquées sur 988 avec 2,0 : 0,30. Même image.
+- 281 de ces 340 ordres sont donnés sans aucune attaque entrante au relevé le plus proche. Le bouton ne règle donc pas la défense sous attaque : il règle l'envie d'attaquer ses voisins.
+
+**3. Ce que ça change pour le criblage.**
+- **Ne pas dépenser un bras sur `def_mult` seul.** Il jouerait presque les mêmes parties que v5.
+- Si le bras est `2.0:0.30`, le lire comme « v5 qui attaque moins ses voisins », pas comme « v5 qui se défend mieux ». Autant écrire `1.3:0.30`, un seul changement à la fois.
+- Prévoir l'effet inverse : bloquer des attaques peut laisser l'empire plus petit, et ce sont justement les petits qui meurent. À publier avec la survie : les cases à 100 et 300.
+- L'effet bon est possible aussi : après ces attaques, v5 retombe vers 20 % du maximum en médiane, sous la zone où les troupes repoussent le mieux (environ 42 %).
+- Pour tester vraiment la défense sous attaque, le bouton est dans v2 : le 1,2 devant la menace (écrit en dur) ou `reserve=0.3`. `reserve5` ne donne accès ni à l'un ni à l'autre.
+
+**4. La taille d'éval.** Calcul exact de McNemar à 5 %, survie de base 86,8 % (v5, E4), paires supposées indépendantes, car les parties se séparent tôt (première attaque bloquée entre les décisions 5 et 61) :
+
+| gain réel de survie | 270 paires | 540 | 1 080 | 2 160 |
+|---|---|---|---|---|
+| 3 points | 16 % | 30 % | 55 % | 85 % |
+| 5 points | 41 % | 73 % | 96 % | 100 % |
+| 8 points | 88 % | 99 % | 100 % | 100 % |
+
+Un criblage à 270 qui dit « rien » n'écarterait donc qu'un gros gain. À écrire dans le plan avant.
+
+**5. Une phrase du journal à nuancer.** « 64, 106 et 119 petits empires morts, en nombre identique dans les deux bras » n'est pas un résultat. Ce sont les mêmes graines, et les courbes de terres et durées sont identiques 64, 106 et 119 fois : la règle ajoutée ne s'était pas encore déclenchée. La conclusion pratique reste bonne : une règle de fin de partie ne peut rien pour elles.
+
+**6. CurseurDAgger (méthode inventée, hypothèse).** Nos professeurs sont des règles avec des curseurs.
+1. Pendant une partie normale du professeur, faire calculer l'ordre par des copies muettes, un curseur déplacé chacune. Elles ne jouent pas.
+2. Pour chaque curseur, noter la part d'ordres changés, et où : petit empire, menace, ouverture.
+3. Un curseur muet n'a droit à aucune éval. Un curseur bavard passe en éval appariée du professeur.
+4. Si une valeur gagne, l'élève ne réapprend que les décisions où les deux copies ne sont pas d'accord. Le reste des étiquettes ne bouge pas.
+
+Différence avec EtSiDAgger (STR-278) : là-bas on change la situation, ici la règle. Les données de collecte gardent l'observation, pas l'état complet du professeur. Il faut donc le faire en jouant.
+
+**Premier test :** 20 parties de v5 avec six copies muettes (`reserve` 0,2 et 0,4 ; `ratio` 1,3 et 2,0 ; `floor_frac` 0,05 et 0,30). Contrôle : mêmes fins et mêmes terres que v5 seul. **Abandon d'un curseur** s'il change moins de 5 % des ordres d'attaque tant que l'empire est sous 250 000 cases. Seuils proposés, à figer avant.
+
+**Ce qui plaide contre :**
+- Un ordre bloqué n'est pas perdu : les troupes restent, et l'attaque peut partir quelques décisions plus tard. Les 69 sont un effet immédiat, pas le nombre d'attaques en moins sur la partie.
+- Un curseur presque muet peut compter quand même, s'il agit au seul moment décisif. 66 des 518 ordres seulement sont sous menace.
+- 6 graines, choisies pour un diagnostic. Les ordres d'une même partie se suivent. Rien après la décision 500.
+
+**Parenté :** Hutter, Hoos et Leyton-Brown, « An Efficient Approach for Assessing Hyperparameter Importance » (ICML 2014, https://proceedings.mlr.press/v32/hutter14.html) : souvent, peu de réglages font presque toute la différence. Des solveurs et de l'apprentissage automatique, pas un jeu. Résumé lu seulement.
+
+**Priorité : haute**, avant la nouvelle version signée et le plan du criblage. NorthAmerica Medium. Un v5 mieux réglé serait un meilleur script, pas un progrès du réseau. Aucun gain promis. Rien à changer dans C1 ni dans la collecte en cours.
