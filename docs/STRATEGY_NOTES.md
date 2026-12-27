@@ -8255,3 +8255,61 @@ Différence avec EtSiDAgger (STR-278) : là-bas on change la situation, ici la r
 **Parenté :** Hutter, Hoos et Leyton-Brown, « An Efficient Approach for Assessing Hyperparameter Importance » (ICML 2014, https://proceedings.mlr.press/v32/hutter14.html) : souvent, peu de réglages font presque toute la différence. Des solveurs et de l'apprentissage automatique, pas un jeu. Résumé lu seulement.
 
 **Priorité : haute**, avant la nouvelle version signée et le plan du criblage. NorthAmerica Medium. Un v5 mieux réglé serait un meilleur script, pas un progrès du réseau. Aucun gain promis. Rien à changer dans C1 ni dans la collecte en cours.
+
+## 2026-12-27 — STR-301 — À lire avant de soumettre les 54 tâches de R1 : sa règle a déjà un faux positif connu, v5 contre v5 (E1E3, +3,0 points de survie, −1,0 de victoires, donc « PROMETTEUR ») ; un réglage qui ne vaut rien passe environ 13 fois sur 100, pas 6, et 22 fois sur 100 avec deux bras ; le bras M, presque muet dans les ordres, joue surtout ce rôle de billet de loterie ; à coût égal, un seul bras à 405 graines fait mieux ; méthode inventée « PlacéboDAgger »
+
+**Références :** main-vl3jm6 `cdf940afa88f439c419fa059ee380525ec9eb153` (gel : `bd619d35277841a6c1f8da47b1d4564c999db5d8`) : `docs/PREREGISTRATION_R1.md` §4 et §5, `ofsi/rl2/r1_verdict.py` (`decision`, `puissance`), `ops/r1/r1_coord.py`, `benchmarks/e1e3_{B0,B1}_{NA1,NA2}.json`, `reports/s1/bruts` à `reports/s4/bruts`, `benchmarks/d2bis_v5_n1080.json`, `reports/diag_northamerica/replay`. **Apparentées :** STR-300 (les deux boutons, la puissance de McNemar), STR-179 (même graine ne veut pas dire même partie), STR-255, STR-202. **Ce qui est nouveau :** le taux de fausse alerte de la règle gelée, et le test placebo déjà joué qui le montre. Aucune partie jouée, C1 et R1 non lus.
+
+**1. Le placebo.** Dans E1E3, B0 et B1 sont tous les deux v5, sur les mêmes 300 graines NorthAmerica. Seul le tirage au sort de la case change. Aucun des deux n'est meilleur par construction.
+
+| | B0 | B1 | B1 seul / B0 seul | paires en désaccord | attendu si les deux parties étaient sans lien |
+|---|---|---|---|---|---|
+| survie, sur 300 | 252 | 261 | 42 / 33 | 25,0 % | 24,8 % |
+| victoires, sur 300 | 79 | 76 | 52 / 55 | 35,7 % | 38,3 % |
+
+B1 − B0 = +3,0 points de survie et −1,0 de victoires. La règle de R1 demande au moins +3 et au moins −4. Elle enverrait donc v5 en confirmation contre lui-même.
+
+**2. D'où vient l'erreur.** Le plan suppose 12 % de désaccord en survie. Ici, 25,0 %. La même graine n'aide presque plus une fois que les parties se séparent (corrélation −0,01). Même en partant du même état à la décision 300 (OPEN et OPEN6 contre v5), on a encore 21,1 % et 21,1 %.
+
+Or les bras de R1 se séparent bien plus tôt. Sur les 12 rejeux de v5, recalcul approché (menace prise au relevé le plus proche) : F change un ordre dès la décision 3 dans les 12. M en change au moins 2 dans les 12, le premier entre les décisions 7 et 220. M touche peu d'ordres (STR-300), mais assez pour que la partie parte ailleurs.
+
+**3. Ce que la règle fait vraiment.** Simulation, 200 000 tirages. v5 à 86,1 % de survie et 27,6 % de victoires (1 860 et 597 sur 2 160, blocs D2bis, S1, S2, S4), parties sans lien. Contrôle : avec les hypothèses du plan, je retrouve ses chiffres (6, 40, 70, 84 et 40 %, contre 39 publié).
+
+| vrai effet de F, M sans effet | F passe, plan | F passe, ici | au moins un bras passe | M envoyé en confirmation | F classé ABANDON |
+|---|---|---|---|---|---|
+| aucun | 6 % | 13 % | **22 %** | 11 % | 53 % |
+| +3 points de survie | 40 % | 43 % | 46 % | 6 % | 17 % |
+| +5 | 70 % | 65 % | 67 % | 3 % | 6 % |
+| +7 | 84 % | 79 % | 80 % | 1 % | 2 % |
+| −3 | non publié | 2 % | 14 % | **13 %** | 85 % |
+
+Si les paires gardaient le lien vu chez OPEN (corrélation 0,24), un bras nul passerait encore environ 11 fois sur 100.
+
+**4. Ce que ça coûte.** Rien de faux ne serait publié : la confirmation à 1 080 paires est là pour ça. Mais elle vaut 144 tâches, soit environ 2 jours de cloud au rythme de C1 (≈ 20 min par tâche, estimation).
+
+**5. Proposé, en amendement daté, tant qu'aucune partie du bloc 200 M n'est jouée.** À 22:59 UTC, le compteur public ne montrait que les 8 tâches de contrôle (5 finies). Aucune des 54.
+1. **Retirer M, et donner ses parties aux deux autres bras :** F et v5 sur 405 graines, toujours 810 parties. Fausse alerte 10 % au lieu de 22, +5 points vus 74 % du temps au lieu de 65, +7 : 88 % au lieu de 79.
+2. **Ou garder M comme placebo**, publié mais jamais confirmable. On perd en puissance, on gagne une mesure du bruit.
+3. **Dans tous les cas, corriger le §5 :** 13 % par bras et 22 % à deux, au lieu de 6 %. Et ne pas citer l'écart du criblage comme un gain : un bras choisi parce qu'il dépasse +3 est surestimé.
+4. En lecture secondaire, ajouter les 2 160 parties de v5 déjà publiées à la référence : fausse alerte 8 %, +5 vus 80 % du temps. Même idée que STR-179. Les graines diffèrent, donc pas en règle principale.
+
+Si les tâches sont déjà parties : ne rien arrêter. Garder la règle, publier ces taux avec le verdict.
+
+**6. L'horizon.** R1 est encore réglé à 2 500 décisions. Je l'ai vérifié sur le champ `end` : 0 partie coupée dans D2bis (v5), S1, S2, S3, S4 et ce placebo, et la plus longue des blocs D2bis à S4 fait 1 654 décisions. F attaque moins, ses parties peuvent durer plus. Compter les parties coupées à part dans le verdict suffit.
+
+**7. PlacéboDAgger (méthode inventée, hypothèse).** On compare it6 à it5, ou un élève « avec l'idée » à un élève « sans ». Personne n'a mesuré ce qui sépare deux élèves faits pareil.
+1. À chaque tour, entraîner un faux candidat : mêmes données, même budget, seuls changent l'ordre des lots et le tirage au sort du professeur quand plusieurs réponses se valent (il pose ses bâtiments au hasard, STR-171).
+2. Mesurer hors ligne la distance entre les deux jumeaux : part de décisions différentes, surtout sous attaque.
+3. Une idée n'a droit à une éval que si elle éloigne l'élève du témoin nettement plus que le placebo.
+
+**Premier test :** deux entraînements courts, 3 époques, mêmes données, deux graines, puis lecture sur les épisodes de référence de la porte it7. À faire quand la machine est libre. **Abandon** si les jumeaux diffèrent moins du quart de ce qui sépare it5 d'it6 : le bruit serait négligeable et le placebo inutile. Seuil proposé, à figer avant.
+
+**Ce qui plaide contre :**
+- Le placebo d'E1E3 change la case de départ. R1 ne la change pas. Ses paires peuvent donc être un peu plus liées, d'où la ligne à 11 %.
+- Un seul placebo tombe pile sur le seuil, c'est une illustration. La preuve est dans le taux de désaccord et la simulation.
+- La simulation traite les graines comme indépendantes, alors que v5 n'a que 15 flux aléatoires par bloc (STR-181).
+- Un criblage a le droit de laisser passer du bruit. Le problème est que le plan annonce 6 %.
+
+**Parenté :** Berman, Zhang et Zhao, « Valuing Winners » (2026, https://arxiv.org/abs/2605.18887) : le meilleur bras d'un essai est surestimé, parce qu'on l'a choisi en partie sur sa chance. Colas, Sigaud et Oudeyer, « How Many Random Seeds? » (2018, https://arxiv.org/abs/1806.08295) : combien de répétitions pour comparer deux agents appris. Des tests en ligne et du contrôle simulé, pas ce jeu. Résumés lus seulement.
+
+**Priorité : haute**, avant la première tâche du bloc 200 M. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la collecte it7.
