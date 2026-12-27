@@ -190,3 +190,15 @@ proposé (classé) :
 2) Si la porte échoue : professeur plus prudent à 100 bots, à valider d'abord comme règle scriptée contre v5.
 3) Apprentissage sur le résultat des parties (survie) à partir d'it6 : plus risqué, demande un débit que le cloud seul n'a pas.
 lancé : collecte it7, graines 1201 et suivantes (abandon de l'entraînement si rapport < 1,10 ou borne basse ≤ 1).
+
+## 27/12 — reports/it7/porte.json (porte it7, 8 collectes conduites par it6 seul)
+verdict : **ENTRAINER, de justesse** : rapport 1,111 (seuil 1,10), IC [1,015 ; 1,241]. Règle appliquée telle que figée.
+contradicteur neuf : calcul refait à l'identique, objection non bloquante, mais la lecture est très limitée.
+objections retenues :
+1. **Le passage tient à une partie sur 94** (épisode 120800006, 46 % de la hausse) : it6 y améliore 143 fois la même usine. Sans elle, 1,054 [0,997 ; 1,115] sur toutes les décisions : la porte ne passerait pas. Sur 200 autres tirages, le seuil n'est atteint que dans 40 % des cas.
+2. **Rien n'annonce un gain de survie** : la hausse est dans les parties sans mort et tardives (UPGRADE, SAM). Avant les morts, la surprise monte autant que l'entropie d'it6 (différence dans [−0,057 ; +0,074] nat).
+3. Il reste un petit écart réel, sans doute apprenable : environ 0,07 nat (IC [0,039 ; 0,110]).
+4. La boucle d'amélioration d'un même bâtiment est un vrai défaut d'it6, à étudier à part. Effet sur les parties non mesuré.
+5. `code_commit` est vide dans les metas it7.
+ce que le résultat NE dit PAS : « it6 est nettement plus surpris dans ses propres parties » ; « it7 corrigera la survie ».
+conséquence : la règle autorise l'entraînement, elle ne l'impose pas tout de suite. La collecte continue. Avant de dépenser ~20 h, vérifier que le professeur survit lui-même au moins aussi bien que v5 : sinon, le copier mieux ne peut pas suffire à battre v5.

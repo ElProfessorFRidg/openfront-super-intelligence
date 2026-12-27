@@ -2502,3 +2502,6 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Changement : it6 conduit seul (β = 0). 13 collectes it6 en attente annulées (pas commencées). `ops/keepbusy/keepbusy.py` soumet maintenant it7 et lit la file avec une limite explicite (la liste par défaut est coupée à 500 tâches).
 - Règle figée dans `docs/PREREGISTRATION_IT7.md` : après 8 tâches, on entraîne seulement si it6 est nettement plus surpris par son professeur dans ses propres parties.
 - 15:15 UTC : la campagne continue `dagger_it6` du coordinateur recréait des collectes it6 après chaque annulation. Suspendue par `POST /api/v1/x/continuous/dagger_it6/disable` (réversible avec `enable`). Au total 19 collectes it6 en attente annulées. Conséquence : seule `ops/keepbusy` du cloud remplit maintenant la file ; si le conteneur s'arrête, plus rien n'est soumis.
+## 27/12, 19:40 UTC : porte it7 lue, ENTRAINER de justesse (1,111)
+- Contradicteur neuf : règle suivie, mais le passage dépend d'une seule partie (120800006, usine améliorée 143 fois) ; 1,054 sans elle. it7 n'est donc PAS présenté comme un remède à la survie.
+- Entraînement non lancé : la collecte continue, et la recette comme l'évaluation (survie contre v5 en critère principal) seront écrites avant.
