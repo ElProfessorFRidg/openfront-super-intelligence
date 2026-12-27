@@ -2490,3 +2490,5 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Identité technique : E et R sur bg99990001-04 donnent exactement les résultats de l'ancien cloud (4 fichiers sur 4). `reports/s4/identite/cloud/`.
 - S4, amendement 1 : 104 tâches en attente annulées, 105 resoumises (`s4b_*`, paquets 01 à 35), chaque paquet lié à une seule machine. Aucune issue lue.
 - `ops/keepbusy` réécrit : il lit son état sur le coordinateur, donc plus rien à perdre avec le conteneur.
+
+- **27/12, 03:23 UTC, redémarrage du conteneur cloud (fichiers intacts).** Worker relancé à 03:24, même identifiant `w_7f4dd1bc` ; la tâche S4 coupée (`s4b_V_p20`) a été reprise par le même worker. Le noyau ayant changé, l'hôte a pu changer aussi : contrôle d'identité rejoué (`s4_coord.py ident-machine cloud-r1`, 8 parties techniques bg99990000-03, E et R) : **4/4 fichiers IDENTIQUES** à la référence. Les paquets S4 joués avant et après le redémarrage restent donc comparables. Aucune issue S4 lue.
