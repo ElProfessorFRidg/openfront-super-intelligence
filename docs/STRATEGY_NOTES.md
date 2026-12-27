@@ -7768,3 +7768,158 @@ Les deux scripts restent proches l'un de l'autre, les élèves sont au-dessus. C
 - La ligne it5 D2bis est notée sur ses propres données de réglage, elle est donc un peu flatteuse.
 
 **Priorité : basse**, c'est une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
+
+## 2026-12-27 — STR-291 — S4 après verdict : le tirage rend à it6 toutes ses terres de départ (2,08 fois l'argmax à la décision 100, autant que v5), mais pas sa survie ; ma prévision STR-275 est fausse, moitié parce qu'it6 fait mieux, moitié parce que v5 fait moins bien sur ce bloc ; et deux essais indépendants vont dans le même sens pour la survie
+
+**Références :** main-vl3jm6 `c34e1cc0d5c0dd08631f722a520db3841ae3402e` : `reports/s4/verdict.json`, `reports/s4/bruts/` (108 fichiers, SHA256SUMS vérifié), `docs/PREREGISTRATION_S4.md`, `docs/CHALLENGES.md`, `benchmarks/e1e3_{A0,A2}_{NA1,NA2}.json`, `reports/{s2,s3}/bruts/`. **Apparentées :** STR-275 (prévision), STR-268 (cas « survie meilleure, victoires non »), STR-249 et STR-261 (terres à 100), STR-284 (banc du professeur), STR-199 (collecte). **Ce qui est nouveau :** le bilan de la prévision, les terres d'un vrai tirage du réseau, et E1 + S4 ensemble. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Verdict recalculé sur les bruts : identique.** NON_CONFIRMEE, `bat_v5` faux. 540 paires.
+
+| bras | victoire | autre vainqueur | mort | coupée par l'horizon |
+|---|---|---|---|---|
+| E, it6 tire sa case | 193 | 226 | 121 | 0 |
+| R, it6 argmax | 173 | 216 | 151 | 0 |
+| V, v5 | 144 | 313 | 83 | 0 |
+
+La plus longue partie dure 1 632 décisions sur 2 500. Une partie de V finit en `loss_winner_other` avec 0 case (bg89000258), d'où 456 survies et non 457.
+
+**2. La prévision STR-275 est fausse.** J'avais écrit : survie E − V entre −19 et −9, fausse au-dessus de −8. Observé : −6,85. D'où vient l'erreur :
+- E survit à 77,6 %, contre 74,4 % pour K1 dans S3 : 3 points de mieux.
+- v5 survit à 84,4 %, contre 87,8 % dans S2 : 3 points de moins.
+
+Je prenais v5 dans un bloc et it6 dans un autre. Un seul bloc de 270 parties ne suffit pas pour fixer une base. Le reste de la prévision tient : `bat_v5` faux, beaucoup de victoires en plus. J'avais dit que les bilans tirés de S3 (STR-269, 272, 274) seraient à refaire dans ce cas. Refait sur S4 pour STR-272 : à terres égales à la décision 300, E meurt encore plus que le professeur (+5,1 points [1,5 ; 8,4], au lieu de +9,6). Même sens, écart deux fois plus petit, et toujours des graines différentes.
+
+**3. Les terres, elles, sont réparées.** Moyenne des cases, mort comptée 0, IC95 par bootstrap de paires :
+
+| moment | E contre R | E contre v5 |
+|---|---|---|
+| relevé 4 (décision 100) | 2,08 fois [1,92 ; 2,26] | 0,97 [0,90 ; 1,04] |
+| relevé 12 (décision 300) | 1,41 fois [1,30 ; 1,52] | 1,03 [0,96 ; 1,09] |
+
+Donc le retard d'ouverture venait bien de la case. Doubler les terres à 100 donne +3,7 points de victoires [−1,8 ; 9,2], pas démontré. C'est la mise en garde de STR-256 : les terres prédisent mal l'issue.
+
+**4. La survie, deux fois dans le même sens.** Même essai (tirage du réseau contre argmax), deux élèves, deux blocs :
+
+| essai | victoires | survie |
+|---|---|---|
+| E1, it3, 300 paires | +3,7 (48/37) | +9,0 (76/49, p = 0,020) |
+| S4, it6, 540 paires | +3,7 (124/104) | +5,6 (109/79, p = 0,034) |
+| ensemble, 840 paires | +3,7 [−0,4 ; 7,8], p = 0,090 | **+6,8 [2,7 ; 10,9], p = 0,0015** |
+
+**Ce n'est pas une raison de changer la règle gelée.** Regroupement décidé après coup, p non corrigés, deux élèves mélangés. La lecture que proposait STR-268 (p < 0,025 dans S4 seul) ne serait pas passée non plus : 0,034. L'argmax reste le défaut et on ne rejoue pas cet essai.
+
+**5. Ce que je propose.**
+- Dans la prochaine expérience où it6 joue, écrire d'avance quel décodage on prend et pourquoi. STR-284 avait choisi E avant le verdict. Garder ce choix n'annonce rien, et ça évite de comparer un élève mal placé à son maître.
+- Le bras `sam_pression` de STR-284 n'a pas été gelé avant le verdict. Il reste utile (36 tâches, ≈ 10 h de cloud, estimation), mais il faut dire dans le plan que les résultats d'E et de V étaient connus. Le professeur, lui, n'a jamais joué ces graines. Pour une annonce contre v5 : bloc neuf.
+- La collecte est passée à it7 à 15:04 UTC, conduite par it6 qui tire sa case (`aa546fa0`). Voir STR-293 avant de lire sa porte.
+
+**Limites :** NorthAmerica Medium. E1 porte sur it3. v5 n'a que 15 graines aléatoires dans S4 ; en groupant par graine, E − V reste à −6,9 de survie [−10,9 ; −2,8] et +9,1 de victoires [5,0 ; 13,2]. Aucun progrès d'apprentissage ici, on corrige un réglage.
+
+## 2026-12-27 — STR-292 — Avec 100 bots au lieu de 20, l'élève perd plus de survie que v5 : S4 le retrouve sur des graines neuves, et cinq blocs ensemble donnent −5,5 points [−9,6 ; −1,5] ; mais son professeur `sam_pression` baisse lui aussi, donc le défaut est peut-être hérité ; méthode inventée « FigurantsDAgger », premier test sans partie
+
+**Références :** main-vl3jm6 `c34e1cc0d5c0dd08631f722a520db3841ae3402e` (et `aa546fa0` pour le dernier indice) : `reports/{s1,s2,s4}/bruts/`, `benchmarks/{d2_it4,d2_v5,d2bis_it5,d2bis_v5}_n1080.json`, `reports/e5/pression.json`, `reports/e6/complet.json`, `adapter/state2.mts` (tri et coupe de la liste des joueurs), `docs/OBS_LIMITS.md`. **Apparentées :** STR-203 (l'hypothèse, CranDAgger), STR-274 (taille de l'attaquant), STR-278 (redemander l'ordre au professeur), STR-284. **Ce qui est nouveau :** le test sur des données que STR-203 n'avait pas vues, et la même mesure sur le professeur. **Aucune issue de C1 lue, aucune partie jouée.**
+
+**1. Mesure.** Survie élève moins v5, mêmes graines. « Écart » = la valeur à 100 bots moins celle à 20 bots.
+
+| bloc | à 20 bots | à 100 bots | écart (± erreur type) |
+|---|---|---|---|
+| D2, it4 | −22,2 | −24,1 | −1,9 ± 3,7 |
+| D2bis, it5 | −16,1 | −22,4 | −6,3 ± 3,6 |
+| S1, it5 | −20,7 | −24,4 | −3,7 ± 7,2 |
+| S2, it6 argmax | −17,0 | −24,4 | −7,4 ± 7,3 |
+| **S4, it6 tirage (E)** | **−1,5** | **−12,2** | **−10,7 ± 4,9** |
+
+- STR-203 avait les trois premières lignes : −4,1, p = 0,09. Avec les deux nouvelles : **−5,5 [−9,6 ; −1,5], p = 0,008**. Les cinq blocs sont compatibles entre eux (Q = 2,3 pour 4).
+- S4 seul : p = 0,030. Groupé par graine de v5 : −10,7 [−17,5 ; −4,0]. Le bras R donne −7,8, pas démontré seul.
+- Les victoires ne suivent pas : l'avance de l'élève sur v5 ne baisse pas à 100 bots.
+
+**2. Où sont les morts en trop, dans S4.** Attaquant de moins de 8 fois mon plafond de troupes (mesure de STR-274), E − V : +1,9 point à 20 bots [−2,6 ; 6,7], **+7,8 à 100 bots [2,2 ; 13,3]**. Au-dessus de 8 fois, rien de démontré. Les terres à la décision 300 sont les mêmes (101 423 et 96 161 cases à 100 bots). Ce n'est donc pas un retard d'ouverture.
+
+**3. Mais le professeur baisse aussi.** Survie de 20 à 100 bots, blocs pondérés :
+
+| joueur | baisse |
+|---|---|
+| v5 (D2, D2bis, S1, S2, S4) | −0,6 ± 1,2 |
+| `sam_pression` (E5 : 463 → 448, E6 : 477 → 448, sur 540) | −4,1 ± 1,5 |
+| élèves (les cinq blocs) | −6,2 ± 1,6 |
+
+L'élève ne baisse pas nettement plus que `sam_pression` (−2,1, p = 0,35). Et `sam_pression` contre v5 : −3,5, p = 0,08, graines différentes. Deux explications restent donc :
+- **A, héritage :** l'élève copie bien un maître qui supporte moins la foule. Plus d'étiquettes du même maître à 100 bots n'y changera rien, et CranDAgger non plus tant que son maître est celui-là.
+- **B, perception :** 100 bots remplissent la liste. Le réseau voit 64 joueurs, il y en a 172 au départ (92 à 20 bots). Il peut être gêné par des joueurs qui ne le concernent pas.
+
+**Un indice sorti depuis** (`aa546fa0`, `reports/it7/ecart_prof_it6.json`, 78 épisodes que l'élève n'a jamais vus) : it6 est un peu plus surpris par les ordres de son professeur à 100 bots qu'à 20, 1,52 contre 1,40 par décision, rapport 1,09 [1,01 ; 1,17]. Mais il passe chaque sorte d'ordre à peu près aussi souvent que lui dans les deux cas. Ça penche plutôt vers A, sans fermer B : ces parties étaient conduites à moitié par le professeur, à moitié par it5.
+
+**4. Ce qui les sépare.**
+- *Pour A :* le bras `sam_pression` sur les graines de S4 (STR-284), lu aussi par densité. Même baisse que E contre v5 : A. Pas de baisse : le défaut est à l'élève. Erreur type attendue ≈ 5 points : ça orientera, ça ne prouvera pas.
+- *Pour B :* le test ci-dessous, sans une partie.
+
+**5. FigurantsDAgger (méthode inventée, hypothèse).** Un « figurant » est un bot qui ne touche pas ma frontière, n'est ni allié ni attaquant, et n'a rien demandé. Le retirer de la liste ne devrait pas changer le bon ordre.
+1. Prendre une décision des données it6, retirer au hasard une partie des figurants et mettre à jour le résumé des joueurs cachés.
+2. Redemander l'ordre au professeur (STR-278). Ne garder la copie que si sa réponse ne change pas.
+3. Entraîner sur l'original et la copie, avec une petite pénalité si les deux réponses de l'élève diffèrent.
+
+Différence avec CranDAgger : on ne collecte rien de plus. On apprend au réseau ce qui ne compte pas.
+
+**Premier test, sans partie ni entraînement.** 2 000 décisions de validation à 100 bots, entre les décisions 100 et 800. Retirer tous les figurants, comparer les probabilités d'it6 avant et après, là où le professeur ne change pas d'avis. Témoin : retirer autant de nations lointaines.
+- **Abandon** si l'ordre le plus probable change dans moins de 2 % des cas : le réseau ignore déjà les figurants, et B tombe avec.
+- **Abandon** aussi si l'effet est le même à 20 bots : il n'expliquerait pas l'écart.
+- Seuils proposés, à figer avant de regarder.
+
+**6. Le test à 400 bots de STR-203 garde son sens, avec un autre seuil.** Il était calé sur it5 (−16 à 20 bots). Pour it6 avec tirage, 120 parties par joueur : **continuer** si l'écart à v5 est de −15 points ou pire, **abandonner** sinon. Un vrai −7 passerait à tort environ 6 fois sur 100, un vrai −20 serait vu 84 fois sur 100 (approximation normale). Horizon d'au moins 6 000, coupées comptées à part.
+
+**Ce qui plaide contre :**
+- Les élèves des cinq blocs sont mélangés, et S4 a été ajouté après avoir vu son découpage publié dans `CHALLENGES.md`.
+- 20 et 100 bots ne sont pas joués sur les mêmes graines.
+- À partir de la décision 300, beaucoup de bots sont déjà éliminés. B ne peut jouer que tant qu'ils sont là. Je n'ai pas mesuré combien il en reste.
+- Un figurant peut compter plus tard, par exemple comme proie d'un voisin. Le filtre du point 2 ne voit que la réponse du moment.
+
+**Parenté :** Koh et al., « FlickerFusion: Intra-trajectory Domain Generalizing Multi-Agent RL » (https://arxiv.org/abs/2410.15876) : cacher au hasard des entités en entrée aide quand leur nombre change. De petits mondes simulés à deux dimensions, de l'apprentissage par renforcement, et rien sur l'accord d'un professeur. Lu par résumé automatique.
+
+**Priorité :** normale pour le test sans partie, haute pour lire `sam_pression` par densité si STR-284 est lancée. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-293 — À lire AVANT la porte it7 : avec β = 0, la mémoire du professeur est fausse sur les alliances et les bateaux (défaut décrit dans STR-198), donc la « surprise » peut bouger sans qu'it6 joue mal ; proposé : une deuxième lecture sans ces deux ordres et à phase de partie égale, écrite avant la première tâche
+
+**Références :** main-vl3jm6 `aa546fa0e976606da8f03a1534a41e3a88f4382a` : `docs/PREREGISTRATION_IT7.md`, `ofsi/rl2/diag_ecart_prof.py` (`porte`), `reports/it7/ecart_prof_it6.json`, `ofsi/rl2/collect_v2.py` (étiquette puis `if students[i] is not None and rng.random() >= a.beta`), `ofsi/rl2/teacher_v2.py` (l. 64-66 `asked`, l. 82-87 `last_boat`), `ofsi/rl2/hybrid_agent.py` (l. 32-37). **Apparentées :** STR-198 (le défaut, et sa réserve sur `--beta 0`), STR-180 (PassationDAgger, même idée de collecte). **Ce qui est nouveau :** l'effet de ce défaut sur la porte qui vient d'être figée, sa puissance, et une correction qui ne touche pas la collecte. **État à 15:07 UTC :** 0 tâche `dagger_it7` commencée, 4 prêtes. Aucune donnée it7 lue, aucune partie jouée.
+
+**1. Le défaut, revérifié dans le code d'aujourd'hui.** Le professeur donne son ordre et le note tout de suite comme fait. Avec β = 0, aucun de ses ordres n'est joué.
+- Demande d'alliance : il se tait ensuite 160 décisions sur ce joueur, même si rien n'est parti.
+- Bateau : il se tait 5 décisions.
+- Une demande ou un bateau de l'élève n'entre jamais dans sa mémoire.
+
+`Guard5Agent` restaure cette mémoire. `collect_v2.py` ne le fait toujours pas. Dans le monde jouet de STR-198 (un élève qui ne demande jamais, le pire cas), les deux réglages donnaient autant de décisions muettes. En vraie partie, l'effet n'est pas mesuré.
+
+**2. Pourquoi ça gêne la porte.** Elle compare la surprise d'it6 dans deux collectes : β = 0,5 (référence) et β = 0 (it7). La part d'étiquettes faussées n'est pas la même des deux côtés. Or ces deux ordres pèsent lourd : dans la référence, 110 décisions sur 1 000 contiennent une demande d'alliance et 115 un bateau, et ce sont parmi les moins bien prédits (rappel 0,69 et 0,51, contre 0,97 pour une attaque de joueur). Un rapport de 1,10 peut donc venir de la mémoire du professeur. L'inverse aussi : un professeur muet est facile à prévoir, et ça peut cacher un vrai écart. **Je ne sais pas dans quel sens ça joue.**
+
+**3. Deuxième biais : la phase de partie.** La mesure est une moyenne par décision. Si it6 seul meurt plus tôt, ou finit plus vite, la part du début, du milieu et des attaques change, et la surprise avec. Ce serait un changement de mélange, pas un écart de jeu.
+
+**4. La puissance, elle, est bonne.** Simulation depuis les 78 épisodes publiés, 89 épisodes neufs environ, 400 essais par ligne :
+
+| vrai rapport | la porte dit ENTRAINER |
+|---|---|
+| 1,00 | 0 % |
+| 1,05 | 0,5 % |
+| 1,10 | 49 % |
+| 1,15 | 99 % |
+
+Le hasard ne la trompera pas. Un biais de 10 à 15 %, si.
+
+**5. Proposé : un amendement daté, avant la première tâche.** La règle figée ne bouge pas. On publie à côté une surprise corrigée, calculée pareil sur les deux collectes :
+1. Éteindre `ALLY_REQUEST` et `BOAT` dans `type_mask`, et retirer ces deux ordres de l'étiquette. Le réseau redistribue alors sa probabilité sur le reste, et la mémoire faussée ne compte plus.
+2. Découper par décision (moins de 100, 100 à 300, 300 à 800, plus de 800) et par nombre de bots, puis pondérer les deux collectes avec les parts de la référence.
+3. **Lecture :** porte figée et lecture corrigée toutes les deux à 1,10 ou plus, borne basse au-dessus de 1 : entraîner. Les deux en dessous : ne pas entraîner. **Désaccord :** ne pas lancer les ≈ 20 h. Corriger d'abord la mémoire dans la collecte (MémoireDAgger, STR-198, une dizaine de lignes en option), refaire 8 tâches, puis relire.
+
+Seules les données déjà prévues servent. Aucune partie de plus.
+
+**6. Même si la porte dit ENTRAINER.** Les étiquettes d'alliance et de bateau de ces 8 tâches resteraient faussées. Les exclure de la perte, ou corriger la mémoire avant de collecter le reste. `keepbusy` continue de remplir la file jusqu'à la graine 1500 : s'arrêter à 1208 jusqu'à la décision évite de produire des données à refaire.
+
+**7. Un mot sur le diagnostic de départ.** « it6 copie déjà très bien son professeur » est vrai pour les fréquences. Pour l'ordre exact au même moment, c'est inégal : cible d'attaque 99 %, poste de défense 96 %, mais attaque du neutre 43 %, bateau 51 %, bombe A 20 %. Dans les 300 décisions avant une mort, le bateau tombe à 20 % et l'alliance à 39 % (17 épisodes). Une bonne partie vient des horloges cachées du maître (STR-226), pas forcément d'une erreur.
+
+**Ce qui plaide contre :**
+- L'élève demande presque autant d'alliances que son maître. Beaucoup de demandes étiquetées ont donc un équivalent joué, et l'effet peut être petit.
+- La référence a déjà la moitié du défaut, et it6 a été entraîné avec. Il a pu apprendre ces silences.
+- Retirer deux ordres enlève aussi un vrai écart, s'il est là.
+- Deux lectures au lieu d'une rendent la porte plus sévère.
+
+**Pas de PR :** aucun résultat publié n'est faux, l'ampleur n'est pas mesurée, et la collecte est figée. Si la porte est lue sans amendement, garder cette note à côté du résultat.
+
+**Priorité : haute**, à décider avant que la 8e tâche soit lue. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
