@@ -7923,3 +7923,43 @@ Seules les données déjà prévues servent. Aucune partie de plus.
 **Pas de PR :** aucun résultat publié n'est faux, l'ampleur n'est pas mesurée, et la collecte est figée. Si la porte est lue sans amendement, garder cette note à côté du résultat.
 
 **Priorité : haute**, à décider avant que la 8e tâche soit lue. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-294 — La collecte β = 0,5 est déjà une expérience tirée au sort : la pièce qui choisit qui joue dit combien la mémoire faussée du professeur pèse dans la « surprise », sans une partie de plus ; simulation : assez précis pour les bateaux (≈ 0,5 %), pas pour les alliances (≈ 5 à 6 %) avec les 7 tâches de référence ; méthode inventée « PièceDAgger », à lire à côté de la porte it7
+
+**Références :** main-vl3jm6 `2f013572f26cee74747016a42a3dc7e474e39582` : `ofsi/rl2/collect_v2.py` (`rng.random() >= a.beta`, champs `src`, `types`, `x_types`, `ep`, `step`), `ofsi/rl2/teacher_v2.py` (`asked`, `last_boat`), `ofsi/rl2/diag_ecart_prof.py`, `reports/it7/ecart_prof_it6.json`, `docs/PREREGISTRATION_IT7.md`. **Apparentées :** STR-293 (le biais de la porte, sens et taille inconnus), STR-198 (le défaut, et un test par taux), STR-171 (même idée, sur les cases de construction). **Ce qui est nouveau :** une mesure causale de ce biais avec les données déjà là, et sa précision. **État à 15:58 UTC :** 2 tâches it7 finies sur les 8 de la porte (compteur public). Aucune donnée it7 lue, aucune partie jouée.
+
+**1. L'idée.** STR-293 dit : à β = 0, aucun ordre du professeur n'est joué, sa mémoire est fausse, et la surprise peut bouger pour ça. Elle ne dit pas de combien. Or à β = 0,5, une pièce décide à chaque décision si l'ordre du professeur part ou non. Cette pièce ne regarde pas l'état de la partie, et son résultat est gardé dans `src`. On a donc deux groupes comparables : demandes jouées, demandes notées mais pas jouées.
+
+**2. PièceDAgger (méthode inventée, hypothèse).** Sur les tâches de référence `dagger_it6_s944` à `s950`, en entier et non sur 4 000 décisions par tâche :
+1. Pour chaque décision t, compter les bateaux étiquetés dans les 5 décisions d'avant, avec +0,5 si l'élève avait la main et −0,5 sinon. Pareil pour les alliances, sur 160 décisions.
+2. Régresser la surprise d'it6 à la décision t sur ces deux comptes. La pente dit ce que coûte un ordre noté mais pas joué.
+3. Multiplier par ce qui change entre β = 0,5 et β = 0 : la moitié des ordres étiquetés de la fenêtre. Ça donne la part du rapport de la porte qui viendrait de la mémoire seule.
+4. Témoin : même calcul avec les décisions sans bateau ni alliance. S'il bouge aussi, l'effet vient du changement de conducteur, pas de la mémoire. Ne compter que la différence.
+5. Test exact : retirer les pièces au sort 1 000 fois et refaire le calcul. Pas besoin de supposer que les décisions sont indépendantes.
+
+**3. Précision attendue (simulation, 400 essais).** 70 000 décisions, parties de 900, dispersion entre parties calée sur les 78 épisodes publiés. Le bruit par décision n'est pas publié, j'ai pris 1,5 et 2,5. Erreur type sur la part de surprise :
+
+| ordre | fenêtre | erreur type | utile contre un seuil de 10 % ? |
+|---|---|---|---|
+| bateau | 5 décisions | 0,4 à 0,6 % | oui |
+| alliance | 160 décisions | 5,5 à 5,9 % | non, pas seule |
+
+Pour l'alliance, il faut plus de données. Lire les étiquettes seules ne demande pas de modèle, donc toutes les collectes it6 à β = 0,5 peuvent servir (2 050 000 décisions au compteur) : la pièce change-t-elle la part de décisions où une demande est possible mais où le professeur se tait ? Ça dit si le défaut existe en vraie partie, pas combien il pèse dans la surprise.
+
+**4. Lecture proposée, à écrire avant d'ouvrir les 8 tâches it7.** La règle figée ne bouge pas.
+- Part « bateau » sous 2 % et aucun silence en plus côté alliance : la réserve de STR-293 tombe, on lit la porte telle quelle.
+- Part « bateau » à 5 % ou plus, ou un silence nettement plus fréquent : ne pas lancer les ≈ 20 h sur la porte seule. Prendre la lecture corrigée de STR-293.
+- Entre les deux : publier les deux chiffres côte à côte.
+- Seuils proposés, à figer avant de regarder.
+
+**5. Coût.** Pas de partie, pas d'entraînement. Un passage d'it6 sur ≈ 70 000 décisions au lieu de 28 000, donc environ 2,5 fois le diagnostic déjà fait. Vérifier d'abord que `src` est bien dans ces shards : le code actuel l'écrit, je n'ai pas vu les fichiers.
+
+**Ce qui plaide contre :**
+- La pièce ne mesure que l'effet d'un ordre de plus ou de moins autour de β = 0,5. Aller jusqu'à β = 0 suppose que ça reste proportionnel. Rien ne le garantit.
+- Elle ne voit pas la dérive lente : un élève seul pendant 500 décisions n'existe pas dans ces données. C'est justement ce que la collecte it7 apporte.
+- La référence est conduite par it5, la collecte it7 par it6.
+- L'élève demande souvent les mêmes choses que son maître. L'effet peut être nul, et alors la note sert juste à le dire.
+
+**Parenté :** Bojinov, Simchi-Levi et Zhao, « Design and Analysis of Switchback Experiments » (https://arxiv.org/abs/2009.00148) : une seule unité change de traitement au hasard dans le temps, et l'effet déborde sur les périodes suivantes. Même problème de débordement, mais pas de l'imitation ni un jeu. Je n'ai lu que le titre et la fiche.
+
+**Priorité : haute** si c'est fait avant la lecture de la porte, basse après. Aucun gain promis. Rien à changer dans C1.
