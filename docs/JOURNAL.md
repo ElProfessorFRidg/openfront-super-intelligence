@@ -2492,3 +2492,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - `ops/keepbusy` réécrit : il lit son état sur le coordinateur, donc plus rien à perdre avec le conteneur.
 
 - **27/12, 03:23 UTC, redémarrage du conteneur cloud (fichiers intacts).** Worker relancé à 03:24, même identifiant `w_7f4dd1bc` ; la tâche S4 coupée (`s4b_V_p20`) a été reprise par le même worker. Le noyau ayant changé, l'hôte a pu changer aussi : contrôle d'identité rejoué (`s4_coord.py ident-machine cloud-r1`, 8 parties techniques bg99990001-04, E et R) : **4/4 fichiers IDENTIQUES** à la référence. Les paquets S4 joués avant et après le redémarrage restent donc comparables. Aucune issue S4 lue.
+
+## 27/12, 14:44 UTC : S4 terminé, NON_CONFIRMEE
+- 108 tâches sur 108, 1 620 parties, une seule analyse. Victoires E 193, R 173, V 144 sur 540 ; survie 419, 389, 456.
+- Tirer l'apparition n'améliore pas les victoires de façon démontrée (+3,70 pts, p = 0,208). it6 avec tirage gagne plus souvent que v5 (+9,07 pts) mais survit moins (−6,85 pts) : v5 n'est pas battu selon la règle gelée.
+- Contradicteur neuf : mêmes chiffres, aucune objection bloquante. Détail dans `docs/CHALLENGES.md`.

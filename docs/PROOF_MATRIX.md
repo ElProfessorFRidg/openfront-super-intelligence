@@ -281,3 +281,12 @@ OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, c
 | S3 : le gain d'ouverture vient du lieu d'apparition (270 paires, bloc 88 M) | victoires K1 109 contre K0 79 (+11,11 pts, p_holm = 0,0475) ; K300 107 ; lecture APPARITION, stabilité 79 % | `reports/s3/verdict.json`, bruts + SHA256SUMS | **CRIBLAGE** : oriente S4, aucune supériorité |
 | S3 : effet du lieu sur la survie | 201 contre 191 (p_holm = 0,755) | idem | **NON DÉMONTRÉ** |
 | it6 a appris la règle d'apparition de v5 | 54 graines hors ligne : 100 % de la probabilité sur les candidats de masse maximale, entropie normalisée médiane 0,998 | `ops/s4/apparition_hors_ligne.py`, `reports/s4/apparition_hors_ligne.json` | **MESURÉ** (hors ligne) |
+
+## Mise à jour 2026-12-27 — S4 : it6 tire son apparition
+
+| Exigence / affirmation | Résultat mesuré | Preuve | Statut |
+|---|---|---|---|
+| Tirer l'apparition améliore les victoires d'it6 (540 paires, bloc 89 M) | 193 contre 173 (+3,70 pts, p = 0,208) | `reports/s4/verdict.json`, bruts + SHA256SUMS | **NON DÉMONTRÉ** |
+| it6 avec tirage gagne plus que v5 | 193 contre 144 (+9,07 pts, Holm 0,0025) | idem | **MESURÉ**, analyse secondaire, à confirmer sur un bloc neuf |
+| it6 avec tirage survit autant que v5 | 419 contre 456 (−6,85 pts, Holm 0,0073) | idem | **FAUX** : survie inférieure |
+| Un réseau bat v5 selon la règle gelée | `bat_v5` = faux | idem | **NON ATTEINT** |

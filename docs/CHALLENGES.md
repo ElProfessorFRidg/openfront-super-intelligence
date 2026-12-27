@@ -171,3 +171,17 @@ proposé (classé) :
 2) Travail sur la survie après l'ouverture (collecte ciblée sur les morts tardives), quel que soit S4.
 3) Apprendre un vrai choix de lieu (mieux que le hasard) : seulement avec une perception des voisins ; l'essai sv5 n'avait rien donné.
 lancé : S4 après l'identité technique (voir JOURNAL).
+
+## 27/12 — reports/s4/verdict.json (S4, it6 tire son apparition, bloc 89 M, 540 graines)
+verdict : **NON_CONFIRMEE** ; `bat_v5` = faux. Test principal, victoires E − R : +3,70 pts (124/104, p = 0,208, IC [−1,78 ; 9,16]). Survie E − R : +5,56 pts (p = 0,034, non corrigé). E contre v5 : victoires +9,07 pts (136/87, Holm 0,0025), survie −6,85 pts (72/109, Holm 0,0073, IC [−11,69 ; −1,98]).
+contradicteur neuf sur les bruts : chiffres et lecture identiques (recalcul sans importer le script du verdict), aucune objection bloquante.
+objections retenues :
+1. « Pas démontré » n'est pas « pas d'effet » : un gain allant jusqu'à environ 9 pts reste possible (puissance de 27 % pour 4 pts).
+2. Le gain de survie E − R n'est pas une preuve : non prévu comme lecture positive, 0,068 avec Holm sur les deux critères, p entre 0,009 et 0,074 selon le paquet retiré.
+3. « Survie » = vivant quand la partie s'arrête, même quand un autre gagne. E joue des parties plus courtes que v5 et meurt quand même plus.
+4. `bat_v5` est très exigeant à n = 540 : à survie réellement égale, il ne passe qu'environ une fois sur deux. Ici l'écart observé échoue de toute façon.
+5. V n'a jamais eu de contrôle d'identité, alors que c'est une tâche V (`s4b_V_p20`) que le redémarrage a coupée. Sans le paquet 20, mêmes conclusions. À corriger dans la prochaine expérience.
+6. Les bruts n'enregistrent ni le commit du code (35 paquets sur 36), ni celui du moteur, ni la version de PyTorch.
+ce que le résultat NE dit PAS : « le tirage n'améliore pas les victoires » ; « le tirage améliore la survie » ; « it6 bat v5 » ; quoi que ce soit hors NorthAmerica Medium.
+symptômes (exploratoire) : **survie à 100 bots** : −12,2 pts contre v5 (p = 0,0009), contre −1,5 à 20 bots ; interaction p ≈ 0,03 non corrigée. L'excès de morts apparaît surtout avant la décision 500 (26 contre 9), mais 46 des 72 morts arrivent après. Le territoire d'E égale celui de v5 à la décision 300 : ce n'est pas un retard moyen d'ouverture.
+conséquence gelée : l'argmax reste le décodage par défaut, on ne relance pas le même essai.
