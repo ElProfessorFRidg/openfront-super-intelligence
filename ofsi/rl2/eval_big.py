@@ -115,6 +115,10 @@ def play(job):
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v6 import TeacherV6
                 ag = TeacherAgent(TeacherV6, spec["_id"], **(json.loads(agent.split(":", 1)[1]) if ":" in agent else {}))
+            elif agent.startswith("reserve5:"):                        # TeacherV5 a reserve de defense modifiee : "reserve5:<def_mult>:<floor_frac>" (SANS accolades : le coordinateur les refuse) ; "reserve5:1.3:0.15" = teacher5
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_v5 import TeacherV5
+                _dm, _ff = map(float, agent.split(":")[1:]); ag = TeacherAgent(TeacherV5, spec["_id"], def_mult=_dm, floor_frac=_ff)
             elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v5 import TeacherV5
