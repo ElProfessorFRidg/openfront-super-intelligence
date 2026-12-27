@@ -50,7 +50,7 @@ def profile_identity(spec=None):
     """Profil d'observation/actions effectif dans CE processus (space.py) + toutes les variables OFSI_* (drapeaux moteur/perf futurs inclus) + mode compact de la partie."""
     from ofsi.rl2 import space as S
     return {"obs": S.OBS_PROFILE, "fracs": S.FRAC_PROFILE, "spawnfeat": S.SPAWNFEAT, "n_players": S.N_PLAYERS, "agg": bool(S.AGG), "compact": bool((spec or {}).get("compact")),
-            "env_ofsi": {k: v for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}, "perf": __import__("ofsi.rl2.eval_resume", fromlist=["x"]).perf_provenance()["flags"]}
+            "env_ofsi": {k: ("<REDACTED>" if any(w in k for w in ("TOKEN", "KEY", "SECRET", "PIN", "PASS")) else v) for k, v in sorted(os.environ.items()) if k.startswith("OFSI_")}, "perf": __import__("ofsi.rl2.eval_resume", fromlist=["x"]).perf_provenance()["flags"]}
 
 
 def _trace_record(S, steps, obs, st, cands, acts, inv_before, inv_after):
@@ -128,6 +128,8 @@ def play(job):
                 from ofsi.rl2.teacher_v2 import TeacherV2
                 ag = TeacherAgent(TeacherV2, spec["_id"])
             elif agent == "teacher": ag = make_agent("teacher_threats", seed=spec["_id"])
+            elif agent.startswith(("open5:", "guard5:")):             # hybrides eleve + v5 (docs/PREREGISTRATION_S1.md) ; memes graines que "teacher5" et "spawngreedy:"
+                from ofsi.rl2.hybrid_agent import make_hybrid; ag = make_hybrid(agent, spec["_id"], decode_seed(spec))
             elif agent == "random": ag = make_agent("random", seed=spec["_id"])
             else: ag = make_agent(agent, seed=decode_seed(spec), device=devsel.agent_device())      # device : OFSI_DEVICE pose par le worker (None hors worker = defaut historique) ; graine de decodage PAR PARTIE (communes aux bras compares : aleatoire commun) ; OFSI_DECODE_SEED=0 = ancien comportement (seed 0 a chaque partie : memes tirages a decision egale dans les 108 parties, diagnostic STR-074) 
             return ag, planner
