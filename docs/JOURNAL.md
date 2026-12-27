@@ -2505,3 +2505,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 ## 27/12, 19:40 UTC : porte it7 lue, ENTRAINER de justesse (1,111)
 - Contradicteur neuf : règle suivie, mais le passage dépend d'une seule partie (120800006, usine améliorée 143 fois) ; 1,054 sans elle. it7 n'est donc PAS présenté comme un remède à la survie.
 - Entraînement non lancé : la collecte continue, et la recette comme l'évaluation (survie contre v5 en critère principal) seront écrites avant.
+## 27/12, 20:00 UTC : le professeur lui-même survit un peu moins que v5 (exploratoire)
+- Chaîne indirecte sur des parties déjà jouées (E4 puis E5, NorthAmerica Medium, `ofsi/rl2/chaine_prof_v5.py`, `reports/it7/professeur_contre_v5.json`) : professeur − v5 ≈ **+10,9 pts de victoires** [5,7 ; 16,1] et **−2,9 pts de survie** [−4,8 ; −0,9]. Suppose que l'effet se transporte d'un bloc de graines à l'autre.
+- it6 (S4) : +9,1 pts de victoires et −6,9 pts de survie. it6 a donc déjà presque tout le gain en victoires. Même une copie parfaite du professeur garderait un retard de survie d'environ 3 pts.
+- Les morts propres au professeur (27, contre 10 pour `sam` seul) arrivent toutes après la décision 630. L'excès de morts d'it6 contre v5 commence avant la décision 500 : ce sont deux défauts différents.
+- Décision : l'entraînement it7 n'est pas lancé maintenant, bien que la porte l'autorise. D'abord étudier les 27 morts du professeur pour une règle plus prudente, à valider contre le professeur actuel sur des graines neuves. La collecte it7 continue (utile pour les débuts de partie d'it6), et C1 porte sur ces débuts.
