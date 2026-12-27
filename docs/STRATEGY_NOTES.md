@@ -7646,3 +7646,34 @@ Seuils proposés, à figer avant de lancer.
 **Parenté :** Chen et al., « Exploiting Policy Idling for Dexterous Manipulation » (2025, https://arxiv.org/abs/2508.15669) : détecter qu'une politique imitée reste immobile et la secouer à ce moment-là. Des bras de robot, pas un jeu. Leur méthode aide seulement quand l'immobilité est une vraie cause d'échec, ce qui n'est pas montré ici. Article lu par résumé automatique.
 
 **Priorité : basse.** Rien à changer dans S4 ni dans C1.
+
+## 2026-12-27 — STR-288 — L'élève ne meurt pas avec un coffre plein : à l'entrée de ses 14 dernières décisions, it6 a en médiane 76 000 à 98 000 d'or, son professeur 81 000 ; « CoffreDAgger » (lui apprendre à vider son or avant la chute) est abandonné par son premier test
+
+**Références :** main-vl3jm6 `31a22d00e4762509d5888e560e0a8e98af7add51` : `reports/s2/bruts/` (bras B et IT6), `reports/s3/bruts/` (K0, K1), `reports/e5/pression.json`, `reports/e6/complet.json`, champs `end`, `fin_trace[].gold`. **Apparentées :** STR-172 (où part l'or), STR-240 (poste demandé trop tard), STR-274 (qui tue), STR-239 (limite des traces). **Ce qui est nouveau :** l'or restant à la mort, comparé au vrai professeur. Plusieurs notes citent « or non dépensé » comme signal possible sans l'avoir mesuré. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. L'idée testée (méthode inventée, hypothèse).** Donner plus de poids aux étiquettes « construire » quand l'élève a de quoi payer et qu'une menace approche. Ça n'a de sens que s'il meurt souvent avec de l'or utilisable.
+
+**2. Mesure.** Morts (`end` = `dead`), or au premier point de la trace. Repère : 250 000, le prix maximal d'un poste de défense (STR-240).
+
+| joueur | morts / parties | or médian | 250 000 ou plus au départ | 250 000 ou plus pendant toute la trace |
+|---|---|---|---|---|
+| professeur (E5 `pression` + E6 `complet`) | 324 / 2 160 | 80 826 | 49 (15 % des morts) | 14 |
+| v5 (S2) | 33 / 270 | 95 309 | 9 | 1 |
+| it6 (S2) | 89 / 270 | 91 900 | 16 (18 %) | 6 |
+| it6 K0 (S3) | 79 / 270 | 98 204 | 15 (19 %) | 1 |
+| it6, case de v5, K1 (S3) | 69 / 270 | 76 480 | 13 (19 %) | 5 |
+
+- Part des morts « riches », it6 moins professeur : +2,9, +3,9 et +3,7 points, et les trois intervalles à 95 % (Newcombe) vont d'environ −5 à +13 ou +15.
+- Rapporté à toutes les parties, it6 a bien 2,5 à 3,7 morts riches de plus pour 100 parties. Mais il meurt plus, tout court. La proportion ne bouge pas de façon visible.
+- Garder 250 000 du début à la fin de la trace arrive dans 12 morts d'it6 sur 237.
+
+**3. Décision.** CoffreDAgger est abandonné. Quatre morts sur cinq arrivent avec moins que le prix maximal d'un poste, chez l'élève comme chez le maître. Même sauver toutes les morts où l'or dort de bout en bout ne vaudrait que 12 parties sur 810.
+
+**Ce qui plaide contre :**
+- La trace ne couvre que les 14 dernières décisions, et la grosse chute est souvent déjà passée (STR-239). L'or a pu dormir plus tôt : cette mesure ne le dit pas.
+- « Pas d'écart vu », pas « égalité prouvée ». Blocs et graines différents, intervalles non groupés par graine de v5.
+- Un poste coûte moins de 250 000 quand on en a peu. Ce repère ne compte donc pas toutes les occasions.
+
+**Si quelqu'un veut rouvrir la piste :** noter l'or 100 et 200 décisions avant la mort dans les prochains rejeux avec trace, puis refaire ce tableau. Pas de partie en plus, une colonne de plus.
+
+**Priorité : basse**, c'est une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
