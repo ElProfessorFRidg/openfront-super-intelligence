@@ -7733,3 +7733,38 @@ Les deux scripts restent proches l'un de l'autre, les élèves sont au-dessus. C
 **Parenté :** Huang et Ontañón, « A Closer Look at Invalid Action Masking in Policy Gradient Algorithms » (https://arxiv.org/abs/2006.14171) : masquer les coups impossibles compte d'autant plus qu'ils sont nombreux, en apprentissage par renforcement. Ici on fait de l'imitation et le masque existe déjà, il est seulement en retard. Résumé lu, pas l'article.
 
 **Priorité : basse.** NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
+
+## 2026-12-27 — STR-290 — Un empire qui fait des montagnes russes n'est pas plus en danger qu'un empire calme de même taille et de même croissance : ajouter l'agitation des 200 dernières décisions ne fait pas monter l'AUC, dans aucun des dix bras publiés ; « HouleDAgger » abandonné par son premier test ; la barre de STR-227 se retrouve sur it6 (0,716)
+
+**Références :** main-vl3jm6 `31a22d00e4762509d5888e560e0a8e98af7add51` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2bis_v5_n1080.json`, `reports/s2/bruts/`, `reports/s3/bruts/`, champs `tuiles_hist` (une valeur toutes les 25 décisions), `end`, `steps`. **Apparentées :** STR-227 (la barre à battre), STR-244 (alarme réglée sur ses ratés), STR-216 (croissance rapide), STR-204 (gros choc). **Ce qui est nouveau :** la forme de la courbe de terres, pas son niveau ni sa pente, et la barre de STR-227 vérifiée sur des bras et des graines qu'elle n'avait pas vus. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. L'idée testée (méthode inventée, hypothèse).** HouleDAgger : donner la main au professeur, ou plus de poids à ses étiquettes, quand les terres de l'élève montent et descendent beaucoup. L'intuition : un empire qui gagne et reperd sans arrêt tient mal ses fronts. Ça n'a de sens que si l'agitation annonce la mort mieux que la taille et la croissance.
+
+**2. Mesure.** Mort = `end` vaut `dead` dans les 200 décisions suivantes, aux décisions 300 à 800 (tous les 100). On garde les 20 % plus petits empires de chaque bras à chaque moment, là où il faut vraiment trier (STR-227). Agitation = écart type des variations du logarithme des terres sur les 200 dernières décisions. Régression logistique réglée une seule fois sur it5 (D2bis), puis appliquée telle quelle aux autres. IC95 par bootstrap de parties (400 tirages).
+
+| bras | états | morts | taille + croissance | avec l'agitation | écart, IC95 | agitation seule |
+|---|---|---|---|---|---|---|
+| it5, D2bis (réglage) | 1 082 | 357 | 0,713 | 0,714 | −0,004 à +0,006 | 0,592 |
+| it5, S2 | 283 | 82 | 0,666 | 0,658 | −0,033 à +0,012 | 0,610 |
+| it6, S2 | 277 | 85 | 0,716 | 0,712 | −0,014 à +0,006 | 0,601 |
+| it6 K0, S3 | 275 | 92 | 0,737 | 0,723 | −0,033 à +0,002 | 0,654 |
+| it6 K1, case de v5, S3 | 277 | 80 | 0,718 | 0,714 | −0,014 à +0,007 | 0,647 |
+| v5, S2 | 308 | 39 | 0,733 | 0,720 | −0,028 à 0,000 | 0,732 |
+
+- Les quatre autres bras (v5 D2bis, OPEN6, K100, K300) disent pareil : écart de −0,009 à 0,000.
+- Une deuxième mesure, le va-et-vient (chemin parcouru moins déplacement net), donne au mieux +0,003.
+- Sur tous les empires et pas seulement les petits, même résultat : aucun bras ne gagne quoi que ce soit.
+
+**3. Le piège à retenir.** Seule, l'agitation a l'air d'un bon signal : 0,59 à 0,74 parmi les petits, et 0,73 à 0,87 sur tout le monde. Tout disparaît dès qu'on connaît la taille et la croissance. Une courbe agitée va surtout avec un petit empire. Sans ce témoin, on aurait lancé la méthode.
+
+**4. Décision.** HouleDAgger est abandonné : STR-227 demandait au moins +0,05 pour continuer et abandonnait sous +0,02.
+
+**5. Ce que ça apprend en plus.** Le réglage fait sur it5 garde 0,72 à 0,74 sur it6, avec d'autres graines. La barre d'environ 0,70 parmi les petits vaut donc aussi pour it6. Et la courbe de terres semble avoir donné ce qu'elle avait : taille, croissance, agitation et va-et-vient n'en tirent pas plus. Un détecteur meilleur devra regarder autre chose (voisins, troupes, alliances), pas une autre transformation de cette courbe.
+
+**Ce qui plaide contre :**
+- Un point toutes les 25 décisions : une secousse plus courte ne se voit pas.
+- Régression simple. Un effet qui n'existerait qu'à certaines tailles pourrait lui échapper.
+- « Aucun ajout vu », pas « aucun lien ». Les intervalles ne sont pas groupés par graine de v5, et le même empire peut compter à plusieurs moments (d'où le bootstrap par partie).
+- La ligne it5 D2bis est notée sur ses propres données de réglage, elle est donc un peu flatteuse.
+
+**Priorité : basse**, c'est une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
