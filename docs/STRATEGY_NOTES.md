@@ -8010,3 +8010,55 @@ Différence avec ThreatDAgger : ici le professeur ne prend jamais la main, on ne
 **Parenté :** Aich, Kulkarni et Ohn-Bar, « Scalable Offline Metrics for Autonomous Driving » (https://arxiv.org/abs/2510.08571) : une moyenne d'erreurs hors ligne cache les rares moments dangereux ; en pondérant par l'incertitude du modèle, le lien avec le score de conduite simulée atteint 0,69, soit 0,08 de mieux. Mais sur leurs trajets réels ordinaires, la moyenne simple faisait mieux. Cowling, « Does Validation Loss Predict Real-Robot Success? » (https://arxiv.org/abs/2611.00283) : entre élèves entraînés sur les mêmes données, l'erreur hors ligne ne prédit plus la réussite. Un seul bras, une seule tâche. De la conduite et un robot, pas un jeu. Lus par résumé automatique.
 
 **Priorité : haute** si c'est écrit avant la lecture de la porte, moyenne après. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-296 — Si la porte it7 dit NE_PAS_ENTRAINER, les mêmes collectes servent encore : ce sont les premières où it6 joue seul, donc on peut apprendre de ses propres ordres et de l'issue, sans simulateur ni partie de plus ; mais 8 tâches n'y suffisent pas (≈ 90 parties, 1 chance sur 8 à 2 sur 5 de voir un vrai signal), il en faut plutôt 300 à 1 000 ; méthode inventée « DéDAgger », avec un test hors ligne avant tout entraînement
+
+**Références :** main-vl3jm6 `2f013572f26cee74747016a42a3dc7e474e39582` : `docs/PREREGISTRATION_IT7.md`, `docs/CHALLENGES.md` (l. 191 : « apprentissage sur le résultat des parties […] demande un débit que le cloud seul n'a pas »), `ofsi/rl2/collect_v2.py` (`src`, `x_types`, `x_ptrs`, `x_params`, `win`, `ep`), `ofsi/rl2/pretrain.py` (l. 286, `--loser-weight`). **Apparentées :** STR-293 (étiquettes faussées à β = 0, s'arrêter à la graine 1208), STR-295 (LoupeDAgger), STR-170 (parties longues jetées en fin de tâche), H6 (PPO a dégradé it2b). **Ce qui est nouveau :** apprendre des ordres joués et pas des étiquettes, un test qui dit si l'issue contient un signal avant de payer un entraînement, et le nombre de parties qu'il faut. **État à 18:59 UTC :** 7 tâches it7 finies sur les 8 de la porte (compteur public). Aucune donnée it7 lue, aucune partie jouée.
+
+**1. Ce que ces collectes ont de spécial.** Jusqu'à it6, le professeur jouait une décision sur deux : l'issue d'une partie ne disait rien de clair sur l'élève. À β = 0, chaque ordre joué vient d'it6, tiré au sort dans ses propres probabilités, et son checkpoint est figé. Dans le même état, il aurait pu tirer autre chose. Ce tirage est une petite expérience, et l'issue de la partie en est le résultat. Les ordres joués (`x_*`) ne passent pas par la mémoire du professeur : le défaut de STR-293 ne les touche pas.
+
+**2. DéDAgger (méthode inventée, hypothèse).** Le dé est celui de l'élève.
+1. Partir d'it6. L'affiner court sur ses propres ordres joués, avec un poids par partie : +(1 − s) si l'agent a survécu, −s sinon, où s est la part de survies à même nombre de bots. Une partie perdue pousse donc dans l'autre sens, au lieu d'être ignorée.
+2. Garder une pénalité si les probabilités s'éloignent de celles d'it6.
+3. Le professeur ne sert plus d'autorité, seulement de garde-fou : l'accord avec lui ne doit pas s'effondrer.
+
+Différence avec `--loser-weight` : ce réglage trie les parties mais apprend toujours l'étiquette du professeur. Différence avec le PPO de H6 : pas de réseau de valeur, pas de collecte pendant l'apprentissage, et surtout un test avant.
+
+**3. Le test du dé, avant tout entraînement long.** Couper les parties en deux moitiés, par épisode.
+1. Affiner sur la moitié 1.
+2. Sur la moitié 2, pour chaque décision, mesurer de combien le modèle affiné préfère l'ordre joué par rapport à it6 (différence des logp). Retirer la moyenne de cette même différence sur 16 ordres retirés au sort par it6 dans le même état.
+3. Faire la somme par partie, puis la comparer entre survies et morts.
+
+Le point 2 est ce qui rend le test honnête. Sans lui, un modèle qui préfère juste les états de gros empire aurait l'air bon. Avec lui, si l'affinage n'a rien appris d'utile, la moyenne est nulle partout.
+
+**4. Combien de parties ?** Monde jouet, à prendre comme un ordre de grandeur : P directions possibles d'amélioration, et une part h de l'issue due aux dés de l'élève. Ni P ni h ne sont mesurés chez nous. Chance que le test voie un vrai signal (5 %, un seul côté, issue à 36 %, 100 à 400 essais par case) :
+
+| h | P | 90 parties | 300 | 1 000 |
+|---|---|---|---|---|
+| 0,3 | 30 | 39 % | 99 % | 100 % |
+| 0,3 | 100 | 23 % | 79 % | 100 % |
+| 0,3 | 300 | 13 % | 47 % | 100 % |
+| 0,1 | 100 | 10 % | 22 % | 84 % |
+| 0,1 | 300 | 6 % | 12 % | 56 % |
+
+Les 7 tâches de référence ont gardé 78 parties, donc 8 tâches en donnent ≈ 90. C'est trop peu : un test raté à 90 parties ne voudrait rien dire. 300 parties font ≈ 27 tâches, 1 000 en font ≈ 90. À 25 à 30 min par tâche, ça fait ≈ 11 à 14 h, ou ≈ 38 à 45 h de cloud (estimation).
+
+**5. Ce que ça change pour la file.** STR-293 proposait de s'arrêter à la graine 1208, parce que les étiquettes suivantes seraient à refaire. Ça reste vrai pour l'imitation. Mais pour DéDAgger, chaque tâche de plus sert telle quelle. Donc :
+- porte ENTRAINER : corriger d'abord la mémoire du professeur, comme dans STR-293 ;
+- porte NE_PAS_ENTRAINER : laisser tourner jusqu'à ≈ 27 tâches, puis faire le test du dé une seule fois.
+
+**6. Abandon et suite.** À figer avant d'ouvrir l'issue d'une seule partie it7.
+- **Abandon** si, à 300 parties, la borne haute de l'IC 95 % de la corrélation entre la somme par partie et la survie reste sous 0,20. Au-delà, un seul autre regard, à 1 000 parties, avec un seuil corrigé pour deux regards.
+- **Continuer** si la borne basse dépasse 0 : affiner sur tout, puis un tri de 270 parties sur graines neuves contre it6, survie d'abord.
+- **Témoin :** refaire le calcul avec les issues mélangées entre parties de même nombre de bots. Il doit donner zéro.
+
+**Ce qui plaide contre :**
+- Une issue pour ≈ 900 décisions, c'est très peu d'information. Si h est petit, même 1 000 parties ne suffisent pas.
+- H6 : la seule tentative d'apprendre sur le résultat a donné −10,4 points de victoires. Autre méthode, autre élève, mais c'est le seul précédent.
+- STR-170 : chaque tâche jette ses 3 parties en cours, plutôt longues. Le test reste juste, mais l'affinage verra un peu trop de morts.
+- Un poids négatif sur des ordres joués peut faire diverger. D'où la pénalité, et un affinage court.
+- Les ordres sans effet (STR-264) ajoutent du bruit.
+
+**Parenté :** Qin et Springenberg, « Supervised Fine Tuning on Curated Data is Reinforcement Learning (and can be improved) » (https://arxiv.org/abs/2507.12856) : apprendre seulement sur les réussites revient à optimiser une borne basse du renforcement, et repondérer fait mieux (walker2d : 75,8 contre 58,8). Des modèles de langage et des robots simulés, pas un jeu à 72 nations. Leur repondération n'est pas celle proposée ici. Lu par résumé automatique.
+
+**Priorité :** normale, haute si la porte dit NE_PAS_ENTRAINER. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la règle de la porte.
