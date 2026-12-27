@@ -8149,3 +8149,51 @@ Pour combler 17 survies, il suffit d'éviter 17 de ces 137 morts sans en créer 
 **Ce qui plaide contre :** le rappel du professeur sur l'alliance n'a presque pas changé en tout (0,69 puis 0,68), et avant les morts il monte même (0,39 puis 0,62). Un professeur devenu muet au hasard ferait plutôt baisser l'accord vu depuis l'élève, et ce nombre-là n'est pas publié.
 
 **Priorité : haute**, avant tout entraînement it7. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-299 — L'usine améliorée 143 fois n'est pas une manie d'it6, c'est la règle du maître : v5 met presque tout son or en trop dans UN seul bâtiment, son premier port (148 améliorations sur 152 dans le bâtiment n° 1 de la partie, 152 sur 152 dans la première place de la liste) ; au même prix, un niveau de ville donnerait +250 000 troupes maximum ; méthode inventée « ÉtageDAgger »
+
+**Références :** main-vl3jm6 `78a90033c0a41b6e3607f4e61e64bcb49d9e6f49` : `ofsi/rl2/teacher_v2.py` l. 90-104, `ofsi/rl2/teacher_e2.py` (`_drop_city_spending`, `_sam`), `adapter/state2.mts` (`upgradeCands`), `ofsi/rl2/space.py` l. 148-151, `docs/ACADEMIE_PROFESSEURS.md` (E1 à E5), `docs/MECHANICS_MATRIX.md` (coûts), `docs/DIAGNOSTIC_REVENUS.md`, `docs/CHALLENGES.md` (27/12, objection 4), `reports/diag_northamerica/replay/trace_*.jsonl`, `reports/s4/bruts/`, `reports/e5/{ctrl,pression}.json`, `reports/e6/complet.json`, `benchmarks/d2bis_v5_n1080.json`. **Apparentées :** STR-166 (l'attaquant a plus de troupes que notre maximum), STR-252 et STR-272 (nombre d'améliorations), STR-171 (emplacements au hasard). **Ce qui est nouveau :** OÙ vont les améliorations. STR-272 ne parlait que de leur nombre, et sa conclusion reste valable. Aucune partie jouée, C1 non lu.
+
+**1. Ce que fait le code.** S'il n'y a rien d'autre à bâtir et plus de 400 000 d'or, v5 améliore le candidat au plus petit prix. D'après les docs, une ville coûte min(1 M, 2ⁿ × 125 000), et ports et usines pareil, comptés ensemble. Dès 3 de chaque, tout est à 1 M. En cas d'égalité, `min` garde le premier de la liste. v5 bâtit son port avant ses villes, donc c'est presque toujours ce port.
+
+**2. Vérifié dans les 24 rejeux publiés (500 décisions au plus, NorthAmerica).**
+
+| qui joue | parties avec amélioration | ordres | dans le bâtiment n° 1 de la partie | première place de la liste | ports / villes / usines |
+|---|---|---|---|---|---|
+| v5 | 8 sur 12 | 152 | 148 | **152** | 135 / 17 / 0 |
+| it3 | 7 sur 12 | 125 | 117 | 6 | 57 / 67 / 1 |
+
+Dans `natif_v5_bg78000095` : 50 améliorations, toutes sur le port 202. Les 17 villes de v5 viennent d'une seule partie, `force_v5_at_it3_bg78000096`, et là aussi c'est toujours la même ville. L'élève a appris « toujours le même bâtiment », mais pas lequel : sur les mêmes graines, il empile parfois sur une ville. Les parties se répètent par graine, donc ce sont des comptes, pas un test.
+
+**3. Combien ça pèse.** Améliorations acceptées :
+
+| bras | parties | améliorations par partie | villes neuves par partie | parties à 100 améliorations ou plus |
+|---|---|---|---|---|
+| v5 (D2bis) | 1 080 | 40,2 | 165,1 | 160 |
+| v5 (S4) | 540 | 41,0 | 165,4 | 90 |
+| `sam_pression` (E5) | 1 080 | 17,6 | 75,3 | 54 |
+| `sam_pression` complet (E6) | 1 080 | 18,5 | 72,8 | 57 |
+| it6 argmax / tirage (S4) | 540 / 540 | 11,8 / 7,8 | 61,0 / 61,3 | 17 / 7 |
+
+Donc « la boucle d'amélioration est un vrai défaut d'it6 » (CHALLENGES) est à nuancer : ses professeurs dépassent 100 améliorations au moins aussi souvent que lui. Pour `sam_pression`, le compte mélange avec les améliorations de SAM, qui sont une autre règle, et ces bruts ne les séparent pas.
+
+**4. Est-ce une mauvaise affaire ?** Estimation, à partir des formules des docs.
+- Un niveau de port tire environ 2 fois par décision, 1 chance sur 100, un navire qui rapporte à peu près 52 000 (300 cases) à 105 000 (600 cases). Soit 1 000 à 2 100 d'or par décision : 1 M se rembourse en 480 à 950 décisions, sans compter le bonus « boost » ni les embargos. Après la décision 600, il est souvent trop tard.
+- Un niveau de ville donne +250 000 de maximum tout de suite. Dans `natif_v5_bg78000095`, les 39 améliorations entre les décisions 300 et 495 auraient donné +9,75 M, pour un maximum de 18,05 M à la fin.
+
+**5. ÉtageDAgger (méthode inventée, hypothèse).** On corrige une égalité du maître au lieu de recollecter. Pour chaque étiquette UPGRADE sur un port ou une usine, s'il y a dans la même liste une ville au même prix, on déplace l'étiquette vers cette ville. Le type, le niveau et le prix de chaque candidat sont déjà dans l'observation enregistrée, donc c'est une passe de réécriture, sans moteur. Exception : quand la règle E2 est déclenchée (en tête, 25 % des terres dans E5), on n'y touche pas, elle interdit exprès les dépenses de ville.
+
+**6. Tests, du moins cher au plus cher. Seuils proposés, à figer avant de regarder.**
+1. Sans partie : dans les étiquettes it6 et it7, part des améliorations hors SAM et hors déclenchement E2 qui visent un port ou une usine alors qu'une ville au même prix est dans la liste. **Abandon sous 50 %, ou sous 3 par partie en moyenne** : trop peu d'or en jeu.
+2. Trente fourches de `sam_pression` au premier ordre concerné, même état, égalité tranchée vers la ville ou non : maximum de troupes et troupes réelles 200 décisions plus tard. **Abandon si les troupes réelles ne montent pas d'au moins 5 %.**
+3. Seulement ensuite, une éval appariée du professeur scripté, survie en principal. Pas d'élève réentraîné avant.
+
+**Ce qui plaide contre :**
+- Les nations tirent des MIRV sur celui qui a plus de 10 niveaux de villes et 1,5 fois le second (`docs/E2_MOTEUR_ET_INSTRUMENTATION.md`). Ajouter des niveaux nourrit cette règle. C'est le risque principal, à compter dans le test 2.
+- Un maximum plus haut ne sert à rien si les troupes n'y sont pas : à la décision 495 du même rejeu, v5 a 8,8 M sur 18,05 M.
+- L'or des ports finance aussi les villes neuves. Et beaucoup d'améliorations tombent dans de grands empires, alors que l'élève meurt surtout petit (STR-228) : l'effet sur sa survie peut être nul.
+- Les prix égaux sont déduits des formules et du choix du code. Les traces ne donnent pas les prix.
+
+**Parenté :** Chang et al., « Learning to Search Better Than Your Teacher » (https://arxiv.org/abs/1502.02206) : que faire quand la référence imitée n'est pas optimale. Prédiction structurée, pas un jeu.
+
+**Priorité : moyenne**, le test 1 est gratuit. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la collecte en cours.
