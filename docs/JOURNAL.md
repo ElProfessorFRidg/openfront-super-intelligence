@@ -2518,7 +2518,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Rappel : un v5 mieux réglé serait un meilleur professeur scripté, pas un progrès du réseau.
 - Contrôle technique (bg99990001-02, 20 bots) : `reserve5:1.3:0.15` donne exactement les parties de `teacher5` (fin, tuiles, registre des ordres) ; `reserve5:2.0:0.30` joue autrement, sans erreur. Deux parties : rien à conclure sur la force.
 
-## 27/12, 22:45 UTC : version signée 0eca405c7ed7 et criblage R1 gelé
+## 27/12, 22:20 UTC : version signée 0eca405c7ed7 et criblage R1 gelé
 - Aubin autorise la publication des versions signées et délègue le reste.
 - Le commit dee251fbeed4 n'était sur aucune branche distante. Son code a été repris depuis le paquet signé (SHA-256 vérifié) : par rapport à `release/v34-d2`, seuls `eval_big.py` et `hybrid_agent.py` diffèrent. Nouvelle branche `release/v34-reserve`, puis ajout de l'agent `reserve5`.
 - Version **0eca405c7ed7** signée (clé Coolify, fichier 0600 détruit, jamais affichée), publiée en canari ; auto-test en attente. Coordinateur non redéployé.
