@@ -7677,3 +7677,59 @@ Seuils proposés, à figer avant de lancer.
 **Si quelqu'un veut rouvrir la piste :** noter l'or 100 et 200 décisions avant la mort dans les prochains rejeux avec trace, puis refaire ce tableau. Pas de partie en plus, une colonne de plus.
 
 **Priorité : basse**, c'est une piste fermée. NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
+
+## 2026-12-27 — STR-289 — Le silo recharge en 4,5 décisions mais la liste des cibles de bombe est gardée 3 décisions : it6 voit 21 à 23 % de ses ordres de bombe A rester sans effet, contre 16 % chez son professeur ; lien plausible, pas prouvé ; méthode inventée « RechargeDAgger », priorité basse
+
+**Références :** main-vl3jm6 `31a22d00e4762509d5888e560e0a8e98af7add51` : `ofsi/rl2/env2.py` (l. 8, `TTL["nuke"] = 3` ; l. 89), `adapter/state2.mts` (`nukeCands`), `ofsi/rl2/space.py` (l. 186-187), `ofsi/rl2/teacher_v2.py` (l. 106-109), `docs/MECHANICS_MATRIX.md` (l. 81, `SiloCooldown` 90 ticks), `ofsi/rl2/action_ledger.py` ; bruts `reports/s2/bruts/`, `reports/s3/bruts/`, `reports/e5/pression.json`, `reports/e6/complet.json` et son dossier `.events`. **Apparentées :** STR-266 (liste des cases à bâtir gardée 4 décisions), STR-172 (bombes répétées), STR-226 (horloge cachée de v5). **Ce qui est nouveau :** le même cache côté bombes, et le taux d'ordres sans effet comparé au professeur. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. Ce que dit le code.**
+- La liste des cibles ne contient que des points que le moteur accepte au moment où elle est faite. Elle est ensuite gardée 3 décisions, et tirer ne la vide pas.
+- Un silo met 90 ticks à recharger, soit 4,5 décisions de 20 ticks. Le masque regarde seulement « j'ai un silo, j'ai l'or, la liste n'est pas vide ».
+- Avec un seul silo, juste après un tir, l'ordre peut donc rester proposé alors que le moteur le refusera.
+- Le professeur ne tire qu'une décision sur trois. Il tombe donc peu dans ce trou. L'élève ne voit ni cette horloge ni la recharge.
+
+**2. Mesure.** Ordres de bombe A « rejetés ou sans effet » dans le ledger. Écart avec le professeur : IC95 par bootstrap sur les parties.
+
+| joueur | sans effet / ordres | taux | écart au professeur |
+|---|---|---|---|
+| professeur (E5 `pression` + E6 `complet`, 2 160 parties) | 13 063 / 80 095 | 16,3 % | |
+| it6 (S2, 270) | 1 315 / 5 776 | 22,8 % | +3,4 à +9,1 pts |
+| it6 K0 (S3, 270) | 1 263 / 5 935 | 21,3 % | +2,1 à +7,7 pts |
+| it6, case de v5, K1 (S3, 270) | 1 699 / 7 468 | 22,8 % | +3,9 à +9,1 pts |
+| it5 (S2, 270) | 553 / 3 974 | 13,9 % | −4,9 à +0,1 pts |
+| v5 (S2, 270) | 252 / 1 953 | 12,9 % | −7,1 à +0,8 pts |
+
+Même chose en ne gardant que les parties à moins de 30 ordres de bombe, où l'on a sans doute peu de silos :
+
+| joueur | sans effet / ordres | taux | écart au professeur |
+|---|---|---|---|
+| professeur | 852 / 9 030 | 9,4 % | |
+| it6 (S2) | 211 / 1 008 | 20,9 % | +8,1 à +15,2 pts |
+| it6 K0 | 230 / 1 272 | 18,1 % | +5,7 à +11,6 pts |
+| it6 K1 | 218 / 1 368 | 15,9 % | +3,6 à +9,5 pts |
+| it5 (S2) | 204 / 1 215 | 16,8 % | +4,0 à +10,8 pts |
+| v5 (S2) | 144 / 1 220 | 11,8 % | −0,5 à +5,0 pts |
+
+Les deux scripts restent proches l'un de l'autre, les élèves sont au-dessus. C'est ce qu'on attend si l'horloge manque.
+
+**3. Contrôle du rythme.** 150 parties d'E6 tirées au hasard, 4 945 bombes de l'agent : le plus petit écart entre deux tirs est de 60 ticks, 2 935 écarts sur 4 823. C'est bien « une décision sur trois ». Tirer à 60 ticks alors qu'un silo en demande 90 suppose plusieurs silos. Le cache ne gêne donc que ceux qui en ont peu.
+
+**4. Ce que ça coûte.** Un ordre refusé ne prend pas d'or. it6 en perd 4,9 par partie dans S2, sur ≈ 676 ordres de toutes sortes. Et STR-172 montre que beaucoup de bombes acceptées sont interceptées. Gain à attendre : petit, peut-être nul.
+
+**5. RechargeDAgger (méthode inventée, hypothèse).**
+1. *Environnement, en option, éteint par défaut :* vider la liste des bombes dès qu'un tir part. La liste suivante dira toute seule si un silo est prêt.
+2. *Entrée :* donner à l'élève le nombre de silos prêts et les décisions restantes avant le prochain.
+3. *Collecte :* quand l'élève tire dans le trou, garder l'état avec la réponse du professeur, pour qu'il apprenne à attendre.
+
+**6. Premier test, pour abandonner vite.** Au prochain rejeu d'it6 avec trace, noter à chaque ordre de bombe l'âge de la liste, les silos prêts et l'acceptation. **Abandon** si moins de la moitié des refus d'it6 arrivent avec 0 silo prêt. Sinon, faire le point 1 avec celui de STR-266 : même défaut, même endroit du code, un seul changement à valider. Seuil proposé, à figer avant.
+
+**Ce qui plaide contre :**
+- Aucune trace publiée ne montre it6 en train de tirer deux fois dans le trou. Le mécanisme est lu dans le code, pas observé.
+- it5 n'est pas au-dessus du professeur sur l'ensemble des parties, seulement sous 30 ordres.
+- « Sans effet » est une estimation par l'état du jeu, pas un refus du moteur. 16 % chez le professeur montre qu'il existe d'autres causes, non identifiées.
+- Couper à 30 ordres a été choisi en regardant les données. Blocs et graines différents, intervalles non groupés par graine de v5.
+- Tous les bras passent par ce code, donc aucun verdict publié n'est faussé à ma connaissance. Pas de PR : changer ce cache change aussi v5 et toutes les références.
+
+**Parenté :** Huang et Ontañón, « A Closer Look at Invalid Action Masking in Policy Gradient Algorithms » (https://arxiv.org/abs/2006.14171) : masquer les coups impossibles compte d'autant plus qu'ils sont nombreux, en apprentissage par renforcement. Ici on fait de l'imitation et le masque existe déjà, il est seulement en retard. Résumé lu, pas l'article.
+
+**Priorité : basse.** NorthAmerica Medium. Rien à changer dans S4 ni dans C1.
