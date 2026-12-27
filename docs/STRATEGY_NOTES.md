@@ -7963,3 +7963,50 @@ Pour l'alliance, il faut plus de données. Lire les étiquettes seules ne demand
 **Parenté :** Bojinov, Simchi-Levi et Zhao, « Design and Analysis of Switchback Experiments » (https://arxiv.org/abs/2009.00148) : une seule unité change de traitement au hasard dans le temps, et l'effet déborde sur les périodes suivantes. Même problème de débordement, mais pas de l'imitation ni un jeu. Je n'ai lu que le titre et la fiche.
 
 **Priorité : haute** si c'est fait avant la lecture de la porte, basse après. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-295 — La porte it7 est une moyenne sur toutes les décisions : si it6 ne se trompe que sous grosse attaque (4,5 % des décisions), sa surprise doit y être multipliée par 3,2 pour que la porte s'ouvre ; un « NE_PAS_ENTRAINER » ne dirait donc pas qu'il connaît les réponses là où il meurt ; proposé : lire aussi la zone de danger, et donner une unité au seuil de 1,10 avec it5 ; méthode inventée « LoupeDAgger »
+
+**Références :** main-vl3jm6 `2f013572f26cee74747016a42a3dc7e474e39582` : `docs/PREREGISTRATION_IT7.md`, `ofsi/rl2/diag_ecart_prof.py` (`porte`, groupes `G`, champ `episodes`), `reports/it7/ecart_prof_it6.json`, `reports/s2/verdict.json`. **Apparentées :** STR-293 (mémoire du professeur, phase de partie), STR-294 (PièceDAgger), STR-244 (alarme sous 51 752 cases), STR-225 et STR-231 (it5 et it6 sur le même examen), STR-171 (cases tirées au sort). **Ce qui est nouveau :** ce que la moyenne peut cacher, chiffré ; l'effet des morts sur la porte, que STR-293 laissait ouvert ; et it5 comme étalon du seuil. **État à 16:58 UTC :** 3 tâches it7 finies sur les 8 de la porte (compteur public). Aucune donnée it7 lue, aucune partie jouée.
+
+**1. Ce que la moyenne cache.** La surprise de référence vaut 1,460 nat par décision (moyenne des strates 20 et 100 bots, recalculée sur les 78 épisodes publiés). Passer à 1,10 demande 0,146 nat de plus en moyenne. Si toute la hausse vient d'une seule zone, et si cette zone a aujourd'hui une surprise moyenne (sa vraie valeur n'est pas publiée) :
+
+| zone | part des 28 000 décisions | la surprise y doit être multipliée par |
+|---|---|---|
+| attaque reçue forte (plus de 0,3) | 1 248, soit 4,5 % | 3,2 |
+| 300 décisions avant une mort | 1 993, soit 7,1 % | 2,4 |
+| attaque reçue faible | 6 061, soit 21,6 % | 1,5 |
+
+Un élève deux fois plus surpris sous grosse attaque ne ferait monter le rapport qu'à ≈ 1,045 : la porte dirait NE_PAS_ENTRAINER. Le plan écrit bien qu'un rapport faible ne prouve pas que l'entraînement serait sans effet. Mais sa règle conclut aussi « it6 connaît déjà les réponses du professeur dans ses propres parties », et ça, la moyenne ne le montre pas.
+
+**2. Une partie de la surprise ne bougera jamais.** Le professeur tire au sort la case de ses villes, ports et usines, parmi 16 au plus. À 80,6 constructions pour 1 000 décisions, ça fait jusqu'à ≈ 0,22 nat, soit 15 % du total. Ses horloges cachées en ajoutent (STR-226), pas mesuré ici. Plus ce fond est gros, plus un vrai écart doit être grand pour atteindre 1,10.
+
+**3. Une crainte de moins.** Est-ce que la porte bougera juste parce qu'it6 seul meurt plus ? Presque pas. Les parties perdues par mort ont une surprise un peu plus basse (−0,06 nat, IC95 −0,15 à 0,03, bootstrap de 78 épisodes, dont 17 morts : écart pas démontré). Même en doublant le poids des parties mortes, le rapport passerait à 0,995. Ça ne règle pas le mélange début, milieu, fin de STR-293, que les données publiées ne permettent pas de mesurer.
+
+**4. Que vaut 1,10 ? Le demander à it5.** Faire passer it5 sur les mêmes 28 000 décisions, avec la même commande et un autre `--ckpt`. Aucun des deux élèves n'a appris ces tâches (graines 944 à 950). Le rapport surprise d'it5 / surprise d'it6 dit combien de surprise 8 fois plus de données ont enlevé. Or en jeu, S2 n'a pas montré de progrès d'it5 à it6 : 81 victoires contre 75 et 181 survies contre 193, sur 270.
+- Rapport de 1,10 ou plus : 10 % de surprise en moins, ça s'est déjà vu une fois, et ça n'a pas donné de gain visible en parties. ENTRAINER voudrait dire « l'imitation peut baisser », pas « la survie va monter ». À écrire à côté de la décision avant de payer ≈ 20 h.
+- Rapport nettement sous 1,10 : le seuil est plus haut que tout ce que huit fois plus de données ont apporté. Il est sévère, et un NE_PAS_ENTRAINER pèse peu.
+- Attention : 1,66 (it5) et 1,51 (it6) dans les journaux font aussi un rapport de 1,10, mais ce sont d'autres parties. Ce n'est pas une réponse.
+
+**5. LoupeDAgger (méthode inventée, hypothèse).** Regarder l'écart là où l'élève risque sa peau, puis n'entraîner que là-dessus.
+1. *Zone de danger, connue au moment de jouer :* attaque reçue de plus de 0,3, ou empire sous 51 752 cases après la décision 325 (seuil de STR-244, sans le retoucher). Pas « 300 avant la mort » : on ne le sait qu'après, et ça trie les parties sur leur issue.
+2. *Mesure :* même surprise, même bootstrap par épisode, mais sur toutes les décisions de la zone et pas sur 4 000 tirées par tâche. Pareil pour la référence, à recalculer. Sans les ordres d'alliance et de bateau, pour ne pas mélanger avec STR-293.
+3. *Si la zone est nettement plus surprise qu'à la référence alors que la moyenne ne bouge pas :* reprendre it6 et l'affiner court sur les décisions de la zone, plus un quart tiré au hasard dans le reste pour ne rien oublier. Pas les ≈ 20 h depuis zéro.
+
+Différence avec ThreatDAgger : ici le professeur ne prend jamais la main, on ne fait que mesurer et trier. Différence avec le simple repoids écarté par STR-244 : on ne repondère que si un écart est mesuré dans la zone.
+
+**6. Premier test et abandon.** Sans partie : une passe d'it6 sur les 7 collectes de référence, une sur les 8 nouvelles.
+- **Abandon** si le rapport dans la zone reste sous 1,10, ou si sa borne basse ne dépasse pas 1. Là, « it6 connaît les réponses » devient défendable, et il faut un autre professeur, pas plus d'imitation.
+- **Continuer** si le rapport de la zone est à 1,25 ou plus, borne basse au-dessus de 1.
+- **Entre les deux :** publier, ne rien lancer.
+- Seuils proposés, à figer avant d'ouvrir les 8 tâches. La porte figée garde sa règle et sa décision ; ceci se lit à côté.
+
+**Ce qui plaide contre :**
+- Sous grosse attaque, it6 a l'air bien réglé dans la référence : poste de défense rappelé à 98 %. L'écart de zone peut être nul.
+- La zone est petite. Le nombre d'épisodes qui y passent fixera la précision, et je ne peux pas l'estimer : la surprise par zone n'est pas publiée.
+- it5 conduisait la moitié de la référence. Le rapport du point 4 le juge donc un peu à domicile.
+- Copier mieux un professeur dans une zone où lui-même meurt n'apprend pas à survivre (STR-245 pour v5).
+- Une lecture de plus, c'est une occasion de plus de voir un faux signal. D'où l'intérêt de l'écrire avant.
+
+**Parenté :** Aich, Kulkarni et Ohn-Bar, « Scalable Offline Metrics for Autonomous Driving » (https://arxiv.org/abs/2510.08571) : une moyenne d'erreurs hors ligne cache les rares moments dangereux ; en pondérant par l'incertitude du modèle, le lien avec le score de conduite simulée atteint 0,69, soit 0,08 de mieux. Mais sur leurs trajets réels ordinaires, la moyenne simple faisait mieux. Cowling, « Does Validation Loss Predict Real-Robot Success? » (https://arxiv.org/abs/2611.00283) : entre élèves entraînés sur les mêmes données, l'erreur hors ligne ne prédit plus la réussite. Un seul bras, une seule tâche. De la conduite et un robot, pas un jeu. Lus par résumé automatique.
+
+**Priorité : haute** si c'est écrit avant la lecture de la porte, moyenne après. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
