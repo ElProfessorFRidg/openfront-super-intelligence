@@ -2497,7 +2497,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - 108 tâches sur 108, 1 620 parties, une seule analyse. Victoires E 193, R 173, V 144 sur 540 ; survie 419, 389, 456.
 - Tirer l'apparition n'améliore pas les victoires de façon démontrée (+3,70 pts, p = 0,208). it6 avec tirage gagne plus souvent que v5 (+9,07 pts) mais survit moins (−6,85 pts) : v5 n'est pas battu selon la règle gelée.
 - Contradicteur neuf : mêmes chiffres, aucune objection bloquante. Détail dans `docs/CHALLENGES.md`.
-## 27/12, 15:10 UTC : collecte it7 lancée, avec une porte avant l'entraînement
+## 27/12, 15:04 UTC : collecte it7 lancée, avec une porte avant l'entraînement
 - Diagnostic hors ligne (exploratoire, 78 épisodes jamais vus) : it6 copie déjà presque parfaitement son professeur, même avant les morts. Le défaut de survie ne se voit donc pas sur ces états, qui viennent de parties conduites par it5 et le professeur.
 - Changement : it6 conduit seul (β = 0). 13 collectes it6 en attente annulées (pas commencées). `ops/keepbusy/keepbusy.py` soumet maintenant it7 et lit la file avec une limite explicite (la liste par défaut est coupée à 500 tâches).
 - Règle figée dans `docs/PREREGISTRATION_IT7.md` : après 8 tâches, on entraîne seulement si it6 est nettement plus surpris par son professeur dans ses propres parties.
