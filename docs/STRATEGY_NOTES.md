@@ -8062,3 +8062,90 @@ Les 7 tâches de référence ont gardé 78 parties, donc 8 tâches en donnent �
 **Parenté :** Qin et Springenberg, « Supervised Fine Tuning on Curated Data is Reinforcement Learning (and can be improved) » (https://arxiv.org/abs/2507.12856) : apprendre seulement sur les réussites revient à optimiser une borne basse du renforcement, et repondérer fait mieux (walker2d : 75,8 contre 58,8). Des modèles de langage et des robots simulés, pas un jeu à 72 nations. Leur repondération n'est pas celle proposée ici. Lu par résumé automatique.
 
 **Priorité :** normale, haute si la porte dit NE_PAS_ENTRAINER. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la règle de la porte.
+
+## 2026-12-27 — STR-297 — Avant de disséquer les 27 morts du professeur : 137 de ses 169 morts d'E5 sont des parties où la règle « pression » n'a rien changé du tout ; une pression plus prudente rattrape au mieux 1,6 point de survie sur les 2,9 qui manquent contre v5, et il faut plus de 1 080 paires pour le voir ; méthode inventée « SocleDAgger », qui vise les 137 autres
+
+**Références :** main-vl3jm6 `78a90033c0a41b6e3607f4e61e64bcb49d9e6f49` : `docs/JOURNAL.md` (27/12, 20:00), `reports/it7/professeur_contre_v5.json`, `reports/e4/{ctrl,sam}.json`, `reports/e5/{ctrl,pression}.json` (champs `end`, `survit`, `win`, `steps`, `tuiles_hist`, `e2_agent`), `ofsi/rl2/teacher_e2.py`. **Apparentées :** STR-259 (même chaîne E4 + E5, publiée le 25/12, et le tableau des seuils), STR-260 (taille et heure), STR-272 (it6 meurt plus que son professeur à taille égale), STR-181 (graines répétées, vérifié : pas ici). **Ce qui est nouveau :** la part des morts du professeur qui ne doit rien à ses règles ajoutées, le bruit dans les 27, et la taille d'éval que demande le correctif. Aucune partie jouée, rien lu de C1.
+
+**1. Le constat du journal tient.** Recalculé sur les bruts : professeur − v5 = +10,9 points de victoires [5,7 ; 16,1] et −2,9 de survie [−4,8 ; −0,9]. C'est le résultat de STR-259. 27 morts propres au professeur, 10 propres à `sam`, la plus précoce à la décision 633.
+
+**2. Mais les 27 sont une petite partie du problème.** Deux bras d'une même graine sont identiques tant que la règle ajoutée n'agit pas. J'ai comparé leurs courbes de terres et leur durée.
+
+| | morts du bras | jamais séparées du témoin | séparées |
+|---|---|---|---|
+| E5, `sam_pression` contre `sam`, 1 080 paires | 169 | **137** | 32 |
+| E4, `sam` contre v5, 540 paires | 78 | **65** | 13 |
+
+Dans ces 137 parties, le témoin meurt aussi, à la même décision. La règle n'y est pour rien. Dans 120 d'entre elles, l'agent n'a jamais rempli la condition de domination (mener avec 25 % des terres). Le pic médian est d'environ 10 % des terres, la mort médiane à la décision 681, et 37 meurent avant 500. Ce sont pour l'essentiel des morts de v5, que le professeur recopie.
+
+**3. On ne sait pas lesquelles des 27 viennent de la règle.** Une fois séparées, les deux parties divergent, et l'issue bouge aussi par hasard. Les 10 morts dans l'autre sens le montrent. L'excès net est 17, pas 27. Entre la séparation et la mort il se passe 325 décisions en médiane (de 60 à 729). Lire 27 fins de partie risque donc de donner une histoire pour chacune, y compris pour celles qui sont du hasard.
+- *Contrôle à garder :* lire les 10 en même temps, sans savoir de quel bras elles viennent. Un motif présent dans les deux groupes n'est pas une cause.
+- *Un motif déjà écarté :* « la règle frappe quand l'empire recule ». 25 des 27 séparations ont lieu au plus haut de l'empire, mais 665 des 750 aussi.
+- 10 des 27 parties étaient des victoires de `sam`, 17 des défaites en vie.
+
+**4. Ce qu'un correctif peut rapporter, au mieux.** Effacer tout l'excès rend 17 survies sur 1 080, soit 1,6 point. Il resterait −1,3 [−3,0 ; +0,4] contre v5, qui vient de `sam` (E4), pas de la pression. Et l'éval doit pouvoir le voir. Simulation (20 000 tirages, McNemar à 5 %, bruit de fond de 10 bascules pour 1 080 dans chaque sens) :
+
+| part de l'excès effacée | 540 paires | 1 080 | 2 160 | 4 320 |
+|---|---|---|---|---|
+| tout | 43 % | 77 % | 98 % | 100 % |
+| la moitié | 14 % | 28 % | 58 % | 88 % |
+
+Une éval de 270 ou 540 paires ne départagerait rien. À décider avant de coder la règle.
+
+**5. SocleDAgger (méthode inventée, hypothèse).** Le socle, c'est ce que le professeur partage avec v5 avant toute règle ajoutée.
+1. Ne corriger le professeur que là où il ne domine pas encore. Au-dessus de 25 % des terres en tête, il ne change pas : ses victoires en plus viennent de là.
+2. Prendre une seule règle de survie à la fois, parmi celles déjà décrites (poste de défense plus tôt, STR-167 ; paix signée avant d'être dépassé, STR-250), et la tester en script contre le professeur actuel.
+3. L'élève ne réapprend que les étiquettes de cette zone.
+
+Pour combler 17 survies, il suffit d'éviter 17 de ces 137 morts sans en créer d'autres, soit une sur huit. Et contre v5 ce gain-là s'ajoute, alors que couper la pression coûte vite des victoires (de 30 à 40 % des terres : 93 → 121 sur 276 grâce à elle).
+
+**Premier test, sans partie.** Pour chaque règle candidate, compter dans les traces rejouées des morts du socle celles où elle aurait eu l'occasion d'agir au moins 50 décisions avant la fin, et la même chose dans autant de parties survécues.
+- **Abandon** si moins de 34 des 137 morts (une sur quatre) offrent cette occasion : même en réussissant une fois sur deux, on n'atteindrait pas 17.
+- **Abandon** aussi si l'occasion est aussi fréquente chez les survivants : la règle agirait partout, et elle coûterait des victoires.
+
+**6. Si on touche quand même à la pression,** le candidat existe déjà : la couper sous 30 % des terres (STR-259). Dans E5, cette zone rapporte 1 victoire nette (71 → 72 sur 195) et coûte 6 survies (189 → 183). Choisi après coup, donc à confirmer.
+
+**Ce qui plaide contre :**
+- Ces 137 morts sont peut-être les plus dures à éviter : petits empires, attaquants énormes (STR-166).
+- D'après le journal, l'excès de morts d'it6 contre v5 commence avant la décision 500. C'est un défaut de l'élève. Corriger le maître n'est donc pas forcément ce qui aide le plus l'élève.
+- « Jamais séparées » est lu sur les terres, tous les 25 pas, et sur la durée exacte. Une différence sans effet sur les terres passerait inaperçue, mais elle n'aurait pas non plus changé la fin.
+- La chaîne suppose que l'effet de `sam` est le même dans les deux blocs de graines. En revanche E4 et E5 n'ont pas le défaut de STR-181 : le numéro de partie est unique dans chaque bras.
+
+**Parenté :** Kallus, « What's the Harm? Sharp Bounds on the Fraction Negatively Affected by Treatment » (https://arxiv.org/abs/2205.10327) : la part de gens à qui un traitement nuit ne se lit pas directement dans les données, on ne peut que la borner. Des essais et des études d'observation, pas un jeu. Ici les paires partent du même état, ce qui aide, mais le hasard d'après la séparation pose le même genre de question. Lu par résumé automatique.
+
+**Priorité : haute**, avant d'écrire la règle plus prudente annoncée au journal. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
+
+## 2026-12-27 — STR-298 — La porte it7 après lecture : les deux ordres où la mémoire du professeur est faussée (alliance et bateau) sont ceux où il se tait davantage que l'élève juste avant les morts, ce que STR-293 craignait ; le contradicteur a retiré les améliorations et les SAM, pas ces deux-là ; à faire avant de garder ces étiquettes pour un entraînement
+
+**Références :** main-vl3jm6 `78a90033c0a41b6e3607f4e61e64bcb49d9e6f49` : `reports/it7/porte.json`, `reports/it7/ecart_prof_it{6,7}.json`, `reports/it7/contradicteur/q4.py`, `docs/CHALLENGES.md` (27/12). **Apparentées :** STR-198 et STR-293 (le défaut), STR-294 (PièceDAgger), STR-295 (la moyenne cache la zone de danger). **Ce qui est nouveau :** la première mesure de ce défaut possible sur les données it7, tirée des chiffres publiés. Aucune partie jouée.
+
+**1. La porte, recalculée.** Rapport 1,111, IC95 [1,017 ; 1,238] sur les 78 et 94 épisodes publiés, conforme. Sans l'épisode 120800006 : 1,063 [1,001 ; 1,128] sur le tirage figé, donc sous le seuil. Le journal donne 1,054, mais sur toutes les décisions : les deux chiffres sont justes. C'est le seul épisode it7 dont le retrait fait passer sous 1,10. Dans les seules parties finies par une mort (17 et 22) : 1,02 [0,95 ; 1,13], pas d'écart démontré.
+
+**2. Le signe à regarder.** Ordres de l'élève pour un ordre du professeur, mêmes états, IC95 :
+
+| ordre | états | référence (β = 0,5) | it7 (β = 0) |
+|---|---|---|---|
+| alliance | tous | 0,96 [0,93 ; 1,00] | **1,04 [1,02 ; 1,07]** |
+| alliance | 300 décisions avant une mort | 0,92 [0,76 ; 1,06] | **1,21 [1,09 ; 1,35]** |
+| bateau | tous | 0,99 [0,96 ; 1,02] | 1,02 [0,99 ; 1,05] |
+| bateau | 300 décisions avant une mort | 0,92 [0,80 ; 1,03] | **1,27 [1,15 ; 1,44]** |
+| ville | 300 décisions avant une mort | 0,96 [0,87 ; 1,06] | 0,92 [0,84 ; 1,02] |
+
+À β = 0, le professeur note comme faites des demandes que l'élève n'a pas jouées, puis se tait. On attend donc exactement ça : un professeur plus silencieux que l'élève sur ces deux ordres. La ville, sans mémoire de ce genre, ne bouge pas dans ce sens.
+
+**Ce n'est pas une preuve.** it6 peut aussi vraiment trop demander quand il va mal. 22 morts seulement, et j'ai regardé plusieurs cases du tableau. Les parties ne sont pas les mêmes des deux côtés.
+
+**3. Ce que ça change.**
+- La décision du journal (ne pas lancer it7 maintenant) est bonne, et ceci l'appuie.
+- La phrase « avant les morts, la surprise monte autant que l'entropie » reste vraie, mais elle mélange peut-être un vrai écart et des étiquettes fausses.
+- La collecte continue. Si ces étiquettes sont faussées, chaque tâche de plus produit des alliances et des bateaux à ne pas apprendre, surtout avant les morts, là où on voudrait apprendre.
+
+**4. À faire, sans partie, avec les fichiers de score déjà calculés par le contradicteur.**
+1. Refaire la dernière partie de `q4.py` en retirant les décisions étiquetées alliance ou bateau, puis avec les deux ordres éteints dans le masque (STR-293, point 5).
+2. Trancher entre les deux lectures : pour chaque demande de l'élève sans demande du professeur, regarder si le professeur avait déjà étiqueté le même joueur dans les 160 décisions d'avant, sans que l'ordre soit joué.
+3. **Si c'est le cas pour plus d'un tiers de ces demandes :** exclure ces deux ordres de la perte pour it7, ou corriger la mémoire dans la collecte (MémoireDAgger, STR-198) avant d'ajouter des tâches. **Si c'est moins d'un sur dix :** la réserve de STR-293 tombe, et it6 demande vraiment trop.
+4. Seuils proposés, à figer avant de regarder.
+
+**Ce qui plaide contre :** le rappel du professeur sur l'alliance n'a presque pas changé en tout (0,69 puis 0,68), et avant les morts il monte même (0,39 puis 0,62). Un professeur devenu muet au hasard ferait plutôt baisser l'accord vu depuis l'élève, et ce nombre-là n'est pas publié.
+
+**Priorité : haute**, avant tout entraînement it7. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1.
