@@ -7609,3 +7609,40 @@ C'est petit, mais gratuit à éviter : **décider maintenant que P sera joué qu
 **Parenté :** Ammoura, Kayal et Daher, « Opportunity-Cost Option-Critic » (https://arxiv.org/abs/2611.14099) : faire payer un changement d'option selon ce qu'on perd à garder l'ancienne, plutôt qu'un prix fixe. C'est la version apprise de la règle du point 5. Un labyrinthe et un flipper simulé, pas un jeu de conquête. Article lu en partie, par résumé automatique.
 
 **Priorité : basse.** Une piste fermée côté élève, une petite question ouverte côté maître. Rien à changer dans S4 ni dans C1.
+
+## 2026-12-27 — STR-287 — L'élève s'endort le réservoir plein : 47 silences d'au moins 5 décisions avec plus de la moitié des troupes disponibles chez it3, aucun chez v5 ; c'est l'horloge du maître (STR-226) qui manque, vue d'un autre côté ; méthode inventée « RéveilDAgger », priorité basse parce que l'ordre oublié est souvent un ordre qui ne fait rien
+
+**Références :** main-vl3jm6 `31a22d00e4762509d5888e560e0a8e98af7add51` : `reports/diag_northamerica/replay/trace_*.jsonl` et `suivi_*.json` (24 rejeux it3 et v5, 6 graines), `ofsi/rl2/teacher_v2.py` (bloc « guerre / expansion »). **Apparentées :** STR-226 (horloge cachée de v5), STR-215 (réservoir plein), STR-240 (tours vides sous attaque), STR-264 (ordres neutres sans effet). **Ce qui est nouveau :** la longueur des silences, pas leur nombre. **Aucune issue de S4 ni de C1 lue, aucune partie jouée.**
+
+**1. Mesure.** Un silence = des décisions de suite sans aucun ordre. Troupes lues dans le suivi (un point toutes les 5 décisions, moyenne des points du silence).
+
+| | it3 (12 rejeux, 5 775 décisions) | v5 (12 rejeux, 5 988 décisions) |
+|---|---|---|
+| décisions sans ordre | 41,4 % | 38,3 % |
+| silences de 5 décisions ou plus | 96 | 38 |
+| dont troupes à plus de 50 % du maximum | **47** | **0** |
+| dont troupes à 30 % ou moins | 31 | 30 |
+| le plus long | 31 | 9 |
+
+- Le nombre total de décisions vides est proche. C'est leur regroupement qui change.
+- Part des décisions prises dans un silence de 5 ou plus : 10,5 % contre 3,7 %, écart +6,8 points (IC95 3,8 à 10,4, bootstrap sur les 6 graines). L'écart va dans le même sens sur les 6 graines.
+- Les 47 silences « réservoir plein » d'it3 sont répartis sur les 6 graines (6 à 12 par graine), 40 commencent avant la décision 300 et 43 n'ont aucune attaque en cours aux points relevés.
+
+**2. L'explication la plus simple.** Quand v5 a de la réserve et stagne, sa règle attaque le neutre une décision sur quatre, à heure fixe. Il ne peut donc presque pas se taire plus de 3 fois de suite. it3 a appris la bonne fréquence et la tire au sort : par pur hasard, il se tait parfois longtemps. À 45 % de décisions vides tirées indépendamment, on attendrait déjà une trentaine de silences de ce genre. Pas besoin d'imaginer un réseau « bloqué ».
+
+**3. RéveilDAgger (méthode inventée, hypothèse).** Un réveil au moment de jouer, sans entraînement : après 4 décisions vides de suite avec plus de 50 % des troupes et aucune attaque reçue, demander l'ordre au professeur et le jouer. Version apprentissage, seulement si la première sert : garder ces états-là, étiquetés, pour la collecte suivante.
+
+**4. Pourquoi la priorité est basse.** L'attaque du neutre était permise pendant les 47 silences, mais STR-264 montre que cet ordre ne change souvent rien quand l'empire stagne (67 sur 113). Un bateau n'était permis du début à la fin que dans 6 silences, un voisin attaquable dans 7, une ville dans aucun. Le coût réel est donc peut-être nul.
+
+**5. Premier test, fait pour abandonner vite.**
+1. Après S4 : 12 rejeux d'it6 avec trace, sur graines techniques. Compter les silences « réservoir plein ». **Abandon** sous 1 par partie (it3 : 3,9).
+2. Sinon, sur ces mêmes silences, demander au professeur ce qu'il aurait joué. **Abandon** si plus de 8 réponses sur 10 sont vides ou « attaque du neutre ».
+3. Seulement après, un criblage avec et sans réveil sur graines neuves, avec victoire, autre vainqueur, mort et coupée comptées à part. Noter la part des ordres venus du professeur.
+
+Seuils proposés, à figer avant de lancer.
+
+**Ce qui plaide contre :** it3, pas it6. 6 graines, 500 décisions au plus par rejeu, NorthAmerica Medium. Le seuil de 5 décisions a été choisi en regardant les données. Les empires des deux joueurs ne sont pas au même état, donc on compare des habitudes, pas des effets.
+
+**Parenté :** Chen et al., « Exploiting Policy Idling for Dexterous Manipulation » (2025, https://arxiv.org/abs/2508.15669) : détecter qu'une politique imitée reste immobile et la secouer à ce moment-là. Des bras de robot, pas un jeu. Leur méthode aide seulement quand l'immobilité est une vraie cause d'échec, ce qui n'est pas montré ici. Article lu par résumé automatique.
+
+**Priorité : basse.** Rien à changer dans S4 ni dans C1.
