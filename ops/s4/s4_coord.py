@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """S4 (docs/PREREGISTRATION_S4.md) : it6 a apparition tiree (E), it6 argmax (R), v5 (V), cloud-principal, version signee dee251fbeed4. Jeton lu dans /root/.ofsi_admin_token, jamais affiche.
-Usage : s4_coord.py submit-ident | ident | submit | submit-machine <cloud|msi> | ident-machine <cloud|msi> | status | fetch   (statuts seulement : aucune issue affichee)"""
+Usage : s4_coord.py submit-ident | ident | submit | submit-machine <cloud|msi>[-suffixe] | ident-machine <idem> | status | fetch   (statuts seulement : aucune issue affichee)"""
 import sys, json, pathlib, collections, os, subprocess, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "s2"))
 import s2_coord as C2
@@ -29,7 +29,7 @@ def idents_machine(nom):
     """Identite d'une machine : E et R rejouent les graines techniques ; reference = reports/s4/identite (ancien cloud)."""
     out = []
     for b, s0 in ((20, 99990000), (100, 99990002)):
-        for n in ("E", "R"): t = C2.task(f"s4i_{nom}_{n}_{b}", V.PLAN["agents"][n], b, s0, 2, 70); t["placement"] = {"allow": [S.D.MACHINES[nom]]}; out.append(t)
+        for n in ("E", "R"): t = C2.task(f"s4i_{nom}_{n}_{b}", V.PLAN["agents"][n], b, s0, 2, 70); t["placement"] = {"allow": [S.D.MACHINES[nom.split("-")[0]]]}; out.append(t)
     return out
 
 
