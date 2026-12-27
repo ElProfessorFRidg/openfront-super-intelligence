@@ -185,3 +185,8 @@ objections retenues :
 ce que le résultat NE dit PAS : « le tirage n'améliore pas les victoires » ; « le tirage améliore la survie » ; « it6 bat v5 » ; quoi que ce soit hors NorthAmerica Medium.
 symptômes (exploratoire) : **survie à 100 bots** : −12,2 pts contre v5 (p = 0,0009), contre −1,5 à 20 bots ; interaction p ≈ 0,03 non corrigée. L'excès de morts apparaît surtout avant la décision 500 (26 contre 9), mais 46 des 72 morts arrivent après. Le territoire d'E égale celui de v5 à la décision 300 : ce n'est pas un retard moyen d'ouverture.
 conséquence gelée : l'argmax reste le décodage par défaut, on ne relance pas le même essai.
+proposé (classé) :
+1) **it7** : collecte conduite par it6 seul (β = 0), avec une porte avant d'entraîner. Critères dans `docs/PREREGISTRATION_IT7.md`.
+2) Si la porte échoue : professeur plus prudent à 100 bots, à valider d'abord comme règle scriptée contre v5.
+3) Apprentissage sur le résultat des parties (survie) à partir d'it6 : plus risqué, demande un débit que le cloud seul n'a pas.
+lancé : collecte it7, graines 1201 et suivantes (abandon de l'entraînement si rapport < 1,10 ou borne basse ≤ 1).
