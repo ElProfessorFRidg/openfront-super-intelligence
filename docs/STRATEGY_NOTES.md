@@ -8388,3 +8388,51 @@ Différence avec LoupeDAgger (zone sous attaque), PalierDAgger et AscenseurDAgge
 **Parenté :** Jiang, Ding et Geng, « Principal causal effect identification and surrogate endpoint evaluation by multiple trials » (https://arxiv.org/abs/1507.05935) : vérifier une mesure précoce avec plusieurs essais, en cancérologie. Firouzkouhi, Mirzaeedodangeh et Lindemann, CRSAIL (https://arxiv.org/abs/2512.00453) : choisir quand demander l'expert, selon la nouveauté de l'état et non son enjeu, sur des robots simulés. Aucun des deux ne traite ce jeu.
 
 **Priorité : moyenne**, à lire avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-303 — Si R1 échoue parce que la réserve coûte trop de terres, ne pas la décaler dans le temps, la brancher sur la taille : « moins de 100 000 cases après la décision 300 » couvre 203 des 298 morts de v5 en n'étant actif que 4 % du temps de ses parties gagnées, contre 77 % pour « après la décision 300 » ; une réserve réservée aux grands empires, elle, est à jeter d'avance ; méthode inventée « ThermostatDAgger »
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `benchmarks/d2bis_v5_n1080.json`, `reports/{s1,s2,s4}/bruts/` (bras `teacher5`), champs `end`, `win`, `steps`, `tuiles_hist` ; `docs/PREREGISTRATION_R1.md` ; `ofsi/rl2/teacher_v5.py` l. 31 (`reserve`). **Apparentées :** STR-302 (dernière ligne de sa grille, précisée ici), STR-300 (le bouton bloque surtout des attaques de voisins), STR-228 (HivernageDAgger, zone sans victoire), STR-161 et STR-165 (alerte de décrochage trop imprécise). **Ce qui est nouveau :** comparer les moments où brancher la réserve, par ce qu'ils peuvent sauver et par ce qu'ils dérangent. Aucune partie jouée. C1 et R1 (identité comprise) : issues non lues.
+
+**1. Le problème.** Le bras F de R1 double le plancher de réserve du début à la fin. STR-302 proposait, en cas d'échec par manque de terres, de ne l'activer qu'après la décision 300. Il y a peut-être mieux. Un interrupteur se juge sur deux nombres :
+- **couverture :** la part des morts où il s'allume au moins 200 décisions avant la fin. C'est un plafond, pas un gain.
+- **dérangement :** la part du temps où il est allumé dans les parties que v5 gagne déjà.
+
+**2. Mesure.** 2 160 parties de v5 (D2bis 1 080, S1 270, S2 270, S4 540) : 597 victoires, 1 265 autre vainqueur, 298 morts, 0 coupée par l'horizon. Un relevé toutes les 25 décisions.
+
+| interrupteur | morts couvertes | temps allumé, toutes parties | temps allumé, parties gagnées |
+|---|---|---|---|
+| toujours (bras F) | non calculé | 100 % | 100 % |
+| après la décision 300 | 224 / 298 | 75 % | 77 % |
+| 100 000 cases ou plus | 132 / 298 | 66 % | 75 % |
+| 250 000 cases ou plus | 56 / 298 | 45 % | 58 % |
+| **moins de 100 000 cases, après 300** | **203 / 298** | **11 %** | **4 %** |
+| moins de 57 000 cases, après 300 | 160 / 298 | 6 % | 1 % |
+| moins de 150 000 cases, après 300 | 223 / 298 | 18 % | 9 % |
+
+- Le temps allumé de la ligne en gras est de 10 à 11 % dans chacun des quatre blocs.
+- Le seuil n'est pas fragile entre 57 000 et 150 000 cases, l'heure l'est plus : à partir de la décision 400, 142 morts couvertes au lieu de 203 (100 000 cases).
+
+**3. Ce que ça élimine tout de suite.** Une réserve « pour protéger les grands empires » (250 000 cases et plus) peut au mieux sauver 56 morts sur 2 160 parties, soit 2,6 points de survie si elle marche à chaque fois. Le seuil PROMETTEUR de R1 est à 3. Inutile de la jouer.
+
+**4. Ce que ça change pour la grille de STR-302.** Si F « ne bouge pas » ou « baisse comme prévu » avec moins de terres que V, le réglage suivant à tester serait : `floor_frac` 0,30 sous 100 000 cases à partir de la décision 300, et 0,15 le reste du temps. L'ouverture de v5 resterait la même au coup près jusqu'à la décision 300, ce qui donne un contrôle d'identité gratuit. Si F « baisse plus que prévu », ne pas le tester : garder ses troupes nuirait en soi.
+
+**5. ThermostatDAgger (méthode inventée, hypothèse).** Un réglage du professeur n'a pas à être un nombre fixe. Il peut suivre l'état de l'empire.
+1. Lister des interrupteurs simples (taille, heure, chute récente) et calculer couverture et dérangement sur des parties déjà jouées.
+2. Jeter ceux dont le plafond est sous le gain cherché, puis ceux qui dérangent le plus les parties gagnées à couverture égale.
+3. Jouer un seul interrupteur, en criblage apparié du professeur contre lui-même.
+4. S'il gagne, l'élève ne réapprend que les décisions où l'interrupteur est allumé ET où l'ordre change. Les autres étiquettes restent.
+
+Différence avec CurseurDAgger (STR-300) : là-bas on cherche quel réglage compte, ici quand le changer. Différence avec HivernageDAgger : là-bas on change de but et de joueur, ici v5 garde ses règles, un seul nombre bouge.
+
+**Premier test, sans éval :** 20 parties de v5 avec une copie muette dont le plancher passe à 0,30 dans la zone. **Abandon** si elle bloque moins de 10 % des ordres d'attaque donnés dans la zone : l'interrupteur serait bon mais le bouton muet. Seuil proposé, à figer avant.
+
+**Ce qui plaide contre :**
+- La couverture est en partie mécanique : un empire qui meurt devient forcément petit. D'où les 200 décisions d'avance, mais ça ne dit pas que ces morts sont évitables.
+- STR-302 dit l'inverse d'un point de vue : c'est sous 57 000 cases que chaque case perdue coûte le plus de survie. Une réserve à cet endroit peut donc freiner la remontée. Dans ce groupe il y a aussi des victoires : sur les 1 149 parties déjà sous 100 000 cases à la décision 300, v5 en gagne 298 et meurt 209 fois.
+- Seuils choisis après avoir regardé les données. Ils trient, ils ne prouvent rien.
+- v5 n'a que 15 à 20 flux aléatoires par bloc (STR-181).
+- Un v5 mieux réglé serait un meilleur script, pas un progrès du réseau.
+
+**Parenté :** Adriaensen, Biedenkapp et al., « Automated Dynamic Algorithm Configuration » (https://arxiv.org/abs/2205.13881) : apprendre à changer les réglages d'un algorithme pendant qu'il tourne, au lieu de les fixer d'avance. Testé sur de l'optimisation, de la planification et un taux d'apprentissage, pas sur un jeu.
+
+**Priorité : moyenne**, à lire avec STR-302 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucun gain promis.
