@@ -8600,3 +8600,43 @@ Seuils proposés, à figer avant la première partie.
 **Parenté :** Collins, Dziak et Li, « Design of Experiments with Multiple Independent Variables » (Psychological Methods, 2009, https://pmc.ncbi.nlm.nih.gov/articles/PMC2796056) : dans un plan factoriel, chaque sujet sert à tous les effets principaux, et ils avertissent sur les interactions. Et la méthode de réglage de Stockfish (https://chessprogramming.org/Stockfish%27s_Tuning_Method) : 7 à 35 réglages bougés ensemble, au prix de dizaines de milliers de parties très rapides, hors de portée ici. Des essais de santé et les échecs, pas un jeu de conquête. Lus en partie, par résumé automatique.
 
 **Priorité : moyenne**, à décider après le verdict R1. Rien à arrêter, rien à changer dans R1. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-308 — Correction de STR-234 et STR-277 après l'incident disque de R1 : la tâche `r1_V_p10` n'est sans doute pas bloquée, le bail lâche au bout de 2 minutes, avant que le piège d'exclusion puisse se refermer ; elle passera en dernier, et ses parties seront probablement reprises, pas rejouées ; attention à l'ordre des correctifs
+
+**Références :** main-vl3jm6 `2a2fcf1a73fe3e4962ffe9455e7381cd2622bcc9` (`docs/JOURNAL.md`, incident du 28/12) ; main `c35811eb` et `95c98864` (`widget/status.json`, 08:07 et 08:39 UTC) ; feat/coord-autonome `8274ae385e80899a37977e3e5536247e98cc675d` (`distributed/coordinator/planner.py` : `LEASE_S`, `heartbeat`, `sweep`, `complete`, `_score`, `_finish_failure`) ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` (`distributed/worker/worker.py` : `upload`, `_execute` ; `runners.py` : `Script` ; `ofsi/rl2/eval_big.py` ; `ofsi/rl2/eval_resume.py` : `load_partial`). **Apparentées :** STR-234 (tolérance de 29 min, exclusion), STR-277 (tâche « prête pour toujours »), STR-279 (rythme du disque), STR-134 (résultat tardif). **Ce qui est nouveau :** ce que devient vraiment la tâche, et un piège dans l'ordre des correctifs. **Aucune issue de R1 ni de C1 lue, aucune partie jouée.**
+
+**1. Le journal.** Disque sous la marge de 07:28 à au moins 07:58 (5,18 Go au plus bas). L'envoi de `r1_V_p10` est refusé (HTTP 507), son bail expire à 07:30, la tâche repart en file.
+
+**2. Ce que STR-234 et STR-277 avaient raté.** Elles faisaient échouer l'envoi avec un bail encore valide. Or le worker envoie le fichier final dans le même fil que ses battements : pendant les 29 min de réessais, il n'en émet aucun. Le bail dure 120 s, et seul un battement le prolonge. 07:28 + 2 min = 07:30 : c'est l'heure du journal. Rejoué avec les vraies classes du coordinateur, base temporaire, une machine fictive :
+
+| cas | état après | machine exclue | reprise possible |
+|---|---|---|---|
+| envoi raté, bail valide (STR-234, STR-277) | ready, 1 essai | oui | non |
+| **envoi raté, bail expiré (ce qui s'est passé)** | **ready, 1 essai, résultat tardif ignoré** | **non** | **oui** |
+| envoi réussi en retard, bail expiré | succeeded | non | sans objet, résultat gardé |
+
+Donc pas d'`unexclude` à faire a priori.
+
+**3. Pourquoi `r1_V_p10` semble oubliée.** À 08:07 le cloud jouait `r1_M_p10`, à 08:39 `r1_V_p11`. C'est normal : une tâche qui a déjà raté une fois voit son score multiplié par 0,7. À priorité égale elle passe après les autres. Elle devrait sortir en toute fin de R1. **Alerte seulement si** R1 n'a plus rien en cours avec 53 tâches finies sur 54 pendant plus de 30 min : lire alors `excluded` et `reason`.
+
+**4. « Rejouée » est probablement inexact.** Quand une tâche échoue, son dossier reste sur la machine. `eval_big` écrit chaque partie dans `r1_V_p10.json.partial.jsonl`, à la racine de la version, et la reprend si le manifeste est identique. La tâche devrait donc afficher « deja 15 ; a jouer 0 » et finir en moins d'une minute environ, avec les parties d'origine. Aucun effet sur le verdict : mêmes graines, même version, rien n'est compté deux fois. Deux conséquences :
+- le champ `secondes` de ce fichier sera proche de 0 : ne pas s'en servir pour un débit ;
+- ce n'est pas un test de déterminisme gratuit, les parties ne seront pas recalculées.
+
+Si le conteneur a été recréé entre-temps, elle sera vraiment rejouée. Le journal pourra le dire en lisant cette seule ligne « deja N ».
+
+**5. Coût.** Environ 29 min de machine bloquée à attendre (déduit du code et des heures, pas mesuré). STR-279 disait que le refus le plus tôt vu commençait à la 40e minute de l'heure, donc qu'une tâche ne serait presque jamais perdue. Cette fois c'était la 28e. Le risque n'est plus « faible ».
+
+**6. Piège à éviter, après R1.** Si on ajoute seulement des battements pendant l'envoi, le bail reste valide jusqu'à l'échec, et on tombe dans la première ligne du tableau : machine exclue, tâche bloquée pour de bon. Il faut donc, dans cet ordre :
+1. la règle `HTTP 507` → `network` de STR-234 ;
+2. ensuite seulement, les battements pendant l'envoi, avec `task_id` et `lease_id`. C'est la pratique conseillée par la doc d'Amazon SQS pour un traitement long (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/best-practices-processing-messages-timely-manner.html) ;
+3. si possible, garder le fichier à renvoyer et prendre la tâche suivante, au lieu d'attendre 29 min sans rien calculer.
+
+Tests : les trois lignes du tableau, plus « envoi refusé 10 min avec battements : même bail, 0 essai consommé ».
+
+**Ce qui plaide contre :**
+- Le code lu est celui des branches. La version déployée du coordinateur peut différer un peu.
+- Je n'ai pas lu l'état `excluded` réel de `r1_V_p10` : le point public du coordinateur n'a pas répondu à ce contrôle. « Pas bloquée » est une déduction, qui colle avec le bail expiré noté au journal.
+- Chaque bail expiré use un essai. Avec `max_attempts` à 3 et la marge de 2, la 5e expiration est définitive. Une seule est connue ici.
+
+**Priorité : basse pour R1** (rien à arrêter, rien à changer dans le plan gelé), **moyenne pour le coordinateur** après R1. Exploitation seulement, aucun résultat publié touché.
