@@ -8785,3 +8785,62 @@ Vérifié au passage : le seuil `secondes` < 300 convient. Dans R1, la tâche no
 **Parenté :** Montgomery, Peters et Little, « Design, analysis and presentation of factorial randomised controlled trials » (BMC Medical Research Methodology, 2003, https://link.springer.com/doi/10.1186/1471-2288-3-26), des essais cliniques, pas un jeu. Référence trouvée ce jour, article non relu.
 
 **Priorité : haute**, parce que la fenêtre se ferme au verdict R2. Rien à arrêter. Aucun gain promis.
+
+## 2026-12-28 — STR-312 — La piste « baisser la réserve en fin de partie » vise un vrai trou, mais le bouton est presque muet : F finit plus souvent deuxième (143 contre 106), et quand v5 est deuxième, le meneur n'est assez faible pour être attaqué que dans 30 relevés sur 182 ; réserve à zéro, 36 ; méthode inventée « VerrouDAgger » (chercher quelle règle bloque avant de tourner un bouton)
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/CHALLENGES.md` (28/12, proposition 3), `reports/r1/bruts/` (54 fichiers), `reports/diag_northamerica/replay/suivi_{natif_v5,force_v5_at_it3}_*.json` (12 rejeux, 6 graines) ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_v2.py` l. 74 à 80, `ofsi/rl2/teacher_v5.py` l. 31 à 46. **Apparentées :** STR-211 (GardienDAgger, le calcul de l'écart), STR-303, STR-310. **Ce qui est nouveau :** la conversion de F à terres égales, et le compte des moments où une réserve plus basse changerait quelque chose contre le meneur. Exploratoire, après verdict. Aucune partie jouée, aucune issue de R2 lue.
+
+**1. Le trou existe, sans être démontré.** R1, 270 parties par bras, champ `end`, aucune coupée par l'horizon :
+
+| | V, v5 | F, réserve 0,30 |
+|---|---|---|
+| parties passées par 400 000 cases | 186 | 216 |
+| dont gagnées | 83 (44,6 %) | 81 (37,5 %) |
+| finies deuxième | 106 | 143 |
+| défaites en vie à 20 points ou moins du vainqueur (méthode STR-211) | 43 | 55 |
+| dont à 10 points ou moins | 12 | 27 |
+
+- À terres égales à la décision 700, F gagne 7,8 points de moins que V (IC95 −15,7 à 0,2, bootstrap par graine). À 500 : −4,6 [−12,6 ; 3,7]. À 600 : −3,4 [−11,0 ; 4,8]. À 800 : −7,8 [−16,1 ; 0,0].
+- Parties où les deux bras survivent (217) : 69 victoires pour F, 79 pour V, soit −4,6 points [−13,4 ; 4,1].
+- Tous ces intervalles touchent zéro. Et le tri se fait après coup : F garde en vie des empires plus fragiles, qui gagnent moins. Ça suffit peut-être à tout expliquer.
+
+**2. Mais quelle règle bloque ?** Pour attaquer un joueur, trois verrous se suivent :
+- v2 choisit le voisin attaquable qui a le moins de troupes, jamais le meneur en tant que tel ;
+- v2 exige 1,5 fois ses troupes ;
+- v5 exige 1,22 fois ses troupes une fois la réserve retirée.
+
+Réservoir plein, la plus grosse cible permise vaut 0,57 fois mon maximum avec une réserve de 0,30, 0,67 avec 0,15, et toujours 0,67 avec 0 : c'est la règle des 1,5 qui prend le relais. **À réservoir plein, descendre sous 0,15 ne débloque donc rien.**
+
+**3. Mesure.** Dans les 12 rejeux de v5, je garde les relevés où il est deuxième, après la décision 700, avec au moins 20 % des terres : 182 relevés, 6 rejeux. Le meneur est-il assez faible, en troupes seulement ?
+
+| réserve | relevés où le meneur passe les seuils |
+|---|---|
+| 0,30 | 17 sur 182 |
+| 0,15 | 30 sur 182 |
+| 0 | 36 sur 182 |
+
+Passer de 0,30 à 0,15 n'ouvre que 13 relevés sur 182, dont 10 viennent d'un seul rejeu. C'est encore un maximum : le suivi ne dit pas si le meneur est un voisin, ni s'il est allié. Et même permis, v2 frapperait d'abord plus faible que lui.
+
+**4. Ce que ça change.** Ne pas lancer tel quel le criblage « réserve qui baisse en fin de partie ». Il rendrait surtout des attaques contre des petits voisins, pas contre celui qui va gagner. Or une case prise au meneur compte double dans l'écart, une case prise ailleurs compte simple. Si on veut convertir les deuxièmes places, il faut changer la **cible**, la réserve vient après.
+
+**5. VerrouDAgger (méthode inventée, hypothèse).** Avant de régler un bouton du professeur, trouver le verrou qui bloque vraiment.
+1. Écrire la règle comme une suite de conditions (cible, rapport de troupes, réserve, dose).
+2. Sur des états déjà enregistrés, noter pour chaque ordre refusé la première condition qui refuse, puis celles qui refuseraient ensuite.
+3. Un bouton ne mérite une éval que s'il est le **dernier** verrou dans assez de cas. Sinon, le tourner ne change pas l'ordre.
+4. Si le professeur modifié gagne, l'élève ne réapprend que les états où le dernier verrou a sauté.
+
+Différence avec CurseurDAgger (STR-300) : là-bas on compte les ordres qui changent, ici on dit pourquoi ils ne changent pas et quel autre bouton tourner. Différence avec GardienDAgger (STR-211) : là-bas on suppose que la réserve est le gardien à sortir, ici on vérifie d'abord que c'est elle qui tient la porte.
+
+**Premier test, court :** rejouer 20 parties de F déjà publiées (graines de R1 finies deuxième à 20 points ou moins, tirées au hasard parmi les 55), en notant à chaque décision après 700 : le meneur est-il attaquable par terre ou par bateau, est-il allié, et quel verrou refuse. Contrôle gratuit : la partie doit finir comme dans le brut. **Abandon** de toute réserve de fin de partie si elle est le dernier verrou contre le meneur dans moins de 10 % des décisions. **Abandon** aussi de la piste « viser le meneur » s'il est attaquable dans moins d'un tiers des décisions (seuil de STR-211). À faire après R2, ça ne presse pas.
+
+**6. Lecture à prévoir pour R2, sans toucher à son plan.** Les deux lignes du bas du tableau 1 et l'écart à terres égales à la décision 700, calculés une seule fois après le verdict, en descriptif. **Prévision écrite avant :** à terres égales à 700, F gagne entre 2 et 9 points de moins que V. Fausse en dehors. Au-dessus de −2, il n'y a rien à réparer en fin de partie, et la proposition 3 peut être rayée.
+
+**Ce qui plaide contre :**
+- Les rejeux sont ceux de v5 à réserve 0,15. F arrive peut-être en fin de partie avec un réservoir plus plein, donc avec plus d'occasions.
+- 6 rejeux et 5 graines différentes, avec des relevés qui se suivent : 182 n'est pas 182 observations indépendantes.
+- Une attaque sur un petit voisin peut aussi servir : elle fait grossir, donc remplit le réservoir.
+- Baisser la réserve juste après qu'elle a sauvé l'empire peut rendre des morts.
+
+**Parenté :** Chang Liu, « Hail Mary Pass: Contests with Stochastic Progress » (2023, https://arxiv.org/abs/2305.07218) : dans une course à un seul gagnant, celui qui est derrière a parfois intérêt à tenter un coup risqué, même moins bon en moyenne. C'est de la théorie à deux joueurs, pas un jeu de conquête, et le coup risqué y est toujours disponible, ce qui n'est justement pas le cas ici.
+
+**Priorité : moyenne**, à lire avant d'écrire le criblage de la proposition 3. Rien à changer dans R2. NorthAmerica Medium. Aucun gain promis.
