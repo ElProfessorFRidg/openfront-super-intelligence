@@ -8985,3 +8985,55 @@ Pour F, le premier désaccord tombe presque toujours dans les 25 premières déc
 **Parenté :** Royston et Parmar, « Restricted mean survival time » (BMC Medical Research Methodology, 2013, https://doi.org/10.1186/1471-2288-13-152, extraits lus) : comparer deux bras jusqu'à un horizon commun écrit d'avance. Des essais cliniques. Et « Counterfactual Selective Imitation for Long-Horizon Agents » (Findings of EMNLP 2026, https://aclanthology.org/2026.findings-emnlp.1532, résumé lu) : ils n'imitent l'expert que là où des suites rejouées depuis le même état montrent un gain. C'est la version sérieuse de CarrefourDAgger, avec des agents de texte, pas un jeu.
 
 **Priorité : basse**, quelques lignes à ajouter au script descriptif de R2. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-316 — La grille de doses perce la réserve du maître : arrondie à la case la plus proche, l'étiquette de v5 passe sous son propre plancher dans 11 attaques de joueur sur 199 (dose réelle : 0), et l'élève it3 le fait dans 25 sur 201 ; un réglage à l'éval peut le corriger sans entraînement ; méthode inventée « ParapetDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/diag_northamerica/replay/{trace,suivi}_*` (24 rejeux, 6 graines, agents v5 et it3), `ofsi/rl2/collect_v2.py` (l. 74), `ofsi/rl2/pretrain.py` (classe `Data`, `frac` → indice le plus proche), `ofsi/rl2/space.py` (`FRACS`, `decode`), `ofsi/rl2/teacher_v5.py` (`act`), `ofsi/rl2/league.py` (`NeuralAgent`, mode `cap`), `perf/run_bc_it6.sh` (`OFSI_FRACS=fine`). **Apparentées :** STR-205 (dose « neutre » d'it3, dose sur joueur laissée « non mesurée »), STR-271 (« ne pas coder de garde de réserve » : autre règle, voir § 4), STR-300 (69 blocages, retrouvés), STR-314 (retouche, une étape à corriger). **Ce qui est nouveau :** la dose sur joueur, mesurée contre la réserve, et l'effet de l'arrondi. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le mécanisme.** v5 garde toujours `max(1,3 × menace, 15 % du maximum)` et envoie au plus le reste. Sa dose est continue. L'élève, lui, choisit parmi 24 cases, et l'étiquette est la case la plus proche. En haut, les cases sont loin l'une de l'autre : 0,355, 0,493, 0,684, 0,95. Une dose de 0,60 devient 0,684. L'arrondi vers le haut mange la réserve.
+
+**2. La mesure.** Attaques de joueur dont troupes, maximum et menace sont connus au même tick. Sous le plancher = ce qui reste après l'envoi est plus petit que la réserve de v5.
+
+| | attaques | sous le plancher 0,15 | groupé par graine, IC95 |
+|---|---|---|---|
+| v5, dose réelle | 199 | 0 | |
+| v5, dose arrondie comme une étiquette | 199 | 11 (5,5 %) | |
+| it3, dose jouée | 201 | 25 (12,4 %) | 6,3 à 19,5 % |
+
+- Contrôle : dans les 400 ordres, les troupes de l'ordre valent dose × troupes du suivi (rapport 0,9998 à 1,0000). L'appariement est bon.
+- 22 des 25 dépassements d'it3 sont sur la case 0,684, et 20 tombent avant la décision 300. it3 joue cette case 36 fois. Arrondi, v5 l'aurait 18 fois.
+- Il reste en médiane 12,8 % du maximum au lieu de 15 %. C'est petit. Deux ordres seulement laissent moins de 10 % (3,0 et 4,3 %).
+- Pour le neutre et les bateaux : 0 dépassement sur 252 et 47.
+- L'écart entre 25/201 et 11/199 n'est pas démontré (+6,9 points, IC95 −0,2 à 15,4, 6 graines). Le tirage au sort de la dose peut l'expliquer, ou des états différents.
+
+**3. Pourquoi ça compte maintenant.** R1 dit que doubler le plancher de v5 donne +9,6 points de survie. Si R2 le confirme, la suite prévue est de copier un maître à plancher 0,30. Avec la même recette, l'étiquette percerait encore son plancher. En reconstruisant les ordres de F sur les mêmes états : 6 à 9 étiquettes sur 127 à 130 passent sous 0,30 (deux bornes, car les troupes de la cible ne sont pas enregistrées), jusqu'à 24,7 % du maximum.
+La porte it7 et la perte de validation ne peuvent pas le voir : elles comparent l'élève à l'étiquette déjà arrondie.
+
+**4. Ce que ça ne contredit pas.** STR-271 a testé le seuil des 30 % qui décide **si** on attaque. L'élève le respecte. Ici c'est **combien** on envoie, une autre règle, appliquée après.
+
+**5. ParapetDAgger (méthode inventée, hypothèse).** Quand l'étiquette sort d'une règle avec une limite dure, l'erreur d'arrondi n'est pas la même des deux côtés. On garde la limite exacte hors du réseau :
+- le réseau choisit l'ordre, la cible et une dose ;
+- au décodage, `dose = min(dose, 1 − max(1,3 × menace, plancher) / remplissage)` pour les attaques de joueur, comme v5. `space.decode` accepte déjà une dose continue ;
+- si une dose réduite passe sous 1,22 fois les troupes de la cible, l'ordre saute, comme chez v5.
+Différence avec `cap5` : là c'était un plafond fixe pour le neutre et les bateaux, pas la réserve, et rien pour les attaques de joueur.
+
+**6. Ne pas « arrondir vers le bas » dans les étiquettes.** C'est la correction évidente et elle est mauvaise. Toutes les étiquettes respecteraient la réserve, mais 12 à 40 attaques sur 199 tomberaient sous 1,22 fois les troupes de la cible, contre 0 à 18 avec l'arrondi actuel. Mieux vaut corriger au décodage.
+
+**7. Tests, du moins cher au plus cher.**
+1. **Étiquettes it6, sans partie.** `frac` est stocké. Compter les attaques de joueur où la case perce la réserve. **Abandon du bras 0,15** sous 3 %.
+2. **20 parties d'it6 avec une copie muette du parapet** (on note, on ne change rien). **Abandon** si moins de 5 % des attaques de joueur seraient touchées à 0,15.
+3. **Éval sans entraînement**, après R2 : it6, it6 + parapet 0,15, it6 + parapet 0,30, mêmes 270 graines neuves, survie d'abord. Seuils à figer avant. Le bras 0,30 est la vraie question : **le gain de F passe-t-il à l'élève sans le réentraîner ?** Si oui, on évite peut-être ≈ 20 h d'entraînement. Si non, copier F a moins de chances de suffire.
+
+Attention au bras 0,30 : sur it3, il toucherait 112 attaques de joueur sur 201, et 92 perdraient plus d'un quart de leur dose. C'est un gros changement de jeu, donc il peut coûter des victoires.
+
+**8. Correction de STR-314.** Sa retouche finit par « la case de dose la plus proche ». Avec un plancher à 0,30, ça ramène le même trou. La retouche des doses continues reste bonne. Le parapet au décodage est le complément.
+
+**Ce qui plaide contre :**
+- it3, pas it6. it6 a vu bien plus de données et copie mieux. J'ai voulu vérifier sur ses fins de partie (`fin_trace`) : la dose n'y est pas, et la déduire des troupes donne 7 faux dépassements sur 16 chez v5. Méthode jetée, donc non mesuré pour it6.
+- 6 graines choisies pour un diagnostic, rien après la décision 500, ordres d'une même partie liés entre eux.
+- Rien ne relie ces dépassements aux morts. Deux points de réserve en moins, c'est peu. Le bras 0,15 ne fera peut-être rien.
+- Un élève avec un parapet n'est plus un réseau seul. À compter comme un hybride, et à dire dans le verdict.
+
+**Parenté :** Cao et Xie, « Understanding Behavior Cloning with Action Quantization » (ICML 2026, https://proceedings.mlr.press/v306/cao26x.html, résumé lu, pas l'article) : l'erreur d'arrondi des actions ne grandit que de façon polynomiale avec la durée, si la dynamique est stable et la politique assez lisse. Une réserve à seuil dur n'est justement pas lisse. De la théorie et du contrôle continu, pas un jeu.
+
+**Priorité : moyenne**, haute pour le bras 0,30 si R2 est CONFIRMEE. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
