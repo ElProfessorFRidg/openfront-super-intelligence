@@ -8640,3 +8640,50 @@ Tests : les trois lignes du tableau, plus « envoi refusé 10 min avec battement
 - Chaque bail expiré use un essai. Avec `max_attempts` à 3 et la marge de 2, la 5e expiration est définitive. Une seule est connue ici.
 
 **Priorité : basse pour R1** (rien à arrêter, rien à changer dans le plan gelé), **moyenne pour le coordinateur** après R1. Exploitation seulement, aucun résultat publié touché.
+
+## 2026-12-28 — STR-309 — L'élève n'a pas appris la minuterie d'alliance de son maître : it3 redemande avant 160 décisions dans 193 redemandes sur 485, v5 dans 9 sur 506 ; ça ajoute une troisième lecture au test de STR-298, et ça répond en partie au point faible de STR-251 ; méthode inventée « CarnetDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `2a2fcf1a73fe3e4962ffe9455e7381cd2622bcc9` : `reports/diag_northamerica/replay/trace_*.jsonl` (ordres et destinataires) et `suivi_*.json` (`allies_n`, un point toutes les 5 décisions), 24 rejeux it3 / v5, 6 graines ; `ofsi/rl2/teacher_v2.py` l. 60-72 (`asked`, 160) ; `ofsi/rl2/space.py` l. 194. **Apparentées :** STR-298 (l'élève demande 1,21 fois plus que le maître avant les morts), STR-251 (InsistanceDAgger), STR-198 (MémoireDAgger), STR-226 (l'horloge du maître). **Ce qui est nouveau :** la mesure des redemandes de l'élève, joueur par joueur. **Aucune issue de R1 ni de C1 lue, aucune partie jouée.**
+
+**1. La mesure.** 12 rejeux chacun, 5 787 décisions pour it3 et 6 000 pour v5.
+
+| | it3 | v5 |
+|---|---|---|
+| demandes d'alliance | 1 202 | 1 254 |
+| dont redemandes au même joueur | 485 | 506 |
+| redemandes moins de 160 décisions après | **193** | 9 |
+| dont moins de 140 décisions après | 98 | 5 |
+
+Les deux demandent autant au total. L'élève a copié le débit, pas la minuterie. C'est normal : le réseau ne voit pas à qui il a déjà demandé.
+
+**2. Ce que ça change pour STR-298.** Elle proposait deux lectures du « 1,21 » d'it6 : la mémoire du professeur est faussée, ou it6 demande vraiment trop. Il y en a une troisième. Chez it3, 193 demandes sur 1 202 (16 %) tombent pendant un silence normal du maître. Le maître se tait alors à raison, sans mémoire faussée, et sans que l'élève demande plus au total. Le test de STR-298 doit donc ranger chaque demande de l'élève sans demande du professeur dans trois cases :
+1. le professeur avait étiqueté ce joueur il y a moins de 160 décisions, et l'ordre **n'a pas** été joué : mémoire faussée ;
+2. pareil, mais l'ordre **a** été joué : redemande précoce, silence normal ;
+3. rien dans les 160 décisions : l'élève demande à un autre moment ou à quelqu'un d'autre.
+
+Seule la case 1 justifie de retirer ces étiquettes. La règle « moins d'un sur dix, donc it6 demande vraiment trop » est à corriger : il faut d'abord retirer la case 2. Le 16 % vient d'it3, pas d'it6 : à remesurer, pas à recopier.
+
+**3. CarnetDAgger (méthode inventée, hypothèse), et pourquoi je l'abandonne.** L'idée : donner au réseau une entrée de plus par joueur, « décisions depuis ma dernière demande ». Avant de coder, j'ai regardé si ces redemandes précoces sont du gâchis. Je garde les demandes seules dans leur intervalle de 5 décisions, et je regarde si le nombre d'alliés monte. IC95 par bootstrap sur les parties.
+
+| it3 | le nombre d'alliés monte | IC95 |
+|---|---|---|
+| aucune demande | 81 / 2 134 (4 %) | 3 à 5 |
+| redemande 15 à 139 décisions après | 7 / 26 (27 %) | 13 à 44 |
+| redemande 140 à 159 décisions après | 1 / 12 | 0 à 25 |
+| redemande 160 décisions après ou plus | 34 / 80 (42 %) | 32 à 55 |
+| première demande | 30 / 66 (45 %) | 33 à 58 |
+
+Les redemandes précoces marchent moins souvent, mais bien plus que rien. Apprendre à l'élève à se taire 160 décisions lui retirerait donc des alliances. **Abandon** pour cet ordre.
+
+**4. Pour InsistanceDAgger (STR-251).** Son point faible était : aucune redemande avant 160 décisions dans ses données, donc rien ne dit qu'une nation change d'avis vite. Ici, il y en a, et une sur quatre environ est suivie d'un allié de plus. Ça ne suffit pas à lancer quoi que ce soit, mais la piste n'est pas morte.
+
+**Ce qui plaide contre :**
+- 26 cas seulement, dans 8 parties et 6 graines. 72 des 98 redemandes précoces sont écartées, parce qu'une autre demande tombait dans le même intervalle ou qu'il manquait un point de suivi.
+- `ALLY_REQUEST` sert aussi à accepter une demande reçue. Une partie des 7 hausses peut venir de là. Les traces ne le disent pas, et chez v5 les 3 redemandes précoces isolées font toutes monter le nombre d'alliés.
+- Je ne vois pas la réponse à la demande d'avant. « Avant 140 décisions » veut sans doute dire refus, ou alliance rompue.
+- Un allié de plus n'est pas une survie de plus (STR-201).
+- it3 n'est pas it6.
+
+**Parenté :** Kim et al., « Distilling Realizable Students from Unrealizable Teachers » (2025, https://arxiv.org/abs/2505.09546) : quand l'élève voit moins que son maître, certains conseils ne peuvent pas être suivis. Des robots, pas un jeu. Lu par résumé automatique.
+
+**Priorité : moyenne**, au moment de refaire le test de STR-298, donc avant tout entraînement it7. Rien à changer dans R1. NorthAmerica Medium. Aucun gain promis.
