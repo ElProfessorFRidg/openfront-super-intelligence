@@ -202,3 +202,20 @@ objections retenues :
 5. `code_commit` est vide dans les metas it7.
 ce que le résultat NE dit PAS : « it6 est nettement plus surpris dans ses propres parties » ; « it7 corrigera la survie ».
 conséquence : la règle autorise l'entraînement, elle ne l'impose pas tout de suite. La collecte continue. Avant de dépenser ~20 h, vérifier que le professeur survit lui-même au moins aussi bien que v5 : sinon, le copier mieux ne peut pas suffire à battre v5.
+
+## 28/12 — reports/r1/verdict.json (R1, v5 à réserve augmentée, bloc 200 M, 270 graines)
+verdict : criblage, **F PROMETTEUR et retenu** : survie +9,63 pts (38/12, p = 0,0003, Holm 0,0012, IC [4,56 ; 14,84]), victoires −0,74 pt (53/55, IC [−8,28 ; 6,81]). M PROMETTEUR aussi (+3,70 / +2,59) mais fragile : +2,35 sans un certain paquet.
+contradicteur neuf sur les bruts : chiffres et décision identiques (recalcul sans importer le script du verdict), aucune objection bloquante pour confirmer. Bloquante pour écrire « F est meilleur que v5 » ou « F ne coûte pas de victoires ».
+objections retenues :
+1. **Victoires non tranchées** : 40 % des paires discordantes, une perte de plus de 4 pts reste possible.
+2. Gain probablement surestimé : v5 a été un peu malchanceux (84,8 % de survie contre environ 86,4 % sur 1 620 parties antérieures) ; prévoir plutôt environ 8 pts.
+3. Puissance de R1 trop optimiste : discordances supposées 12 % et 35 %, observées 18,5 % et 40 %.
+4. Journal inexact sur `r1_V_p10` (reprise des 15 parties, pas un rejeu) : corrigé. Sans ce paquet : +10,6 / −0,8.
+5. Le gain n'est pas précoce : 7 morts contre 6 avant la décision 320 ; l'écart vient ensuite.
+mécanisme (exploratoire) : morts d'empires de moins de 250 k tuiles 34 → 13 ; F n'est pas passif (part moyenne +4,2 pts, 12 victoires parmi les 38 parties sauvées), mais il change surtout des morts en deuxièmes places (rang 2 : 106 → 143 ; rang 1 : 83 → 81). Coût en fin de partie possible, non démontré.
+ce que le résultat NE dit PAS : « F gagne plus » ; « 0,30 est le bon réglage » ; un progrès du réseau ; quoi que ce soit hors NorthAmerica Medium ou avec les règles de `sam_pression`.
+proposé (classé) :
+1) **R2** : confirmation, 1 260 paires neuves, survie supérieure et victoires non inférieures (marge 5 pts).
+2) Si confirmé : même réserve dans `sam_pression`, puis collecte et entraînement avec ce professeur.
+3) Réserve qui baisse en fin de partie (convertir les deuxièmes places) : piste neuve, criblage séparé.
+lancé : R2 (critères dans `docs/PREREGISTRATION_R2.md`).
