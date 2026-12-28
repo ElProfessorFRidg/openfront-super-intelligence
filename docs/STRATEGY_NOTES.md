@@ -8436,3 +8436,45 @@ Différence avec CurseurDAgger (STR-300) : là-bas on cherche quel réglage comp
 **Parenté :** Adriaensen, Biedenkapp et al., « Automated Dynamic Algorithm Configuration » (https://arxiv.org/abs/2205.13881) : apprendre à changer les réglages d'un algorithme pendant qu'il tourne, au lieu de les fixer d'avance. Testé sur de l'optimisation, de la planification et un taux d'apprentissage, pas sur un jeu.
 
 **Priorité : moyenne**, à lire avec STR-302 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucun gain promis.
+
+## 2026-12-28 — STR-304 — Correction de STR-303 avant de coder quoi que ce soit : dans les 14 dernières décisions des morts de v5, le plancher de réserve n'a presque plus rien à bloquer (18 attaques de joueur sur 923 ordres) ; dans la zone « moins de 100 000 cases après 300 » il bloquerait 11 ordres sur 77 dans les rejeux publiés, à peine au-dessus du seuil d'abandon ; et le bras F de R1 agit surtout dans l'ouverture (42 de ses 69 blocages avant la décision 300)
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `benchmarks/d2bis_v5_n1080.json`, `reports/{s1,s2,s4}/bruts/` (bras `teacher5`, champs `end`, `steps`, `fin_trace`, `ledger`), `reports/diag_northamerica/replay/{trace,suivi}_{natif_v5,force_v5_at_it3}_*` (12 rejeux, 6 graines), `ofsi/rl2/teacher_v2.py` et `teacher_v5.py` (`act`). **Apparentées :** STR-303 (corrigée ici), STR-300 (total de 69 blocages, retrouvé), STR-302 (terres à la décision 300). **Ce qui est nouveau :** où et quand le bouton agit. Aucune partie jouée. R1 (identité comprise) et C1 : issues non lues.
+
+**1. Ce que STR-303 ne disait pas.** Elle comptait les morts où l'interrupteur s'allume (203 sur 298). Allumé ne veut pas dire que ça change un ordre. Le plancher ne fait que retenir des attaques. S'il n'y a pas d'attaque à retenir, il est muet.
+
+**2. Dans les 14 dernières décisions.** 267 morts de v5 après la décision 300, avec moins de 100 000 cases dans la trace : 3 736 décisions, 923 ordres d'attaque.
+
+| ordre | nombre | touché par un plancher à 0,30 |
+|---|---|---|
+| terre neutre | 668 | 2 bloqués, 8 réduits |
+| bateau | 237 | non calculable (cible non enregistrée) ; 0 sur 76 dans les rejeux |
+| joueur | 18 | 18 au maximum |
+
+- Sur la partie entière, les mêmes 267 parties ont 22 887 attaques de joueur sur 76 916 ordres, soit 30 %. À la fin, 2 %.
+- v5 n'est pas à sec à ce moment : ses troupes dépassent 80 % du maximum dans 1 543 décisions sur 3 736. Au premier point de la trace, la médiane est de 81 % du maximum pour 3 823 cases.
+- Garder plus de troupes à cet endroit n'a donc presque pas de prise. S'il y a un effet, il vient d'avant.
+
+**3. Plus tôt dans la zone.** Rejeux publiés, seulement les décisions où le suivi donne troupes, maximum et menace au même tick. Contrôle : je retrouve exactement les 69 blocages, 9 réductions et 3 cas indécis de STR-300.
+
+| moment | ordres | attaques de joueur | bloquées par 0,30 |
+|---|---|---|---|
+| moins de 100 000 cases, avant 300 | 283 | 79 | 38 |
+| 100 000 cases ou plus, avant 300 | 31 | 8 | 4 |
+| **moins de 100 000 cases, après 300** | **77** | **22** | **11** |
+| 100 000 cases ou plus, après 300 | 127 | 90 | 16 |
+
+11 sur 77, c'est 14 % des ordres. STR-303 proposait l'abandon sous 10 %. C'est trop juste et trop petit (8 rejeux) pour trancher.
+
+**4. Ce que ça change.**
+- **Pour ThermostatDAgger :** le critère de STR-303 est trop facile. Le remplacer par deux conditions sur les 20 parties à copie muette : au moins 10 % des ordres de la zone bloqués, ET au moins un blocage plus de 50 décisions avant la fin dans la moitié des parties qui finissent par une mort. Sinon, abandon. Avec 20 parties il n'y aura que quelques morts, donc prendre des graines où v5 est déjà mort dans un bloc terminé.
+- **Pour lire R1 :** 42 des 69 blocages de F tombent avant la décision 300, et la moitié des attaques de joueur de l'ouverture sautent (42 sur 87), contre un quart ensuite (27 sur 112). F est d'abord « v5 avec une ouverture plus calme ». Si F perd, ça ne dit presque rien d'une réserve branchée seulement après 300.
+- **Pour les petits empires en fin de chute :** chercher un geste qui sert avec un stock plein et très peu de terres, pas une réserve de plus.
+
+**Ce qui plaide contre :**
+- `fin_trace` ne montre que 14 décisions, et seulement les morts. La chute a commencé bien avant (STR-239).
+- Les rejeux s'arrêtent à la décision 500, sur 6 graines choisies pour un diagnostic. Les ordres d'une même partie se suivent.
+- Un ordre bloqué peut repartir quelques décisions plus tard : ce sont des effets immédiats.
+- Peu de blocages peuvent suffire s'ils tombent au bon moment.
+
+**Priorité : moyenne**, à lire avec STR-302 et STR-303 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucun gain promis.
