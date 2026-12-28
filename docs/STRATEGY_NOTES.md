@@ -8892,3 +8892,50 @@ Le risque reste petit dans la zone plausible (0 à 0,01). R2 garde donc son int�
 **Parenté :** Leyrat, Morgan, Leurent et Kahan, « Cluster randomized trials with a small number of clusters: which analyses should be used? » (International Journal of Epidemiology, https://doi.org/10.1093/ije/dyx169, résumé lu, pas l'article) : avec peu de groupes, les modèles sans correction se trompent trop souvent ; les analyses par moyenne de groupe tiennent le seuil dans la plupart des cas, mais perdent beaucoup de puissance. Essais médicaux à mesure continue, pas des parties gagnées ou perdues.
 
 **Priorité : moyenne**, dix lignes à écrire avant le verdict R2. Rien à arrêter. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-314 — Si R2 confirme la grande réserve, pas besoin de recollecter pour it7 : les étiquettes du professeur à 0,30 se calculent depuis celles à 0,15 déjà stockées, sans rejouer (vérifié : 39 994 listes d'ordres identiques sur 40 000 états fabriqués, 39 879 sur 39 879 hors cas limites) ; correction d'une phrase de STR-300 ; méthode inventée « RetoucheDAgger »
+
+**Références :** release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_v2.py`, `teacher_v5.py` (`act`), `teacher_e2.py` (`_pression`, `_pression_bateau`), `space.py` (`build_obs`) ; ces trois professeurs sont identiques sur main-vl3jm6. main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `ofsi/rl2/collect_v2.py` (`pack`, champs `types`, `ptrs`, `params`, `frac`), `docs/CHALLENGES.md` (R1, proposition 2 : « même réserve dans `sam_pression`, puis collecte et entraînement »), `docs/PREREGISTRATION_IT7.md`, `reports/it7/ecart_prof_it7.json`. **Apparentées :** STR-208 (RétroDAgger : réécrire une étiquette par une règle locale), STR-293, STR-300, STR-311. **Ce qui est nouveau :** pour ce réglage-là, l'étiquette refaite est celle du vrai nouveau professeur, pas une approximation. **Aucune issue de R2 lue, aucune partie jouée, aucun shard it7 ouvert.**
+
+**1. Pourquoi ça marche.** Trois faits de code :
+- La réserve agit après v2. v2 choisit l'ordre et met à jour toute sa mémoire (demandes d'alliance, dernier bateau, historique, dés), puis v5 réduit la dose ou retire l'ordre. Changer `floor_frac` ne touche donc jamais la mémoire, à états égaux.
+- Avec β = 0, c'est it6 qui joue. Les états visités ne dépendent pas du professeur. Les 180 000 décisions it7 déjà collectées (compteur public, 28/12 à 16:57 UTC) seraient les mêmes avec l'autre réserve.
+- Monter la réserve ne fait que baisser une dose ou retirer un ordre. La dose exacte est stockée (`frac`), et l'observation contient déjà en proportion tout le reste : troupes / maximum, attaques entrantes / maximum, troupes de la cible / les miennes.
+
+**2. La retouche.** Pour chaque ordre d'attaque ou de bateau : `dispo = 1 − max(1,3 × menace, 0,30) / remplissage`, puis `dose = min(ancienne dose, dispo)`. Si la dose passe sous le minimum de la règle (1,22 fois les troupes de la cible, ou 1 500 troupes), l'ordre sort de la liste. Le reste ne bouge pas. Recalculer ensuite `params`, la case de dose la plus proche.
+
+**3. Vérifié.** J'ai fait tourner le vrai `TeacherV5E2` (`sam_pression`, mêmes réglages que la collecte) à 0,15 et à 0,30 sur 40 000 états inventés, avec la même graine. La retouche ne voyait que l'observation en float16, comme dans les shards :
+
+| contrôle | résultat |
+|---|---|
+| mémoire et dés identiques entre les deux professeurs | 40 000 sur 40 000 |
+| même liste d'ordres et de cibles que le vrai professeur à 0,30 | 39 994 sur 40 000 |
+| même chose hors cas limites signalés par la retouche | 39 879 sur 39 879 |
+| même case de dose, quand la liste est la même | 39 987 sur 39 994 |
+
+Les cas limites (121) : dose à moins de 1 % du seuil, rapport de troupes saturé, ou bateau retiré alors que la règle « pression » pourrait en proposer un autre. Dans ces cas, on jette la décision au lieu de deviner. Les états sont inventés au hasard : ça teste le calcul, pas la fréquence réelle.
+
+**4. Correction de STR-300.** J'y écrivais que les données de collecte ne suffisent pas à refaire l'ordre et qu'il faut le faire en jouant. C'est vrai pour les curseurs de v2 (`reserve`, `ratio`). C'est faux pour `floor_frac`, et pour `def_mult`, tant qu'on les **monte**. Dans l'autre sens, non : un ordre déjà retiré n'est plus dans l'étiquette.
+
+**5. Ce que ça change.**
+- Attendre R2 pour choisir le maître ne condamne aucune donnée it7. La collecte peut finir ses 4 tâches plus tard, avec le professeur actuel.
+- Si la grande réserve est aussi bonne dans `sam_pression` (à prouver à part, STR-311), la nouvelle collecte de la proposition 2 n'est pas un préalable. On retouche, on entraîne.
+- 18 tâches à refaire feraient ≈ 8 h de cloud (25 à 30 min par tâche, estimation de STR-296). La retouche, c'est de la lecture de fichiers.
+- Surtout, on gagne une comparaison propre : **mêmes états, même recette, même graine d'entraînement, seules les étiquettes changent.** C'est le test direct de « un meilleur maître donne-t-il un meilleur élève ? », que je n'ai trouvé nulle part dans le journal.
+
+**6. RetoucheDAgger (méthode inventée, hypothèse).** Couper un professeur à règles en deux : un étage qui décide et se souvient, un étage qui filtre. Tout réglage du second étage qui ne fait que durcir le filtre donne un nouveau professeur gratuit sur toutes les données existantes. Différence avec RétroDAgger : là-bas une règle locale remplace l'étiquette là où on sait décoder l'état, ici on obtient le vrai nouvel ordre presque partout. Différence avec CurseurDAgger : pas de copies muettes à faire jouer.
+
+**7. Tests, du moins cher au plus cher.**
+1. **Un shard it7, quelques minutes, CPU.** Contrôle : retoucher avec 0,15 doit rendre les étiquettes à l'identique, hors cas limites. Une différence, et on arrête : c'est que le shard ne vient pas de ce professeur ou que la formule est fausse.
+2. **Compter les décisions changées à 0,30.** Repère, estimation : dans les 12 rejeux de STR-300, environ un tiers des attaques de voisin sautaient ; avec 212 attaques pour 1 000 décisions chez le professeur it7, ça ferait ≈ 70 décisions changées sur 1 000. **Abandon** sous 20 sur 1 000 : l'élève n'y verrait rien.
+3. **Deux affinages depuis it6**, étiquettes d'origine contre étiquettes retouchées, même graine, puis 270 paires sur graines neuves, survie d'abord. Seulement si la réserve est confirmée. Seuils à figer avant.
+
+**Ce qui plaide contre :**
+- Les états viennent d'un élève à petite réserve. Un élève prudent aura plus souvent le réservoir plein, et ces états-là seront rares. Un tour de collecte derrière reste utile si le premier affinage paie.
+- La mémoire faussée du professeur avec β = 0 (STR-293) reste dans les étiquettes d'alliance et de bateau. La retouche ne la répare pas.
+- Les vieux shards étiquetés par un autre professeur, ou sans dose continue, ne sont pas concernés : vérifier `teacher` et `args` dans chaque `meta`.
+- F a été testé dans v5, pas dans `sam_pression`. Rien ne dit encore que ce maître-là serait meilleur.
+
+**Parenté :** Li et Zhang, « Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning » (https://arxiv.org/abs/2412.07057, début de l'article lu) : ils comptent le coût de l'expert par état étiqueté et montrent quand mélanger données hors ligne et étiquettes demandées à l'expert aide. Tâches de contrôle MuJoCo et théorie. Ici l'expert est un script, donc réétiqueter ne coûte presque rien ; c'est rejouer qui coûte.
+
+**Priorité : haute si R2 est CONFIRMEE**, nulle sinon. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
