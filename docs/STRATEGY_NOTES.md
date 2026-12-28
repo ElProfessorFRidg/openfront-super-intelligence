@@ -8478,3 +8478,45 @@ Différence avec CurseurDAgger (STR-300) : là-bas on cherche quel réglage comp
 - Peu de blocages peuvent suffire s'ils tombent au bon moment.
 
 **Priorité : moyenne**, à lire avec STR-302 et STR-303 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots, horizon 2 500. Aucun gain promis.
+
+## 2026-12-28 — STR-305 — À lire avant d'ouvrir R1 : le bras F n'annule pas les attaques de v5, il les retarde, d'environ 2 à 3 décisions selon un calcul fait sur les 69 blocages connus (8 au plus) ; il faut donc s'attendre à un F plus proche de v5 que « 69 attaques bloquées sur 199 » ne le laisse croire ; méthode inventée « RepliDAgger » (un deuxième choix quand la réserve refuse l'attaque), abandonnée par son premier test
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `ofsi/rl2/teacher_v2.py` (`act`, bloc « guerre / expansion »), `ofsi/rl2/teacher_v5.py` (`act` et formule de croissance en tête du fichier), `ofsi/rl2/space.py` (l. 179), `reports/diag_northamerica/replay/{trace,suivi}_{natif_v5,force_v5_at_it3}_*` (12 rejeux, 6 graines), `docs/PREREGISTRATION_R1.md`. **Apparentées :** STR-300 (les 69 blocages ; elle notait déjà qu'un ordre bloqué peut repartir plus tard, sans dire quand), STR-304 (« ouverture plus calme »), STR-264 (ordres « neutre » souvent nuls). **Ce qui est nouveau :** la durée du blocage, et ce que v5 fait pendant ce temps. Aucune partie jouée. R1 (identité comprise) et C1 : issues non lues.
+
+**1. Un trou dans la règle.** v2 choisit UNE action de guerre : attaquer le voisin le plus faible, sinon prendre du neutre. v5 vérifie ensuite sa réserve. Si elle refuse l'attaque, l'ordre est effacé et rien ne le remplace. L'empire n'attaque pas et ne s'étend pas non plus.
+
+Quand ça peut arriver, sans menace en cours : v2 accepte une cible jusqu'à T / 1,5, v5 seulement jusqu'à (T − plancher) / 1,22.
+- plancher 0,15 (v5) : le trou existe tant que les troupes sont sous 80 % du maximum.
+- plancher 0,30 (bras F) : il existe toujours, même réservoir plein.
+
+**2. L'idée : RepliDAgger (méthode inventée, hypothèse).** Quand la réserve refuse l'attaque, donner l'ordre « neutre » à la place, et apprendre ce deuxième choix à l'élève au lieu d'un silence. Sur les 69 blocages : 67 décisions n'ont aucun autre ordre de terre ni de bateau, et dans 68 il resterait au moins 1 500 troupes à envoyer. Ça avait l'air d'un vrai manque.
+
+**3. Le premier test, qui l'abandonne.** Combien de temps dure le silence ? J'ai pris chaque blocage et fait remonter les troupes avec la formule du moteur recopiée dans `teacher_v5.py`, cible, menace et maximum supposés fixes, jusqu'à ce que F accepte l'attaque.
+
+| décisions d'attente, 69 blocages | médiane | un quart sous | un quart au-dessus de | maximum |
+|---|---|---|---|---|
+| cible la plus petite possible | 2 | 1 | 4 | 5 |
+| cible la plus grande possible | 3 | 1 | 6 | 8 |
+| les mêmes, croissance 30 % plus lente | 3 et 4 | 2 et 2 | 6 et 8 | 8 et 11 |
+
+- Deux lignes, parce que les troupes de la cible ne sont pas enregistrées. L'ordre donné les encadre.
+- Contrôle de la formule : 157 tranches de 5 décisions sans attaque ni envoi, où les troupes montent de plus de 5 000. Prévu sur observé : médiane 1,05, moitié centrale entre 1,00 et 1,19. Un peu optimiste, d'où la dernière ligne.
+- Contrôle du comptage : je retrouve 69 blocages et 3 cas indécis sur 199, comme STR-300.
+
+Deux ou trois décisions de silence, avec un ordre « neutre » qui ne fait rien une fois sur trois (STR-264) : il n'y a presque rien à gagner. **Abandon.** Ne pas coder de repli.
+
+**4. Ce que ça change pour lire R1.**
+- F joue surtout « la même attaque, un peu plus tard, avec un stock plus haut ». Ce n'est pas « v5 qui attaque un tiers de moins ». Je nuance donc STR-300 (point 3) et STR-304 (point 4).
+- 58 des 69 blocages tombent sous 42 % du maximum, là où attendre fait monter la vitesse de croissance. F pourrait donc ne pas perdre de terres. STR-302 regardait surtout le cas où il en perd. Les deux restent possibles.
+- Si F sort AMBIGU ou proche de v5, la lecture simple est « le bouton est trop faible », pas « la réserve ne sert à rien ».
+- À publier avec le verdict, sans partie de plus : nombre d'ordres `ATTACK_PLAYER` par 100 décisions, V contre F, dans le `ledger`. **Si F en donne au moins 25 % de moins que V, ce calcul est faux** et la lecture de STR-300 est la bonne. Seuil proposé avant le verdict.
+
+**Ce qui plaide contre :**
+- La cible ne reste pas fixe. Si elle grossit aussi vite que nous, l'attente s'allonge ou l'attaque ne part jamais.
+- Un retard court peut compter : la cible peut être prise par un autre, ou une alliance se signer entre-temps.
+- Les blocages se répètent. Chaque attaque de F attend, donc les retards s'ajoutent sur une partie. Je ne calcule qu'un blocage à la fois.
+- 6 graines choisies pour un diagnostic, rien après la décision 500, ordres d'une même partie liés entre eux.
+
+**Parenté :** Krasowski et al., « Provably Safe Reinforcement Learning » (https://arxiv.org/abs/2205.06750) : ils comparent trois façons de traiter une action refusée (la masquer, la remplacer, la projeter), et le remplacement marche très bien chez eux. Pendule et quadricoptère simulés, où ne rien faire peut coûter cher. Ici, attendre coûte peu, d'où un résultat différent. Résumé de lecture, pas une relecture complète.
+
+**Priorité : moyenne**, à lire avec STR-300, STR-302 et STR-304 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots. Aucun gain promis.
