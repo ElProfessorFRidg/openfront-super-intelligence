@@ -9037,3 +9037,70 @@ Attention au bras 0,30 : sur it3, il toucherait 112 attaques de joueur sur 201, 
 **Parenté :** Cao et Xie, « Understanding Behavior Cloning with Action Quantization » (ICML 2026, https://proceedings.mlr.press/v306/cao26x.html, résumé lu, pas l'article) : l'erreur d'arrondi des actions ne grandit que de façon polynomiale avec la durée, si la dynamique est stable et la politique assez lisse. Une réserve à seuil dur n'est justement pas lisse. De la théorie et du contrôle continu, pas un jeu.
 
 **Priorité : moyenne**, haute pour le bras 0,30 si R2 est CONFIRMEE. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-317 — Pourquoi F survit mieux et pourquoi l'élève meurt plus, en une seule découpe : à taille d'empire égale, F prend environ 40 % de grosses chutes de terres en moins, it6 en prend plus que v5, et une fois la chute commencée it6 et v5 meurent presque aussi souvent ; dans les rejeux, un stock bas précède bien plus d'attaques ; méthode inventée « ÉpouvantailDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : bruts `reports/{r1,s2,s4}/bruts/`, `benchmarks/d2bis_{it5,v5}_n1080.json` (`tuiles_hist`, `steps`, `end`), `reports/diag_northamerica/replay/suivi_*` (24 rejeux, 6 graines), `docs/CHALLENGES.md` (R1, « mécanisme »). **Apparentées :** STR-310 (F survit mieux à terres égales, sans dire pourquoi), STR-274 (« on ne sait pas combien de fois chaque joueur a CROISÉ un attaquant »), STR-258 (chaîne par paliers), STR-158 (émulateur de ciblage, tiré du code). **Ce qui est nouveau :** séparer « être touché » de « y rester », et mesurer le lien entre stock et arrivée d'une attaque. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. La découpe.** Une « chute » = au moins 20 % des terres perdues entre deux relevés (25 décisions), et la descente qui suit. Le taux de morts est le produit de trois choses : le temps passé à chaque taille, les chutes par décision à cette taille, et la part de ces chutes qui finit en mort. Cinq tailles : 30 000, 60 000, 100 000, 200 000 cases. L'écart est partagé entre les trois par la moyenne des six ordres possibles. IC95 par bootstrap sur les graines (600 tirages).
+
+| contre v5, morts pour 1 000 décisions | total | taille | fréquence des chutes | chute mortelle |
+|---|---|---|---|---|
+| R1, F (270) | 0,047 contre 0,141 | −0,010 | **−0,057** [−0,089 ; −0,023] | −0,027 [−0,064 ; 0,012] |
+| S4, it6 qui tire sa case (540) | 0,237 contre 0,141 | +0,031 | **+0,061** [0,027 ; 0,099] | +0,004 [−0,035 ; 0,046] |
+| S4, it6 argmax (540) | 0,301 contre 0,141 | +0,080 | **+0,073** [0,033 ; 0,115] | +0,008 [−0,040 ; 0,053] |
+| S2, it6 argmax (270) | 0,360 contre 0,110 | +0,094 | **+0,120** [0,069 ; 0,179] | +0,036 [−0,035 ; 0,101] |
+| D2bis, it5 (1 080) | 0,362 contre 0,125 | +0,096 | **+0,078** [0,052 ; 0,104] | +0,063 [0,032 ; 0,092] |
+
+La fréquence ressort dans les cinq lignes. Elle ressort aussi avec un seuil de 10 ou 30 %, et avec huit tailles au lieu de cinq. Avec huit tailles, la part « chute mortelle » de F passe à −0,035 [−0,069 ; 0,000] : elle n'est pas exclue. Pour it5, elle est nette. Pour it6, elle n'est pas démontrée.
+
+Chutes pour 1 000 décisions, par taille avant la chute :
+
+| cases | R1 v5 | R1 F | S4 v5 | S4 it6 (tire) | part mortelle S4 v5 / it6 |
+|---|---|---|---|---|---|
+| moins de 30 000 | 1,06 | 0,60 | 1,18 | 1,82 | 0,43 / 0,43 |
+| 30 000 à 60 000 | 1,32 | 0,48 | 0,99 | 1,43 | 0,30 / 0,26 |
+| 60 000 à 100 000 | 1,36 | 0,77 | 1,32 | 1,41 | 0,20 / 0,17 |
+| 100 000 à 200 000 | 1,42 | 0,85 | 1,30 | 1,37 | 0,04 / 0,05 |
+| 200 000 et plus | 2,23 | 1,86 | 2,29 | 2,22 | 0,00 / 0,01 |
+
+Attention à la lecture brute : sans regarder la taille, F a l'air de survivre surtout parce que ses chutes sont moins mortelles (3,4 % contre 8,0 %). C'est en bonne partie un effet de taille.
+
+**2. Moins attaqué, ou mieux défendu ?** Une attaque repoussée avant 20 % de pertes n'est pas une chute. Les bruts ne peuvent donc pas trancher. Les rejeux voient les attaques. J'ai pris les points sans attaque en cours, et regardé si une attaque commence dans les 10 décisions suivantes :
+
+| troupes / maximum | points | une attaque commence | dont au moins 20 % de mes troupes |
+|---|---|---|---|
+| moins de 30 % | 657 | 29,2 % | 11,4 % |
+| 30 à 50 % | 512 | 21,9 % | 9,0 % |
+| 50 à 75 % | 545 | 10,6 % | 4,8 % |
+| 75 % et plus | 1 906 | 4,9 % | 2,9 % |
+
+À taille et moment de partie comparables, passer au-dessus de 30 % va avec 0,35 fois la fréquence d'attaque (IC95 0,26 à 0,49, groupé par graine), et 0,39 fois celle des grosses (0,26 à 0,56). Le sens reste le même si aucune attaque n'a été reçue depuis 25 décisions : 0,32 (0,21 à 0,45).
+
+C'est compatible avec un stock qui dissuade. Ce n'est pas une preuve : un stock bas veut souvent dire « je viens d'attaquer », et la cible peut répondre. Le contrôle qui l'exclurait est trop maigre : sur les 861 points sans attaque reçue ni envoyée depuis 25 décisions, 22 seulement sont sous 50 %.
+
+**3. Ce que ça change.**
+- **Où corriger l'élève.** Pour it6, l'écart visible est avant la chute. Des étiquettes en plus pendant la vague visent le mauvais moment. Ça va dans le sens de STR-274 (« collecter les 100 décisions qui précèdent »), avec un chiffre.
+- **Quoi copier de F.** Si c'est le stock visible qui compte, l'élève doit apprendre à ne pas passer sous un niveau, pas seulement à envoyer telle dose. Le parapet à 0,30 (STR-316, § 7, test 3) devient le test le plus direct : c'est exactement cette part-là qu'il change.
+
+**4. ÉpouvantailDAgger (méthode inventée, hypothèse).** Apprendre le risque d'être attaqué, puis s'en servir pour choisir quand dépenser.
+1. Un petit modèle prévoit « une attaque commence dans les 10 décisions », à partir du stock, de la taille et des voisins. Les réponses sont déjà dans les parties stockées : ce qui arrive ensuite.
+2. Pour chaque ordre d'attaque du professeur, calculer ce risque avant et après l'envoi.
+3. Pondérer plus fort les décisions où l'ordre fait beaucoup monter le risque, y compris celles où le professeur se retient.
+Différence avec STR-158 : là-bas on recopie les règles de ciblage des nations depuis le code, ici on mesure le risque dans les traces. Différence avec ThreatDAgger et GabaritDAgger : ils regardent un danger déjà là ou la force du voisin, ici c'est le danger que mon propre ordre fabrique.
+
+**5. Tests, du moins cher au plus cher.**
+1. **Sur les parties it7 stockées, sans jouer.** Refaire le tableau du § 2 en séparant « j'ai attaqué ce voisin depuis 25 décisions » et « non ». **Abandon** si, sans attaque de ma part, le rapport au-dessus / au-dessous de 30 % est plus près de 1 que 0,7 : le stock ne serait alors que la trace d'une guerre que j'ai lancée.
+2. **À l'ouverture de R2**, refaire la découpe du § 1 telle quelle, en descriptif. Prévision écrite avant : F aura entre 0,70 et 0,90 fois les chutes par décision de v5 (0,77 dans R1), et la fréquence sera la plus grosse des trois parts. **Si ce n'est pas le cas**, cette explication tombe, même si F est confirmé.
+3. **Le parapet de STR-316 sur it6**, avec cette découpe en secondaire : il doit faire baisser la fréquence, pas la part mortelle.
+
+**Ce qui plaide contre :**
+- Découpe choisie après avoir vu les verdicts. R2 est le premier vrai test.
+- Relevés toutes les 25 décisions : une chute reprise entre deux relevés ne se voit pas, et la taille avant la chute peut être vieille de 24 décisions.
+- Une chute n'est pas toujours une attaque de nation : bombe et trahison comptent aussi.
+- Rejeux d'it3 et v5, 6 graines choisies pour un diagnostic, points d'une même partie liés.
+- 41 et 15 morts seulement dans R1.
+
+**Parenté :** Chevan et Sutherland, « Revisiting Das Gupta » (Demography, 2009, https://pmc.ncbi.nlm.nih.gov/articles/PMC2831344, texte lu en partie) : découper un écart de taux entre composition et taux propre à chaque groupe. De la démographie. La découpe décrit un écart, elle ne prouve pas une cause.
+
+**Priorité : moyenne**, haute pour la ligne à lire dans R2. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
