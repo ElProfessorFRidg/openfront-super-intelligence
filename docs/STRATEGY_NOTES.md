@@ -9104,3 +9104,40 @@ Différence avec STR-158 : là-bas on recopie les règles de ciblage des nations
 **Parenté :** Chevan et Sutherland, « Revisiting Das Gupta » (Demography, 2009, https://pmc.ncbi.nlm.nih.gov/articles/PMC2831344, texte lu en partie) : découper un écart de taux entre composition et taux propre à chaque groupe. De la démographie. La découpe décrit un écart, elle ne prouve pas une cause.
 
 **Priorité : moyenne**, haute pour la ligne à lire dans R2. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-318 — Une attaque et un bateau dans la même décision puisent chacun dans tout le stock, donc la réserve de F peut fuir en théorie ; mesuré : 1 double envoi sur 115 passe nettement sous 15 % du maximum, 4 sur 115 passeraient sous 30 % ; ne pas dépenser d'éval pour `shared_budget` ; méthode inventée « CaisseCommuneDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `ofsi/rl2/teacher_v5.py` (`act`, `shared_budget=False`), `ofsi/rl2/teacher_e2.py` (`_pression`, `_pression_bateau`), `reports/diag_northamerica/replay/{trace,suivi}_*` (24 rejeux, 6 graines, agents v5 et it3). **Apparentées :** STR-001G (budget partagé, jamais chiffré en jeu), STR-316 (un seul ordre arrondi qui perce la réserve), STR-314 (réserve 0,30 pour le professeur). **Ce qui est nouveau :** la mesure du cumul de deux ordres. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le trou.** v5 calcule `avail = troupes − réserve` une fois, puis dose chaque ordre avec ce même `avail`. Une attaque et un bateau dans la même décision peuvent donc prendre deux fois la même somme. Plus la réserve est grande, plus ça contredit son but. R2 teste justement une réserve de 0,30, sans budget partagé.
+
+**2. La mesure.** Décisions avec au moins deux ordres qui envoient des troupes. Stock = troupes de l'ordre / dose. Maximum pris dans le relevé le plus proche, à 40 ticks au plus. « Sous 0,30 » : chaque ordre est d'abord plafonné seul à `stock − 0,30 × maximum`, puis on additionne.
+
+| | v5 | it3 |
+|---|---|---|
+| décisions à double envoi | 115 sur 5 988 | 78 sur 5 775 |
+| dont attaque de joueur et bateau | 41 | 39 |
+| part du stock dans le bateau, médiane (toutes) | 0,4 % | 0,3 % |
+| cumul nettement sous 0,15, chaque ordre étant correct seul | 1 | 0 |
+| cumul nettement sous 0,30, même calcul | 4 | 1 |
+
+« Nettement » = plus de 0,5 point sous le plancher. Les bateaux de v5 sont presque toujours minuscules, d'où le résultat. Le seul gros cas (graine 78000137, décision 213, v5 placé sur la case d'it3) demande 331 646 troupes en attaque et 290 568 en bateau, plus que le stock.
+
+**3. Ce que ça change.**
+- **R2 : rien à craindre de ce côté.** Son bras F tient sa réserve presque partout, sauf surprise propre à ses parties.
+- **`shared_budget` :** pas d'éval à payer pour v5. L'activer changerait une poignée d'ordres par partie au plus.
+- **it7 à 0,30 : une vérification reste.** `_pression` ajoute une attaque de joueur à une liste qui peut déjà contenir un bateau, avec un `avail` qui ignore ce bateau. Ces rejeux ne contiennent pas `sam_pression`, donc ce cas n'est pas mesuré.
+
+**4. CaisseCommuneDAgger (méthode inventée, hypothèse, abandonnée).** Idée : montrer à l'élève ce qui reste dans la caisse après chaque ordre de la décision, et recalculer l'étiquette du deuxième ordre avec ce reste. Abandon prévu sous 5 % des doubles envois touchés à 0,30. Résultat : 4 sur 115 (3,5 %). Je la range pour v5.
+
+**5. Le seul test à garder, sans partie.** Dans les étiquettes it7 stockées (dose continue `frac`), compter les décisions avec attaque de joueur et bateau, et refaire ce calcul à 0,30. **Rouvrir** seulement si plus de 5 % des doubles envois percent le plancher. Sinon, clore STR-001G.
+
+**Ce qui plaide contre :**
+- Le bras F est reconstruit sur des états de v5, pas joué. Dans ses vraies parties, le stock est plus haut.
+- Le calcul à 0,30 ne supprime pas les attaques devenues trop petites (seuil 1,22), donc il compte plutôt trop de fuites.
+- 6 graines choisies pour un diagnostic, décisions d'une même partie liées, rien après la décision 500.
+- Deux ordres dans deux décisions qui se suivent ne sont pas regardés : v5 recalcule alors son stock.
+
+**Parenté :** SAINT (https://arxiv.org/abs/2505.12109, version HTML résumée, pas lue en entier) relie entre eux les sous-ordres d'une même action par attention. Testé sur des feux de circulation, un jeu de déplacement et des robots simulés, pas un jeu de conquête.
+
+**Priorité : basse.** C'est une piste fermée, pas un correctif. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
