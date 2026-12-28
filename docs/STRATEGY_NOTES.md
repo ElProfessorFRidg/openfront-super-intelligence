@@ -8939,3 +8939,49 @@ Les cas limites (121) : dose à moins de 1 % du seuil, rapport de troupes satur�
 **Parenté :** Li et Zhang, « Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning » (https://arxiv.org/abs/2412.07057, début de l'article lu) : ils comptent le coût de l'expert par état étiqueté et montrent quand mélanger données hors ligne et étiquettes demandées à l'expert aide. Tâches de contrôle MuJoCo et théorie. Ici l'expert est un script, donc réétiqueter ne coûte presque rien ; c'est rejouer qui coûte.
 
 **Priorité : haute si R2 est CONFIRMEE**, nulle sinon. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-315 — « Survivre » peut vouloir dire « la partie s'est arrêtée avant » : vérifié sur sept comparaisons publiées contre v5, ça ne change rien (F garde +9,6 points à horizon commun, it6 reste à −7,8 au lieu de −6,9) ; la lecture que R2 a promise au § 6 est écrite ici, à faire telle quelle ; « CarrefourDAgger » abandonné par son propre test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : bruts `reports/{s1,s2,s4,r1}/bruts/`, `benchmarks/d2bis_{it5,v5}_n1080.json` (champs `steps`, `survit`, `end`, `tuiles_hist`), `docs/PREREGISTRATION_R2.md` § 6, `docs/CHALLENGES.md` (S4, objection 3). **Apparentées :** STR-310 (R1 sur les bruts), STR-311 § 7 (la lecture à horizon commun manque dans le script de R2), STR-217 (l'élève gagne plus tôt), STR-256 (SosieDAgger). **Ce qui est nouveau :** le calcul, que personne n'avait fait. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. La question.** `survit` veut dire « vivant quand la partie s'arrête ». Un bras dont les parties finissent plus tôt a donc moins de temps pour mourir. L'objection 3 de S4 le disait sans la chiffrer.
+
+**2. La règle.** Dans chaque paire où un seul survit : si la partie du survivant s'arrête avant la décision où l'autre est mort, on ne sait pas s'il aurait tenu jusque-là. On ne compte plus cette paire comme un écart. Le dénominateur ne bouge pas. IC95 par bootstrap sur les paires (2 000 tirages), McNemar exact, sans correction pour tests multiples.
+
+| contre v5 | n | seul survivant / v5 seul | écart publié | à horizon commun | écart | IC95 |
+|---|---|---|---|---|---|---|
+| R1, F (plancher 0,30) | 270 | 38 / 12 | +9,6 | 37 / 11 | +9,6 | 4,8 à 14,4 |
+| R1, M (menace × 2,0) | 270 | 26 / 16 | +3,7 | 23 / 15 | +3,0 | −1,5 à 7,8 |
+| S4, it6 qui tire sa case | 540 | 72 / 109 | −6,9 | 56 / 98 | −7,8 | −12,0 à −3,7 |
+| S4, it6 argmax | 540 | 65 / 132 | −12,4 | 60 / 125 | −12,0 | −17,2 à −7,4 |
+| S1, OPEN (v5 puis it5) | 270 | 18 / 39 | −7,8 | 16 / 34 | −6,7 | −11,9 à −1,9 |
+| S2, OPEN6 (v5 puis it6) | 270 | 16 / 41 | −9,3 | 9 / 37 | −10,4 | −15,2 à −5,6 |
+| D2bis, it5 | 1 080 | 104 / 312 | −19,3 | 80 / 285 | −19,0 | −22,3 à −15,6 |
+
+L'écart bouge de 1,1 point au plus, dans les deux sens. Aucune conclusion publiée ne change.
+
+**3. Pour F, le doute est levé dans R1.** Ses parties ne sont pas plus courtes : 1 125 décisions en moyenne contre 1 091 pour v5. Une seule des 38 parties sauvées s'était arrêtée avant la mort de v5, à la décision 603 contre 659, et F l'avait gagnée. Donc F ne survit pas parce qu'un autre finit plus vite. Ça ne dit rien sur ses victoires, qui restent à trancher par R2.
+
+**4. Pour R2.** Dans le script à part proposé par STR-311, écrire cette règle avant le `fetch`. Lecture annoncée :
+- écart à horizon commun à moins de 2 points de l'écart publié : une ligne, rien à ajouter ;
+- plus de 2 points en dessous : l'étiquette gelée reste, et la phrase devient « F survit plus, en partie parce que ses parties s'arrêtent plus tôt ».
+
+Le seuil de 2 points est un choix : presque le double du plus gros mouvement vu ici. Cette lecture ne décide de rien.
+
+**5. CarrefourDAgger (méthode inventée, hypothèse), abandonnée tout de suite.** L'idée : deux maîtres presque pareils jouent la même graine. Là où ils se séparent pour la première fois, si l'un vit et l'autre meurt, on ne garde que cette étiquette-là, celle du survivant. Le test tient dans les bruts de R1 (première différence de `tuiles_hist`, relevé tous les 25 pas) :
+
+| | séparées au premier relevé (≤ 25) | jamais séparées | séparation → mort de v5, parties sauvées |
+|---|---|---|---|
+| F contre v5 | 269 sur 270 | 0 | 150 à 1 079 décisions, 38 cas |
+| M contre v5 | 0 sur 270 | 41 | 2 à 885 décisions, 26 cas |
+
+Pour F, le premier désaccord tombe presque toujours dans les 25 premières décisions, et la mort au moins 150 plus tard. Il ne désigne pas le coup qui sauve. Pour M, il est parfois proche de la mort, mais M n'a pas d'effet démontré. **Abandon** : ne pas pondérer des étiquettes par le premier désaccord entre deux réglages. Si on veut savoir quel ordre sauve, il faut rejouer depuis le même état avec un seul ordre changé, plusieurs fois (STR-256 : une seule suite est surtout du hasard).
+
+**Ce qui plaide contre :**
+- La règle retire des cas, elle ne devine pas ce qui serait arrivé après. Si un bras arrête les parties justement quand il va mal, elle ne le voit pas.
+- `steps` compte des décisions. Les bras d'une même graine jouent au même rythme, donc la comparaison tient.
+- La règle a été choisie en connaissant déjà les verdicts. C'est un contrôle, pas une nouvelle preuve.
+
+**Parenté :** Royston et Parmar, « Restricted mean survival time » (BMC Medical Research Methodology, 2013, https://doi.org/10.1186/1471-2288-13-152, extraits lus) : comparer deux bras jusqu'à un horizon commun écrit d'avance. Des essais cliniques. Et « Counterfactual Selective Imitation for Long-Horizon Agents » (Findings of EMNLP 2026, https://aclanthology.org/2026.findings-emnlp.1532, résumé lu) : ils n'imitent l'expert que là où des suites rejouées depuis le même état montrent un gain. C'est la version sérieuse de CarrefourDAgger, avec des agents de texte, pas un jeu.
+
+**Priorité : basse**, quelques lignes à ajouter au script descriptif de R2. NorthAmerica Medium. Aucun gain promis.
