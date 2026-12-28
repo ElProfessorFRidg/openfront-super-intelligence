@@ -8520,3 +8520,35 @@ Deux ou trois décisions de silence, avec un ordre « neutre » qui ne fait rien
 **Parenté :** Krasowski et al., « Provably Safe Reinforcement Learning » (https://arxiv.org/abs/2205.06750) : ils comparent trois façons de traiter une action refusée (la masquer, la remplacer, la projeter), et le remplacement marche très bien chez eux. Pendule et quadricoptère simulés, où ne rien faire peut coûter cher. Ici, attendre coûte peu, d'où un résultat différent. Résumé de lecture, pas une relecture complète.
 
 **Priorité : moyenne**, à lire avec STR-300, STR-302 et STR-304 avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan gelé. NorthAmerica Medium, 20 et 100 bots. Aucun gain promis.
+
+## 2026-12-28 — STR-306 — Le dernier coup n'est souvent pas le premier : dans 4 morts de v5 sur 10 où l'on voit commencer l'attaque finale, une grosse vague était déjà passée quelques décisions avant ; mais agir pendant l'accalmie arrive trop tard, l'empire n'a plus que ≈ 1 000 cases ; méthode inventée « AccalmieDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `benchmarks/d2bis_{v5,it5}_n1080.json`, `reports/{s1,s2,s3,s4}/bruts/`, champs `end` et `fin_trace`. **Apparentées :** STR-175 (délai entre l'attaque finale et la mort, complété ici), STR-239 (la grosse perte vient avant la trace), STR-228 (zone sans victoire), STR-304 (elle cherchait un geste utile avec un stock plein et très peu de terres). **Ce qui est nouveau :** le temps calme entre deux vagues. Aucune partie jouée. R1 (identité comprise) et C1 : issues non lues.
+
+**1. L'idée.** Entre deux vagues, plus personne n'attaque, donc la réserve de v5 redevient petite et les troupes remontent. Si ce moment dure, on peut y donner un but spécial au professeur (tenir, bâtir, partir en bateau) et l'apprendre à l'élève. C'était AccalmieDAgger (méthode inventée, hypothèse).
+
+**2. Mesure.** Morts seulement, 14 dernières décisions de chaque partie. Vague : troupes qui m'attaquent supérieures à 30 % des miennes. Accalmie : au moins 2 décisions de suite sans attaque, avec une vague avant et une après.
+
+| | v5 | it5 | it6 |
+|---|---|---|---|
+| morts | 298 | 527 | 440 |
+| avec une accalmie | 67 | 111 | 83 |
+| dont 5 000 cases ou plus au début de l'accalmie | 11 | 17 | 12 |
+| **dont 10 000 cases ou plus** | **6** | **6** | **4** |
+| reprend plus de 10 % de cases pendant l'accalmie | 2 | 12 | 10 |
+| décisions sans aucun ordre pendant l'accalmie | 177 / 337 | 290 / 581 | 206 / 433 |
+
+**3. Abandon.** Il reste 1 à 2 % des morts où l'empire vaut encore quelque chose. En dessous de 1 000 cases, it5 ne gagne plus jamais (0 sur 90, STR-175). Même une étiquette parfaite à cet endroit ne changerait presque rien. Ne pas coder de règle « entre deux vagues », ni compter les tours vides de ce moment comme un défaut à corriger. Franchise : je n'avais pas fixé le seuil de 10 000 cases avant de voir les tailles, mais à 5 000 cases on reste sous 4 %.
+
+**4. Ce que ça corrige dans STR-175.** Elle mesurait 3 à 3,5 décisions entre l'attaque finale et la mort, et concluait que le délai est très court. Je retrouve ses chiffres (240 et 98 morts retenues, médianes 3 et 3,5). Mais dans 88 des 240 (it5) et 37 des 98 (v5), une vague était déjà passée dans la même fenêtre. Sur tous les blocs : 78 sur 197 pour v5, 121 sur 341 pour it5, 96 sur 289 pour it6. Pour ces parties, la première alerte est à 14 décisions de la mort en médiane, et 14 est la limite de la trace : le vrai délai est donc plus long, on ne sait pas de combien.
+
+**Conséquence pratique :** un détecteur de danger doit partir de la PREMIÈRE vague, pas de la dernière. Un entraînement qui pondère « les N décisions avant la mort » avec un petit N apprend surtout sur un empire déjà fini.
+
+**Ce qui plaide contre :**
+- 14 décisions seulement, et seulement les morts. Une accalmie plus ancienne, avec un empire encore grand, ne se voit pas ici. Les parties qui survivent à deux vagues non plus.
+- it6 mélange S2, S3 et S4, avec deux façons de choisir l'apparition. Les colonnes ne sont pas appariées : ne pas comparer les joueurs entre eux.
+- Le seuil de 30 % est un choix. À 100 %, les accalmies tombent à 58, 95 et 64.
+
+**Parenté :** Zhu, Meger et Dudek, « Improving Policy Learning from Delayed Interventions » (https://arxiv.org/abs/2610.17298, déjà cité ailleurs dans ce fichier) : un expert qui intervient en retard apprend moins bien à éviter l'erreur. Même leçon ici. Conduite simulée et robot humanoïde simulé, pas un jeu de stratégie. Résumé de lecture, pas une relecture complète.
+
+**Priorité : basse.** Rien à arrêter, rien à changer dans R1. NorthAmerica Medium, 20 et 100 bots, horizon 2 500 (0 partie coupée dans ces blocs). Aucun gain promis.
