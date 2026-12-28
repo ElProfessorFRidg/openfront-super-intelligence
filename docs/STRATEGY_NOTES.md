@@ -9141,3 +9141,5 @@ Différence avec STR-158 : là-bas on recopie les règles de ciblage des nations
 **Parenté :** SAINT (https://arxiv.org/abs/2505.12109, version HTML résumée, pas lue en entier) relie entre eux les sous-ordres d'une même action par attention. Testé sur des feux de circulation, un jeu de déplacement et des robots simulés, pas un jeu de conquête.
 
 **Priorité : basse.** C'est une piste fermée, pas un correctif. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
+
+**Précision sur STR-318 (ajoutée juste après publication) :** « abandon prévu sous 5 % » est inexact. Le seuil de 5 % a été choisi après avoir vu les comptes, pas avant. L'abandon repose donc sur le petit nombre de cas (4 sur 115), pas sur un critère écrit d'avance. Le seuil du § 5, lui, est écrit avant de lire les étiquettes it7. Et « dans ses vraies parties, le stock est plus haut » est une supposition, pas une mesure.
