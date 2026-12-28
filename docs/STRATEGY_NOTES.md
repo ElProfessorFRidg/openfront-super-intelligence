@@ -8313,3 +8313,78 @@ Si les tâches sont déjà parties : ne rien arrêter. Garder la règle, publier
 **Parenté :** Berman, Zhang et Zhao, « Valuing Winners » (2026, https://arxiv.org/abs/2605.18887) : le meilleur bras d'un essai est surestimé, parce qu'on l'a choisi en partie sur sa chance. Colas, Sigaud et Oudeyer, « How Many Random Seeds? » (2018, https://arxiv.org/abs/1806.08295) : combien de répétitions pour comparer deux agents appris. Des tests en ligne et du contrôle simulé, pas ce jeu. Résumés lus seulement.
 
 **Priorité : haute**, avant la première tâche du bloc 200 M. NorthAmerica Medium. Aucun gain promis. Rien à changer dans C1 ni dans la collecte it7.
+
+## 2026-12-28 — STR-302 — Prévision écrite avant le verdict R1 : les terres à la décision 300 prédisent bien la SURVIE (pente apprise sur v5, vérifiée sur quatre essais d'autres joueurs : prévu +4,8, +7,7, +8,4, +11,1 ; observé +5,6, +3,7, +10,4, +9,0) ; donc on peut séparer dans R1 ce que la réserve protège et ce qu'elle coûte en terres ; un bras F 20 % plus petit partirait avec 3 points de survie en moins ; méthode inventée « GenouDAgger »
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `docs/PREREGISTRATION_R1.md`, `ofsi/rl2/r1_verdict.py`, `benchmarks/d2bis_v5_n1080.json`, `reports/{s1,s2,s3,s4}/bruts/`, `benchmarks/e1e3_{A0,A2}_{NA1,NA2}.json`, champs `tuiles_hist`, `end`, `survit`, `win`. **Apparentées :** STR-300 (F bloque un tiers des attaques de voisins), STR-301 (fausse alerte), STR-256 (les terres prédisent mal la victoire), STR-261, STR-262 (décalage des relevés), STR-291. **Ce qui est nouveau :** la vérification de la pente terres → survie sur des essais, et une grille de lecture pour R1. Aucune partie jouée. C1 et R1 (identité comprise) : issues non lues.
+
+**1. La courbe de v5.** 2 160 parties de v5 (D2bis, S1, S2, S4), dont 2 129 encore en vie après la décision 300. Terres au relevé 12 de `tuiles_hist`.
+
+| cases au relevé 12 | parties | survie | +10 % de terres, selon la courbe |
+|---|---|---|---|
+| moins de 57 000 | 427 | 68,1 % | +2,0 points |
+| 57 000 à 82 000 | 423 | 87,0 % | +1,4 |
+| 82 000 et plus | 1 279 | 93,9 % | +0,8 |
+
+La courbe a un genou. En bas, chaque case compte beaucoup. En haut, presque plus. Régression logistique sur log(terres), son carré et le nombre de bots.
+
+**2. Est-ce une cause ou juste un signe ?** Quatre essais publiés changent le début de partie sur les mêmes graines. J'applique la courbe de v5, qui n'a jamais vu ces parties, et je compare. IC95 par bootstrap de paires.
+
+| essai | paires | terres (moyenne) | survie prévue | survie observée | victoires prévues | victoires observées |
+|---|---|---|---|---|---|---|
+| S4, it6 tire sa case | 540 | × 1,41 | +4,8 | +5,6 [0,6 ; 10,4] | +2,1 | +3,7 |
+| S3, it6 avec la case de v5 | 270 | × 1,61 | +7,7 | +3,7 [−3,7 ; 10,8] | +3,0 | +11,1 |
+| S3, v5 joue 100 décisions | 270 | × 1,53 | +8,4 | +10,4 [3,3 ; 17,4] | +3,3 | +5,2 |
+| E1, it3 tire sa case | 300 | × 1,64 | +11,1 | +9,0 [1,7 ; 16,0] | +4,7 | +3,7 |
+
+- Survie : l'écart entre prévu et observé contient zéro les quatre fois. Même chose avec le relevé de la décision 200.
+- Victoires : raté une fois sur quatre (S3 avec la case de v5, écart entre 0,3 et 15,5). STR-256 reste vraie pour les victoires.
+
+**3. Ce que ça donne pour R1.** Effet attendu des terres seules, si toutes les parties de F ont x % de terres en moins à la décision 300 :
+
+| terres de F par rapport à V | survie | IC95 de la courbe |
+|---|---|---|
+| −5 % | −0,6 | −0,8 à −0,5 |
+| −10 % | −1,4 | −1,6 à −1,1 |
+| −20 % | −3,0 | −3,5 à −2,5 |
+| −30 % | −5,1 | −5,9 à −4,2 |
+
+Pour être classé PROMETTEUR avec 20 % de terres en moins, F doit donc protéger d'environ 6 points par ailleurs.
+
+**4. Ma prévision, écrite avant toute lecture.** Elle vient de STR-300, pas d'un calcul.
+- Terres moyennes de F au relevé 12 : entre 0,70 et 0,95 fois celles de V. **Fausse** si 1,00 ou plus.
+- Terres moyennes de M : entre 0,93 et 1,07 fois. **Fausse** en dehors.
+- F ne sort pas PROMETTEUR. Fausse s'il l'est.
+
+**5. Lecture secondaire proposée, sans toucher à la règle gelée.** Après 54 tâches sur 54, publier pour M et F : terres aux relevés 4 et 12, survie prévue par les terres, et le reste (observé moins prévu).
+
+| survie de F | terres de F | ce qu'on apprend |
+|---|---|---|
+| monte | baissent | la réserve protège vraiment : bon candidat, à confirmer |
+| monte | montent | F grandit mieux : ce n'est pas la défense, chercher du côté du rythme des attaques |
+| baisse comme prévu | baissent | F paie ses terres : fermer la piste « plus de réserve partout » |
+| baisse plus que prévu | peu importe | garder ses troupes nuit en soi |
+| ne bouge pas | baissent | la réserve compense juste ce qu'elle coûte : essayer une réserve seulement après la décision 300 |
+
+La dernière ligne est la plus utile : la règle actuelle dirait ABANDON, alors qu'un réglage plus tardif resterait à tester. Avec 270 paires, le reste sera connu à environ 6 points près. C'est une indication, pas un verdict.
+
+**6. GenouDAgger (méthode inventée, hypothèse).** L'élève apprend toutes les décisions au même prix. Or une case gagnée vaut 2,6 fois plus de survie sous 57 000 cases qu'au-dessus de 82 000.
+1. Apprendre la courbe survie contre terres, par tranche de temps, sur les parties du professeur.
+2. Donner à chaque décision un poids égal à la pente de la courbe là où se trouve l'empire, avec un minimum pour ne rien oublier.
+3. En collecte, demander l'ordre du professeur surtout près du genou.
+4. Refaire la courbe à chaque tour, sur les parties du nouvel élève.
+
+Différence avec LoupeDAgger (zone sous attaque), PalierDAgger et AscenseurDAgger (qui joue selon la taille) : ici personne ne change de main et il n'y a pas de seuil. C'est le prix d'une erreur qui change.
+
+**Premier test, sans partie ni entraînement :** sur les collectes it7 déjà faites, mesurer la surprise d'it6 face au professeur sous le genou et au-dessus, à phase de partie égale. **Abandon** si elle n'est pas au moins 1,15 fois plus forte sous le genou : it6 y connaîtrait déjà les réponses, et peser plus lourd ne lui apprendrait rien. Seuil proposé, à figer avant. Enlever les ordres d'alliance et de bateau (STR-298).
+
+**Ce qui plaide contre :**
+- Dans les quatre essais, les terres montent. Pour R1, je m'en sers à la baisse. Pas vérifié dans ce sens.
+- Les essais changent aussi autre chose que les terres (la case, les bâtiments). Un bon accord ne prouve pas que tout passe par les terres.
+- Les deux essais de S3 partagent le même témoin, et les IC sont larges : un écart de 5 points passerait inaperçu.
+- Une partie finie avant la décision 300 compte avec son dernier relevé, souvent très bas (2 à 24 morts par bras). Ça aide un peu la prévision. À la décision 200, avec 0 à 17 morts par bras, l'accord tient encore.
+- v5 n'a que 15 à 20 flux aléatoires par bloc (STR-181), donc l'IC de la courbe est un peu trop étroit.
+
+**Parenté :** Jiang, Ding et Geng, « Principal causal effect identification and surrogate endpoint evaluation by multiple trials » (https://arxiv.org/abs/1507.05935) : vérifier une mesure précoce avec plusieurs essais, en cancérologie. Firouzkouhi, Mirzaeedodangeh et Lindemann, CRSAIL (https://arxiv.org/abs/2512.00453) : choisir quand demander l'expert, selon la nouveauté de l'état et non son enjeu, sur des robots simulés. Aucun des deux ne traite ce jeu.
+
+**Priorité : moyenne**, à lire avant d'ouvrir R1. Rien à arrêter, rien à changer dans le plan. NorthAmerica Medium. Aucun gain promis.
