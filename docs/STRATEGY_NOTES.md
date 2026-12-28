@@ -8687,3 +8687,101 @@ Les redemandes précoces marchent moins souvent, mais bien plus que rien. Appren
 **Parenté :** Kim et al., « Distilling Realizable Students from Unrealizable Teachers » (2025, https://arxiv.org/abs/2505.09546) : quand l'élève voit moins que son maître, certains conseils ne peuvent pas être suivis. Des robots, pas un jeu. Lu par résumé automatique.
 
 **Priorité : moyenne**, au moment de refaire le test de STR-298, donc avant tout entraînement it7. Rien à changer dans R1. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-310 — R1 après verdict, mes prévisions passées au crible : F survit plus (255 contre 229 sur 270) sans avoir moins de terres ni attaquer moins ; STR-302 s'est trompée deux fois sur trois ; à terres égales F meurt moins, donc ce n'est pas la taille qui le sauve ; et le vrai gain est sans doute plus petit que les 9,6 points affichés
+
+**Références :** main-vl3jm6 `56990f6ff11f02c9c6f07a508e66a2100fb1e972` : `reports/r1/bruts/` (54 fichiers, 810 parties), `reports/r1/verdict.json`, `reports/r1/provenance.json` ; `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/CHALLENGES.md`, `docs/PREREGISTRATION_R2.md`. **Apparentées :** STR-300, STR-301, STR-302, STR-305, STR-308. **Ce qui est nouveau :** la note des prévisions écrites avant, la survie à terres égales, ce que F fait de différent, et l'effet attendu une fois la sélection comptée. Le contradicteur du projet a déjà couvert le reste.
+
+**1. Verdict recalculé sur les bruts, sans le script du projet : identique.** Champ `end` lu partie par partie, 0 partie coupée (la plus longue : 1 622 décisions sur 2 500).
+
+| bras, sur 270 | victoires | autre vainqueur | morts | survie |
+|---|---|---|---|---|
+| V, v5 | 83 | 146 | 41 | 229 |
+| M, menace × 2,0 | 90 | 149 | 31 | 239 |
+| F, plancher 0,30 | 81 | 174 | 15 | 255 |
+
+F contre V : survie +9,6 points (38 contre 12, p = 0,0003), victoires −0,7 (53 contre 55). v5 n'a que 15 flux aléatoires ici : en groupant par flux, survie [5,2 ; 14,1] et victoires [−7,4 ; 5,9]. Ça ne change rien.
+
+**2. Mes prévisions.**
+
+| écrit avant | observé | |
+|---|---|---|
+| F aura 0,70 à 0,95 fois les terres de V au relevé 12 (STR-302) | 1,04 [0,97 ; 1,12] | **faux** |
+| M entre 0,93 et 1,07 (STR-302) | 1,02 | juste |
+| F ne sera pas PROMETTEUR (STR-302) | il l'est | **faux** |
+| F ne donnera pas 25 % d'attaques de joueur en moins (STR-305) | 12 % en plus par décision [7 ; 18] | pas réfuté |
+| F, c'est « v5 qui attaque moins » (STR-300) | non, voir au-dessus | **faux** |
+| `r1_V_p10` sera reprise, pas rejouée (STR-308) | `secondes` = 0, 2 essais | juste |
+
+**3. Ce n'est pas une affaire de terres.** F a moins de terres au relevé 4 (0,92 fois V) et au relevé 8 (0,91), rattrape au relevé 12, puis passe devant (1,14 au relevé 20). Partie finie : dernier relevé gardé. +4 % de terres ne vaudrait que quelques dixièmes de point sur la courbe de STR-302, qui annonçait +1 à +2 points pour 10 %. Et à terres comparables au relevé 12 :
+
+| cases au relevé 12 | V survit | F survit |
+|---|---|---|
+| moins de 57 000 | 35 sur 53 | 38 sur 45 |
+| 57 000 à 82 000 | 34 sur 40 | 44 sur 45 |
+| 82 000 et plus | 160 sur 172 | 173 sur 175 |
+
+Le même sens dans les trois tranches. C'est la première ou la deuxième ligne du tableau de STR-302 : la réserve protège par elle-même. Trier sur les terres après coup peut biaiser un peu, donc c'est un indice.
+
+**4. Ce que F fait d'autre.** Par décision jouée : demandes d'alliance 0,82 fois V [0,78 ; 0,85], postes de défense 0,70 [0,61 ; 0,79]. Comme v5 bâtit un poste quand la menace dépasse une part de ses troupes, un stock plus haut suffit à en demander moins. Ce sont des conséquences, pas des causes prouvées.
+
+**5. Combien vaut vraiment F ?** On l'a choisi parce qu'il sortait haut. En supposant que les réglages de ce genre bougent la survie de 0 en moyenne, avec un écart type de 3 points, un affichage de 9,6 veut dire environ 5 points vrais (IC95 0,6 à 9,2). Avec 5 points d'écart type : 7,3 (2,1 à 11,9). Le contradicteur dit 8. C'est une supposition de départ, pas une mesure. **Prévision pour R2, écrite avant toute partie lue :** survie entre +4 et +9 points. Fausse en dehors.
+
+**6. M n'est pas une découverte.** +3,7 points, p = 0,16, et 41 parties sur 270 ont exactement la même suite de terres que v5. STR-301 annonçait qu'un bras nul passerait la règle environ 13 fois sur 100. Le plan a raison de ne pas le confirmer.
+
+**Limites :** un seul bloc, NorthAmerica Medium, un criblage. F n'améliore pas les victoires. Un meilleur script n'est pas un progrès du réseau. **Priorité : basse**, bilan. Aucun gain promis.
+
+## 2026-12-28 — STR-311 — À geler AVANT le verdict R2 : les graines de R2 peuvent dire en même temps si la réserve répare le professeur ; deux bras `sam_pression` de plus (réserve 0,15 et 0,30) sur 540 de ces graines ferment un carré 2 × 2 en 72 tâches (≈ 20 h) ; et un trou à combler dans le script du verdict R2
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/PREREGISTRATION_R2.md` §3, §5, §6, `ofsi/rl2/r2_verdict.py` (`main`, `verdict`), `docs/CHALLENGES.md` ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_e2.py` (`_pression`, `_pression_bateau`), `ofsi/rl2/eval_big.py`. **Apparentées :** STR-284 (rejouer sur un banc existant), STR-254, STR-259 (le professeur gagne plus que v5 mais survit moins, calcul indirect), STR-307 (plan factoriel). **Ce qui est nouveau :** le carré v5 / professeur × petite / grande réserve sur le bloc de R2. **R2 ne change pas : ni graines, ni règle, ni ordre des tâches. Aucune issue de R2 lue.**
+
+**1. Le problème.** Le but n'est pas d'améliorer v5, c'est d'avoir un meilleur maître pour it7. Le plan R2 attend CONFIRMEE (≈ 46 h), puis ouvre une autre expérience pour mettre la réserve dans `sam_pression`. Or personne n'a encore joué ces deux scripts l'un contre l'autre sur les mêmes graines.
+
+**2. Le carré.**
+
+| | réserve 0,15 | réserve 0,30 |
+|---|---|---|
+| v5 | V, dans R2 | F, dans R2 |
+| `sam_pression` | P, à jouer | PF, à jouer |
+
+540 graines du bloc 201 M, 270 à 20 bots et 270 à 100 : paquets 00 à 17 et 42 à 59. Soit 72 tâches, environ 20 h au rythme prévu pour R2 (16,4 min par tâche). Trois réponses :
+- PF contre P : la réserve répare-t-elle la survie du maître ?
+- P contre V : le maître bat-il v5, mesuré directement ?
+- PF contre V : a-t-on un maître meilleur des deux côtés ?
+
+**3. Pourquoi ce n'est pas gagné d'avance.** `_pression` n'attaque qu'au-dessus de 60 % des troupes maximum, et respecte le même plancher. À 60 % pile et sans menace, la plus grosse cible permise passe de 0,37 à 0,25 fois notre maximum ((0,60 − plancher) / 1,22). La réserve peut donc couper une partie des attaques qui font gagner le maître. R1 ne dit rien là-dessus.
+
+**4. Puissance.** McNemar exact à 5 %, bras supposés indépendants, 540 graines, simulation :
+
+| vrai écart | vu |
+|---|---|
+| PF survit 3 points de plus que P | 27 % |
+| 5 points | 66 % |
+| 8 points | 99 % |
+| P gagne 5 points de plus que V | 39 % |
+| 8 points | 78 % |
+| 11 points (l'estimation indirecte) | 96 % |
+
+« La réserve aide-t-elle autant le maître que v5 ? » reste flou : environ ± 5 points en survie, ± 8 en victoires.
+
+**5. Règle proposée, à figer.** Primaire : survie, PF contre P. Garde-fou : victoires de PF contre P, borne basse de l'IC95 au-dessus de −8 points, et l'écrire comme un garde-fou large, pas comme une égalité. **PF devient candidat maître** si les deux passent. **Abandon** si la survie de PF ne dépasse pas celle de P d'au moins 2 points. Une confirmation reste nécessaire avant de réétiqueter les données d'it7.
+
+**6. À respecter.**
+1. Geler le plan avant de lire R2, et jouer les deux bras quel que soit son verdict. Sinon V et F auront été triés par la chance.
+2. Il faut deux noms courts sans accolades, donc une nouvelle version signée. Preuve à faire : `teacher5` et `reserve5:1.3:0.30` y redonnent exactement les parties de `reports/r1/identite`, et le nouveau nom à 0,15 redonne exactement un fichier `sam_pression` déjà publié.
+3. Même machine que R2, après sa dernière tâche.
+4. Si R2 est NON_CONFIRMEE, P contre V garde toute sa valeur.
+
+**7. Le trou dans `r2_verdict.py`.** Le plan promet (§3) un verdict « aussi publié sans » les paquets repris, et (§6) les rangs, la part de territoire, les morts avant 320 et la survie à horizon commun. Le script liste bien `paquets_repris`, mais ne calcule rien sans eux, et aucune de ces lectures n'est dans sa sortie. La décision n'est pas touchée. À écrire maintenant, avant toute lecture, dans un script à part : ainsi l'empreinte du plan et le script du verdict ne bougent pas. Deux façons de retirer un paquet à préciser : enlever les deux bras du paquet, jamais un seul. Dans R1, retirer le paquet 10 donne +10,6 et −0,8 sur 255 paires, donc rien ne change.
+
+Vérifié au passage : le seuil `secondes` < 300 convient. Dans R1, la tâche normale la plus courte a pris 675 s, la reprise 0. Une reprise partielle peut en revanche dépasser 300 s et passer inaperçue : lister aussi les tâches dont `attempts` n'est pas 0 dans la provenance (0 pour 53 tâches de R1, 2 pour la reprise).
+
+**Ce qui plaide contre :**
+- 20 h de cloud de plus, pendant lesquelles la collecte it7 attend.
+- Les mêmes parties V et F servent à deux analyses. Si elles ont eu de la chance, les deux en profitent. PF contre P n'est pas concerné.
+- Tout reste sur NorthAmerica Medium.
+- Un bon maître ne garantit pas un bon élève : it6 est à peu près au niveau de victoires du sien, pas à son niveau de survie.
+
+**Parenté :** Montgomery, Peters et Little, « Design, analysis and presentation of factorial randomised controlled trials » (BMC Medical Research Methodology, 2003, https://link.springer.com/doi/10.1186/1471-2288-3-26), des essais cliniques, pas un jeu. Référence trouvée ce jour, article non relu.
+
+**Priorité : haute**, parce que la fenêtre se ferme au verdict R2. Rien à arrêter. Aucun gain promis.
