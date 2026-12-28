@@ -8844,3 +8844,51 @@ Différence avec CurseurDAgger (STR-300) : là-bas on compte les ordres qui chan
 **Parenté :** Chang Liu, « Hail Mary Pass: Contests with Stochastic Progress » (2023, https://arxiv.org/abs/2305.07218) : dans une course à un seul gagnant, celui qui est derrière a parfois intérêt à tenter un coup risqué, même moins bon en moyenne. C'est de la théorie à deux joueurs, pas un jeu de conquête, et le coup risqué y est toujours disponible, ce qui n'est justement pas le cas ici.
 
 **Priorité : moyenne**, à lire avant d'écrire le criblage de la proposition 3. Rien à changer dans R2. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-28 — STR-313 — À écrire AVANT d'ouvrir R2 : ses 1 260 paires ne reposent que sur 15 tirages de v5, 84 fois chacun, et le plan ne le dit pas ; la survie ne craint presque rien, la marge de 5 points sur les victoires un peu plus (une vraie perte de 5 points passerait 5 à 7 fois sur 100 au lieu de 2) ; mais les 1 350 parties récentes de v5 ne montrent plus d'effet du tirage sur les victoires, donc pas de raison d'arrêter
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/PREREGISTRATION_R2.md` § 3, 4 et 7, `ofsi/rl2/r2_verdict.py`, `ops/r2/r2_coord.py`, bruts `reports/{s1,s2,s4,r1}/bruts/`, `benchmarks/{d2,d2bis}_v5_n1080.json` ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/eval_big.py` l. 121 et 214. **Apparentées :** STR-181 et PR #16 (la cause), STR-195 et STR-281 (la même question pour C1), STR-310 (R1 groupé), STR-311 (autre trou du verdict R2). **Ce qui est nouveau :** le calcul pour R2, dont la règle est une marge à ne pas dépasser et pas un p, et la mesure sur quatre blocs récents. **Aucune issue de R2 lue.**
+
+**1. Le fait.** `reserve5` et `teacher5` reçoivent tous les deux `spec["_id"]` comme graine, et `_id` repart à 1 à chaque paquet. R2 a 84 paquets de 15 : 15 tirages de v5, 84 parties par bras sur chacun. C'est la plus forte répétition jouée jusqu'ici (18 dans R1, 54 dans D2bis, 72 dans C1). Ce sont aussi les 15 tirages de R1, donc R2 est neuf pour les cartes de départ, pas pour les tirages. Le § 7 du plan calcule la puissance sans en parler.
+
+**2. Est-ce que le tirage compte ?** Corrélation entre parties de même tirage, centrée par bloc et densité, p par permutation (2 000 tirages) :
+
+| données | mesure | corrélation | p |
+|---|---|---|---|
+| R1, F − V, 270 paires | victoires | −0,021 | 0,84 |
+| R1, F − V, 270 paires | survie | −0,021 | 0,85 |
+| v5 seul, S1 + S2 + S4 + R1, 1 350 parties | victoires | −0,005 | 0,91 |
+| v5 seul, les mêmes | survie | 0,007 | 0,08 |
+| v5 seul, D2 + D2bis, 2 160 parties | victoires | 0,009 | 0,007 |
+| v5 seul, D2 + D2bis | survie | 0,011 | 0,003 |
+
+L'effet vu dans D2 et D2bis sur les victoires **ne se retrouve pas** dans les quatre blocs récents. Celui sur la survie, peut-être. Et F et V partagent le tirage, donc une partie de l'effet s'annule dans l'écart. Mais R1 n'a que 18 paires par tirage : il ne peut pas exclure 0,01.
+
+**3. Ce que ça ferait à R2.** Règle gelée simulée telle quelle (Newcombe, 4 000 campagnes par ligne, discordances du plan). Sans corrélation, je retrouve les chiffres du § 7 à 2 points près. Part de CONFIRMEE :
+
+| vrai effet (survie / victoires) | corrélation 0 | 0,005 | 0,010 | 0,020 |
+|---|---|---|---|---|
+| 0 / 0 | 0,5 % | 1,5 % | 2,9 % | 4,9 % |
+| +8 / −5 (la perte interdite) | 2 % | 5 % | 7 % | 11 % |
+| +8 / −2,2 | 36 % | 39 % | 40 % | 41 % |
+| +8 / 0 | 79 % | 77 % | 74 % | 70 % |
+
+Le risque reste petit dans la zone plausible (0 à 0,01). R2 garde donc son intérêt. Le point sensible, c'est la phrase « ne perd pas plus de 5 points de victoires ».
+
+**4. Proposition, sans toucher au plan ni au script.** Un amendement daté, écrit avant le `fetch`, qui ajoute une lecture descriptive : les 15 moyennes de F − V par `integrite.spec_id`, Student à 14 degrés de liberté, pour la survie et les victoires. Lecture annoncée d'avance :
+- CONFIRMEE, et la borne basse groupée des victoires est aussi au-dessus de −5 : on écrit la phrase permise par le plan.
+- CONFIRMEE, mais la borne groupée passe sous −5 : l'étiquette reste, et on ajoute « sur ces 15 tirages de v5 ». La prochaine éval de ce réglage se fait avec la PR #16.
+- SURVIE_SEULE ou NON_CONFIRMEE : rien ne change.
+
+À savoir avant : la lecture groupée est plus sévère même quand le tirage ne compte pas. Avec +8 / 0 et corrélation 0, elle contredit un CONFIRMEE dans 7,5 % des campagnes. Un désaccord n'est donc pas une preuve de problème. C'est pour ça qu'elle ne doit pas décider.
+
+**5. Pour la suite.** La prochaine éval contre v5 (la réserve dans `sam_pression`, ou le carré de STR-311 s'il n'est pas joué sur les graines de R2) devrait partir avec la PR #16 : nouvelle version signée, identité refaite. Exception : tout bras ajouté **sur les graines de R2** doit garder l'ancien tirage, sinon l'appariement avec V et F est moins propre.
+
+**Ce qui plaide contre :**
+- Dix corrélations regardées en tout ici. Une ou deux petites valeurs de p peuvent sortir par hasard.
+- Les quatre blocs récents ont 15 tirages, D2 et D2bis en ont 20. Les 5 de plus expliquent peut-être une partie de l'écart entre les deux.
+- La simulation suppose un effet de tirage de forme normale, et la survie indépendante des victoires, comme le plan.
+
+**Parenté :** Leyrat, Morgan, Leurent et Kahan, « Cluster randomized trials with a small number of clusters: which analyses should be used? » (International Journal of Epidemiology, https://doi.org/10.1093/ije/dyx169, résumé lu, pas l'article) : avec peu de groupes, les modèles sans correction se trompent trop souvent ; les analyses par moyenne de groupe tiennent le seuil dans la plupart des cas, mais perdent beaucoup de puissance. Essais médicaux à mesure continue, pas des parties gagnées ou perdues.
+
+**Priorité : moyenne**, dix lignes à écrire avant le verdict R2. Rien à arrêter. NorthAmerica Medium. Aucun gain promis.
