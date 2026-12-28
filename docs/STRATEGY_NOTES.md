@@ -8552,3 +8552,51 @@ Deux ou trois décisions de silence, avec un ordre « neutre » qui ne fait rien
 **Parenté :** Zhu, Meger et Dudek, « Improving Policy Learning from Delayed Interventions » (https://arxiv.org/abs/2610.17298, déjà cité ailleurs dans ce fichier) : un expert qui intervient en retard apprend moins bien à éviter l'erreur. Même leçon ici. Conduite simulée et robot humanoïde simulé, pas un jeu de stratégie. Résumé de lecture, pas une relecture complète.
 
 **Priorité : basse.** Rien à arrêter, rien à changer dans R1. NorthAmerica Medium, 20 et 100 bots, horizon 2 500 (0 partie coupée dans ces blocs). Aucun gain promis.
+
+## 2026-12-28 — STR-307 — Pour la suite de R1 : si on veut encore régler les curseurs de v5, ne plus donner un bras à chaque réglage ; tirer tous les curseurs à pile ou face à chaque partie ; à 810 parties et 4 curseurs, un vrai gain de 5 points de survie ressort 54 fois sur 100 au lieu de 22 (simulation) ; méthode inventée « LoterieDAgger »
+
+**Références :** main-vl3jm6 `72328bf325206eca777c771f07c5b00895bf4d53` : `ofsi/rl2/teacher_v2.py` (`__init__`, `act`), `ofsi/rl2/teacher_v5.py` (`act`), `docs/PREREGISTRATION_R1.md`. release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/eval_big.py` (agents `teacher5:<json>` et `reserve5:`). **Apparentées :** STR-300 (CurseurDAgger, copies muettes, puis une éval appariée par curseur), STR-301 (faux positifs de R1), STR-179 (l'appariement par graine n'aide presque pas), STR-220 (InterrupteurDAgger, un bouton par idée chez l'élève, un seul allumé par bras), STR-171 (hasard déjà présent chez le professeur). **Ce qui est nouveau :** le plan d'expérience, où chaque partie sert à tous les curseurs à la fois. Aucune partie jouée. R1 (identité comprise) et C1 : issues non lues.
+
+**1. Le problème.** R1 dépense 810 parties pour deux curseurs, `def_mult` et `floor_frac`. v2 et v5 en ont d'autres, écrits à la main : `ratio` 1,5, `reserve` 0,3, `ally_ratio` 0,6, `city_per_tiles` 3 500, `NEUTRAL_SAT` 8 500. À un bras par curseur, chaque nouveau curseur prend des parties à tous les autres.
+
+**2. LoterieDAgger (méthode inventée, hypothèse).**
+1. Pour chaque curseur, deux valeurs : celle de v5 et une autre, écrites d'avance.
+2. À chaque partie, tirer chaque curseur à pile ou face, à partir de la graine de la partie. Le tirage est donc rejouable, et enregistré dans le brut.
+3. Effet d'un curseur : survie des parties où il est changé, moins survie des autres. Les 810 parties servent à chaque curseur, environ 405 contre 405.
+4. Le meilleur réglage passe en confirmation contre v5 sur un bloc neuf. La loterie trie, elle ne prouve rien.
+5. S'il est confirmé, l'élève ne réapprend que les décisions où les deux réglages ne donnent pas le même ordre (étape 4 de CurseurDAgger).
+
+**3. Ce que ça change, en simulation.** 20 000 tirages, 810 parties en tout, survie de base 86,1 % (v5, D2bis), un seul curseur utile, parties indépendantes, effets qui s'ajoutent. « Ressort » : écart au-dessus de 1,96 erreur type.
+
+| curseurs | gain réel | ressort, un bras chacun | ressort, loterie | un curseur nul affiche +3 points ou plus, bras / loterie |
+|---|---|---|---|---|
+| 2 (comme R1) | 5 points | 39 % | 54 % | 15 % / 9 % |
+| 4 | 3 points | 10 % | 22 % | 44 % / 27 % |
+| **4** | **5 points** | **22 %** | **54 %** | **44 % / 25 %** |
+| 4 | 8 points | 53 % | 94 % | 43 % / 21 % |
+| 6 | 5 points | 16 % | 54 % | 55 % / 38 % |
+
+- Erreur type par curseur : 2,4 points en loterie quel que soit leur nombre. Avec un bras chacun : 3,0 à 2 curseurs, 3,8 à 4, 4,6 à 6.
+- Le gain n'est pas magique. Pour désigner le bon curseur parmi 4, les deux plans se valent presque (87 et 85 fois sur 100 à 5 points). La loterie sert surtout à moins croire au hasard.
+- Un gain de 3 points reste difficile à voir dans les deux cas.
+- Un seuil à +3 points, comme dans R1, laisserait encore passer un curseur nul 1 fois sur 4. Il faudrait un seuil plus haut, ou plus de parties.
+
+**4. Premier test, dans l'ordre.**
+1. Les 20 parties à copies muettes de STR-300, pour jeter les curseurs qui ne changent presque aucun ordre.
+2. Un pilote de 90 parties en loterie avec les curseurs restants. **Abandon** si la survie tombe sous 70 sur 90 : les valeurs choisies cassent v5, et tout mélanger ne dirait plus rien sur v5. Un v5 normal (86,1 %) passe sous 70 environ 1 fois sur 100 (loi binomiale).
+3. Sinon, compléter à 810. **Abandon** si aucun curseur ne montre au moins +5 points de survie.
+
+Seuils proposés, à figer avant la première partie.
+
+**5. Ce qu'il faut coder.** `teacher5:<json>` accepte déjà ces réglages, sauf `NEUTRAL_SAT`, qui est une constante du module. Mais le coordinateur refuse les accolades. Il faut donc un nom court, le tirage dans l'agent, et une nouvelle version signée. Test à écrire : tous les curseurs sur la valeur de v5 redonnent exactement `teacher5`.
+
+**Ce qui plaide contre :**
+- **Les curseurs ne sont sans doute pas indépendants.** `reserve`, `floor_frac` et `ratio` décident ensemble si une attaque part. La loterie mesure un effet moyen sur les autres réglages, pas l'effet autour de v5. Si un gain de 5 points n'existe que quand un autre curseur est resté sur v5, elle n'en voit que la moitié, et ne le ferait ressortir qu'environ 18 fois sur 100. C'est moins que les 22 du plan à bras séparés. Ne pas mettre ces trois-là ensemble, ou tester leur croisement.
+- Aucune partie n'est du v5 pur, donc pas de comparaison directe avec v5 avant la confirmation.
+- Deux valeurs par curseur ne montrent pas une bosse entre les deux.
+- Si R1 donne un PROMETTEUR, c'est sa confirmation qui passe d'abord.
+- Un v5 mieux réglé serait un meilleur script, pas un progrès du réseau.
+
+**Parenté :** Collins, Dziak et Li, « Design of Experiments with Multiple Independent Variables » (Psychological Methods, 2009, https://pmc.ncbi.nlm.nih.gov/articles/PMC2796056) : dans un plan factoriel, chaque sujet sert à tous les effets principaux, et ils avertissent sur les interactions. Et la méthode de réglage de Stockfish (https://chessprogramming.org/Stockfish%27s_Tuning_Method) : 7 à 35 réglages bougés ensemble, au prix de dizaines de milliers de parties très rapides, hors de portée ici. Des essais de santé et les échecs, pas un jeu de conquête. Lus en partie, par résumé automatique.
+
+**Priorité : moyenne**, à décider après le verdict R1. Rien à arrêter, rien à changer dans R1. NorthAmerica Medium. Aucun gain promis.
