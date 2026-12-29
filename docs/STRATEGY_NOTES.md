@@ -9180,3 +9180,37 @@ L'idée passe ce filtre. Les alliés existent, et la vague dure souvent assez po
 **Parenté :** l'« opponent shaping » cherche à changer ce que font les autres joueurs, par exemple Zhou, Hong et Kao, 2024 (https://arxiv.org/abs/2406.01641, résumé lu seulement). Leur méthode agit sur des agents qui apprennent. Ici, les nations sont des scripts : c'est plus simple, mais rien ne se transpose directement.
 
 **Priorité : moyenne pour le test 1, basse pour la suite tant qu'il n'est pas fait.** Ne rien changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-29 — STR-320 — Suite de STR-319 : les alliés sont là, mais ils ne nous aiment pas ; pendant une grosse vague, au plus 1 % des nations alliées de v5 sont « Friendly » envers nous, et au plus 36 décisions sur 198 en ont une seule ; si « assist » demande cette relation, « TocsinDAgger » s'arrête là
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/diag_revenus/runs/rev_v5_own_*.json` (10 rejeux) et `rev_v5_at_e08_*.json` (11 rejeux), champs `emb.nat_relation_vers_moi`, `emb.nat_allies`, `inc_troops`, `troops` ; `ofsi/rl2/diag_revenus.py` (`econ`, ordre Hostile, Distrustful, Neutral, Friendly) ; `ofsi/skills3.py` (`t_target_player`). **Apparentée :** STR-319 (test 1, critère d'abandon). **Ce qui est nouveau :** la relation des nations envers nous, jamais comptée pendant une vague. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. La question.** STR-319 abandonnait l'idée si l'aide demande un allié « Friendly » et que nos alliés ne le sont presque jamais. La deuxième moitié se mesure sans jouer : ces rejeux notent, à chaque décision, combien de nations sont dans chaque relation envers nous.
+
+**2. La mesure.** Grosse vague = troupes entrantes d'au moins 30 % du stock, comme dans STR-319, mais comptée à chaque décision. Le relevé donne deux totaux séparés (nations alliées, nations « Friendly »), pas leur croisement. Je prends donc le plus petit des deux, ce qui donne un **maximum**.
+
+| v5, Medium, 400 décisions au plus | sa case | case d'e08 | ensemble |
+|---|---|---|---|
+| rejeux | 10 | 11 | 21 |
+| décisions de grosse vague | 89 | 109 | 198 |
+| avec au moins 1 nation alliée | 89 | 109 | 198 |
+| avec au moins 1 nation alliée « Friendly », au plus | 16 | 20 | 36 (18 %) |
+| nations alliées, cumulées | 1 994 | 1 960 | 3 954 |
+| dont « Friendly », au plus | 18 | 20 | 38 (1,0 %) |
+
+Les 36 décisions viennent de 3 rejeux, sur les 14 qui ont une grosse vague. Presque toutes les autres nations listées sont « Neutral » (7 022 sur 7 546). S'allier ne suffit donc pas à être aimé.
+
+**3. Ce que ça change.**
+- **Si « assist » exige « Friendly » : TocsinDAgger est abandonné**, selon la règle écrite dans STR-319. Même au maximum, l'ordre ne pourrait servir que dans 18 % des décisions de grosse vague, et l'allié devrait en plus border l'attaquant.
+- **Si « assist » accepte « Neutral » :** l'idée reste ouverte, et le test 2 de STR-319 garde son sens.
+- Je n'ai pas lu cette fonction. De mémoire du code public d'OpenFront, il y a bien une condition « Friendly », et l'aide coûte de la relation. Ce n'est pas une preuve pour la version `db8bf7c4`.
+
+**4. À faire, une minute, sur la machine qui a le moteur.** Chercher « assist » dans `NationAttackBehavior.ts`, lire la condition de relation, et écrire la réponse dans la fiche `nation_order`. Ne rien coder avant.
+
+**Ce qui plaide contre :**
+- Rejeux choisis parce qu'e08 y mourait, sur Europe et NorthAmerica, pas seulement NorthAmerica comme dans STR-319.
+- Mêmes identifiants de partie dans les deux colonnes, et décisions d'une même partie liées. Pas d'intervalle calculé.
+- Seules les nations listées dans l'état sont comptées.
+- Rien après la décision 400. La relation pourrait monter plus tard.
+
+**Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
