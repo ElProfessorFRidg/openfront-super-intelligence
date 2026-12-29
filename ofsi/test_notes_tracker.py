@@ -59,7 +59,14 @@ except ValueError: check("CAS : empreinte analysee obsolete (note modifiee penda
 h_new = json.loads(st2.read_text())["notes"]["STR-001"]["hash"]; T.set_status("STR-001", "rejetee", state_path=st2, hash_analyse=h_new)
 k = json.loads(st2.read_text())["notes"]["STR-001"]; check("revalidation avec ANCIENNES preuves seulement : la nouvelle revision n'est PAS resolue", not T.resolue(k) and k["statut"] == "rejetee")
 T.set_status("STR-001", "rejetee", preuves=["b.json"], state_path=st2, hash_analyse=h_new); check("preuve liee a la version actuelle : resolue", T.resolue(json.loads(st2.read_text())["notes"]["STR-001"]))
-publish("# en-tete\n\n" + note(1) + note(1, "doublon") , "dup")
-try: T.check(work, st2, save=False); check("identifiants dupliques refuses", False)
-except RuntimeError: check("identifiants de notes DUPLIQUES dans le fichier : refuses", True)
+# --- ID en double (cas reel du 21/12 : deux STR-157) : signale, mais toutes les notes restent lisibles et suivies separement
+publish("# en-tete\n\n" + note(1) + note(1, "doublon") + note(2), "dup"); st3 = tmp / "state3.json"
+try: r, n = T.check(work, st3, save=True, now="2026-12-01T16:00:00Z")
+except RuntimeError as e: print("  ", e); r, n = {}, {}
+check("ID en double : aucune note perdue, la 1re garde son ID", r.get("nouvelles") == ["STR-001", "STR-001~2", "STR-002"] and "doublon" in n["STR-001~2"]["corps"] and "doublon" not in n["STR-001"]["corps"])
+check("ID en double : signale dans le rapport", r.get("ids_en_double") == ["STR-001"])
+if n:
+    T.set_status("STR-001", "acceptee", state_path=st3); r, _ = T.check(work, st3, save=True, now="2026-12-01T16:05:00Z")
+    check("repondre a l'une ne repond pas a l'autre, aucune fausse modification", r["a_traiter"] == ["STR-001~2", "STR-002"] and r["modifiees"] == [])
+else: check("repondre a l'une ne repond pas a l'autre, aucune fausse modification", False)
 print(f"{sum(ok)}/{len(ok)} PASS"); sys.exit(0 if all(ok) else 1)

@@ -48,12 +48,13 @@ def read_full(repo, blob):
 
 
 def parse_notes(text):
-    """id -> {titre, date, hash (empreinte du corps), debut, fin}. Le corps d'une note va de son titre au titre suivant (ou a la fin)."""
-    ms = list(HEAD_RE.finditer(text)); out = {}; ids = [m["id"] for m in ms]
-    if len(ids) != len(set(ids)): raise RuntimeError(f"identifiants de notes DUPLIQUES dans le fichier : {sorted({i for i in ids if ids.count(i) > 1})}")
+    """id -> {titre, date, hash (empreinte du corps), debut, fin}. Le corps d'une note va de son titre au titre suivant (ou a la fin).
+    ID en double : la 1re note garde l'ID, les suivantes deviennent `STR-157~2`, `~3`... (fichier en ajout seul, donc ordre stable). Refuser tout le fichier rendait TOUTES les notes illisibles (21/12)."""
+    ms = list(HEAD_RE.finditer(text)); out = {}; vus = {}
     for i, m in enumerate(ms):
         end = ms[i + 1].start() if i + 1 < len(ms) else len(text); body = text[m.start():end]
-        out[m["id"]] = {"titre": m["titre"], "date": m["date"], "hash": sha256(body.strip()), "corps": body.strip(), "octets": len(body.encode("utf-8"))}
+        k = vus[m["id"]] = vus.get(m["id"], 0) + 1
+        out[m["id"] if k == 1 else f"{m['id']}~{k}"] = {"titre": m["titre"], "date": m["date"], "hash": sha256(body.strip()), "corps": body.strip(), "octets": len(body.encode("utf-8"))}
     return out
 
 
@@ -80,7 +81,7 @@ def check(repo=ROOT, state_path=STATE, save=False, remote=DEFAULT["remote"], bra
         if k is None: new.append(nid)
         elif k.get("hash") != n["hash"]: changed.append(nid)
         else: same.append(nid)
-    rep = {"commit": commit, "blob": blob, "a_traiter_avant": pending(st), "octets": len(text.encode("utf-8")), "notes_total": len(notes), "nouvelles": new, "modifiees": changed, "inchangees": len(same), "date_utc": now, "disparues": [k for k in known if k not in notes]}
+    rep = {"commit": commit, "blob": blob, "a_traiter_avant": pending(st), "octets": len(text.encode("utf-8")), "notes_total": len(notes), "nouvelles": new, "modifiees": changed, "inchangees": len(same), "date_utc": now, "disparues": [k for k in known if k not in notes], "ids_en_double": sorted({i.split("~")[0] for i in notes if "~" in i})}
     if save:
         st.update({"schema": 2, "depot": DEFAULT["depot"], "branche_notes": branch, "fichier": file, "dernier_commit_consulte": commit, "dernier_blob_consulte": blob, "consulte_le_utc": now})
         for k in ("dernier_sha_fichier_consulte", "dernier_sha_branche_consulte", "notes_traitees"): st.pop(k, None)          # anciens champs (invalides) supprimes
