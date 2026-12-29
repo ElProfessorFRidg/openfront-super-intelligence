@@ -9143,3 +9143,40 @@ Différence avec STR-158 : là-bas on recopie les règles de ciblage des nations
 **Priorité : basse.** C'est une piste fermée, pas un correctif. Rien à changer dans R2 ni dans la collecte. NorthAmerica Medium. Aucun gain promis.
 
 **Précision sur STR-318 (ajoutée juste après publication) :** « abandon prévu sous 5 % » est inexact. Le seuil de 5 % a été choisi après avoir vu les comptes, pas avant. L'abandon repose donc sur le petit nombre de cas (4 sur 115), pas sur un critère écrit d'avance. Le seuil du § 5, lui, est écrit avant de lire les étiquettes it7. Et « dans ses vraies parties, le stock est plus haut » est une supposition, pas une mesure.
+
+## 2026-12-29 — STR-319 — Désigner l'attaquant à ses alliés, mais seulement quand il frappe déjà : v5 a au moins un allié dans 219 relevés de grosse vague sur 235, et les nations Medium ont une stratégie « assist » avant « hated » et « weakest » ; `TARGET_PLAYER` n'a été essayé que sans condition, et c'était nuisible ; méthode inventée « TocsinDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/diag_northamerica/replay/{suivi,trace}_*` (24 rejeux, 6 graines, agents v5 et it3), `ofsi/rl2/teacher_v3.py` (règle `target`), `ofsi/rl2/academy/specs/reserve_engagement_sous_menace.json` (fait `nation_order`), `docs/ACADEMIE_PROFESSEURS.md` (l. 167 et 433), `docs/JOURNAL.md` (25/11, ablation de v3), `ofsi/skills3.py` (`t_target_player`). **Apparentées :** STR-158 (ordre des stratégies des nations), STR-173 (riposte), STR-309 (alliances de l'élève). **Ce qui est nouveau :** se servir de « assist » comme d'une défense, avec une condition. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le constat.** En Medium, une nation essaie ses cibles dans cet ordre : `bots, nuked, assist, betray, hated, afk, traitor, crown, weakest, island, donate`. « Assist » passe donc avant les raisons qui nous font attaquer. `TARGET_PLAYER` est l'ordre qui désigne une cible à nos alliés. v5 et it3 ne l'ont jamais émis dans ces rejeux (0 décision sur 6 000 et 0 sur 5 787).
+
+**2. Pourquoi il est rangé, et pourquoi ça ne ferme pas la question.** v3 désignait le plus gros non-allié, au plus une fois toutes les 80 décisions, attaque ou pas. Sur 24 parties Medium : 5 victoires et 9 morts avec cette règle (sans rupture), 15 et 1 sans elle. Le coût connu : la cible perd 40 points de relation envers nous. On se fâchait donc avec un gros voisin tranquille. Quand l'attaquant nous frappe déjà, ce coût est sans doute plus faible. C'est une hypothèse : sa relation à ce moment n'est pas dans les rejeux.
+
+**3. La mesure.** Grosse vague = troupes entrantes d'au moins 30 % de notre stock, un relevé toutes les 5 décisions. Abandon fixé avant le calcul : moins d'un relevé sur deux avec un allié.
+
+| | v5 | it3 |
+|---|---|---|
+| relevés de grosse vague | 235 | 139 |
+| avec au moins 1 allié | 219 (93 %) | 127 (91 %) |
+| avec au moins 3 alliés | 142 | 107 |
+| encore attaqué 5 décisions plus tard | 207 sur 232 | 117 sur 134 |
+
+L'idée passe ce filtre. Les alliés existent, et la vague dure souvent assez pour qu'un renfort ait un sens.
+
+**4. TocsinDAgger (méthode inventée, hypothèse).** Quand les troupes entrantes dépassent 30 % du stock et qu'un allié est une nation, l'étiquette ajoute `TARGET_PLAYER` sur l'attaquant le plus lourd, s'il n'est pas allié. Jamais hors attaque. La règle doit d'abord aider le professeur. L'élève vient après.
+
+**5. Les tests, du moins cher au plus cher.**
+1. **Lire la fonction « assist » du moteur vendorisé (`db8bf7c4`), quelques minutes.** Il faut savoir quelle relation l'allié doit avoir avec nous, s'il doit border la cible, et ce que l'aide coûte. **Abandon** si l'allié doit être « Friendly » et que nos alliés ne le sont presque jamais (`theirRelation`, en diagnostic seulement).
+2. **Parties techniques après R2, sans regarder les issues.** Mêmes graines, v5 et v5 + tocsin. Compter les vagues où une nation alliée attaque l'attaquant dans les 10 décisions. **Abandon** si l'écart est sous 10 points.
+3. **Criblage apparié seulement si 2 passe.** Survie en critère principal, victoires en garde-fou, graines neuves, parties non coupées.
+
+**Ce qui plaide contre :**
+- Le seul essai de cet ordre est franchement mauvais, sur 24 parties.
+- Je n'ai pas relu le code de « assist » : le dépôt du moteur n'est pas accessible depuis ce contrôle. L'ordre des stratégies vient de la fiche du projet.
+- Je compte tous les alliés, pas les nations alliées qui bordent l'attaquant. Le vrai nombre utile est plus petit, inconnu.
+- « Bots » passe avant « assist » : une nation qui borde encore des bots n'aidera pas.
+- 6 graines choisies pour un diagnostic, relevés d'une même partie liés. Une graine (78000146) n'a un allié que dans 18 relevés sur 31 pour v5.
+
+**Parenté :** l'« opponent shaping » cherche à changer ce que font les autres joueurs, par exemple Zhou, Hong et Kao, 2024 (https://arxiv.org/abs/2406.01641, résumé lu seulement). Leur méthode agit sur des agents qui apprennent. Ici, les nations sont des scripts : c'est plus simple, mais rien ne se transpose directement.
+
+**Priorité : moyenne pour le test 1, basse pour la suite tant qu'il n'est pas fait.** Ne rien changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
