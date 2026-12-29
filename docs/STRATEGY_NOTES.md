@@ -9343,3 +9343,48 @@ La ligne « −2 ; +8 » est la plus utile : la règle hésite, le prix tranche 
 **Parenté :** Matsouaka et Coles, « matched win ratio » (https://arxiv.org/abs/2011.10720, lu par résumé automatique du PDF) : comparer des paires sur une liste d'issues rangées par gravité, en passant à la suivante en cas d'égalité. Des essais cliniques, pas un jeu. Eux commencent par l'issue la plus grave ; ici je commence par la victoire, le but du projet.
 
 **Priorité : moyenne, avant le 30/12 vers 10:30 UTC**, fin estimée de R2. Rien à arrêter, aucune partie en plus. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-29 — STR-324 — La grande réserve de F n'agit pas comme une bonne ouverture : elle ne sauve personne avant la décision 300 (5 morts contre 5), puis elle protège encore après 800 (2 morts contre 12), là où l'ouverture de v5 donnée à l'élève ne protège plus nettement (67 contre 72) ; donc ne pas espérer copier F en ne copiant que son début ; méthode inventée « SaisonDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/r1/bruts/` (bras V et F), `reports/s1/bruts/` (OPEN, A), `reports/s2/bruts/` (OPEN6, IT6), `reports/s3/bruts/` (K300, K0), 270 graines par bras, champs `steps`, `end` ; `docs/CHALLENGES.md` (R1, objection 5) ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_v5.py` (`act`). **Apparentées :** STR-193 (l'ouverture de v5 ne protège plus après 800, dans S1), STR-304 (42 des 69 blocages de F tombent avant 300), STR-303 (réserve branchée sur la taille), STR-314 (RetoucheDAgger), STR-317 (F prend moins de chutes). **Déjà dit ailleurs :** le contradicteur de R1 notait que le gain n'est pas précoce. **Ce qui est nouveau :** la comparaison avec trois essais d'ouverture, ce qu'elle change pour it7, et le test qui sépare les deux explications. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. La question.** La plupart des ordres que F bloque tombent dans l'ouverture (STR-304, 6 graines). Deux explications restent donc possibles :
+- **le départ :** une ouverture plus calme suffit, et l'avance se garde toute seule ;
+- **la durée :** c'est la réserve gardée pendant toute la partie qui protège.
+
+Pour it7 la différence compte. Dans le premier cas, un script joue 300 décisions et l'élève finit. Dans le second, il faut que l'élève apprenne la réserve.
+
+**2. La mesure.** Morts par tranche de décisions. Rapport = morts par décision jouée dans la tranche, bras modifié / témoin. IC95 par bootstrap sur les graines.
+
+| tranche | F contre v5 (R1) | rapport | ouverture de v5 contre élève seul (S1 + S2 + S3) | rapport |
+|---|---|---|---|---|
+| avant 300 | 5 contre 5 | 1,00 [0,27 ; 4,25] | 12 contre 52 | 0,22 [0,11 ; 0,39] |
+| 300 à 800 | 8 contre 24 | 0,33 [0,13 ; 0,67] | 84 contre 137 | 0,57 [0,44 ; 0,75] |
+| après 800 | 2 contre 12 | 0,15 [0,03 ; 0,57] | 67 contre 72 | 0,85 [0,61 ; 1,19] |
+
+Les deux profils sont inversés. Une bonne ouverture sauve surtout au début, puis son effet s'use. F ne sauve personne de visible au début, et son effet ne s'use pas. Après 800, le rapport de F divisé par celui des ouvertures vaut 0,21 [0,03 ; 0,66].
+
+**3. Ce que ça change.**
+- **C'est un indice pour « la durée », pas une preuve.** Un hybride « F ouvre, l'élève finit » risque de n'hériter de presque rien. Ne pas le mettre en tête de liste après R2.
+- **Pour it7**, si R2 confirme F : retoucher les étiquettes sur toute la partie (STR-314), pas seulement au début.
+- **STR-304 reste juste sur le compte des blocages**, mais « où la réserve bloque le plus » n'est pas « où elle sauve ».
+
+**4. SaisonDAgger (méthode inventée, hypothèse).** Avant de copier un nouveau réglage du maître, trouver la saison de la partie où il agit. On croise les deux maîtres dans le temps, puis on ne change les étiquettes que dans la saison utile. Ailleurs l'élève garde ce qu'il sait déjà. Différence avec RetoucheDAgger : là-bas on refait toutes les étiquettes, ici on choisit lesquelles. Différence avec ThermostatDAgger : là-bas on cherche un meilleur interrupteur pour jouer, ici on cherche d'où vient l'effet.
+
+**5. Tests, du moins cher au plus cher.**
+1. **À l'ouverture de R2, gratuit, descriptif.** Refaire ce tableau à trois tranches sur les 1 260 paires. **Prévision écrite maintenant :** rapport après 800 entre 0,15 et 0,70. **Abandon** à 0,80 ou plus : l'effet s'userait comme celui d'une ouverture. Avec environ 56 morts de v5 attendues après 800, un vrai rapport de 0,5 serait abandonné à tort environ 2 fois sur 100, et un vrai rapport de 1 le serait 88 fois sur 100 (simulation de Poisson).
+2. **Seulement si R2 est CONFIRMEE et si le point 1 tient :** deux bras à règles sur 270 graines neuves, « F puis v5 à 300 » et « v5 puis F à 300 », avec v5 et F en témoins. Côté code, il suffit de changer `floor_frac` en cours de partie : la mémoire du professeur n'en dépend pas (STR-314). Contrôle d'identité gratuit : bascule à 1 = F ou v5 exactement. Coût : 72 tâches, environ 20 h au rythme de R2. Une nouvelle version signée est nécessaire.
+   - « v5 puis F » garde la survie de F : la durée compte, on retouche après 300.
+   - « F puis v5 » la garde aussi : le départ compte, et l'hybride redevient intéressant.
+   - Puissance : 8 points de survie se voient environ 86 fois sur 100, 5 points seulement 48 fois.
+
+**Ce qui plaide contre :**
+- **2 et 12 morts après 800.** C'est très peu. Tout repose sur R1, le criblage qui a choisi F.
+- Tranches 300 et 800 reprises de STR-193, donc pas choisies ici, mais l'idée est venue en voyant les chiffres.
+- Les témoins ne sont pas les mêmes : v5 d'un côté, it5 et it6 de l'autre. L'élève part de plus bas, donc l'ouverture a plus à lui donner.
+- F a plus de terres que v5 vers la décision 500 (1,14 fois, STR-310). Une partie de la protection tardive peut passer par la taille.
+- Comparer des tranches compare des survivants. Ici F garde en vie plus d'empires fragiles, ce qui devrait plutôt jouer contre lui.
+
+**Parenté :** Hernán, « The Hazards of Hazard Ratios » (Epidemiology, 2010, https://pmc.ncbi.nlm.nih.gov/articles/PMC3653612, lu par résumé automatique). Le risque relatif d'un traitement change selon la période (de 1,81 la première année à 0,70 après six ans), et comparer période par période trie les survivants. Il conseille les courbes de survie : à publier aussi pour R2. De la médecine, pas un jeu.
+
+**Priorité : moyenne** pour la ligne à lire dans R2, basse pour le reste tant que R2 n'est pas jugée. Rien à changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
