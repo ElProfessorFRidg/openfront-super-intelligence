@@ -9214,3 +9214,50 @@ Les 36 décisions viennent de 3 rejeux, sur les 14 qui ont une grosse vague. Pre
 - Rien après la décision 400. La relation pourrait monter plus tard.
 
 **Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-321 — L'alarme de danger de STR-244 voit 59 % des morts d'it5, pas 80 % : le 80 % ne compte que les morts assez tardives pour être vues ; et ajouter une alarme précoce à la décision 50 n'en rattrape que 7 points de plus, au prix de deux fausses alertes pour une vraie ; méthode inventée « DeuxVigiesDAgger », abandonnée comme déclencheur par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `benchmarks/d2bis_it5_n1080.json`, `benchmarks/d2_{it4,v5}_n1080.json`, `reports/s1/bruts/` (bras A), `reports/s2/bruts/` (bras A et IT6), champs `spawn`, `tuiles_hist`, `steps`, `end`, `survit`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-244 (VigieDAgger), STR-253 (l'alarme tient sur it6), STR-219 (carte des cases de départ), STR-242 (le début pèse lourd). **Ce qui est nouveau :** le taux sur toutes les morts, et la mesure d'une alarme avant 300. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le bon dénominateur.** L'alarme sonne sous 51 752 cases, à partir de la décision 325. « Vue » = au moins 100 décisions avant la mort. STR-244 écartait les morts avant 425, et le disait. Mais le 80 % est le chiffre qu'on retient, et ce n'est pas la part des morts qu'un garde-fou pourrait viser.
+
+| | morts | vues, sur les observables | vues, sur toutes |
+|---|---|---|---|
+| it5, D2bis (réglage) | 357 | 209 / 261 (80 %) | 59 % |
+| it4, D2 | 406 | 249 / 293 (85 %) | 61 % |
+| it5, S1 | 93 | 53 / 65 (82 %) | 57 % |
+| it5, S2 | 77 | 48 / 58 (83 %) | 62 % |
+| it6, S2 | 89 | 58 / 67 (87 %) | 65 % |
+
+(209 et non 210 : je compte `end = dead`, STR-244 comptait aussi une partie non survécue finie autrement.)
+
+**2. DeuxVigiesDAgger (méthode inventée, hypothèse).** Garder l'alarme tardive, et en ajouter une avant 300. Critère écrit avant le calcul : la case de départ seule doit repérer au moins la moitié des morts précoces d'it5 (96 dans D2bis) en sonnant dans moins de 30 % des survies.
+- Carte des morts précoces d'it4 (D2), appliquée à it5 (D2bis) : 51 sur 96, pour 211 survies sur 722 (29 %). Ça passe de justesse.
+- Le nombre de cases à la décision 50 fait mieux au même prix : 61 sur 96, pour 216 survies. La carte ne sert donc à rien ici.
+
+**3. Ce que la deuxième alarme rapporte vraiment.** Seuil réglé sur D2bis (moins de 4 873 cases à la décision 50, 15 % des survies), puis appliqué tel quel aux autres blocs. Même règle des 100 décisions d'avance.
+
+| | vues, sur toutes : une alarme → deux | survies où ça sonne | morts en plus / fausses alertes en plus |
+|---|---|---|---|
+| it5, D2bis (réglage) | 59 → 66 % | 222 → 277 / 722 | 28 / 55 |
+| it4, D2 | 61 → 68 % | 241 → 290 / 672 | 27 / 49 |
+| it5, S1 | 57 → 67 % | 65 → 75 / 176 | 9 / 10 |
+| it5, S2 | 62 → 69 % | 67 → 80 / 193 | 5 / 13 |
+| it6, S2 | 65 → 72 % | 55 → 65 / 181 | 6 / 10 |
+
+Il manque surtout du temps : 27 des 357 morts d'it5 arrivent avant la décision 150, donc aucune alarme à 50 ne peut les voir 100 décisions avant. Et beaucoup de petits empires à 50 sont déjà vus par l'alarme tardive.
+
+**4. Ce que ça change.**
+- **Ne pas coder de garde-fou précoce.** Deux fausses alertes pour une vraie, et rien ne dit qu'une mort vue peut être évitée (GUARD a échoué dans S1).
+- **Pour tout détecteur proposé ensuite :** publier les deux taux, sur les morts observables et sur toutes. Un garde-fou basé sur l'alarme tardive plafonne à ≈ 60 % des morts, avant même de demander s'il en sauve une.
+- Le début se corrige par la case de départ (S4 : le tirage rend les terres), pas par une alarme.
+- **Usage restant, faible :** choisir quelles parties collecter en plus. Pas testé.
+
+**Ce qui plaide contre :**
+- J'ai choisi « 50 décisions, 15 % » après avoir regardé trois instants (50, 100, 150) et trois réglages (15, 20, 30 %). Les autres donnent le même tableau : entre 65 et 73 % vues dans D2bis, pour 38 à 47 % des survies sonnées.
+- S2 A et S2 IT6 partagent leurs graines. Pas d'intervalle calculé, petits effectifs dans S1 et S2.
+- Un détecteur appris sur l'état complet pourrait faire mieux que la taille seule. Ce test ne l'exclut pas.
+
+**Parenté :** Luijkx, Ajanovic, Ferranti et Kober, « ASkDAgger », 2025 (https://arxiv.org/abs/2508.05310, lu par résumé automatique du PDF). Leur seuil d'appel au maître, réglé pour 90 % des échecs, n'en voit que 63 % si on oublie les cas où le maître n'a pas été interrogé, et 90 % si on les complète (chiffres manuscrits, MNIST). Même piège de dénominateur, pas le même remède, et pas un jeu.
+
+**Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
