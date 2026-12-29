@@ -9576,3 +9576,43 @@ Si ça passe : criblage de 270 paires contre it6 sur graines neuves, survie d'ab
 - Le nombre d'épisodes vient de 291 / 5 % ; celui des tâches it7 est extrapolé des 94 épisodes des 8 premières. Environ 80 % est donc un ordre de grandeur.
 
 **Priorité : moyenne**, à lire avant d'écrire la recette it7. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-329 — Si R2 finit « SURVIE_SEULE », rien ne dit quel maître copier pour it7 ; on peut éviter de choisir : un seul élève qui reçoit la réserve du maître en entrée, dans une case aujourd'hui toujours à zéro, donc réglable après l'entraînement ; méthode inventée « ManetteDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/PREREGISTRATION_R2.md` (§ 5), `ofsi/rl2/space.py` (`build_obs`, `S_DIM`), `ofsi/rl2/model.py` (`e_self`, `encode`), `reports/it7/ecart_prof_it7.json`. release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_v5.py` (`floor_frac`). **Apparentées :** STR-314 (RetoucheDAgger : étiquettes à réserve plus haute calculées sans rejouer), STR-220 (InterrupteurDAgger : un bouton oui/non par idée), STR-226 (MontreDAgger : signale déjà les cases libres), STR-323 (prix d'une défaite en vie), STR-328 (départ d'it7). **Ce qui est nouveau :** une réserve continue donnée en entrée, pour ne pas dépendre du verdict R2, et un test qui vérifie que l'élève l'écoute. **Aucune issue de R2 ni de C1 lue, aucune partie jouée, aucun entraînement, aucun shard ouvert.**
+
+**1. Le trou.** Le plan R2 dit quoi faire du professeur d'it7 dans deux cas. CONFIRMEE : tester la grande réserve dans `sam_pression`. NON_CONFIRMEE : garder le professeur actuel. Pour SURVIE_SEULE, il dit seulement que F ne remplace pas v5. Or ce cas est probable : 57 à 61 fois sur 100 dans la simulation de STR-323, si F perd vraiment 2 points de victoires et gagne 5 à 8 points de survie.
+
+**2. ManetteDAgger (méthode inventée, hypothèse).** Au lieu de choisir un maître, on apprend toute la gamme.
+1. *Étiquettes.* Pour chaque décision it7, tirer une réserve `r` parmi 0,15, 0,20, 0,25 et 0,30. Calculer l'étiquette du maître à cette réserve avec la retouche de STR-314. Elle marche parce qu'on ne fait que monter la réserve. Les cas limites sont jetés.
+2. *Entrée.* Donner `r − 0,15` au réseau. À 0,15, l'entrée vaut zéro.
+3. *Jeu.* Un seul checkpoint. On tourne la manette à l'éval, sans réentraîner.
+
+Différence avec InterrupteurDAgger : là-bas des boutons séparés pour des idées sans rapport, avec un vecteur à ajouter au réseau. Ici un seul réglage continu, dont on a la vraie étiquette à chaque valeur, et aucun changement de taille.
+
+**3. Vérifié dans le code.** Le vecteur `self` remplit 44 valeurs, puis des zéros jusqu'à 48 (21 mesures, 13 types d'unités, 10 « assez d'or »). Les cases 44 à 47 valent donc toujours zéro, et `e_self` commence par une couche linéaire : à manette zéro, la nouvelle colonne n'ajoute rien. it6 se recharge tel quel et doit jouer exactement pareil. C'est un contrôle d'identité gratuit. Attention : MontreDAgger (STR-226) veut ces quatre mêmes cases. Une seule des deux méthodes peut les prendre telles quelles.
+
+**4. Le piège connu.** Un réseau peut ignorer sa manette. « Controllability in preference-conditioned multi-objective RL » (https://arxiv.org/abs/2605.10585, résumé lu) le dit : un agent conditionné peut avoir de bons scores habituels tout en restant insensible au réglage. Ici le risque est réel. Seules ≈ 70 décisions sur 1 000 changeraient entre 0,15 et 0,30 (estimation de STR-314, pas mesurée). La perte de validation moyenne ne le montrerait presque pas.
+
+**5. Tests, du moins cher au plus cher.**
+1. **Un shard, quelques minutes.** Compter les décisions dont l'étiquette change entre 0,15 et 0,30. **Abandon** sous 20 sur 1 000, comme STR-314.
+2. **Un affinage court depuis it6,** aux conditions de STR-328 (≈ 2,6 h, estimation). Sur des tâches it7 jamais apprises, regarder seulement les décisions disputées : à quel point l'élève baisse sa probabilité d'attaquer quand la manette passe de 0 à 0,15.
+   - **Continuer** si cette baisse atteint au moins 60 % de celle demandée par le maître, et si la perte à manette zéro ne monte pas de plus de 0,015.
+   - **Abandon** sous 30 %. L'élève n'écoute pas : revenir à deux affinages séparés, comme dans STR-314.
+   - Entre les deux : une seule relance, avec les décisions disputées tirées 3 fois plus souvent.
+3. **270 paires sur graines neuves,** même checkpoint, manette à 0 contre 0,15, survie d'abord. Les deux bras ont les mêmes poids : l'écart vient de la manette, pas du hasard de deux entraînements.
+
+Seuils proposés, à figer avant de lancer.
+
+**6. Ce que ça change selon R2.** CONFIRMEE : manette à 0,15 en candidat principal. SURVIE_SEULE : on juge les deux positions en parties, avec le prix d'une défaite en vie choisi d'avance. NON_CONFIRMEE : la manette reste à zéro, et le surcoût se limite à la retouche.
+
+**Ce qui plaide contre :**
+- La grande réserve a été testée dans v5, jamais dans `sam_pression`. La manette peut très bien commander un réglage inutile (STR-311 propose de le mesurer).
+- it6 joue avec une petite réserve. Les états d'un joueur prudent sont rares dans ces données, donc la position haute sera apprise loin de ses propres parties.
+- Essayer quatre positions en jeu et garder la meilleure gonfle le résultat (STR-220). N'en juger que deux.
+- La retouche n'est vérifiée que sur des états fabriqués.
+- C'est plus de code que « prendre un seul maître », que STR-327 conseille. Si R2 est nette, dans un sens ou dans l'autre, la manette sert peu.
+
+**Parenté :** Abels et al., « Dynamic Weights in Multi-Objective Deep RL » (ICML 2019, http://proceedings.mlr.press/v97/abels19a/abels19a.pdf, extraits lus) : un réseau qui reçoit le poids des objectifs en entrée. MultiGAIL (https://arxiv.org/abs/2308.07598, extraits lus) : un seul agent d'imitation qui change de style par une entrée, pour tester des jeux. Ni l'un ni l'autre n'est un jeu de conquête à plusieurs.
+
+**Priorité : moyenne si R2 est SURVIE_SEULE,** basse sinon. Rien à changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
