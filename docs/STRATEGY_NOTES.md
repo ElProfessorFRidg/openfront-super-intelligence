@@ -9616,3 +9616,44 @@ Seuils proposés, à figer avant de lancer.
 **Parenté :** Abels et al., « Dynamic Weights in Multi-Objective Deep RL » (ICML 2019, http://proceedings.mlr.press/v97/abels19a/abels19a.pdf, extraits lus) : un réseau qui reçoit le poids des objectifs en entrée. MultiGAIL (https://arxiv.org/abs/2308.07598, extraits lus) : un seul agent d'imitation qui change de style par une entrée, pour tester des jeux. Ni l'un ni l'autre n'est un jeu de conquête à plusieurs.
 
 **Priorité : moyenne si R2 est SURVIE_SEULE,** basse sinon. Rien à changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-29 — STR-330 — L'élève ne radote pas : il répète le même type d'ordre d'une décision à l'autre à peu près autant que son maître (+1,0 point d'écart, IC95 −1,2 à 3,3) ; « PerroquetDAgger » (peser plus lourd les moments où le maître change d'ordre) est abandonné par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/diag_northamerica/replay/trace_{natif,force}_*.jsonl` (24 rejeux it3 et v5, 6 graines), `ofsi/rl2/space.py` (`build_obs`). **Apparentées :** STR-286 (constance de la cible), STR-287 (longueur des silences), STR-309 (minuterie d'alliance), STR-322 (poids des décisions dans la perte). **Ce qui est nouveau :** le « piège du perroquet », jamais cherché dans ce projet, et la répétition du type d'ordre comparée au hasard. **Aucune issue de R2 ni de C1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. La crainte.** Un imitateur peut apprendre à refaire l'ordre d'avant au lieu de regarder la situation. Sa perte est bonne, son jeu est mauvais. C'est connu en conduite automatique (Wen et al., 2020). Ici le réseau ne reçoit pas son ordre précédent, mais il en voit la trace : ses attaques en cours sont dans l'observation (troupes envoyées, 8 attaques sortantes). Le raccourci est donc possible.
+
+**2. PerroquetDAgger (méthode inventée, hypothèse).** Donner plus de poids, dans la perte, aux décisions où le maître change de type d'ordre. C'est la version OpenFront de Wen et al. (2021), avec les étiquettes du maître. **Abandon** si l'élève ne répète pas nettement plus que son maître.
+
+**3. Mesure.** Premier ordre de chaque décision (« rien » compte comme un type). Je compare la répétition vue à celle qu'on obtient en mélangeant les ordres dans des blocs de 50 décisions. Le mélange retire l'effet de la phase de partie et de la fréquence des ordres.
+
+| | it3 (12 rejeux, 5 763 paires) | v5 (12 rejeux, 5 976 paires) |
+|---|---|---|
+| même type deux fois de suite | 48,0 % | 49,6 % |
+| attendu après mélange | 38,1 % | 40,7 % |
+| répétition en trop | 9,9 points | 8,9 points |
+
+Écart it3 − v5 : **+1,0 point [−1,2 ; 3,3]** (bootstrap sur les 6 graines). Autres tailles de bloc : +1,2 [−0,3 ; 2,8] à 25 décisions, 0,0 [−3,4 ; 3,6] à 100.
+
+**4. Dans le détail, l'élève répète plutôt moins.** Chance de refaire tout de suite le même ordre :
+
+| ordre | it3 | v5 | écart, IC95 |
+|---|---|---|---|
+| demande d'alliance | 805 sur 1 200 (67 %) | 916 sur 1 253 (73 %) | −6,0 [−10,9 ; −1,9] |
+| attaque d'un joueur | 340 sur 739 (46 %) | 485 sur 828 (59 %) | −12,6 [−30,5 ; 3,2] |
+| attaque du neutre | 287 sur 880 (33 %) | 291 sur 975 (30 %) | +2,8 [−5,6 ; 14,2] |
+| poste de défense | 36 sur 72 (50 %) | 73 sur 104 (70 %) | −20,2, intervalle non calculable |
+
+Un perroquet ferait l'inverse. L'explication la plus simple reste celle de STR-287 : le maître suit une règle, l'élève tire au sort. Quatre lignes regardées après coup, une seule exclut zéro : à prendre comme une description.
+
+**5. Décision.** PerroquetDAgger est abandonné. Pas de poids sur les changements d'ordre dans la recette it7 pour cette raison-là. **Réouverture** seulement si une future version reçoit ses ordres passés en entrée (mémoire, réseau récurrent, MontreDAgger de STR-226). Refaire alors ce comptage, il prend une seconde. Seuil proposé : plus de 5 points de répétition en trop par rapport au maître.
+
+**Ce qui plaide contre :**
+- it3, pas it6. it6 a vu bien plus de données, et aucun rejeu avec trace d'it6 n'a été utilisé ici.
+- 6 graines, NorthAmerica Medium, 500 décisions au plus par rejeu.
+- Les deux joueurs ne traversent pas les mêmes états. On compare des habitudes, pas une cause.
+- Seul le type d'ordre est compté. Une dose recopiée passerait inaperçue.
+
+**Parenté :** Wen et al., « Fighting Copycat Agents in Behavioral Cloning from Observation Histories » (NeurIPS 2020, https://proceedings.neurips.cc/paper_files/paper/2020/file/1b113258af3968aaf3969ca67e744ff8-Paper.pdf) ; Wen et al., « Keyframe-Focused Visual Imitation Learning » (ICML 2021, https://proceedings.mlr.press/v139/wen21d.html) : peser plus lourd les changements d'action de l'expert. Extraits lus, pas les articles entiers. Robots simulés et conduite, pas un jeu de conquête.
+
+**Priorité : basse.** Ça ferme une piste avant qu'elle coûte un entraînement. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
