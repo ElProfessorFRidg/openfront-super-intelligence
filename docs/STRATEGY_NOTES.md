@@ -9261,3 +9261,38 @@ Il manque surtout du temps : 27 des 357 morts d'it5 arrivent avant la décision 
 **Parenté :** Luijkx, Ajanovic, Ferranti et Kober, « ASkDAgger », 2025 (https://arxiv.org/abs/2508.05310, lu par résumé automatique du PDF). Leur seuil d'appel au maître, réglé pour 90 % des échecs, n'en voit que 63 % si on oublie les cas où le maître n'a pas été interrogé, et 90 % si on les complète (chiffres manuscrits, MNIST). Même piège de dénominateur, pas le même remède, et pas un jeu.
 
 **Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-322 — L'imitation compte chaque décision autant, donc les 100 dernières décisions avant une mort ne pèsent que 2,3 à 3,5 % chez it6 ; donner le même poids à chaque partie double ce chiffre, mais paie surtout les morts très précoces et gaspille jusqu'à la moitié des données ; méthode inventée « VoteDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `ofsi/rl2/pretrain.py` (l. 286 et la perte `bc`), `perf/run_bc_it6.sh` (`--loser-weight 1.0`), `reports/s4/bruts/` (bras E, R, V, 540 parties chacun), `reports/s2/bruts/` (bras IT6, 270 parties), champs `steps`, `end`, `tuiles_hist`. Expériences terminées, NorthAmerica Medium. **Apparentées :** STR-143 (poids par rang de décision ou désaccord), STR-209 (SecondDAgger), STR-228 (zone sans victoire). **Ce qui est nouveau :** la part du poids selon la fin de la partie, et le test d'un poids par partie. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le constat.** Avec `--loser-weight 1.0`, toutes les décisions pèsent pareil. Une partie de 1 100 décisions compte donc presque deux fois plus qu'une mort à 620. Les parties confortables dominent.
+
+**2. VoteDAgger (méthode inventée, hypothèse).** Une partie, une voix : chaque décision pèse 1 / longueur de sa partie. Abandon écrit avant le calcul : la part des 100 dernières décisions avant une mort monte de moins de 1,5 fois, **ou** la taille effective (Kish) tombe sous 60 %.
+
+| | parties, dont morts | part actuelle | poids 1/n | taille effective | poids 1/√n | taille effective |
+|---|---|---|---|---|---|---|
+| it6, case tirée (S4 E) | 540, 121 | 2,3 % | 5,1 % (× 2,2) | 80 % | × 1,42 | 97 % |
+| it6, réglage d'avant (S4 R) | 540, 151 | 2,9 % | 6,9 % (× 2,4) | 55 % | × 1,42 | 96 % |
+| it6, réglage d'avant (S2) | 270, 89 | 3,5 % | 9,2 % (× 2,6) | 45 % | × 1,47 | 95 % |
+| v5 (S4 V) | 540, 83 | 1,4 % | 2,9 % (× 2,1) | 88 % | × 1,42 | 98 % |
+
+- **1/n :** échoue sur la taille effective dans deux bras sur quatre.
+- **1/√n**, essayée ensuite : ne gâche rien, mais reste sous 1,5 fois partout.
+
+**3. Pourquoi ça vise mal (regardé après coup).** Le gain va surtout aux morts éclair. En gardant seulement les morts à la décision 250 ou plus tard, 1/n ne fait plus que × 1,4 à 1,6 chez it6. Et le temps passé sous 50 000 cases après la décision 300 ne monte que de × 1,03 à 1,11 chez it6.
+
+**4. Ce que ça change.**
+- **Ne pas coder de poids par longueur de partie**, et ne pas payer un BC pour l'essayer.
+- **Si on veut plus de poids sur le danger, viser l'état, pas la partie** : petit empire après 300, ou grosse vague. Il faut alors un poids par ligne, que `pretrain.py` ne sait pas faire (STR-143).
+- **À publier avec toute pondération proposée :** la part de danger avant et après, et la taille effective. Ça se calcule sans GPU.
+
+**Ce qui plaide contre :**
+- Ce sont des parties d'éval, pas les vrais shards d'entraînement, qui mélangent aussi v5, d'autres élèves et d'autres cartes. Les parts réelles seront différentes.
+- « Danger » = 100 décisions avant la mort. C'est un choix, et il se connaît seulement après coup.
+- Peu de poids ne veut pas dire mal appris : hors ligne, it6 copie déjà bien son professeur avant les morts (journal du 27/12).
+- Pas d'intervalle calculé. S4 E, R et V partagent leurs graines.
+
+**Parenté :** Dang, Just et Jia, « Selecting Long-Horizon Trajectories for Reliable and Efficient Terminal-Agent Training », 2026 (https://arxiv.org/abs/2610.05831, lu par résumé automatique du PDF). Ils coupent les trajectoires à une longueur commune, puis choisissent lesquelles prolonger. Leur perte donne donc à peu près la même part à chaque longue trajectoire, mais ils n'étudient pas ce poids. Des agents de terminal, pas un jeu.
+
+**Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
