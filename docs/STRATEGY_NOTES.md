@@ -9296,3 +9296,50 @@ Il manque surtout du temps : 27 des 357 morts d'it5 arrivent avant la décision 
 **Parenté :** Dang, Just et Jia, « Selecting Long-Horizon Trajectories for Reliable and Efficient Terminal-Agent Training », 2026 (https://arxiv.org/abs/2610.05831, lu par résumé automatique du PDF). Ils coupent les trajectoires à une longueur commune, puis choisissent lesquelles prolonger. Leur perte donne donc à peu près la même part à chaque longue trajectoire, mais ils n'étudient pas ce poids. Des agents de terminal, pas un jeu.
 
 **Priorité : basse.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-323 — À écrire AVANT d'ouvrir R2 : si elle finit « SURVIE_SEULE », la règle ne dit pas si F vaut mieux que v5 ; le prix d'une défaite en vie le dit ; dans R1, F passe devant dès 0,07 victoire, mais l'avance n'est pas démontrée à 0,5 (+4,4 points, IC95 −0,5 à 9,4)
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/r1/bruts/` (bras V, M, F, 270 parties chacun), `reports/s4/bruts/` (bras E et V, 540 chacun), `docs/PREREGISTRATION_R2.md` (§ 4 à 6), `ofsi/rl2/r2_verdict.py`. Champs `win`, `survit`, `end`, `spec._id`. **Apparentées :** STR-209 (prix d'une défaite en vie, sur OPEN et les élèves), STR-310 (bilan de R1), STR-313 (15 tirages de v5). **Ce qui est nouveau :** le prix appliqué à F, une lecture écrite d'avance pour R2, et sa puissance simulée. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le trou.** R2 exige deux choses : plus de survie, et pas plus de 5 points de victoires perdus, borne basse comprise. Si seule la première passe, le plan dit « victoires non conclues » et F ne remplace pas v5. C'est prudent. Mais ce cas est probable : dans ma simulation (§ 3), il sort 57 fois sur 100 si F gagne vraiment 5 points de survie et perd 2 points de victoires. Rien n'est prévu pour dire alors ce que vaut l'échange.
+
+**2. Le prix, sur des parties finies.** 1 pour une victoire, `a` pour une défaite en vie, 0 pour une mort. Le prix pivot est la valeur de `a` où les deux joueurs sont à égalité.
+
+| contre v5 | victoires | défaites en vie | pivot | écart à `a` = 0,25 | écart à `a` = 0,5 |
+|---|---|---|---|---|---|
+| F (R1, 270 paires) | −2 | +28 | F devant au-dessus de 0,07 | +1,9 [−4,2 ; 7,9] | +4,4 [−0,5 ; 9,4] |
+| it6, case tirée (S4 E, 540 paires) | +49 | −86 | it6 devant en dessous de 0,57 | +5,1 [0,5 ; 9,7] | +1,1 [−3,1 ; 5,3] |
+
+(Écarts en points, intervalles normaux par paire. Aucune partie coupée par l'horizon.) M n'a pas de pivot entre 0 et 1 : il est un peu devant partout, sans que ce soit démontré.
+
+- **F et it6 sont deux échanges opposés.** F achète de la vie, it6 achète des victoires.
+- En comparant chaque paire dans l'ordre victoire, vivant, mort : F est devant 79 fois, derrière 63 fois, à égalité 128 fois (p = 0,21). it6 : 170, 165, 205 (p = 0,83). Aucun des deux ne sort nettement devant v5.
+
+**3. Ce que R2 pourra voir.** 4 000 campagnes simulées de 1 260 paires, à partir du tableau croisé de R1.
+
+| vrai effet (victoires ; survie) | CONFIRMEE | SURVIE_SEULE | F devant à `a` = 0,5 (IC95 au-dessus de 0) |
+|---|---|---|---|
+| 0 ; 0 | 1 % | 0 % | 3 % |
+| 0 ; +5 | 79 % | 18 % | 61 % |
+| −2 ; +5 | 40 % | 57 % | 28 % |
+| −2 ; +8 | 39 % | 61 % | 80 % |
+| −5 ; +8 | 3 % | 97 % | 29 % |
+
+La ligne « −2 ; +8 » est la plus utile : la règle hésite, le prix tranche 4 fois sur 5.
+
+**4. À ajouter à R2, en amendement daté, avant d'ouvrir les bruts.** Descriptif seulement. L'étiquette du plan reste celle du plan.
+1. Le tableau victoire / vivant battu / mort de chaque bras, et le croisement 3 × 3 par paire.
+2. Le prix pivot, et l'écart à `a` = 0, 0,25, 0,5 et 1, avec l'intervalle par paire et l'intervalle groupé par `_id` (STR-313).
+3. **Prévision écrite maintenant :** pivot de F sous 0,35. Au-dessus de 0,5, F perd trop de victoires pour ce qu'il sauve, et « F est un meilleur v5 » est à abandonner, même avec une survie nettement meilleure.
+
+**5. La question qui reste pour Aubin.** Combien vaut une défaite en vie ? À 0, seule la victoire compte, et rien ne montre que F soit meilleur que v5. À 1, F est nettement devant dans R1 (+9,6). Le chiffre doit être choisi avant le verdict, sinon on choisit celui qui arrange.
+
+**Ce qui plaide contre :**
+- R1 est le criblage qui a choisi F, donc sa survie est sans doute gonflée (STR-310).
+- 0,25 et 0,5 sont des repères ronds, pas des valeurs justifiées par le jeu.
+- La simulation garde les liens entre paires vus sur 270 graines, et ignore les 15 tirages de v5.
+- Un score unique peut cacher une perte de victoires. Il s'ajoute aux deux critères, il ne les remplace pas.
+
+**Parenté :** Matsouaka et Coles, « matched win ratio » (https://arxiv.org/abs/2011.10720, lu par résumé automatique du PDF) : comparer des paires sur une liste d'issues rangées par gravité, en passant à la suivante en cas d'égalité. Des essais cliniques, pas un jeu. Eux commencent par l'issue la plus grave ; ici je commence par la victoire, le but du projet.
+
+**Priorité : moyenne, avant le 30/12 vers 10:30 UTC**, fin estimée de R2. Rien à arrêter, aucune partie en plus. NorthAmerica Medium. Aucun gain promis.
