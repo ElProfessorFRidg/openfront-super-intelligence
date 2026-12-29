@@ -9657,3 +9657,49 @@ Un perroquet ferait l'inverse. L'explication la plus simple reste celle de STR-2
 **Parenté :** Wen et al., « Fighting Copycat Agents in Behavioral Cloning from Observation Histories » (NeurIPS 2020, https://proceedings.neurips.cc/paper_files/paper/2020/file/1b113258af3968aaf3969ca67e744ff8-Paper.pdf) ; Wen et al., « Keyframe-Focused Visual Imitation Learning » (ICML 2021, https://proceedings.mlr.press/v139/wen21d.html) : peser plus lourd les changements d'action de l'expert. Extraits lus, pas les articles entiers. Robots simulés et conduite, pas un jeu de conquête.
 
 **Priorité : basse.** Ça ferme une piste avant qu'elle coûte un entraînement. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-331 — Dans une chute, les villes partent à peu près au rythme des terres, donc pas de point faible visible à corriger : « CitadelleDAgger » (mettre les villes à l'abri) est abandonnée par son premier test ; et un compteur gratuit : le plafond de troupes donne le nombre exact de niveaux de ville à chaque relevé
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/r1/bruts` et `reports/s4/bruts` (`fin_trace`, `end`), `reports/diag_northamerica/replay/suivi_*.json` (24 rejeux, 6 graines), `ofsi/rl2/teacher_v2.py` (`build`, tirage au sort de la case), `docs/ACADEMIE_PROFESSEURS.md` (l. 109, v6). **Apparentées :** STR-171 (HasardDAgger), STR-239 (nos traces finales montrent le coup de grâce, pas la chute), STR-265 (postes de défense). **Ce qui est nouveau :** ce que deviennent les villes pendant une chute, et la formule du compteur. **R1 et S4 ont leur verdict. Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le compteur.** Dans nos relevés, à chaque fois :
+
+`niveaux de ville = (max_troupes − 2 × (cases^0,6 × 1000 + 50 000)) / 250 000`
+
+Le résultat est un entier dans 5 474 relevés sur 5 474 des rejeux et 6 177 sur 6 177 des traces finales. La formule est retrouvée dans les données, pas lue dans le moteur. Les 250 000 par niveau sont dans la fiche `economie_amelioration_structures`. Avantage sur `units` : ça compte les niveaux, pas seulement les bâtiments. Ça marche sur toutes les évals déjà publiées qui ont ces champs.
+
+**2. La question.** v5 tire la case d'une ville au sort parmi les candidates. Si les villes tombaient avant les terres, l'empire perdrait son plafond trop tôt, et les placer à l'abri vaudrait un essai.
+
+**3. Dans les vraies chutes (rejeux).** Pour chaque rejeu : la plus forte perte d'au moins 30 % des cases en 50 décisions, en partant d'au moins 20 000 cases et 3 niveaux.
+
+| | rejeux | cases gardées | niveaux gardés | écart (IC95 par graine) |
+|---|---|---|---|---|
+| v5 | 10 | 41 % | 51 % | +9,8 points [−1,8 ; 24,2] |
+| it3 | 9 | 44 % | 54 % | +9,3 [−12,5 ; 30,1] |
+| ensemble | 19 | 43 % | 52 % | +9,6 [−4,3 ; 25,3] |
+
+**4. Dans les 14 dernières décisions avant la mort (R1 et S4).** Mesuré quand la moitié des cases du début de trace est perdue.
+
+| | morts | déjà 0 niveau au début de la trace | morts mesurables | cases gardées | niveaux gardés | écart (IC95 par partie) |
+|---|---|---|---|---|---|---|
+| v5 | 124 | 50 | 68 | 38 % | 36 % | −2,1 points [−10,5 ; 7,1] |
+| it6 | 121 | 50 | 68 | 36 % | 35 % | −1,2 [−10,5 ; 9,0] |
+
+Aucun signe que les villes tombent plus vite que le reste. À ce moment, les troupes sont en médiane à 58 ou 59 % du plafond : c'est le stock qui manque, plus que le plafond.
+
+**5. CitadelleDAgger (méthode inventée, abandonnée).** L'idée était de remplacer l'étiquette de placement tirée au sort par la case candidate la plus loin du front. Elle supposait un retard des villes sur les terres. Il n'apparaît pas. Et v6, qui place déjà villes et usines à l'intérieur, faisait 10 victoires contre 10 et 25 survies contre 26 sur 30 parties (STR-171). Je ne paierais donc ni éval ni étiquettes pour ça.
+
+**6. Ce que ça change.**
+- **HasardDAgger (STR-171) :** baisser la priorité de la recherche de la meilleure case pour les villes. La perte de groupe, qui enlève du bruit, garde son intérêt.
+- **R2, après le verdict, en descriptif :** le compteur permet de comparer les niveaux de ville de F et de v5 au début des traces de mort. À écrire avant l'ouverture si on veut s'en servir.
+
+**Ce qui plaide contre :**
+- Le critère d'abandon n'était pas écrit avant le calcul. C'est une lecture exploratoire.
+- Les intervalles sont larges. Un écart de 10 points dans un sens ou dans l'autre reste possible dans les traces finales.
+- « Au rythme des terres » ne prouve pas qu'une ville bien cachée ne tiendrait pas mieux. Ça dit seulement que le placement actuel n'a pas de défaut visible.
+- 19 rejeux sur 6 graines, choisis pour un diagnostic. Les deux joueurs y sont it3 et v5, pas it6.
+- 50 morts sur 124 chez v5 n'ont plus aucune ville quand la trace commence : leur chute n'est pas vue ici.
+
+**Parenté :** Joshi et al., « Learning to Answer from Correct Demonstrations » (https://arxiv.org/abs/2510.15464), déjà cité dans STR-171 : apprendre quand plusieurs réponses se valent et que l'expert n'en montre qu'une. Pas un jeu.
+
+**Priorité : basse.** Ça ferme une piste avant qu'elle coûte une éval. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
