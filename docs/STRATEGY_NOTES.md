@@ -9388,3 +9388,59 @@ Les deux profils sont inversés. Une bonne ouverture sauve surtout au début, pu
 **Parenté :** Hernán, « The Hazards of Hazard Ratios » (Epidemiology, 2010, https://pmc.ncbi.nlm.nih.gov/articles/PMC3653612, lu par résumé automatique). Le risque relatif d'un traitement change selon la période (de 1,81 la première année à 0,70 après six ans), et comparer période par période trie les survivants. Il conseille les courbes de survie : à publier aussi pour R2. De la médecine, pas un jeu.
 
 **Priorité : moyenne** pour la ligne à lire dans R2, basse pour le reste tant que R2 n'est pas jugée. Rien à changer dans R2, C1 ou la collecte it7. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-29 — STR-325 — La réserve de F freine toutes les parties dès le premier ordre : 3 062 à 3 714 troupes envoyées au lieu de 8 500, et 11,5 % de terres en moins à la décision 25 dans R1 ; rendre ce départ à F ne vaudrait qu'environ 1 point de victoires, donc pas d'éval ; mais ça donne un contrôle gratuit pour vérifier que le bras F de R2 est bien F ; méthode inventée « DécollageDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/r1/bruts/` (bras V et F, `tuiles_hist`), `reports/s4/bruts/` (bras V), `benchmarks/d2_v5_n1080.json`, `benchmarks/d2bis_v5_n1080.json`, `reports/diag_northamerica/replay/{trace,suivi}_{natif_v5,force_v5_at_it3}_*` ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` : `ofsi/rl2/teacher_v2.py` (l. 74), `ofsi/rl2/teacher_v5.py` (l. 31 et bloc `ATTACK_NEUTRAL`). **Apparentées :** STR-300 (ce que les boutons changent), STR-304 (blocages dans l'ouverture), STR-305 (attaques retardées), STR-310 (F a 0,92 fois les terres de V au relevé 4), STR-324 (SaisonDAgger). **Ce qui est nouveau :** le frein sur l'expansion neutre au départ, sa cause dans le code, son prix estimé, et le contrôle du bras. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le constat.** Dans R1, les deux bras partent de la même case (270 sur 270), mais leurs terres sont déjà différentes au premier relevé dans 268 paires sur 269 (la 270e n'a pas de relevé dans les deux bras). F en a moins dans 225.
+
+| terres de F / terres de V | rapport des moyennes, IC95 par graine |
+|---|---|
+| décision 25 | 0,885 [0,867 ; 0,903] |
+| décision 100 | 0,917 [0,880 ; 0,954] |
+| décision 300 | 1,043 [0,973 ; 1,121] |
+
+(À 300, une partie déjà finie garde son dernier relevé.)
+
+**2. La cause, lue dans le code et recalculée.** Au départ, l'agent a 25 000 troupes pour un maximum d'environ 121 000. v2 attend de dépasser 30 % du maximum pour bouger. Il donne donc son premier ordre juste au-dessus de cette ligne : 32,5 à 33,1 % dans les 12 rejeux de v5, toujours à la décision 3. v5 garde 15 % et envoie 8 500 troupes. F garde 30 %, donc il ne lui reste que 3 062 à 3 714 troupes à envoyer, **12 fois sur 12**.
+
+Ensuite, sur les ordres neutres où le suivi donne le maximum à la décision même :
+
+| décisions | ordres neutres réduits ou bloqués avec la réserve de F |
+|---|---|
+| avant 25 | 12 sur 27 (troupes envoyées : −26 %) |
+| 25 à 500 | 0 sur 216 |
+
+C'est mécanique : les deux lignes à 30 % se touchent, et le stock reste collé dessus pendant les 15 premières décisions environ.
+
+**3. Deux phrases à corriger.**
+- STR-300 : « `floor_frac` ne touche presque pas au reste ». Vrai sur 500 décisions, faux sur les 25 premières.
+- STR-300 disait aussi que les parties se séparent à la première attaque de voisin bloquée, entre les décisions 5 et 61. C'est dès la décision 3, sur le neutre.
+
+**4. DécollageDAgger (méthode inventée, hypothèse).** Un maître prudent qui décolle comme le maître rapide : réserve de v5 tant que personne n'attaque et avant la décision 25, réserve de F ensuite. L'élève n'apprendrait la prudence qu'une fois lancé. Différence avec SaisonDAgger : là-bas on cherche où la réserve protège, ici on cherche où elle coûte.
+
+**Premier test, sans partie.** J'ai fixé l'abandon à moins de 2 points de victoires avant de lancer le calcul, mais sans le publier avant. Une courbe apprise sur 2 969 parties de v5 (D2, D2bis, S4, R1) dit ce que valent des terres en plus :
+
+| on rend à F ses terres de | victoires | survie |
+|---|---|---|
+| décision 25, à zone de départ comparable | +1,1 [0,2 ; 2,2] | +1,1 [0,6 ; 1,6] |
+| décision 25, sans tenir compte de la zone | +2,1 [1,2 ; 3,0] | +1,3 [0,9 ; 1,7] |
+| décision 100, à zone comparable | +0,7 [0,4 ; 1,0] | +0,7 [0,5 ; 0,9] |
+
+**Abandonnée.** Le chiffre le plus haut passe tout juste la barre, mais il mélange la qualité de la case et le départ. À zone comparable, on est autour de 1 point : une éval de 1 260 paires ne le verrait presque jamais. Et F rattrape seul son retard vers la décision 300.
+
+**5. Ce que ça sert quand même.**
+1. **Contrôle du bras F, à l'ouverture de R2, gratuit.** Le retard au relevé 1 est une signature. **Prévision écrite maintenant :** rapport des moyennes entre 0,85 et 0,92, et F derrière dans au moins 75 % des paires. Un rapport proche de 1 voudrait dire que des tâches F ont joué avec le réglage de v5 : à vérifier alors tâche par tâche, avec le champ `integrite.agent`, avant de croire le verdict.
+2. **Pour it7**, si R2 confirme F : le professeur `sam_pression` recevrait la même réserve. Vérifier son premier ordre de la même façon avant de payer une éval.
+3. **Pour tout nouveau réglage de réserve :** au-dessus de 0,30, le premier ordre serait bloqué et le départ retardé. Le coût grimpe donc d'un coup, il n'est pas proportionnel.
+
+**Ce qui plaide contre :**
+- La courbe vient de parties de v5, pas d'une expérience. Des terres « rendues » ne valent pas forcément des terres gagnées par une bonne case.
+- 12 rejeux, 6 graines, et seulement 27 ordres datés exactement avant la décision 25.
+- Le recalcul change un ordre à la fois. Il ne rejoue pas la partie avec F.
+- NorthAmerica Medium seulement.
+
+**Parenté :** Álvarez-Caballero, Merelo, García Sánchez et Fernández-Ares, « Early Prediction of the Winner in StarCraft Matches » (IJCCI 2017, https://www.scitepress.org/Papers/2017/65873/65873.pdf, lu par résumé automatique du PDF) : à 10 minutes, soit environ 20 % d'une partie, le vainqueur est prédit avec 90 % de précision. Un duel à deux joueurs avec 28 mesures. Ici, avec des dizaines de rivaux et les terres seules, le départ pèse bien moins.
+
+**Priorité : basse**, sauf le contrôle du bras F, à faire en ouvrant R2. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
