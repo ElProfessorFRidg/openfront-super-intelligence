@@ -9533,3 +9533,46 @@ En mélangeant les parties de F au hasard entre les graines, « au moins un des 
 **Parenté :** Cameron, Hoos et Leyton-Brown, « Bias in Algorithm Portfolio Performance Evaluation » (IJCAI 2016, https://www.ijcai.org/Abstract/16/107, résumé lu par outil automatique) : prendre le meilleur résultat de chaque solveur sur une seule exécution surestime le portefeuille dès qu'un solveur est aléatoire. Des solveurs, pas un jeu.
 
 **Priorité : basse.** Ça ferme une piste avant qu'elle coûte des parties. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-328 — À écrire AVANT d'entraîner it7 : partir d'it6 (≈ 2,6 h) ou de zéro (≈ 20 h) n'est décidé nulle part ; et la seule porte du code pour partir d'it6, `--resume`, peut rendre it6 lui-même sous le nom d'it7, ou valider sur des parties déjà apprises (≈ 80 % de la validation) ; méthode inventée « BoutureDAgger »
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `ofsi/rl2/pretrain.py` (`Data.__init__`, `run`), `perf/run_bc_it6.sh`, `reports/it6/epoques.txt`, `docs/PREREGISTRATION_IT6.md`, `docs/PREREGISTRATION_IT7.md`, `reports/it7/porte.json`. **Apparentées :** STR-140 (reprise après arrêt), STR-178 (découpage de validation quand les données changent), STR-223 (`--lr` ignoré avec `--resume`), STR-295 et STR-314 (proposent un affinage court depuis it6 sans dire comment le lancer). **Ce qui est nouveau :** le choix chiffré pour it7, le piège du « meilleur checkpoint », la fuite de STR-178 chiffrée pour ce cas, et un test avec abandon. **Aucune issue de R2 ni de C1 lue, aucun entraînement ni partie lancé.**
+
+**1. Le trou.** Le plan it7 annonce ≈ 20 h d'entraînement et dit que la recette sera écrite avant de lancer. 20 h, c'est le prix d'it6 depuis zéro (24 époques, 20,7 h). Personne n'a écrit si it7 repart de zéro.
+
+| | depuis zéro, recette d'it6 | depuis it6, 3 époques, moitié it7 |
+|---|---|---|
+| décisions vues en tout | ≈ 6,6 M | ≈ 0,83 M |
+| dont décisions it7 | ≈ 0,52 M (7,8 % du total) | ≈ 0,42 M (50 %) |
+| temps | ≈ 20,7 h | ≈ 2,6 h |
+
+(Collecte it7 supposée complète, 220 000 décisions. Même rythme que l'entraînement it6.) Pour voir les données neuves presque autant de fois, partir d'it6 coûte environ 8 fois moins.
+
+**2. Ce que dit la recherche, et pourquoi ça ne tranche pas.** Ash et Adams (https://arxiv.org/abs/1910.08475) montrent que repartir d'un réseau déjà entraîné généralise souvent moins bien que repartir de zéro, à perte d'entraînement semblable. Shin et al. (https://arxiv.org/abs/2410.23495) l'expliquent par la mémorisation du bruit : 9,6 % contre 25,7 % sur Tiny-ImageNet, mais 63,5 % contre 67,3 % sur CIFAR-10. Ce sont des images, avec des réseaux qui apprennent leurs données par cœur. it6 n'a vu chaque décision qu'environ 2,7 fois, et sa perte d'entraînement finale (1,550) n'est pas sous sa perte de validation (1,530). Les deux ne se comparent pas exactement (poids bruts contre poids moyennés), mais rien n'indique qu'il ait appris par cœur. Le risque est donc plausible, pas établi.
+
+**3. Trois pièges, lus dans le code (pas rejoués).** `pretrain.py` n'a aucune option pour partir d'un checkpoint. On sera tenté de copier `resume.pt` d'it6 et de relancer avec les nouvelles données. Alors :
+1. **it6 peut ressortir sous le nom d'it7.** La reprise recharge aussi `best` : meilleure perte 1,5126, époque 23, avec ses poids. Si la perte sur la nouvelle validation reste au-dessus de 1,5126, ce qui est probable avec des parties plus surprenantes (porte it7 : 1,62 contre 1,46 sur ses références), aucune époque ne bat ce record. À la fin, le script remet les poids de l'époque 23 et écrit `ckpt_latest.pt`. Les poids sont ceux d'it6, mais l'historique enregistré change, donc le SHA-256 du fichier change aussi. Un contrôle par empreinte de fichier ne verrait rien, et l'éval comparerait it6 à it6.
+2. **La validation serait déjà apprise.** Elle est tirée en mélangeant la liste des épisodes. Avec 200 à 300 épisodes de plus, tout le tirage change. Avec la formule du code, sur environ 5 830 épisodes : **78 à 94 % de la nouvelle validation** a servi à entraîner it6, selon que les nouveaux numéros se rangent à la fin ou au début. Là, la perte peut au contraire baisser pour une mauvaise raison.
+3. **Rappel de STR-223 :** le taux d'apprentissage demandé serait ignoré.
+
+Les pièges 1 et 2 poussent dans des sens opposés. On ne peut donc pas deviner lequel a gagné en regardant seulement la courbe. it5 et it6 ne sont pas touchés : tous deux partaient de zéro, données fixes.
+
+**4. BoutureDAgger (méthode inventée, hypothèse).** On coupe une bouture d'it6 et on la fait pousser dans la terre neuve, au lieu de replanter une graine. Poids moyennés d'it6, optimiseur neuf, compteur d'époques et record remis à zéro. Chaque lot : moitié it7, moitié ancien agrégat, pour ne pas oublier. Différence avec RelaisDAgger (STR-178) : là-bas on fait tourner les données d'un entraînement long, ici on évite l'entraînement long.
+
+**À coder d'abord,** petit et sans toucher au comportement par défaut : une option `--init <checkpoint>` qui refuse `--resume` au premier lancement, et une liste d'épisodes de validation fournie dans un fichier. Deux tests : avec 0 pas, les poids sortis sont exactement ceux d'it6 ; après 10 pas, l'empreinte **des poids** (pas du fichier) est différente.
+
+**5. Premier test, sans partie, ≈ 2,6 h de cloud, après R2.** Deux examens figés : les 291 épisodes de validation d'it6, et 4 tâches it7 entières mises de côté, jamais apprises (pas s1201 à s1208, déjà lues pour la porte).
+- **Continuer** si la perte sur l'examen it7 baisse d'au moins 5 % et si celle de l'ancien examen ne monte pas de plus de 0,015 (à peu près deux époques de progrès d'it6 en fin de course).
+- **Abandon** si l'examen it7 baisse de moins de 2 %. La bouture n'apprend pas ce que la porte dit manquer. Avant de payer 20 h depuis zéro, il faudrait alors une raison de croire que repartir de zéro y changerait quelque chose.
+- **Entre les deux, ou si l'ancien examen se dégrade :** une seule relance avec un quart d'it7 au lieu de la moitié, puis décision.
+
+Si ça passe : criblage de 270 paires contre it6 sur graines neuves, survie d'abord, avec son propre plan. Seuils proposés, à figer avant de lancer.
+
+**Ce qui plaide contre :**
+- Une perte plus basse ne prouve pas un meilleur jeu : d'it5 à it6, huit fois plus de données n'ont pas donné de progrès visible (S2).
+- La porte it7 est passée de justesse (1,111 pour 1,10), et tombe à 1,054 sans une seule partie. Il y a peut-être peu à apprendre, quel que soit le départ.
+- Si R2 est CONFIRMEE et que le professeur change de réserve, les anciennes étiquettes doivent être retouchées aussi (STR-314). Sinon la moitié ancienne du lot enseignerait l'ancien maître.
+- Sans bras « depuis zéro », ce test dit si la bouture apprend, pas si elle vaut un entraînement complet.
+- Le nombre d'épisodes vient de 291 / 5 % ; celui des tâches it7 est extrapolé des 94 épisodes des 8 premières. Environ 80 % est donc un ordre de grandeur.
+
+**Priorité : moyenne**, à lire avant d'écrire la recette it7. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
