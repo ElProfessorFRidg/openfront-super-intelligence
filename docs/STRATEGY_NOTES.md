@@ -9490,3 +9490,46 @@ Et un élève aussi solide que v5, au point près, passe la règle contre v5 61 
 **Parenté :** O'Regan, Ghement, Eyawo, Guyatt et Mills (Trials, 2009, https://link.springer.com/content/pdf/10.1186/1745-6215-10-86.pdf, lu par résumé automatique) : avec un comparateur commun à tous les essais, la comparaison indirecte ajustée donne des résultats proches d'une méthode plus lourde. Des essais cliniques, pas un jeu.
 
 **Priorité : haute pour les points 1 et 3**, parce qu'ils ne valent que s'ils sont écrits avant le verdict, attendu le 30/12. Rien à arrêter. Aucun gain promis.
+
+## 2026-12-29 — STR-327 — Ne pas construire un aiguilleur « v5 ou F selon la partie » : au moins un des deux gagne 136 parties de R1 sur 270, mais deux joueurs sans aucun lien en feraient 139 ; la case de départ ne dit pas non plus lequel choisir ; méthode inventée « PortierDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `reports/r1/bruts/` (bras V et F, 270 paires, champs `win`, `survit`, `spawn`, `spec._id`), `docs/PREREGISTRATION_R2.md` ; carte des cases de STR-270 § 4, refaite à l'identique avec `benchmarks/{d2,d2bis}_*_n1080.json` et `benchmarks/e1e3_*_{NA1,NA2}.json` (6 420 parties). **Apparentées :** STR-196 (AiguillageDAgger, it5 ou v5), STR-256 (deux copies de v5 n'ont pas la même issue), STR-270 (la case change le gain de l'hybride), STR-303 (réserve branchée sur la taille). **Ce qui est nouveau :** la question posée pour V et F, et le piège du « meilleur des deux » chiffré sur R1. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le chiffre tentant.** v5 gagne 83 fois, F 81 fois, et au moins un des deux 136 fois. On pourrait croire qu'un bon choix avant chaque partie vaut jusqu'à 53 victoires de plus. Ce serait faux.
+
+| R1, 270 paires | les deux | attendu sans aucun lien | au moins un des deux | attendu sans aucun lien | corrélation V / F, IC95 |
+|---|---|---|---|---|---|
+| victoires | 28 | 24,9 | 136 | 139,1 | 0,05 [−0,06 ; 0,18] |
+| survies | 217 | 216,3 | 267 | 267,7 | 0,03 [−0,09 ; 0,17] |
+
+En mélangeant les parties de F au hasard entre les graines, « au moins un des deux » donne 132 à 146 victoires (95 % des tirages). Le vrai chiffre, 136, est dedans. Même graine et même case, mais presque aucun lien visible entre les deux issues. Le « meilleur des deux » compte donc surtout deux tirages de chance, pas une complémentarité.
+
+**2. PortierDAgger (méthode inventée, hypothèse).** Un portier choisit le maître avant la partie, d'après la case de départ, puis l'élève n'apprend que du maître choisi. Différence avec AiguillageDAgger : là-bas on change de joueur en cours de partie, ici on choisit un maître une fois, sur une information connue avant le premier ordre, donc identique dans les deux bras.
+
+**Premier test, sans partie.** Carte et seuils gelés par STR-270, ses quatre points de contrôle retombent juste (11 444, 5 931, −14 571, −1 139). R1 n'a pas servi à la faire.
+
+| case | paires | victoires V / F | survies V / F |
+|---|---|---|---|
+| pauvre | 86 | 27 / 20 | 75 / 79 |
+| moyenne | 97 | 27 / 31 | 79 / 93 |
+| riche | 87 | 29 / 30 | 75 / 83 |
+
+- Gain de F, riche moins pauvre : victoires +9,3 points [−10,8 ; 30,1], survie +4,5 [−9,4 ; 18,4] (bootstrap sur les 15 flux de v5).
+- Règle « le meilleur maître par case et par nombre de bots », apprise sur 14 flux et jugée sur le 15e : **81 victoires**, contre 83 pour v5 et 81 pour F. En survie : 255, exactement F.
+
+**Abandonnée.** Le portier ne fait pas mieux que prendre toujours le même maître.
+
+**3. Ce que ça change.**
+1. **Après R2, choisir un seul maître pour it7**, pas un mélange par case. Si F est confirmée, elle sert partout.
+2. **Ne jamais citer « au moins un des deux gagne » comme une marge de progrès** sans la ligne « sans aucun lien » à côté. La même erreur est possible avec it6 et v5.
+3. **Dans R2, gratuit et descriptif :** refaire les deux tableaux. **Prévision écrite maintenant :** corrélation des victoires entre −0,05 et 0,15, et F au moins aussi souvent vivante que v5 dans chacune des trois zones. **Réouverture** seulement si l'écart riche moins pauvre, en victoires, a un IC95 par flux qui exclut 0.
+
+**Ce qui plaide contre :**
+- 270 paires excluent mal un effet moyen : l'intervalle va jusqu'à 30 points. Avec R2, il ferait environ ±10 points (règle de la racine carrée, pas une simulation).
+- Seules la case et la densité ont été essayées. Les voisins de départ ne sont pas dans les bruts.
+- Le test ne dit rien d'un changement de réserve en cours de partie (STR-303, STR-324).
+- NorthAmerica Medium seulement.
+
+**Parenté :** Cameron, Hoos et Leyton-Brown, « Bias in Algorithm Portfolio Performance Evaluation » (IJCAI 2016, https://www.ijcai.org/Abstract/16/107, résumé lu par outil automatique) : prendre le meilleur résultat de chaque solveur sur une seule exécution surestime le portefeuille dès qu'un solveur est aléatoire. Des solveurs, pas un jeu.
+
+**Priorité : basse.** Ça ferme une piste avant qu'elle coûte des parties. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
