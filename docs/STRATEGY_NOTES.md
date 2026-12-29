@@ -9444,3 +9444,49 @@ C'est mécanique : les deux lignes à 30 % se touchent, et le stock reste collé
 **Parenté :** Álvarez-Caballero, Merelo, García Sánchez et Fernández-Ares, « Early Prediction of the Winner in StarCraft Matches » (IJCCI 2017, https://www.scitepress.org/Papers/2017/65873/65873.pdf, lu par résumé automatique du PDF) : à 10 minutes, soit environ 20 % d'une partie, le vainqueur est prédit avec 90 % de précision. Un duel à deux joueurs avec 28 mesures. Ici, avec des dizaines de rivaux et les terres seules, le départ pèse bien moins.
 
 **Priorité : basse**, sauf le contrôle du bras F, à faire en ouvrant R2. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-29 — STR-326 — À trancher AVANT d'ouvrir R2 : si F devient la référence, la barre de survie du réseau monte d'un coup ; it6 est déjà estimé 16,5 points derrière F en survie, et le professeur prévu pour it7 12,5 points derrière ; écrire maintenant contre qui on dira « battu », et avec quelle marge
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : `docs/PREREGISTRATION_R2.md` § 5, `docs/PREREGISTRATION_S4.md` (règle `bat_v5`), `reports/r1/bruts/` (V, F, 270 parties chacun), `reports/s4/bruts/` (V, R, E, 540 chacun), `reports/it7/professeur_contre_v5.json` (cité par le journal), `ofsi/rl2/power.py` (`newcombe_paired`). **Apparentées :** STR-258 et STR-259 (`sam_pression` contre v5), STR-311 (le carré qui mesurerait tout ça en vrai), STR-323 (prix d'une défaite en vie). **Ce qui est nouveau :** la distance entre F et le réseau, la distance entre F et le professeur d'it7, et ce que ça change aux chances de passer la règle. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le trou.** Le plan R2 dit : si CONFIRMEE, « F devient la référence scriptée à battre, en plus de v5 ». Il ne dit pas si it7 devra battre les deux, ni avec quelle marge contre F. Après l'ouverture, on choisira la règle en connaissant les chiffres.
+
+**2. Les distances, par v5.** v5 a joué contre F dans R1 et contre it6 dans S4. On soustrait les deux écarts. Graines différentes, donc calcul indirect. Intervalles normaux.
+
+| contre F | victoires | survie |
+|---|---|---|
+| it6 qui tire sa case (S4, E) | +9,8 [0,5 ; 19,1] | **−16,5 [−23,5 ; −9,5]** |
+| it6 argmax (S4, R) | +6,1 [−3,2 ; 15,4] | −22,0 [−29,1 ; −15,0] |
+| `sam_pression` (chaîne E4 + E5) | +11,6 [2,5 ; 20,8] | **−12,5 [−18,0 ; −7,0]** |
+
+Le retard de survie d'it6 (case tirée) sur F est de 11,9 points à 20 bots et 21,1 à 100 bots.
+
+**Le point important est la dernière ligne.** Le professeur qu'it7 doit copier échouerait sans doute lui-même contre F avec une marge de 5 points. Un élève qui le copierait parfaitement échouerait aussi. Ce n'était pas aussi net contre v5 (−2,9).
+
+**3. Combien de morts it6 doit éviter.** Dans S4 il en a 121 sur 540. Je simule la partie survie de la règle de S4 : borne basse de l'IC95 au-dessus de −5 points. Bras supposés indépendants, 3 000 tirages. Survie de v5 fixée à 84,4 % (S4).
+
+| référence | morts à éviter pour passer 8 fois sur 10, 540 paires | 1 080 paires |
+|---|---|---|
+| v5 | 36 % | 28 % |
+| F, si son vrai gain est +5 | 54 % | 48 % |
+| F, si son vrai gain est +9,6 (R1) | 72 % | 66 % |
+
+Et un élève aussi solide que v5, au point près, passe la règle contre v5 61 fois sur 100 à 540 paires, 89 fois sur 100 à 1 080. Donc 540 paires sont trop peu pour cette règle.
+
+**4. Proposé, à écrire avant la lecture de R2.**
+1. **v5 reste la référence du critère « battu »** de toutes les évals déjà prévues. Changer de référence en route rendrait it4, it5, it6 et it7 impossibles à comparer.
+2. **F entre comme troisième bras** dans la prochaine éval du réseau, mêmes graines, en descriptif. Coût : +50 % de parties. C'est la seule façon de remplacer le tableau du § 2 par une vraie mesure.
+3. **« Battre F » devient un second palier**, annoncé à part. On fige sa marge en même temps que le prix d'une défaite en vie (STR-323). À ce prix-là, it6 et F sont deux échanges opposés.
+4. **Pour it7 :** ne pas lancer l'entraînement (≈ 20 h) avec `sam_pression` à 0,15 si R2 est CONFIRMEE, tant que le bras PF de STR-311 n'a pas joué. **Abandon de cet ordre de priorité** si F contre v5 finit sous +4 points de survie dans R2 : le professeur actuel redevient alors à portée.
+5. **Prévision écrite maintenant :** R2 donnera un gain de survie de F entre 4 et 9 points (celle de STR-310). Le retard d'it6 sur F, recalculé avec R2, tombera donc entre 11 et 16 points.
+
+**Ce qui plaide contre :**
+- Calcul indirect. Il suppose que l'écart avec v5 est le même sur les deux blocs de graines. Pour `sam_pression`, la chaîne a trois maillons.
+- Le gain de F vient du criblage qui l'a choisi, donc il est sans doute gonflé. D'où la ligne « +5 ».
+- Les intervalles ignorent les 15 tirages de v5 (STR-313). Ils sont peut-être un peu trop étroits.
+- F gagne moins souvent qu'it6 dans ce calcul. Si seule la victoire compte, la barre ne monte pas du tout.
+- NorthAmerica Medium seulement.
+
+**Parenté :** O'Regan, Ghement, Eyawo, Guyatt et Mills (Trials, 2009, https://link.springer.com/content/pdf/10.1186/1745-6215-10-86.pdf, lu par résumé automatique) : avec un comparateur commun à tous les essais, la comparaison indirecte ajustée donne des résultats proches d'une méthode plus lourde. Des essais cliniques, pas un jeu.
+
+**Priorité : haute pour les points 1 et 3**, parce qu'ils ne valent que s'ils sont écrits avant le verdict, attendu le 30/12. Rien à arrêter. Aucun gain promis.
