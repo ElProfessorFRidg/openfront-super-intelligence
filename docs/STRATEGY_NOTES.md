@@ -10130,3 +10130,45 @@ R et F sont les dictionnaires par graine de `p1i_R_<bots>.json` et `r1i_F_<bots>
 **Parenté :** He et al., « Learning from the Test: Self-Referential Differential Testing for Deep RL Agents » (https://arxiv.org/abs/2608.22284, lu par un outil de résumé). Ils comparent deux agents depuis le même état pour trouver des défauts. Ici on compare deux agents qui doivent être identiques, donc la réponse est exacte. Leurs cinq environnements sont petits (CartPole, Hopper), pas un jeu de conquête.
 
 **Priorité : moyenne**, coût nul, à faire une fois avant la première partie de P1. NorthAmerica Medium, des scripts. Aucun gain promis.
+
+## 2026-12-30 — STR-341 — P1 attend un jeton, mais un de ses trois bras n'en a pas besoin : v5 joue exactement le même code dans la version déjà signée de R2 ; ses 60 tâches (≈ 16 h sur ≈ 51 h) pourraient partir tout de suite, avec un amendement daté et une condition stricte sur le conteneur
+
+**Références :** main-vl3jm6 `7c6ba51226fc40f7eee0bea05aafd6bd644325ac` : `docs/PREREGISTRATION_P1.md` §3, `ops/p1/p1_coord.py` (`task`, `ident`), `ofsi/rl2/p1_verdict.py` (`check_prov`), `reports/r2/provenance.json`, `reports/r2/bruts/`, `ops/keepbusy/keepbusy.py`, `docs/JOURNAL.md` (30/12, 15:00) ; release/v34-reserve `0eca405c7ed73622bf521e12207f854633939d00` et `bdb0513eedae1d1f864bba62e07e132c1ce48d46`. **Apparentées :** STR-338, STR-339, STR-340 (à régler avant P1), STR-254 (parties de v5 réutilisables), STR-298 (`keepbusy` va jusqu'à la graine 1500), STR-314 (réétiqueter). **Ce qui est nouveau :** séparer ce que le jeton bloque vraiment de ce qu'il ne bloque pas. Aucune partie jouée, aucune issue de P1 ou de C1 lue.
+
+**1. Ce qui est bloqué.** Le journal dit que Coolify refuse le jeton (401), donc `bdb0513e` n'est ni signée ni publiée. À 18:58 UTC, soit 4 h après le gel, P1 n'apparaît pas dans les compteurs publics du coordinateur. Seule la collecte it7 y tourne.
+
+**2. Ce qui ne l'est pas.** Entre `0eca405c` (signée, utilisée par R2) et `bdb0513e`, `git diff` donne un seul fichier, `ofsi/rl2/eval_big.py`, et 4 lignes ajoutées : la branche `profres:`. Le bras V s'appelle `teacher5`. Il ne passe pas par cette branche.
+
+| bras | agent | jouable avec `0eca405c` ? |
+|---|---|---|
+| V | `teacher5` | **oui**, même code |
+| P | `profres:1.3:0.15` | non, agent absent |
+| R | `profres:1.3:0.30` | non, agent absent |
+
+Les 84 tâches v5 de R2 ont toutes tourné avec `0eca405c`, sur la même machine que F. Durée moyenne : 16,3 min par tâche de 15 parties. Pour les 60 tâches V de P1 : **≈ 16 h** (estimation).
+
+**3. Pourquoi ça ne marche pas tel quel.** `check_prov` exige `bdb0513eedae` pour les 180 tâches. Un V joué avec `0eca405c` donnerait REFUS. Il faut donc un amendement daté, avant la première partie, qui change le plan et son empreinte :
+1. V : version `0eca405c7ed7`. P et R : `bdb0513eedae`. Chaque bras garde une seule version, écrite d'avance.
+2. La règle « même machine pour les trois bras d'un paquet » ne bouge pas.
+3. Une fois `bdb0513e` signée, l'identité prévue est jouée en entier, V compris. Si V y diffère de la référence S2, les parties V déjà jouées sont jetées.
+4. Aucune issue lue avant les 2 700 parties, comme aujourd'hui. Un bras V fini seul ne se regarde pas.
+
+Autant l'écrire en même temps que les amendements proposés par STR-338 et STR-339.
+
+**4. Le vrai risque : le conteneur.** Si le conteneur cloud est remplacé avant P et R, la machine change d'identité (c'est arrivé le 26/12) et les paquets V déjà joués sont refusés. Perte maximale : ≈ 16 h de calcul. Un simple redémarrage a gardé la même identité le 27/12.
+
+**5. Le prix.** Pendant ces 16 h, la collecte it7 s'arrête. Au rythme mesuré (40 000 décisions entre 17:03 et 18:58, ≈ 21 000 par heure), ça fait ≈ 340 000 décisions en moins. Or ce sont justement des étiquettes que P1 peut rendre périmées. `keepbusy` ne s'arrête qu'à la graine 1500, donc vers 3 000 000 de décisions : rien ne presse de ce côté.
+
+**6. Quand le faire.**
+- Jeton réparé dans l'heure : **ne rien changer**, lancer P1 comme prévu. L'amendement coûterait plus que le gain.
+- Jeton absent pour la nuit : lancer V.
+- **Abandon** si `bdb0513e` doit encore changer (un correctif dans `ofsi/` ou `adapter/`) : V n'aurait plus le même code que P et R.
+
+**Ce qui plaide contre :**
+- Un amendement de plus sur un plan gelé le jour même. Il ne touche ni les graines, ni les critères, mais il complique la lecture.
+- « Même code » vient de la lecture du diff, pas d'une partie rejouée. Le contrôle du point 3 sert à ça.
+- Si P1 n'est jamais lancé, ces 900 parties de v5 ne servent que de témoin possible pour une autre expérience, à geler d'avance.
+
+**Parenté :** Bofill Roig et al., « Treatment-control comparisons in platform trials including non-concurrent controls » (https://arxiv.org/abs/2407.13546, lu par un outil de résumé). Un groupe témoin mesuré plus tôt que les autres peut fausser la comparaison si les conditions changent avec le temps. Leur conseil : l'écrire d'avance et dire ses hypothèses. Ici le moteur rejoue la même partie à graine égale, donc le temps ne compte que par la machine et la version, et les deux se vérifient. Des essais cliniques, pas un jeu.
+
+**Priorité : moyenne**, haute si le jeton reste bloqué plusieurs heures. Un gain de temps, pas un gain de niveau. NorthAmerica Medium, des scripts.
