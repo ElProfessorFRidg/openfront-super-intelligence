@@ -2535,3 +2535,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - 2 520 parties, 168 tâches, aucune reprise, 47,3 h. Survie F − v5 : **+5,40 pts** [3,06 ; 7,75]. Victoires : −1,19 pt [−4,69 ; 2,31]. `reports/r2/`.
 - Formulation retenue : sur NorthAmerica Medium, F est plus souvent en vie à la fin de la partie que v5 ; une perte de plus de 5 pts de victoires est écartée, de peu ; une perte plus petite ne l'est pas.
 - Contradicteur neuf : chiffres identiques, rien de bloquant (`docs/CHALLENGES.md`). C'est un bot à règles amélioré, **pas un progrès du réseau** ; « battre v5 avec un réseau » reste non démontré.
+## 30/12, 15:00 UTC : P1 gelé, lancement bloqué par le jeton Coolify
+- **P1** : professeur d'it7 à réserve 0,30 contre professeur actuel et contre v5, 900 graines neuves (bloc 202 M), plan 5f592e51…, `docs/PREREGISTRATION_P1.md`.
+- Contrôle local (4 graines techniques) : `profres:1.3:0.15` donne exactement les parties de l'ancien chemin de code du professeur, registre des ordres compris ; `profres:1.3:0.30` change les 4.
+- Commit bdb0513e poussé sur `release/v34-reserve`, **pas encore signé ni publié** : Coolify répond 401 (jeton refusé), donc la clé de signature n'est pas lisible. Aucun contournement. En attendant, le cloud continue la collecte it7.

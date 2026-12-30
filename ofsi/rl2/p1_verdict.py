@@ -6,7 +6,7 @@ from ofsi.rl2 import s1_verdict as S
 
 Refus, BASE = S.Refus, S.PLAN
 PLAN = {**{k: BASE[k] for k in ("map", "bots", "difficulty", "horizon", "profil")},
-        "schema": "ofsi-prereg-p1-1", "document": "docs/PREREGISTRATION_P1.md", "seed0": 202000000, "games": 450, "n": 900, "version": "@VERSION@", "paquet": 15,
+        "schema": "ofsi-prereg-p1-1", "document": "docs/PREREGISTRATION_P1.md", "seed0": 202000000, "games": 450, "n": 900, "version": "bdb0513eedae", "paquet": 15,
         "agents": {"V": "teacher5", "P": "profres:1.3:0.15", "R": "profres:1.3:0.30"},
         "bat_v5": {"victoires_ic95_bas_sup_pts": 0.0, "survie_ic95_bas_sup_pts": -3.0}, "R_contre_P": {"survie_ic95_bas_sup_pts": 0.0, "victoires_ecart_min_pts": -5.0},
         "regle": "RESERVE_RETENUE si R bat_v5 ET R survit plus que P ET ecart de victoires R - P >= -5 ; PROFESSEUR_ACTUEL sinon. Conditions toutes obligatoires : aucune correction de multiplicite."}
