@@ -10243,3 +10243,57 @@ v5 a plus de villes et de troupes dans les 20 rejeux. Les nations Medium n'ont d
 **Parenté :** Nair et al., « Overcoming Exploration in Reinforcement Learning with Demonstrations » (2018, https://arxiv.org/abs/1709.10089) : ne copier la démonstration que là où elle est jugée meilleure que l'élève. Cité de mémoire, pas relu. Des bras de robot, pas un jeu de conquête. Eux utilisent un critique appris, ici le moteur rejoue.
 
 **Priorité : haute pour le test 1** après P1 : c'est la question la moins chère qui décide de tout le reste. Aucun gain promis.
+
+## 2026-12-30 — STR-344 — Bilan de C1 face aux prévisions écrites avant : quatre tiennent, une tombe ; le surplus de morts d'OPEN se joue surtout après un gros choc (51 des 75 morts en plus), donc ConvalescenceDAgger continue et TerroirDAgger est abandonnée ; et le prochain test peut ne rejouer que 504 parties au lieu de 1 080
+
+**Références :** main-vl3jm6 `3b9022f5` : `reports/c1/verdict.json`, `reports/c1/bruts/` (144 fichiers, SHA256SUMS vérifié, `c1_verdict.py` relancé : sortie identique octet pour octet), `reports/c1/provenance.json`, `ofsi/rl2/hybrid_agent.py`. Champs `end`, `win`, `survit`, `steps`, `part_territoire`, `tuiles_hist`, `spawn`, `spec._id`. **Apparentées :** STR-195, 203, 204, 209, 217, 270, 281 (les prévisions), STR-210 (banc en éventail). **Ce qui est nouveau :** la lecture de C1 promise par ces notes, et le test à 504 parties. Le verdict gelé ne change pas. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Les issues.** 1 080 paires, 0 partie coupée (la plus longue : 1 637 décisions sur 2 500).
+
+| bras | victoire | autre vainqueur, vivant | mort |
+|---|---|---|---|
+| OPEN | 403 | 458 | 219 |
+| v5 | 293 | 643 | 144 |
+
+**2. Prévisions contre résultats.** IC95 groupés par graine de v5 (15 groupes) sauf mention.
+
+| note | prévu avant C1 | observé | bilan |
+|---|---|---|---|
+| STR-195 | p groupé < 0,05 = gain solide | victoires +10,2 [6,4 ; 13,9], p = 0,00004 ; survie −6,9 [−9,5 ; −4,3] | solide, sur ces 15 tirages de v5 |
+| STR-217 | au moins +10 pts de victoires avant la décision 1 200, moins que v5 après | avant : 341 contre 100, +22,3 [18,1 ; 26,6] ; après : 62 contre 193, −12,1 [−15,3 ; −8,9] | tient |
+| STR-209 | gros seconds : 27 à 35 % pour v5, 6 à 14 % pour OPEN | 334 (30,9 %) et 122 (11,3 %) | tient |
+| STR-204 | morts après choc : ≈ +13 en brut, ≈ +7 à taille égale | +12,3 (116 sur 504 contre 65 sur 605) ; +7,4 [1,7 ; 12,8] | tient, critère « on continue » rempli |
+| STR-270 | gain plus faible d'au moins 8 pts sur les cases riches | −5,7 [−11,1 ; 0,5] | **tombe** |
+
+- STR-203 : +7,0 pts à 20 bots, +13,3 à 100. Écart 6,3, p = 0,09, sous les 7,9 annoncés. Donc ne pas écrire « OPEN sert surtout à 100 bots ».
+- STR-209, le prix : OPEN passe devant v5 si une défaite en vie vaut moins de 0,59 victoire [0,47 ; 0,72]. À 0,5, l'avance n'est pas démontrée (+1,6 [−1,0 ; 4,2]). C'est toujours à Aubin de choisir ce prix.
+
+**3. Ce qui est abandonné.** TerroirDAgger (STR-270) échoue sur ses deux critères : l'intervalle contient 0, et la règle du lieu coûte 2,4 pts de victoires (limite : 1) pour 2,1 de survie rendus. La carte est la bonne : les quatre points de contrôle retombent sur 11 444, 5 931, −14 571 et −1 139. Pas de nouveau seuil, comme écrit.
+
+**4. Ce qui continue.** Choc = au moins 100 000 cases, puis 30 % perdues entre deux relevés (25 décisions).
+
+| | parties avec choc | victoires | morts | parties sans choc | victoires | morts |
+|---|---|---|---|---|---|---|
+| OPEN | 504 | 60 | 116 | 576 | 343 | 103 |
+| v5 | 605 | 134 | 65 | 475 | 159 | 79 |
+
+À taille égale après le choc, OPEN gagne aussi moins : −4,8 pts [−8,8 ; −0,6] (bootstrap par partie, pas groupé par graine). Les deux groupes ne sont pas tirés au hasard : troupes, villes et voisins manquent. C'est un lien, pas une cause.
+
+**Plafond, chiffré avant de coder.** Si OPEN avait après le choc les issues de v5 à taille égale, il perdrait ≈ 37 morts et gagnerait ≈ 24 victoires. La survie passerait de −6,9 à ≈ −3,5 pts. **Seule, l'idée ne suffirait donc sans doute pas à battre v5** avec la règle de C1. Elle rendrait à peu près la moitié du trou.
+
+**5. Le test moins cher.** Bras C : OPEN, mais v5 reprend la main pendant 400 décisions après un choc (86 des 116 morts après choc tombent dans ce délai). Sans choc, C joue exactement comme OPEN. Les 576 parties sans choc sont donc déjà connues.
+1. Rejouer seulement les 504 graines à choc : 431 sur le MSI, 73 sur le cloud, chacune sur sa machine d'origine. Coût estimé : ≈ 12,6 h d'un emplacement (90 s par partie dans C1), donc ≈ 3 h avec 4 emplacements.
+2. **Contrôle gratuit :** jusqu'au choc, `tuiles_hist` doit être identique à C1. Rejouer aussi 20 parties sans choc : elles doivent sortir identiques. Sinon, on jette.
+3. Le code : v5 doit observer toute la partie, avec ses mémoires d'ordres restaurées, comme dans `Guard5Agent`. `Open5Agent` ne l'appelle plus après la décision 300, donc une simple bascule ne marcherait pas.
+4. **Continuer** si C évite au moins 20 morts nettes sur 504 sans perdre de victoires au total. **Abandon** sinon. Simulation, cas le plus défavorable (issues sans lien entre les deux jeux), sur les morts seulement : passe 7 fois sur 100 sans effet réel, 44 avec la moitié du plafond, 90 avec le plafond.
+5. C'est un tri sur des graines déjà vues. Un succès demanderait un bloc neuf.
+
+**Quand :** après P1. Il faut du code dans `ofsi/` et une version signée, **à fusionner après le verdict P1**. Si P1 retient la réserve 0,30, comparer d'abord aux morts après choc de R contre P, gratuites dans les bruts de P1.
+
+**Pas fait :** le test d'AiguillageDAgger (STR-196). La note ne donne pas la pénalité de la régression, donc je ne peux pas figer la même règle, et choisir maintenant serait tricher. Son critère reste ouvert.
+
+**Ce qui plaide contre :** S1, S2 et C1 utilisent les 15 mêmes tirages de v5, donc « ça se répète » est moins fort qu'il n'y paraît. OPEN finit avec it5, pas it6. Et v5 joue 30,7 % des décisions d'OPEN : un gain de C ne serait pas un progrès du réseau.
+
+**Parenté :** Sharma, « When Does Pairing Seeds Reduce Variance? » (https://arxiv.org/abs/2512.24145, lu par un outil de résumé) : partager les graines n'aide que si les résultats restent liés. Ici, avant le choc, le lien est total. Une simulation d'économie, pas un jeu. Zheng et al., « Rewind-IL » (https://arxiv.org/abs/2604.16683, résumé lu seulement) : détecter la panne, puis revenir à un état sûr. Des robots ; ici on ne peut pas revenir en arrière, on change de pilote.
+
+**Priorité : moyenne**, après P1. NorthAmerica Medium. Aucun gain promis.
