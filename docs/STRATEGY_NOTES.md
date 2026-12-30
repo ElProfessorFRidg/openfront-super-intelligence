@@ -10172,3 +10172,74 @@ Autant l'écrire en même temps que les amendements proposés par STR-338 et STR
 **Parenté :** Bofill Roig et al., « Treatment-control comparisons in platform trials including non-concurrent controls » (https://arxiv.org/abs/2407.13546, lu par un outil de résumé). Un groupe témoin mesuré plus tôt que les autres peut fausser la comparaison si les conditions changent avec le temps. Leur conseil : l'écrire d'avance et dire ses hypothèses. Ici le moteur rejoue la même partie à graine égale, donc le temps ne compte que par la machine et la version, et les deux se vérifient. Des essais cliniques, pas un jeu.
 
 **Priorité : moyenne**, haute si le jeton reste bloqué plusieurs heures. Un gain de temps, pas un gain de niveau. NorthAmerica Medium, des scripts.
+
+## 2026-12-30 — STR-342 — Audit des entrées demandé par Aubin : la case « relation » du réseau dit ce que NOUS pensons de chaque nation, pas ce qu'elle pense de nous ; un humain voit la bonne à l'écran ; `embargoesMe` rattrape presque tout, donc défaut réel mais limité, à régler avant de figer les entrées d'it7
+
+**Références :** main-vl3jm6 `d82d633` : `adapter/state2.mts` (`relation: me.relation(p)`, `theirRelation: p.relation(me)`), `ofsi/rl2/space.py` (`player_feat`), `ofsi/rl2/collect_v2.py` (`pack`), `docs/JOURNAL.md` 25/11 (« `theirRelation`, DIAGNOSTIC uniquement, non fourni à l'agent : information interne des nations ») ; données publiées `data/demos_v3`, `data/demos_v4`, `reports/diag_revenus/runs/rev_v5_*.json`. **Apparentées :** STR-319 et STR-320 (relation des nations comptée en diagnostic), STR-208 (attaque anonyme), STR-230 (48 unités). **Ce qui est nouveau :** le sens de la case lue par le réseau, et la raison de l'exclusion, qui ne tient pas. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Le défaut.** Dans le jeu, chaque joueur garde sa propre opinion des autres. Le réseau reçoit notre opinion de la nation. C'est l'autre sens qui dit qui risque de nous attaquer. L'exclusion de `theirRelation` repose sur « information interne ». Or deux guides publics disent que le panneau d'un joueur montre l'attitude d'une nation envers nous : https://openfront.fyi/guides/reading-the-board/ (« its attitude toward you (Hostile to Friendly) ») et https://openfront.wiki/Nations/ (quatre niveaux visibles). Lus par un outil de résumé. À confirmer dans l'interface de la version `db8bf7c4` avant de coder.
+
+**2. Ce que ça pèse.** Échantillon : 7 fichiers de `demos_v3` et 7 de `demos_v4`, 30 087 décisions, professeur v2, petites cartes.
+
+| nations qui ont un embargo contre nous | nombre |
+|---|---|
+| total | 30 641 |
+| notre case « relation » dit « Neutral » | 21 131 (69 %) |
+
+Dans l'autre sens, sur 17 113 cases « Hostile », 10 219 (60 %) concernent des nations sans embargo contre nous.
+
+**3. Pourquoi ce n'est pas une catastrophe.** Dans 21 rejeux de v5 (Medium, 7 780 décisions), le nombre de nations hostiles ou méfiantes envers nous égale le nombre d'embargos contre nous dans 7 625 décisions. Le réseau reçoit `embargoesMe`, donc il a presque l'information. Il lui manque :
+- la différence entre « Hostile » (10 140) et « Distrustful » (4 356) ;
+- le niveau « Friendly », rare (499 sur 345 726) ;
+- une case « relation » qui ne contredise pas la case embargo.
+
+Ce sont des totaux par décision, pas un appariement nation par nation. Et selon le wiki, l'embargo se lève autrement en Hard et Impossible : l'équivalence n'y est pas vérifiée.
+
+**4. Attention, ça ne se corrige pas après coup.** `pack` ne garde que les entrées déjà calculées. `theirRelation` n'est donc dans aucun fichier de collecte, it7 compris. Et changer le sens de la case casserait it3 à it6. Il faut un profil d'entrée neuf, jamais le même nom.
+
+**5. Premier test pas cher, sans entraînement.** 20 parties de collecte en notant `theirRelation` à côté. Question : à taille, troupes, frontière, alliance et embargo connus, est-ce qu'elle prédit mieux « cette nation m'attaque dans les 50 décisions » ? Séparer les parties d'apprentissage et de test. **Abandon** si l'AUC gagne moins de 0,01.
+
+**6. Si le test passe :** l'ajouter au profil d'it7 avant la recette, et l'enregistrer dès maintenant dans la collecte, dans un champ à part, sans toucher aux entrées actuelles. **À fusionner après le verdict P1**, puisque ça touche `adapter/`.
+
+**Priorité : moyenne.** Les verdicts publiés ne sont pas faux : tous les élèves avaient la même entrée. Les professeurs ne lisent pas cette case pour décider (v2 la note seulement dans son suivi passif). Aucun gain promis.
+
+## 2026-12-30 — STR-343 — Idée d'Aubin : laisser l'IA Impossible proposer son coup dans NOTRE situation et le comparer au nôtre ; méthode inventée « ArbitreDAgger » : le moteur tranche, pas Claude ; et un premier test qui peut tuer l'idée en un essai : mettre ce cerveau sur notre siège, sans ses bonus
+
+**Références :** main-vl3jm6 `d82d633` : `adapter/env.mts` (`snapshot`, `restore`), `ofsi/rl2/collect_v2.py`, `ofsi/rl2/space.py` (`TYPES`), `docs/JOURNAL.md` 25/11 (professeur v2 : Hard 2 victoires sur 33, Impossible 0 sur 36), `reports/diag_revenus/runs/rev_v5_*.json`. **Apparentées :** STR-283 (l'inverse : notre professeur à la place des nations), STR-282 (collecter en Hard), STR-173 (les nations Hard annulent les attaques), STR-158 (émulateur de ciblage), STR-160 (rejouer depuis un état). **Ce qui est nouveau :** prendre le cerveau de la nation comme source d'étiquettes, sur l'état de l'agent. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Pourquoi Impossible, et pas Medium.** Dans 20 rejeux de v5 en Medium (10 graines, NorthAmerica et Europe), après le tick 4 000, à taille d'empire proche (0,75 à 1,33 fois la nôtre), moyennes par partie :
+
+| | v5 | nations proches |
+|---|---|---|
+| cases | 90 381 | 88 739 |
+| villes | 13,3 | 4,4 |
+| troupes | 2 670 127 | 1 059 166 |
+| navires marchands | 25,6 | 13,9 |
+
+v5 a plus de villes et de troupes dans les 20 rejeux. Les nations Medium n'ont donc pas grand-chose à nous apprendre en économie. Rien d'équivalent n'est publié pour Hard et Impossible : non disponible. Exploratoire, graines partagées deux par deux.
+
+**2. Le piège.** Une nation Impossible gagne peut-être grâce à ses bonus (troupes, croissance), pas grâce à ses coups. Copier ses coups sans ses bonus pourrait nous rendre moins bons. À vérifier dans la configuration du moteur, avant tout.
+
+**3. Test 1, il peut suffire à jeter l'idée.** Faire jouer le cerveau « Impossible » sur le siège de l'agent, avec les règles d'un joueur normal, dans des parties Medium. Même graines que v5, 60 paires, issues séparées, aucune partie coupée. **Abandon** s'il a au moins 10 victoires de moins que v5. S'il ne se branche pas sur un joueur sans réécrire le moteur : abandon aussi.
+
+**4. ArbitreDAgger (méthode inventée, hypothèse), seulement si le test 1 passe.**
+1. Notre élève joue. À chaque décision, on copie l'état. Dans la copie, on demande son coup au cerveau Impossible. La vraie partie ne bouge pas.
+2. Même coup : rien à apprendre, on passe.
+3. Coup différent : deux branches depuis la même copie, le coup de l'élève et celui d'Impossible. Ensuite le même pilote continue dans les deux, 60 décisions, 4 tirages.
+4. On garde l'étiquette d'Impossible seulement si sa branche est meilleure dans les 4 tirages. Mesure : survie d'abord, puis terres. Sinon l'étiquette reste celle du professeur.
+5. Claude lit un tableau par type de coup (« Impossible contre-attaque, nous on construit, et ça vaut tant »), pas des parties une par une.
+
+**5. Test 2, sans entraînement.** 200 désaccords pris dans 20 parties, au plus 10 par partie. **Abandon** si moins de 10 % passent le tri, ou si, rejoués avec 4 tirages neufs, moins de deux sur trois restent meilleurs.
+
+**6. Ce qui plaide contre :**
+- Le cerveau d'une nation lit peut-être des choses qu'un joueur ne voit pas. Ces coups-là sont à écarter.
+- Il a une mémoire et des minuteries, comme v5 (STR-226, STR-334). Interrogé à froid, il peut se tromper.
+- 60 décisions ne voient pas un investissement lent (villes, ports).
+- Copier un état n'est pas toujours fidèle (bombes en vol). Contrôle d'abord : deux branches avec le même coup doivent être identiques.
+- 8 branches de 60 décisions par désaccord, c'est cher. D'où le tri au point 2.
+
+**Quand :** après P1. Le test 1 demande du code dans l'adaptateur et une version signée, **à fusionner après le verdict P1**. NorthAmerica Medium pour commencer.
+
+**Parenté :** Nair et al., « Overcoming Exploration in Reinforcement Learning with Demonstrations » (2018, https://arxiv.org/abs/1709.10089) : ne copier la démonstration que là où elle est jugée meilleure que l'élève. Cité de mémoire, pas relu. Des bras de robot, pas un jeu de conquête. Eux utilisent un critique appris, ici le moteur rejoue.
+
+**Priorité : haute pour le test 1** après P1 : c'est la question la moins chère qui décide de tout le reste. Aucun gain promis.
