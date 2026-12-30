@@ -3,12 +3,12 @@
 du coordinateur (seules la graine et les sorties changent). Etat = le coordinateur lui-meme : rien a sauver localement (conteneur perdu le 26/12). Aucune issue lue. Journal : keepbusy.log."""
 import json, os, pathlib, subprocess, sys, time, urllib.request
 REL = "/home/user/ofsi-worker/release"; sys.path.insert(0, REL); from distributed.worker.runners import _safe
-D = pathlib.Path("/home/user/ofsi-worker/keepbusy"); D.mkdir(exist_ok=True); C = "https://ofsi.57.128.183.60.sslip.io"; MIN_READY, SEED0, MAX_SEED, EXP, OLD = 3, 1201, 1500, "dagger_it7", "dagger_it6"
+D = pathlib.Path("/home/user/ofsi-worker/keepbusy"); D.mkdir(exist_ok=True); C = "https://ofsi.57.128.183.60.sslip.io"; MIN_READY, SEED0, MAX_SEED, EXP, OLD = 4, 1201, 1500, "dagger_it7", "dagger_it6"
 IT6 = [{"sha": "5fa7af5905bb8d4ca70ff806c1a83cdbdd987e7ad2726781a38a92a4e6323d5e", "path": "runs/_snap/spawn_it6_last.pt"}, {"sha": "839c2aa818f030cb893cc8b0d166db3a7b7009fddcdd410253ebc3d73911e7b7", "path": "runs/_snap/spawn_it6_last.pt.sha256"}]
 T = pathlib.Path("/root/.ofsi_admin_token"); TOK = T.read_text().strip() if T.is_file() else os.environ["OPEN_SI_ADMIN_TOKEN"]
 def log(m): open(D / "keepbusy.log", "a").write(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + m + "\n")
 def api(p): return json.loads(urllib.request.urlopen(urllib.request.Request(C + p, headers={"Authorization": "Bearer " + TOK}), timeout=120).read())
-ready = sum(t["status"] == "ready" for t in api("/api/v1/tasks?status=ready&limit=100000") if t["status"] == "ready")      # la liste sans limite est coupee a 500
+ready = sum(t["status"] == "ready" and t["id"].startswith(EXP + "_s") for t in api("/api/v1/tasks?status=ready&limit=100000"))      # collectes seulement : les evaluations reservees a une machine ne nourrissent pas les autres (30/12) ; la liste sans limite est coupee a 500
 if ready >= MIN_READY: log(f"file ok (en attente {ready})"); sys.exit(0)
 num = lambda t: int(t["id"].rsplit("_s", 1)[1]); lst = lambda e: [t for t in api(f"/api/v1/tasks?experiment={e}&limit=100000") if t["id"].startswith(e + "_s")]; mine = lst(EXP); ok = [t for t in mine if t["status"] == "succeeded"] or [t for t in lst(OLD) if t["status"] == "succeeded"]
 if not ok: log("aucune collecte de reference : rien soumis"); sys.exit(1)
