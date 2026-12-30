@@ -156,5 +156,28 @@ class Topup(Base):
         pilot.tick(self.app); self.assertEqual(self.ids(), [])
 
 
+class Autonomy(Base):
+    def test_it7_recipe_identical_to_production(self):
+        """La campagne it7 rend exactement la tache dagger_it7_s1228 soumise par keepbusy et reussie en production ; aucune liste blanche."""
+        prod = json.loads((FIX.parent / "dagger_it7_s1228.json").read_text()); specs, bad = EC.load_specs(self._dir); self.assertEqual(bad, {})
+        mine = EC.render(specs["dagger_it7"], 1228); self.assertNotIn("placement", mine)
+        self.assertEqual({k: mine.get(k) for k in prod}, prod)
+
+    def _excluded(self, age, cls="env", attempts=1):
+        w = self.worker("A"); self.p.submit({"experiment": {"id": "e"}, "tasks": [{"id": "t1", "kind": "synthetic", "params": {"steps": 1}, "est_cost": 1}]}); pilot.tick(self.app)
+        with self.s.tx() as db: db.execute("UPDATE tasks SET status='ready', excluded=?, error_class=?, attempts=?, updated=? WHERE id='t1'", (json.dumps([w]), cls, attempts, time.time() - age))
+        pilot.tick(self.app); return w, L(self.s.q1("SELECT excluded FROM tasks WHERE id='t1'")["excluded"], [])
+
+    def test_env_exclusion_lifted_after_30_min(self):
+        w, ex = self._excluded(1900); self.assertEqual(ex, []); self.assertEqual(self.p.claim(w)["task"]["id"], "t1")
+
+    def test_exclusion_kept_when_recent(self):
+        self.assertTrue(self._excluded(600)[1])
+
+    def test_exclusion_kept_for_memory_errors(self): self.assertTrue(self._excluded(1900, cls="oom")[1])
+
+    def test_exclusion_kept_without_attempt_left(self): self.assertTrue(self._excluded(1900, attempts=3)[1])
+
+
 if __name__ == "__main__":
     unittest.main()

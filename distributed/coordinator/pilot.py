@@ -8,6 +8,7 @@ Trois modes (stockes durablement, `kv`) :
 Actions automatiques possibles (liste fermee) : `release_pin` / `steal_pin` / `release_group` (placement : voir sched.py et constraints.py ; epinglage nominatif expire apres 30 min de
 machine perdue, paquet apparie jamais separe), `campaign_topup` (campagnes continues : ext_continuous.py), `retarget_version` (re-pointer une tache en attente dont la version est revoquee vers une version APPROUVEE de cles de
 compatibilite EGALES, preuve = manifestes ; sans preuve : proposition seulement ; jamais pendant l'execution ; ancienne/nouvelle version tracees),
+`lift_exclusion` (rendre une tache en attente a une machine en ligne exclue depuis 30 min pour une panne d'environnement ; borne par max_attempts),
 `retry_transient` (une seule relance automatique d'une tache echouee pour cause reseau/timeout), `diag_chain` / `diag_repair` (CTRL-07 : lancer la chaine de diagnostic
 de ext_diag sur un incident de classe machine, puis sa reparation bornee ; jamais deux chaines sur une meme machine). Tout le reste = proposition ou intervention humaine.
 Le controle local et le retrait de consentement priment toujours : une machine en pause ou en quarantaine n'est jamais forcee."""
@@ -23,7 +24,8 @@ STUCK_S = 600                   # une tache prete sans machine eligible depuis 1
 BACKLOG_PUBLISH_N = 50; BACKLOG_PUBLISH_AGE_S = 3600
 AUTO_BUDGET_PER_H = 6; DEFAULT_MODE = "auto"            # autonome par defaut ; `dry` reste disponible (proposer sans appliquer), `off` aussi
 PIN_TIMEOUT_S = 1800                                     # machine epinglee perdue depuis 30 min : epinglage leve (reglable par tache et ici)
-ACTIONS_AUTO = ("retarget_version", "retry_transient", "diag_chain", "diag_repair", "release_pin", "steal_pin", "release_group", "campaign_topup")
+ACTIONS_AUTO = ("retarget_version", "retry_transient", "diag_chain", "diag_repair", "release_pin", "steal_pin", "release_group", "campaign_topup", "lift_exclusion")
+LIFT_EXCLUSION_S = 1800                                  # exclusion pour panne de la machine (classe env) : nouvel essai apres 30 min, borne par max_attempts
 SCHED_ACTIONS = ("release_pin", "steal_pin", "release_group")
 ALERT_KINDS = ("placement_unsatisfiable", "group_stranded", "idle_compatible", "pinned_elsewhere")      # alertes : decision + evenement d'attention (Interventions)
 
@@ -160,6 +162,11 @@ def observe(s, snap=None, now=None, app=None, cfg=None):
                            "detail": {"from": t["version"], "to": pr["to"], "proof": pr["keys"]}, "action": {"type": "retarget_version", "task": t["id"], "value": pr["to"], "from": t["version"], "proof": pr["keys"]}})
         else: out.append({"kind": "retarget_version", "subject": t["id"], "reason": f"{t['name']} cible la version révoquée {t['version']} : aucune version approuvée de compatibilité égale prouvée (décision humaine)",
                           "detail": {"from": t["version"], "to": None}, "action": None})
+    alive = {w["id"]: w["name"] for w in snap["workers"] if w["state"] in ("free", "partial", "busy")}
+    for t in s.q("SELECT id, name, excluded, attempts, max_attempts, updated FROM tasks WHERE status IN ('ready','waiting') AND error_class='env' AND excluded<>'[]' AND attempts<max_attempts AND updated<?", (now - LIFT_EXCLUSION_S,)):
+        back = [w for w in L(t["excluded"], []) if w in alive]
+        if back: out.append({"kind": "lift_exclusion", "subject": t["id"], "reason": f"{t['name']} : nouvel essai permis sur {', '.join(alive[w] for w in back)} (exclusion pour panne d'environnement depuis {dur_fr(now - t['updated'])}, essai {t['attempts'] + 1}/{t['max_attempts']})",
+                             "detail": {"excluded": L(t["excluded"], []), "attempts": t["attempts"]}, "action": {"type": "lift_exclusion", "task": t["id"]}})
     for t in s.q("SELECT id, name, error_class, attempts, reason FROM tasks WHERE status='failed' AND error_class IN ('network','timeout')"):
         done = s.q1("SELECT 1 FROM decisions WHERE kind='retry_transient' AND subject=? AND applied=1", (t["id"],))
         if not done: out.append({"kind": "retry_transient", "subject": t["id"], "reason": f"{t['name']} a échoué pour cause {t['error_class']} (transitoire)", "detail": {"attempts": t["attempts"]},
@@ -213,6 +220,8 @@ def tick(app, now=None):
                     after = {"seq": act["seq"], "state": v["state"], "requests": [r["cid"] for r in v["requests"]]}; did = True
                 elif act["type"] == "retry_transient":
                     planner.control_task(act["task"], "resume", why="superviseur : relance unique après panne transitoire"); did = True; before = {"status": "failed"}; after = {"status": "waiting"}
+                elif act["type"] == "lift_exclusion":
+                    planner.control_task(act["task"], "unexclude", why="superviseur : nouvel essai après panne d'environnement"); did = True; before = {"excluded": o["detail"]["excluded"]}; after = {"excluded": []}
                 elif act["type"] in SCHED_ACTIONS:
                     before, after = sched.apply(app, act, now); did = True
                 elif act["type"] == "campaign_topup":

@@ -173,5 +173,15 @@ class Autonomy(unittest.TestCase):
         A.tick(self.app); self.assertEqual(A.latest(self.s)["id"], r1["id"]); A.tick(self.app, time.time() + 4000); self.assertNotEqual(A.latest(self.s)["id"], r1["id"])
 
 
+
+def setUpModule():       # les campagnes du depot ne doivent pas ajouter de taches dans les bases de ces tests
+    import tempfile
+    global _camp; from distributed.coordinator import ext_continuous as EC; _camp, EC.DIR = EC.DIR, tempfile.mkdtemp(prefix="ofsi_nocamp_")
+
+
+def tearDownModule():
+    from distributed.coordinator import ext_continuous as EC; EC.DIR = _camp
+
+
 if __name__ == "__main__":
     unittest.main()
