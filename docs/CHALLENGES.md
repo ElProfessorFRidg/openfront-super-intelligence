@@ -236,3 +236,19 @@ proposé (classé) :
 1) **P1** : professeur d'it7 avec réserve 0,30, contre le professeur actuel et contre v5.
 2) Réserve qui baisse quand l'agent mène, pour convertir les deuxièmes places : criblage séparé, si P1 montre un coût en victoires.
 3) Entraînement it7 avec le professeur retenu.
+
+## 2026-12-30 — reports/c1/verdict.json (C1, confirmation d'OPEN contre v5, 1 080 paires, bloc 86 M)
+verdict : **VICTOIRES_MAIS_SURVIE_PIRE** selon la règle gelée. Victoires +10,19 pts [6,54 ; 13,79] (260/150, p = 6,1e-8) ; survie −6,94 pts [−9,49 ; −4,41] (62/137, p = 1,1e-7). v5 **non battu**.
+contradicteur neuf sur les bruts : recalcul identique, aucune erreur bloquante. 0 doublon, erreur ou censure ; aucun paquet mélangé (60 MSI, 12 cloud). Bootstrap par paquet et Bonferroni ×2 : même décision. Il faudrait que 51 des 137 morts propres à OPEN soient des survies pour la renverser.
+objections retenues :
+1. « Non battu » vient de la règle du projet (la survie est un veto), pas d'un manque de victoires : 102 des 137 morts propres à OPEN arrivent dans des parties que v5 perdait aussi.
+2. Tout l'écart de morts apparaît après la bascule (décision 300) : 205 morts contre 130, surtout entre 601 et 1000. La cause précise n'est pas testée.
+3. Cloud seul (180 paires à 100 bots) : survie −3,3 pts, p = 0,35 ; trop peu pour conclure. Paquets à tentatives multiples : gain de victoires plus faible, écart non significatif.
+4. Les bruts n'enregistrent pas le checkpoint chargé : version et SHA viennent du coordinateur.
+5. Sans bras it5 seul, C1 n'isole pas l'apport de l'ouverture v5.
+ce que le résultat NE dit PAS : « OPEN bat v5 », « le réseau it5 bat v5 », « l'ouverture v5 cause le gain », rien sur une autre carte, une autre difficulté ou des humains.
+symptôme : diplomatie / survie, entre les décisions 600 et 1000.
+proposé (classé) :
+1) **P1** (gelé) : une réserve plus grande a réduit les morts de v5 (R2) ; la mettre dans le professeur d'it7 vise ce défaut.
+2) OPEN avec garde-fou tardif (réserve de R2 appliquée aux ordres du réseau après 600) : criblage séparé, à pré-enregistrer.
+3) Entraînement it7 avec le professeur retenu par P1.
