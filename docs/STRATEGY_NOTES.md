@@ -9967,3 +9967,66 @@ Seuils proposés, à figer avant.
 - Une seule carte, une seule difficulté, une seule machine.
 
 **Priorité : haute** pour le point 6, avant tout entraînement it7. Aucun gain promis.
+
+## 2026-12-30 — STR-338 — P1 est gelé mais pas joué : sa règle a un cas sans suite écrite (R meilleur que le maître actuel, mais pas assez pour battre v5), qui renvoie au maître actuel ; à fermer par un amendement daté avant la première partie ; et la crainte « la réserve freine la pression » est sans doute petite : dans E5, 41 577 envois de troupes de la pression sur 43 184 sont des bateaux, et la réserve n'en bloque presque aucun
+
+**Références :** main-vl3jm6 `7c6ba51226fc40f7eee0bea05aafd6bd644325ac` : `docs/PREREGISTRATION_P1.md` §4, §5, §7, `ofsi/rl2/p1_verdict.py`, `docs/JOURNAL.md` ; `ofsi/rl2/teacher_e2.py` (`act`, `trigger`, `_pression`, `_pression_bateau`) ; `reports/e5/{ctrl,pression}.json`, `reports/r2/bruts/`. **Apparentées :** STR-311 (le carré v5 / maître), STR-337 (point 6), STR-260 (la pression, ce sont surtout des bateaux), STR-303 (réserve selon la taille), STR-313 et STR-337 (15 tirages de v5), STR-326 (F comme référence). **Ce qui est nouveau :** la lecture du plan P1, un contrôle gratuit sur ses propres parties, et où se trouve le gain de survie de R2. Aucune partie P1 jouée au moment d'écrire (lancement bloqué, jeton Coolify refusé, d'après le journal). Aucune issue de C1 lue.
+
+**1. Le cas sans suite.** RESERVE_RETENUE exige que R batte v5. Sinon, PROFESSEUR_ACTUEL. Le §5 explique quoi faire si R ne survit pas plus que P, ou s'il perd trop de victoires. Il ne dit rien si R survit nettement plus que P, garde ses victoires, et rate seulement la barre contre v5. La règle rend alors P, alors que P n'a pas à passer cette barre.
+
+Simulation : 900 graines, trois bras indépendants, v5 à son niveau de R2, 4 000 tirages par ligne.
+
+| vrai P − v5 (survie, victoires) | vrai R − P | RESERVE_RETENUE | cas sans suite | P passe la barre v5 |
+|---|---|---|---|---|
+| −2,9 ; +10,9 (chaîne indirecte) | +5,4 ; −1,2 (comme dans R2) | 85 % | 4 % | 3 % |
+| −2,9 ; +10,9 | +3 ; −1 | 31 % | 13 % | 3 % |
+| −4,8 ; +5,7 (bas des deux intervalles) | +5,4 ; −1,2 | 36 % | **50 %** | moins de 1 % |
+| −2,9 ; +10,9 | +5,4 ; −5 | 43 % | 6 % | 3 % |
+
+Si l'estimation indirecte est bonne, le trou compte peu. Si P est un peu moins fort que prévu, c'est l'issue la plus probable.
+
+**Proposé, en amendement daté avant la première partie :** un troisième nom, `RESERVE_MEILLEURE_SANS_BATTRE_V5` : R survit plus que P (borne basse > 0) et l'écart de victoires R − P est ≥ −5, mais R ne bat pas v5. Suite : R devient quand même le maître d'it7, et aucune phrase ne dit que v5 est battu. Les deux autres issues ne bougent pas. Si Aubin préfère garder P dans ce cas, l'écrire suffit aussi : l'important est de choisir avant.
+
+**2. Le garde-fou de victoires est large.** Il porte sur l'écart observé, et le plan le dit honnêtement. Conséquence chiffrée : si R perd vraiment 5 points de victoires contre P, il est retenu 43 fois sur 100. En demandant une borne basse au-dessus de −8 : 23 fois, contre 76 au lieu de 85 quand la perte n'est que de 1,2. Pas de changement demandé. Publier l'intervalle à côté du verdict.
+
+**3. Un contrôle gratuit.** Tant que l'agent ne mène pas avec 25 % des terres, `act` rend l'ordre de v5 tel quel. Donc dans P1, P et V doivent jouer **la même partie** jusqu'au déclenchement. Vérifié entre les deux bras d'E5, qui partagent la même base :
+- 236 graines sans déclenchement : 236 parties identiques (fin, durée, terres).
+- 844 graines avec : 844 identiques jusqu'au relevé d'avant le déclenchement (décision 501 en médiane).
+
+Dans P1, environ une paire P / V sur cinq devrait être identique du début à la fin. Une seule différence avant le déclenchement veut dire mauvaise version ou mauvais réglage. L'identité prévue ne porte que sur 4 graines, ce contrôle porte sur 900.
+
+**4. Où la réserve sauve, et où la pression gagne.** Ce ne sont presque pas les mêmes parties. R2, 1 260 paires, pic de terres pris sur 1 243 862 cases (la plus grande terre occupée vue en fin de partie, donc un ordre de grandeur) :
+
+| | parties où l'agent a eu 25 % des terres | les autres |
+|---|---|---|
+| victoires de v5 / de F | 379 / 364 | 0 / 0 |
+| morts de v5 | 18 sur 993 | 145 sur 267 |
+| morts de F | 15 sur 1 083 | 80 sur 177 |
+| morts de v5 évitées par F (148) | 17 | **131** |
+| morts de F que v5 évite (80) | 14 | 66 |
+
+Le solde est de +68 survies, dont +65 hors de la zone où la pression s'allume. Avec un seuil à 15, 20 ou 30 %, le solde dans la zone reste entre −4 et 0.
+
+Et la pression, dans E5 : 41 577 bateaux, 1 607 attaques de voisin. Refus pour « pas assez de troupes sans toucher à la réserve » : 14 pour les bateaux, 15 246 pour les voisins. À 0,30, presque tout ce qui serait freiné est donc du côté des voisins, déjà rare.
+
+**5. Prévision, écrite avant la première partie.**
+- R − P, survie : +2 à +8 points. Faux en dehors.
+- R − P, victoires : −5 à +3.
+- Parties P et V identiques de bout en bout : 15 à 30 %.
+- Si R perd plus de 5 points de victoires, chercher d'abord du côté des attaques de voisin et du départ plus lent (STR-325), pas des bateaux.
+
+L'essai de secours du §5, « réserve qui baisse quand l'agent mène », ne coûterait presque rien en survie d'après le tableau du point 4. Il ne rendrait pas non plus grand-chose si la perte vient d'avant le déclenchement. **Premier test sans partie :** compter, sur les étiquettes it7, les ordres que 0,30 change après le déclenchement (calcul de STR-314). **Abandon** de cet essai sous 5 % des ordres d'attaque et de bateau. Seuil proposé.
+
+**6. Deux rappels pour le verdict.**
+- P1 garde l'horizon à 2 500. La plus longue partie d'E5 fait 1 630 décisions, celle de R2 1 638 : aucune coupure attendue. Compter quand même les parties coupées à part.
+- La version bdb0513e n'a pas la PR #16 : 15 tirages du maître, 60 fois chacun. Si l'effet vu dans R2 revient (variance × 1,65), « R bat v5 » demanderait environ 5,8 points de victoires d'écart au lieu de 4,5. Écrire d'avance une lecture groupée par tirage, descriptive.
+
+**Ce qui plaide contre :**
+- La simulation suppose des bras indépendants. P et V partagent leur début de partie, donc les pourcentages sont des ordres de grandeur.
+- Le tableau du point 4 classe chaque paire selon le pic du joueur qui meurt. C'est un tri fait après coup, pas une cause prouvée. Le seuil de 25 % est approché, et « mener » n'est pas vérifié.
+- Le compte de refus à 0,15 ne donne pas celui à 0,30. Il dit seulement que la limite était très loin pour les bateaux.
+- Un amendement de plus alourdit le plan. Il ne vaut que s'il est daté avant la première partie.
+
+**Parenté :** EMA, « Guideline on the choice of the non-inferiority margin » (https://ema.europa.eu/documents/scientific-guideline/guideline-choice-non-inferiority-margin_en.pdf) : l'estimation seule ne suffit pas, il faut l'intervalle. Des essais cliniques, pas un jeu. Lu par un outil de résumé.
+
+**Priorité : haute pour le point 1**, la fenêtre se ferme à la première partie. NorthAmerica Medium seulement, des scripts, pas un progrès du réseau. Aucun gain promis.
