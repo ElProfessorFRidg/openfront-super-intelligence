@@ -10297,3 +10297,49 @@ v5 a plus de villes et de troupes dans les 20 rejeux. Les nations Medium n'ont d
 **Parenté :** Sharma, « When Does Pairing Seeds Reduce Variance? » (https://arxiv.org/abs/2512.24145, lu par un outil de résumé) : partager les graines n'aide que si les résultats restent liés. Ici, avant le choc, le lien est total. Une simulation d'économie, pas un jeu. Zheng et al., « Rewind-IL » (https://arxiv.org/abs/2604.16683, résumé lu seulement) : détecter la panne, puis revenir à un état sûr. Des robots ; ici on ne peut pas revenir en arrière, on change de pilote.
 
 **Priorité : moyenne**, après P1. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-30 — STR-345 — Audit des échelles d'entrée : deux cases n'ont pas de plafond (niveau d'un bâtiment, jusqu'à 68 ; attaque entrante, jusqu'à 62 en NorthAmerica) ; c'est laid, mais les plafonner ne change le premier ordre d'it6 que dans 0 à 4 % des états extrêmes, donc ce n'est pas la cause des morts et ça ne vaut pas un réentraînement ; méthode inventée « ÉcrêteDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/space.py` (`build_obs`, `player_feat`), `ofsi/rl2/model.py` (`encode`, `act`), `data/demos_v3` et `data/demos_v4` (284 parties, 121 649 décisions hors apparition, professeur v2, petites cartes), `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés), `reports/diag_northamerica/replay/suivi_*.json`. **Apparentées :** STR-299 (tout l'or dans un seul bâtiment), STR-342 (sens de la case relation). **Ce qui est nouveau :** la distribution de chaque case de l'état propre, des joueurs, des unités, des attaques et de la grille, et l'effet des valeurs extrêmes sur les vrais réseaux. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Ce qui est bon.** Les autres cases remplies restent dans une plage raisonnable (maximum 7,75, pour le nombre d'alliés). Rien d'inversé ni d'écrasé vers zéro parmi elles.
+
+**2. Les deux cases sans plafond.** Il n'y a aucune normalisation avant la première couche.
+
+| case | formule | médiane | maximum | fréquence |
+|---|---|---|---|---|
+| niveau d'un bâtiment | niveau / 5 | 0,2 | 68 (niveau 342) | un bâtiment au-dessus du niveau 10 dans 3,7 % des décisions, au-dessus de 50 dans 1,7 % |
+| attaque entrante | troupes / notre maximum | 0 | 40 | plus de 1 dans 0,86 % des décisions, plus de 5 dans 0,10 % |
+
+En NorthAmerica, dans les rejeux publiés, l'attaque entrante dépasse 1 dans 25 relevés sur 2 859 quand v5 joue (maximum 62) et 31 sur 3 488 quand it3 joue (maximum 6,4). Ces rejeux ne donnent pas le niveau des bâtiments.
+
+**3. Le test : ÉcrêteDAgger (méthode inventée, hypothèse).** L'idée était de plafonner ces cases, puis de réentraîner. Avant, on plafonne l'entrée du réseau déjà entraîné et on regarde si l'ordre le plus probable change. États réels tirés des démos, moins de 24 autres joueurs, donc convertis au format 64 joueurs sans rien inventer.
+
+| états | plafond | n | parties | premier ordre changé, it6 | it5 |
+|---|---|---|---|---|---|
+| niveau 10 à 50 | niveau 10 | 479 | 27 | 2,5 % | 7,1 % |
+| niveau plus de 50 | niveau 10 | 219 | 9 | 3,2 % | 2,7 % |
+| entrant 2 à 5 | 2 | 280 | — | 1,8 % (5) | 3,9 % (11) |
+| entrant plus de 5 | 2 | 125 | — | 2,4 % (3) | 3,2 % (4) |
+
+« — » : parties non comptées dans l'échantillon. Dans toutes les démos, 92 parties ont au moins un entrant au-dessus de 2, et 51 au-dessus de 5.
+
+Ces états sont rares, et l'ordre y change rarement. **Abandon** : pas de réentraînement pour ça, et ce n'est pas une piste pour les morts.
+
+**4. En passant, la cible d'amélioration.** Dans les 324 états avec un bâtiment au-dessus du niveau 10 et au moins deux améliorations possibles, la cible préférée d'it6 est le bâtiment le plus haut 324 fois sur 324 (it5 : 323). Plafonner le niveau à 10 ne change la cible d'it6 dans aucun cas. L'élève a donc bien appris la règle du maître vue dans STR-299. Le corriger passe par les étiquettes, pas par l'échelle.
+
+**5. Les cases toujours à zéro.** Hors remplissage : « decaying », or de piraterie, joueur humain, navires de guerre, bombes H et MIRV en vol, attaque en retraite. Ce professeur v2 et ces cartes ne les déclenchent pas ; it6 a pu en voir certaines dans ses propres données, que je n'ai pas.
+
+La case « humain » compte pour plus tard : les données publiées n'ont aucun humain. Si on déclare toutes les nations « humaines » dans 1 343 états, le premier ordre change dans 1,9 % des cas pour it6 et 3,0 % pour it5. L'étiquette seule ne casse donc pas le réseau. Ça ne dit rien de son niveau contre de vrais humains, qui jouent autrement.
+
+**6. Ce qui plaide contre.**
+- Cartes petites et professeur v2, pas NorthAmerica ni les états visités par it6.
+- Neuf parties seulement au-dessus du niveau 50. Les états d'une même partie se ressemblent.
+- Seul le premier ordre est testé, ni les deux suivants ni la dose. Un plafond enlève aussi une vraie information.
+- Le test dit que le réseau actuel tient ces valeurs. Il ne dit pas qu'un réseau entraîné avec un plafond serait identique.
+
+**Pour it7 :** ne pas changer ces deux échelles tout seules, ça casserait la compatibilité avec it6 pour rien de visible. Si un profil d'entrée neuf est créé pour une autre raison (STR-342), prendre alors un logarithme pour les deux. C'est gratuit à ce moment-là. **À fusionner après le verdict P1.**
+
+**Parenté :** Hafner et al., « Mastering Diverse Domains through World Models » (https://arxiv.org/abs/2301.04104), qui compresse les grandes entrées avec un logarithme symétrique. Cité de mémoire, page retrouvée ce jour mais pas relue. Des jeux et du contrôle, pas une imitation.
+
+**Priorité : basse.** Aucun gain promis.
