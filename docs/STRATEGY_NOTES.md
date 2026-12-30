@@ -9816,3 +9816,48 @@ La colonne STR-315 redonne exactement les chiffres publiés dans cette note.
 **Parenté :** Messikommer, Xing, Aljalbout et Scaramuzza, « Student-Informed Teacher Training » (2025, https://arxiv.org/abs/2412.09149) : le maître est pénalisé quand l'élève ne peut pas l'imiter. Selon les auteurs, 0,88 de réussite contre 0,61 sans cet alignement pour ouvrir un tiroir, 0,46 contre 0,38 pour un drone, en simulation. Chez eux le maître est un réseau qu'on entraîne, ici un script qu'on réécrit. Même sujet : Mammadov, Zuidberg Dos Martires et Stork, « RAIL » (NeurIPS 2026, https://neurips.cc/virtual/2026/poster/154487), résumé seulement. Articles lus par un outil de résumé, pas en entier. Des robots, pas un jeu.
 
 **Priorité : basse à moyenne.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-30 — STR-335 — À écrire AVANT d'entraîner it7 : chaque élève n'a été entraîné qu'une fois, donc un verdict « it7 contre it6 » juge aussi la chance du tirage ; si ce tirage vaut 2 points d'écart type, deux recettes identiques paraissent différentes 25 fois sur 100 à 1 080 paires au lieu de 5 ; on peut partager les mêmes parties entre trois frères, sans une partie de plus ; piège vérifié : `--seed` change aussi les parties de validation ; méthode inventée « FratrieDAgger »
+
+**Références :** main-vl3jm6 `939e08c13bc90cb3723612fdfd7e6db437c3302a` : `ofsi/rl2/pretrain.py` (`Data.__init__`, `run`, option `--seed`), `perf/run_bc_it5.sh`, `perf/run_bc_it6.sh`, `docs/PREREGISTRATION_IT6.md`, `docs/PREREGISTRATION_IT7.md`, `reports/s2/bruts/`. **Apparentées :** STR-301 § 7 (PlacéboDAgger : mesurer hors ligne la distance entre deux jumeaux), STR-328 (BoutureDAgger : it7 depuis it6 en ≈ 2,6 h), STR-307. **Ce qui est nouveau :** le taux de fausse alerte d'un verdict entre deux élèves, le partage des parties d'éval entre frères, et le piège du `--seed`. **Aucune issue de R2 ni de C1 lue, aucune partie ni entraînement lancé.**
+
+**1. Le trou.** it5 et it6 sont chacun UN entraînement. Leurs scripts ne donnent pas de `--seed`, donc les deux ont pris 0. Le plan it6 prévient que données, nombre de pas et mélange changent ensemble. Il ne dit pas qu'un deuxième it6, même recette, pourrait jouer autrement. Le plan it7 n'en parle pas non plus. Nos McNemar comptent le hasard des parties, pas celui de l'entraînement.
+
+**2. Ce que ça ferait.** Personne n'a mesuré ce hasard ici. Voici donc un tableau « si ». Simulation, 200 000 tirages, deux recettes qui se valent, survie, désaccord it5/it6 lu dans S2 (122 paires sur 270, 45,2 %). Chaque élève tire sa force autour de la même moyenne.
+
+| écart type du tirage, en points de survie | différence « significative » à 270 paires | à 1 080 paires |
+|---|---|---|
+| 0 (ce que suppose McNemar) | 5 % | 5 % |
+| 2 | 11 % | 25 % |
+| 3 | 18 % | 40 % |
+| 5 | 33 % | 59 % |
+
+Jouer plus de parties empire l'erreur : on mesure de mieux en mieux deux élèves précis, pas deux recettes.
+
+**3. Ce que ça ne change pas.** « it6 meurt plus que v5 » reste vrai pour cet it6, celui qu'on a. Aucun verdict publié n'est faux. Ce qui devient plus fragile, c'est la phrase « huit fois plus de données n'ont pas donné de progrès visible » : elle repose sur un tirage de chaque côté (−4,4 points de survie, IC95 −12,4 à 3,6, qui ne compte pas l'entraînement). Elle peut cacher un petit progrès comme un petit recul.
+
+**4. Le piège, vérifié dans le code.** La même option `--seed` tire les poids de départ, l'ordre des lots ET les épisodes de validation. Avec la formule du code sur ≈ 5 820 épisodes, les graines 1, 2 et 3 ne partagent que 12, 20 et 22 épisodes de validation sur 291 avec la graine 0. Deux frères lancés avec `--seed 1` et `--seed 2` auraient donc des pertes de validation non comparables, et chacun aurait appris presque toute la validation de l'autre. Il faut d'abord séparer les deux : une option `--val-seed`, qui vaut `--seed` par défaut pour ne rien changer aux anciens runs.
+
+**5. FratrieDAgger (méthode inventée, hypothèse).** On n'envoie plus un élève à l'examen, on envoie une fratrie.
+1. Trois frères : même recette, mêmes données, même validation, graines 1, 2, 3. Avec BoutureDAgger, ≈ 3 × 2,6 h, contre ≈ 20 h pour un seul élève depuis zéro.
+2. À l'éval, chaque paquet est joué par un seul des trois, tiré au sort d'avance. Même nombre de parties. Le verdict porte sur la recette, pas sur un tirage.
+3. Là où les frères ne donnent pas le même ordre, la leçon n'est pas apprise. Ce sont ces états qu'on étiquette au tour suivant. C'est l'idée d'EnsembleDAgger, mais les élèves servent d'abord à juger.
+
+**Ce que le partage rapporte, sans exagérer :** avec trois frères de chaque côté, les 25 % du tableau tombent à 13 %, les 40 % à 21 %. Mieux, pas réglé. Il faut aussi publier le score de chaque frère. it6, lui, n'a pas de frère : contre lui, seule la moitié it7 du hasard baisse.
+
+**6. Premier test, sans partie.** Après R2, et seulement si l'équipe choisit la bouture : deux frères, même validation. Mesurer la part de décisions où leur type d'ordre préféré diffère, sur les épisodes de référence de la porte it7. Témoin gratuit : la même mesure entre les époques 22 et 23 d'it6, si ces checkpoints existent encore.
+- **Abandon** si les frères ne diffèrent pas plus que ces deux époques voisines : le tirage compterait peu, un seul élève suffit.
+- **Sinon**, troisième frère et éval partagée.
+Seuil proposé, à figer avant de lancer.
+
+**Ce qui plaide contre :**
+- L'écart type est inconnu. S'il est sous 1 point, tout ça ne sert presque à rien (≈ 11 % au lieu de 5 % à 1 080 paires).
+- Des ordres différents ne prouvent pas une force différente. Le test du point 6 peut donc dire « continuer » pour rien.
+- Trois boutures partent du même it6 : elles se ressemblent plus que trois entraînements depuis zéro. Elles sous-estiment le hasard total.
+- Trois frères, c'est trop peu pour bien estimer un écart type.
+- `r2_verdict.py` et ses cousins exigent un seul agent par bras. Il faudrait l'écrire dans le prochain plan, pas bricoler un plan gelé.
+- Au bout, il faut un seul champion. Prendre le frère qui a le mieux joué, c'est le surestimer : il doit repasser sur des graines neuves.
+
+**Parenté :** Codevilla, Santana, López et Gaidon, « Exploring the Limitations of Behavior Cloning for Autonomous Driving » (2019, https://arxiv.org/abs/1904.08980) : même recette, graines différentes, et le taux de réussite peut bouger jusqu'à 42 % en trafic dense. Kanervisto, Karttunen et Hautamäki, « Playing Minecraft with Behavioural Cloning » (2020, https://arxiv.org/abs/2005.03374) : récompense moyenne de 9,5 à 13,1 selon le moment où on arrête l'entraînement. De la conduite simulée et Minecraft, pas un jeu de conquête. Lus par un outil de résumé, pas en entier. Ces chiffres ne disent rien de la taille de l'effet chez nous.
+
+**Priorité : moyenne**, à lire avec STR-328 avant d'écrire la recette it7. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
