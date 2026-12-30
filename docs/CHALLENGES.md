@@ -219,3 +219,20 @@ proposé (classé) :
 2) Si confirmé : même réserve dans `sam_pression`, puis collecte et entraînement avec ce professeur.
 3) Réserve qui baisse en fin de partie (convertir les deuxièmes places) : piste neuve, criblage séparé.
 lancé : R2 (critères dans `docs/PREREGISTRATION_R2.md`).
+
+## 30/12 — reports/r2/verdict.json (R2, confirmation : v5 à réserve doublée F contre v5, bloc 201 M, 1 260 paires)
+verdict : **CONFIRMEE** selon la règle gelée. Survie +5,40 pts [3,06 ; 7,75] (148/80, p = 7,9e-6) ; victoires −1,19 pt [−4,69 ; 2,31] (246/261, p = 0,53), non-infériorité à 5 pts passée **de peu**.
+contradicteur neuf sur les bruts : recalcul identique sans importer le script du verdict, aucune objection bloquante. Wald, Tango et bootstrap (par paires et par paquets, borne −4,84) donnent la même décision. Gel, appariement, machine, version et apparitions vérifiés.
+objections retenues :
+1. **Marge étroite** : 4 à 5 parties de plus perdues et la décision devenait SURVIE_SEULE. Une perte de 2 à 4 pts de victoires reste possible.
+2. La non-infériorité ne vaut que pour l'ensemble : à 20 bots seuls (−6,67) ou à 100 bots seuls (−5,60), la borne échoue. La survie, elle, est stable (+5,6 et +5,2).
+3. Les morts évitées deviennent surtout des défaites en vie : sur 148, 47 victoires et 81 deuxièmes places. Quand les deux survivent, F gagne 199 fois contre 234 : coût de conversion possible, **non démontré**.
+4. L'avantage se crée avant la décision 900 (63 morts contre 137) ; après, 32 contre 26. Ne pas dire que F protège en fin de partie.
+5. R1 surestimait le gain : citer +5,4, pas +9,6.
+6. `r2_descriptif.py` a été enregistré alors que presque toutes les parties étaient jouées : l'absence de lecture est une déclaration, pas une preuve. Sans effet sur le verdict.
+ce que le résultat NE dit PAS : « F gagne plus », « F gagne autant », « sans coût en victoires », « F est meilleur que v5 » sans préciser « en survie », « 0,30 est le bon réglage » ; rien sur `sam_pression`, une autre carte, une autre difficulté ou le réseau.
+conséquence gelée : F devient une référence scriptée à battre, en plus de v5. Prochaine étape : la même réserve dans le professeur d'it7.
+proposé (classé) :
+1) **P1** : professeur d'it7 avec réserve 0,30, contre le professeur actuel et contre v5.
+2) Réserve qui baisse quand l'agent mène, pour convertir les deuxièmes places : criblage séparé, si P1 montre un coût en victoires.
+3) Entraînement it7 avec le professeur retenu.

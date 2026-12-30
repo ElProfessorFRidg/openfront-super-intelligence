@@ -290,3 +290,14 @@ OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, c
 | it6 avec tirage gagne plus que v5 | 193 contre 144 (+9,07 pts, Holm 0,0025) | idem | **MESURÉ**, analyse secondaire, à confirmer sur un bloc neuf |
 | it6 avec tirage survit autant que v5 | 419 contre 456 (−6,85 pts, Holm 0,0073) | idem | **FAUX** : survie inférieure |
 | Un réseau bat v5 selon la règle gelée | `bat_v5` = faux | idem | **NON ATTEINT** |
+
+## Mise à jour 2026-12-30 — R1 puis R2 : v5 à réserve de défense doublée (F)
+
+| Exigence / affirmation | Résultat mesuré | Preuve | Statut |
+|---|---|---|---|
+| R1 : criblage de deux réserves plus grandes (270 paires, bloc 200 M) | F : survie +9,63 pts, victoires −0,74 pt | `reports/r1/verdict.json`, bruts + SHA256SUMS | **CRIBLAGE** : F retenu |
+| R2 : F survit plus que v5 (1 260 paires, bloc 201 M, NorthAmerica Medium) | 1165 contre 1097 (+5,40 pts, IC 95 % [3,06 ; 7,75]) | `reports/r2/verdict.json`, bruts + SHA256SUMS | **CONFIRMÉ** (règle gelée) |
+| F ne perd pas plus de 5 pts de victoires | 364 contre 379 (−1,19 pt, IC 95 % [−4,69 ; 2,31]) | idem | **CONFIRMÉ de peu**, sur l'ensemble seulement ; une perte plus petite reste possible |
+| F gagne plus que v5 | idem | idem | **NON DÉMONTRÉ** |
+
+F est un bot à règles : ce n'est pas une progression neuronale. **« Un réseau bat v5 » reste NON ATTEINT.**

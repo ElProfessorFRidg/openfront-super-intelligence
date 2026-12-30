@@ -2530,3 +2530,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - **R1** (810 parties, 54 tâches, règle gelée) : M +3,70 pts de survie [−1,08 ; 8,56] et +2,59 de victoires, PROMETTEUR ; **F +9,63 pts de survie [4,56 ; 14,84] et −0,74 de victoires [−8,28 ; 6,81], PROMETTEUR et retenu**. Criblage, pas une preuve. `reports/r1/`.
 - Contradicteur neuf : chiffres recalculés à l'identique, rien de bloquant pour confirmer. Réserve majeure : les victoires ne sont pas tranchées. `docs/CHALLENGES.md`.
 - **R2** : F contre v5, 1 260 paires neuves (bloc 201 M), plan 82588bf9…, `docs/PREREGISTRATION_R2.md`. Passe avant la collecte it7, car le résultat décide du professeur à copier.
+
+## 30/12, 14:00 UTC : R2 terminé, CONFIRMEE (de peu sur les victoires)
+- 2 520 parties, 168 tâches, aucune reprise, 47,3 h. Survie F − v5 : **+5,40 pts** [3,06 ; 7,75]. Victoires : −1,19 pt [−4,69 ; 2,31]. `reports/r2/`.
+- Formulation retenue : sur NorthAmerica Medium, F est plus souvent en vie à la fin de la partie que v5 ; une perte de plus de 5 pts de victoires est écartée, de peu ; une perte plus petite ne l'est pas.
+- Contradicteur neuf : chiffres identiques, rien de bloquant (`docs/CHALLENGES.md`). C'est un bot à règles amélioré, **pas un progrès du réseau** ; « battre v5 avec un réseau » reste non démontré.
