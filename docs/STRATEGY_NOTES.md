@@ -9746,3 +9746,73 @@ Aucun signe que les villes tombent plus vite que le reste. À ce moment, les tro
 - NorthAmerica Medium, un relevé toutes les 25 décisions.
 
 **Priorité : basse à moyenne.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-30 — STR-333 — À lire avec le verdict R2 : la « survie à horizon commun » de `r2_descriptif.py` n'est pas celle de STR-315, elle compte aussi qui meurt en premier quand les deux meurent ; dans R1 ça retire 1,1 point à F alors que ses parties ne s'arrêtent pas plus tôt ; le seuil de 2 points de STR-315 ne s'applique donc pas à ce chiffre-là, et une soustraction suffit pour revenir au bon
+
+**Références :** main-vl3jm6 `939e08c13bc90cb3723612fdfd7e6db437c3302a` : `ofsi/rl2/r2_descriptif.py` (`vivant`, `resume`), `docs/PREREGISTRATION_R2.md` § 6 ; bruts publiés `reports/{r1,s1,s2,s4}/bruts/`, `benchmarks/d2bis_{it5,v5}_n1080.json`, champs `survit`, `steps`. **Apparentées :** STR-311 § 7 (le script manquant, écrit aujourd'hui), STR-315 (la règle et son seuil de 2 points). **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le script est sain.** Poussé à 11:56 UTC, avant la fin de R2. Relancé ici sur R1 : il redonne les écarts, IC95 et discordances de `reports/r1/verdict.json`. Recalcul à part de l'horizon commun sur R1 : même résultat, 37 contre 14. Il publie aussi le résultat sans les paquets repris, ce que STR-311 demandait. Il applique le plan à la lettre (« survie à horizon commun par paire »). Ce n'est pas un bug.
+
+**2. Mais ce n'est pas la même mesure.** STR-315 ne touche qu'aux paires où un seul survit. Le script regarde qui est vivant à la fin de la plus courte des deux parties. Quand les deux meurent, celui qui meurt en second compte donc comme survivant. C'est une information utile, mais elle ne dit rien de la question posée : « F survit-il parce que ses parties s'arrêtent plus tôt ? »
+
+| contre v5 | n | publié | règle STR-315 | script R2 | deux morts : v5 meurt en premier / l'autre meurt en premier |
+|---|---|---|---|---|---|
+| R1, F | 270 | +9,63 | +9,63 (37/11) | +8,52 (37/14) | 0 / 3 |
+| R1, M | 270 | +3,70 | +2,96 | +2,96 | 6 / 6 |
+| S4, it6 qui tire sa case | 540 | −6,85 | −7,78 | −7,78 | 6 / 6 |
+| S4, it6 argmax | 540 | −12,41 | −12,04 | −13,33 | 6 / 13 |
+| S1, OPEN | 270 | −7,78 | −6,67 | −6,30 | 6 / 5 |
+| S2, OPEN6 | 270 | −9,26 | −10,37 | −12,59 | 3 / 9 |
+| D2bis, it5 | 1 080 | −19,26 | −18,98 | −19,72 | 19 / 27 |
+
+La colonne STR-315 redonne exactement les chiffres publiés dans cette note.
+
+**3. Pourquoi ça compte.** STR-315 dit : plus de 2 points sous l'écart publié, on écrit « F survit plus, en partie parce que ses parties s'arrêtent plus tôt ». Avec le chiffre du script, OPEN6 passerait ce seuil dans S2 (−3,3 points) alors que la règle de STR-315 donne −1,1. Pour F dans R1, plus de la moitié du seuil est déjà mangée (−1,1) par trois paires où les deux meurent. La phrase pourrait donc être écrite à tort.
+
+**4. Le passage de l'un à l'autre, sans rien rejouer.** Écart STR-315 = écart du script − 100 × (paires où v5 meurt en premier − paires où F meurt en premier) / n, en ne comptant que les paires où les deux meurent. Vérifié sur les sept lignes.
+
+**5. Proposé.** Après le verdict, dans la sortie descriptive seulement : garder le chiffre du script tel quel, ajouter les deux comptes des paires à deux morts, et n'appliquer le seuil de 2 points qu'à l'écart STR-315. Le plan, son empreinte et `r2_verdict.py` ne bougent pas. L'étiquette gelée non plus.
+
+**6. Ce que le script ne calcule pas encore**, déjà demandé dans les notes et faisable après coup sur les bruts : lecture groupée par graine de v5 (STR-313), défaite en vie à 0,5 (STR-323), morts avant 300 et après 800 (STR-324), terres de F à la décision 25 pour vérifier le réglage (STR-325), effondrements sous 80 000 cases (STR-332). Leurs seuils sont écrits, donc les lire après ne pose pas de problème de choix a posteriori.
+
+**Ce qui plaide contre :**
+- Trois paires dans R1, c'est très peu. Dans R2, l'effet peut être nul ou aller dans l'autre sens.
+- « Qui meurt en premier » a sa valeur propre. Il ne faut pas le jeter, juste ne pas le confondre avec l'arrêt des parties.
+
+**Priorité : moyenne**, parce que R2 finit dans la journée. Rien à arrêter. Aucun gain promis.
+
+## 2026-12-30 — STR-334 — Rendre le maître copiable au lieu d'équiper l'élève : un v5 sans mémoire, dont chaque ordre ne dépend que de ce que l'élève voit ; ça enlèverait d'un coup l'horloge invisible (STR-226) et la mémoire faussée de la collecte it7 (STR-198, STR-293) ; méthode inventée « AmnésieDAgger », premier test sans partie
+
+**Références :** main-vl3jm6 `939e08c13bc90cb3723612fdfd7e6db437c3302a` : `ofsi/rl2/teacher_v2.py` (`act` : `self.i % 4`, `self.i % 3`, `self.asked`, `self.last_boat`, `self.hist`), `docs/ACADEMIE_PROFESSEURS.md` § 1.4 point 5 (« labels non markoviens », « bruit irréductible »), `docs/PREREGISTRATION_IT7.md`. **Apparentées :** STR-226 (MontreDAgger : montrer l'horloge à l'élève), STR-198 et STR-293 (MémoireDAgger : réparer la mémoire pendant la collecte), STR-314 (réétiqueter sans rejouer). **Ce qui est nouveau :** ces notes changent l'élève ou la collecte. Personne n'a proposé de changer le maître. **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Faits lus dans le code.** v5 et `sam_pression` héritent de `teacher_v2.py`. Au moins cinq choses y viennent d'une mémoire que l'élève ne voit pas :
+
+| mémoire | ordre concerné | règle actuelle | remplaçant sans mémoire (proposition) |
+|---|---|---|---|
+| compteur `i % 4` | attaque du neutre quand l'empire stagne | une décision sur quatre | tirage à une chance sur quatre |
+| compteur `i % 3` | bombe A | une décision sur trois | tirage à une chance sur trois |
+| `last_boat` | bateau | 5 décisions d'attente | tirage à une chance sur cinq, ou attendre qu'une place de bateau soit libre |
+| `asked` | demande d'alliance | 160 décisions de silence par joueur | tirage à faible chance, réglé pour garder le même nombre de demandes |
+| `hist` (`stalled`) | neutre et bateau | moins de 1 % de cases gagnées en 5 décisions | aucun évident : le garder, et donner la croissance à l'élève (STR-226, entrée 1) |
+
+**2. AmnésieDAgger (méthode inventée, hypothèse).** On fabrique un maître « amnésique » avec les quatre premiers remplaçants. On vérifie en partie qu'il joue aussi bien que l'original. Ensuite seulement on collecte avec lui. Deux effets attendus, pas prouvés :
+1. L'élève peut apprendre exactement la règle : une chance sur quatre, c'est ce qu'il fait déjà quand il devine (STR-226 : 122 sur 472 aux mauvais temps).
+2. À β = 0, un ordre étiqueté mais pas joué ne fausse plus rien pour les bateaux et les alliances, puisque rien n'est noté. Le défaut de STR-198 disparaît à la source.
+
+**Ce que ça ne fait pas :** le tirage reste du hasard pour l'imitation. La perte de validation ne baissera pas forcément. Le but est un maître dont la règle est à la portée de l'élève, pas une perte plus basse.
+
+**3. Premier test, sans partie ni entraînement.** Sur la validation d'it6, additionner la perte des décisions où l'étiquette dépend d'une de ces mémoires : neutre en stagnation, bateau en stagnation, demande d'alliance avec `canAlly`, bombe A. **Abandon si elles pèsent moins de 10 % de la perte totale** et si, sur les shards it7, moins de 5 % des décisions « alliance possible » sont muettes à cause d'une demande jamais jouée. Seuils proposés, à figer avant de lire.
+
+**4. Deuxième test, si le premier passe.** Un criblage scripté, comme R1 : maître amnésique contre maître d'origine, mêmes graines neuves, horizon d'au moins 6 000. Fins comptées à part : victoire, autre vainqueur, mort, coupée. **Abandon si la survie baisse de 3 points ou plus.** Un maître copiable mais plus faible ne sert à rien. Rappel de STR-301 : 270 paires trient, elles ne prouvent pas l'égalité.
+
+**5. Ordre des choses.** Rien avant le verdict R2, qui décide de la réserve du maître. Si F est confirmé, les deux changements se testent séparément, jamais ensemble.
+
+**Ce qui plaide contre :**
+- it5 et it6 gagnent déjà autant ou plus que v5. Ces ordres cachés ne sont peut-être pas ce qui les tue, et aucun lien avec les morts n'est montré.
+- Une horloge régulière évite les trous et les rafales. Un tirage au sort peut laisser passer une dizaine de décisions sans rien faire, ou envoyer deux bateaux de suite.
+- MémoireDAgger coûte une dizaine de lignes et ne change pas le maître. Si le seul souci est la collecte it7, c'est le remède le moins risqué.
+- Changer de maître rend les données it6 et it7 déjà collectées moins homogènes, sauf réétiquetage (STR-314).
+
+**Parenté :** Messikommer, Xing, Aljalbout et Scaramuzza, « Student-Informed Teacher Training » (2025, https://arxiv.org/abs/2412.09149) : le maître est pénalisé quand l'élève ne peut pas l'imiter. Selon les auteurs, 0,88 de réussite contre 0,61 sans cet alignement pour ouvrir un tiroir, 0,46 contre 0,38 pour un drone, en simulation. Chez eux le maître est un réseau qu'on entraîne, ici un script qu'on réécrit. Même sujet : Mammadov, Zuidberg Dos Martires et Stork, « RAIL » (NeurIPS 2026, https://neurips.cc/virtual/2026/poster/154487), résumé seulement. Articles lus par un outil de résumé, pas en entier. Des robots, pas un jeu.
+
+**Priorité : basse à moyenne.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
