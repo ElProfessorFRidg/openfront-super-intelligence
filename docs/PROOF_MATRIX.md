@@ -258,7 +258,7 @@ Chiffres recopiés des verdicts ; aucun statut d'intelligence passe à PASS. Cad
 | D2bis : élève it5 > v5 (1 080 paires, bloc 84 M) | victoires +3,98 pts, p = 0,044 (fragile) ; survie −19,26 pts, p_holm = 3,1e-25 | idem | **NÉGATIF** (survie pire) |
 | S1 : criblage OPEN (v5 ouvre, puis it5), 270 paires, bloc 85 M | victoires 104 contre 79 (+9,26 pts, p_holm = 0,048) ; survie 216 contre 237 (−7,78 pts, p_holm = 0,038) | `reports/s1/verdict.json`, bruts + SHA256SUMS | **AMBIGU** : criblage, jamais une preuve de supériorité |
 | S1 : criblage GUARD (garde-fou v5), 270 paires, bloc 85 M | victoires 103 contre 79 (+8,89 pts, p_holm = 0,048) ; survie 206 contre 237 (−11,48 pts, p_holm = 0,0093) | idem | **ABANDON** |
-| C1 : confirmation OPEN > v5 (1 080 paires, bloc 86 M) | en cours, aucune issue lue | `docs/PREREGISTRATION_C1.md` | **EN COURS** |
+| C1 : confirmation OPEN > v5 (1 080 paires, bloc 86 M) | victoires 403 contre 293 (**+10,19 pts** [6,54 ; 13,79], p = 6,1e-8) ; survie 861 contre 936 (**−6,94 pts** [−9,49 ; −4,41], p = 1,1e-7) | `reports/c1/verdict.json`, bruts + SHA256SUMS | **VICTOIRES_MAIS_SURVIE_PIRE** : gain de victoires confirmé, v5 **non battu** selon la règle ; hybride (31 % des décisions prises par v5), pas un progrès neuronal pur |
 | it6 : entraînement sur 2 613 841 décisions | en cours ; la perte de validation ne prouve aucun gain en jeu | `docs/PREREGISTRATION_IT6.md` | **EN COURS** |
 
 OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, ce ne serait pas un progrès purement neuronal. **« Battre v5 » reste NON DÉMONTRÉ.**

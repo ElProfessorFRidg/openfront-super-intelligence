@@ -2539,3 +2539,9 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - **P1** : professeur d'it7 à réserve 0,30 contre professeur actuel et contre v5, 900 graines neuves (bloc 202 M), plan 5f592e51…, `docs/PREREGISTRATION_P1.md`.
 - Contrôle local (4 graines techniques) : `profres:1.3:0.15` donne exactement les parties de l'ancien chemin de code du professeur, registre des ordres compris ; `profres:1.3:0.30` change les 4.
 - Commit bdb0513e poussé sur `release/v34-reserve`, **pas encore signé ni publié** : Coolify répond 401 (jeton refusé), donc la clé de signature n'est pas lisible. Aucun contournement. En attendant, le cloud continue la collecte it7.
+
+## 30/12, 20:10 UTC : Coolify rétabli, version P1 publiée, MSI de retour, C1 terminé
+- Aubin a remplacé le jeton Coolify. Version **bdb0513eedae** signée (clé vérifiée contre la clé publique des workers, fichier 0600 détruit, jamais affichée), publiée, auto-test réussi, approuvée. Identité P1 soumise au cloud.
+- MSI en ligne depuis 19:37 UTC environ. `c1_B_p59` reprise puis réussie **sur le MSI** ; `paquets` : 60 paquets MSI, 12 cloud, aucun mélange. `dagger_it7_s1231` et `s1232` avaient échoué au réveil : trois emplacements copiaient le même checkpoint en même temps (PermissionError Windows), donc machine exclue. Exclusion levée, `s1231` repartie.
+- **C1 (2 160 parties, 144/144, lu une seule fois)** : VICTOIRES_MAIS_SURVIE_PIRE. Victoires OPEN − v5 : **+10,19 pts** [6,54 ; 13,79] ; survie : **−6,94 pts** [−9,49 ; −4,41]. Le gain de victoires vu en S1 est réel, la perte de survie aussi : v5 n'est **pas battu** selon la règle, comme annoncé dans le pré-enregistrement. `reports/c1/`. Contradicteur neuf en cours.
+- Demande d'Aubin : un coordinateur qui se relance seul. Préparé, **pas déployé** (branche locale `prep/coord-it7`) : campagne continue it7 portée par le coordinateur, et nouvel essai automatique après 30 min sur une machine exclue pour panne d'environnement.
