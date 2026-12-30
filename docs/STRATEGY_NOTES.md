@@ -10085,3 +10085,48 @@ Différence avec RetoucheDAgger : même formule, autre périmètre, et un examen
 **Parenté :** Yi et al., « Conflict-Aware Multi-Teacher On-Policy Distillation in Aligned Action Spaces for Cross-Game Generalization » (https://arxiv.org/abs/2611.21094, lu par un outil de résumé). Quand des maîtres se contredisent, mélanger à parts égales réussit 7 essais sur 30, pondérer selon le conflit 26 sur 30, sur un jeu d'arcade tenu à l'écart. Ils pondèrent par maître. Ici on peut faire mieux, parce que notre maître est un script : on recalcule sa réponse. De petits jeux d'arcade et un modèle de langage, pas un jeu de conquête.
 
 **Priorité : haute si P1 finit RESERVE_RETENUE**, nulle sinon. La phrase d'amendement ne coûte rien maintenant. NorthAmerica Medium. Aucun gain promis.
+
+## 2026-12-30 — STR-340 — Avant de lancer P1 : la porte d'identité vérifie bien V et P, mais pas R ; elle demande seulement que R « change quelque chose », et un mauvais réglage passerait (vérifié avec le bras M de R1) ; un contrôle exact existe déjà sur les 4 mêmes graines, sans partie de plus : R doit jouer comme F de R1 jusqu'à 20 % des terres
+
+**Références :** main-vl3jm6 `7c6ba51226fc40f7eee0bea05aafd6bd644325ac` : `ops/p1/p1_coord.py` (`ident`), `docs/PREREGISTRATION_P1.md` §3, `reports/r1/identite/r1i_{F,M,N}_{20,100}.json`, `reports/s2/identite/s2i_B_{20,100}.json`, `reports/r2/bruts/`, `reports/e5/{ctrl,pression}.json` ; release/v34-reserve `bdb0513eedae1d1f864bba62e07e132c1ce48d46` : `ofsi/rl2/eval_big.py`, `ofsi/rl2/teacher_e2.py` (`act`), `ofsi/rl2/teacher_v5.py`. **Apparentées :** STR-338 point 3 (P et V jouent la même partie avant le déclenchement), STR-325 (départ plus lent de F), STR-337. **Ce qui est nouveau :** STR-338 contrôle P. Ici c'est R, le seul bras que rien ne contrôle vraiment, et c'est lui que P1 juge. Aucune partie jouée. Les fichiers d'identité de P1 n'ont pas été ouverts.
+
+**1. Le trou.** Pour lancer, `ident` exige V = v5 de S2, P = ancien professeur, aucune erreur, et `r > 0` : au moins une partie sur deux changée par R. Cette dernière condition dit que R est différent. Elle ne dit pas que R a la réserve 0,30.
+
+Même calcul, mêmes clés, sur les fichiers de R1 (référence : v5) :
+
+| joué à la place de R | parties changées, 20 bots | 100 bots | porte actuelle |
+|---|---|---|---|
+| F, réserve 0,30 | 2 sur 2 | 2 sur 2 | passe |
+| **M, `def_mult` 2,0 et réserve 0,15** | 1 sur 2 | 2 sur 2 | **passe aussi** |
+| N, réglages d'origine | 0 sur 2 | 0 sur 2 | refusé |
+
+**2. Le contrôle exact.** `TeacherV5E2.act` appelle d'abord v5, avec le même aléatoire, et rend son ordre tel quel tant que l'agent ne mène pas avec 25 % des terres. `profres:1.3:0.30` est donc `reserve5:1.3:0.30` jusque-là. C'est le bras F, et F a déjà joué bg99990001 à 04 pour R1.
+
+Comparer les relevés de terres (`tuiles_hist`, un toutes les 25 décisions) de R et de F, sur tous les relevés de F avant 20 % des terres. Le seuil est 20 et pas 25 pour garder une marge entre deux relevés.
+
+- Principe vérifié sur E5, qui a deux bras de même base : 1 080 débuts identiques sur 1 080 (19 relevés en médiane).
+- Longueur comparée sur les 4 graines : 12, 25, 13 et 16 relevés, soit 300 à 625 décisions.
+- Pouvoir : M et N sont refusés sur 4 graines sur 4. L'écart avec F se voit dès le premier relevé.
+
+```python
+L = 1243862
+def prefixe(h): return next((i for i, x in enumerate(h) if x >= .20 * L), len(h))
+ok_R = all(R[s]["tuiles_hist"][:prefixe(F[s]["tuiles_hist"])] == F[s]["tuiles_hist"][:prefixe(F[s]["tuiles_hist"])] for s in F)
+```
+
+R et F sont les dictionnaires par graine de `p1i_R_<bots>.json` et `r1i_F_<bots>.json`. Aucune issue n'est lue.
+
+**3. À garder pendant les 900 graines.** Pas de bras F dans P1, donc pas de contrôle exact. Mais dans R2, F et v5 ont les mêmes terres au premier relevé dans 5 paires sur 1 259 (une partie n'a pas de relevé), et jamais plus d'une fois dans un paquet de 15. Donc dans P1, un paquet où R et P sont égaux au premier relevé dans 3 paires ou plus est suspect. Seuil proposé, à lire avant les issues.
+
+**4. Ce qu'il faut faire.** Lancer ce contrôle à la main après `p1_coord.py ident` et avant `submit`. Ni le plan, ni son empreinte, ni la version signée ne bougent. **Si R diffère de F avant 20 % : ne pas lancer**, chercher d'abord la version et l'adaptateur. Si le contrôle passe, noter le résultat dans le journal et ne plus y revenir.
+
+**5. Une conséquence pour la lecture.** Avant le déclenchement, R contre P est la même comparaison que F contre v5. Or +65 des +68 survies gagnées dans R2 viennent de parties hors de la zone de pression (STR-338). Le test « R survit plus que P » sera donc surtout une répétition de R2 sur des graines neuves. Ce que P1 apprend de vraiment nouveau, c'est l'effet sur les victoires quand l'agent mène. À écrire comme ça dans le bilan.
+
+**Ce qui plaide contre :**
+- Le risque est faible. La chaîne `profres:1.3:0.30` est écrite une fois dans le plan, le chargement refuse un autre nom d'agent, et le code lu passe bien les deux réglages. Aucun bug trouvé. C'est une ceinture en plus, gratuite, avant environ 51 h de calcul.
+- 1 243 862 cases est la plus grande terre vue en fin de partie, pas la valeur exacte du moteur. La marge de 5 points sert à ça.
+- Le contrôle ne dit rien de R après le déclenchement.
+
+**Parenté :** He et al., « Learning from the Test: Self-Referential Differential Testing for Deep RL Agents » (https://arxiv.org/abs/2608.22284, lu par un outil de résumé). Ils comparent deux agents depuis le même état pour trouver des défauts. Ici on compare deux agents qui doivent être identiques, donc la réponse est exacte. Leurs cinq environnements sont petits (CartPole, Hopper), pas un jeu de conquête.
+
+**Priorité : moyenne**, coût nul, à faire une fois avant la première partie de P1. NorthAmerica Medium, des scripts. Aucun gain promis.
