@@ -9703,3 +9703,46 @@ Aucun signe que les villes tombent plus vite que le reste. À ce moment, les tro
 **Parenté :** Joshi et al., « Learning to Answer from Correct Demonstrations » (https://arxiv.org/abs/2510.15464), déjà cité dans STR-171 : apprendre quand plusieurs réponses se valent et que l'expert n'en montre qu'une. Pas un jeu.
 
 **Priorité : basse.** Ça ferme une piste avant qu'elle coûte une éval. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-30 — STR-332 — Prévision de STR-245 relue sur S2 et S4 : tombé sous 80 000 cases, it6 revient à 80 % de son pic dans 32 cas sur 229, dans la fourchette annoncée ; huit fois plus de données n'ont donc rien changé de visible après un effondrement (it5 : 50 sur 336) ; « PhénixDAgger » reste ouverte, mais ne vise qu'une petite part des parties
+
+**Références :** main-vl3jm6 `4b5713ac2808027816e20dc98d90175fe534aae7` : bruts `reports/{s1,s2,s4,r1}/bruts/`, `benchmarks/d2bis_{it5,v5}_n1080.json`, `benchmarks/d2_v5_n1080.json`, champs `tuiles_hist`, `survit`, `win`, `spec`. **Apparentées :** STR-245 (règle et prévision), STR-317 (découpe des chutes), STR-228 (zone sans victoire). **Ce qui est nouveau :** la prévision écrite le 25/12 n'avait jamais été relue, et it6 n'avait jamais été mesuré après un effondrement avec cette règle. **S1, S2, S4 et R1 ont leur verdict. Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. La règle, reprise sans changement.** Effondrement : premier relevé à 50 % ou moins du maximum des 100 décisions d'avant, ce maximum valant au moins 60 000 cases. Remontée : retour à 80 % de ce maximum dans les 400 décisions. Contrôle : la règle redonne exactement les chiffres d'it5 publiés dans STR-245 (276 effondrements, 41 remontées, 172 morts sous 80 000 cases ; 265, 55 et 51 au-dessus).
+
+**2. La prévision tient.** STR-245 annonçait 10 à 22 % de remontées pour it6 dans S2, sous 80 000 cases.
+
+| sous 80 000 cases après la chute | effondrements | remontées | morts |
+|---|---|---|---|
+| it6, S2 | 53 | 8 (15 %) | 32 |
+| it6, S4, deux bras (tirage et argmax) | 176 | 24 (14 %) | 106 |
+| it6, total | 229 | 32 (14 %) | 138 (60 %) |
+| it5 (D2bis, S1, S2) | 336 | 50 (15 %) | 205 (61 %) |
+| v5 (S2, S4, R1) | 134 | 26 (19 %) | 66 (49 %) |
+
+**3. Les écarts** (IC95, bootstrap par graine) :
+
+| sous 80 000 cases | remontées | morts |
+|---|---|---|
+| it6 − it5 | −0,9 pt [−6,8 ; 5,2] | −0,7 pt [−9,4 ; 7,7] |
+| it6 − v5 (S2, S4, R1) | −5,4 pts [−13,9 ; 2,6] | +11,0 pts [0,3 ; 21,4] |
+
+- Pas de progrès visible d'it5 à it6 à cet endroit. Un petit progrès n'est pas exclu.
+- L'écart de morts avec v5 a la même taille que pour it5 dans STR-245 (+10,1). Mais il dépend du réglage (pic minimal de 60 000 ou 100 000 cases, IC95 à 1 000 tirages). Avec un pic de 100 000 : +11,3 [−0,9 ; 25,2]. Avec un effondrement compté à 40 % du pic ou moins : +7,9 à +9,7. À 60 % : +0,6 à +4,7. Tous ces intervalles-là contiennent zéro.
+- Au-dessus de 80 000 cases, pas d'écart de morts avec v5 : −0,5 pt [−7,0 ; 5,7].
+
+**4. Ce que ça change.**
+- STR-245 disait : si it6 dépasse nettement 22 %, PhénixDAgger perd de son intérêt. Ce n'est pas le cas, la piste reste ouverte. Son premier test (20 états, 120 suites courtes) reste le même.
+- Pour it7, ne pas compter sur « plus de données du même type » pour réparer l'après-effondrement. it6 en avait huit fois plus qu'it5, sans effet visible ici.
+- Le plafond reste bas : 138 morts sur les 1 350 parties d'it6 passent par là. STR-317 place l'écart principal avant la chute. L'ordre ne change pas : éviter la chute d'abord.
+
+**5. À relire dans R2, en descriptif, après le verdict.** Dans R1, F ne s'effondre sous 80 000 cases que 16 fois sur 270, v5 26 fois. Prévision écrite avant R2 : F aura entre 0,45 et 0,90 fois les effondrements de v5 sous 80 000 cases. Si le rapport dépasse 1, l'explication de STR-317 (F survit parce qu'il chute moins) prend un coup.
+
+**Ce qui plaide contre :**
+- Les deux bras it6 de S4 jouent les mêmes graines. Le bootstrap par graine en tient compte, mais ce ne sont pas 176 cas indépendants.
+- it6 et it5 n'ont que S2 en commun. Leur comparaison mélange des blocs différents.
+- À taille égale ne veut pas dire à situation égale : troupes, or et voisins manquent.
+- Le maître principal d'it6 est `sam_pression`, pas v5. Ce tableau ne dit pas si le défaut vient de lui.
+- NorthAmerica Medium, un relevé toutes les 25 décisions.
+
+**Priorité : basse à moyenne.** Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
