@@ -10343,3 +10343,53 @@ La case « humain » compte pour plus tard : les données publiées n'ont aucun 
 **Parenté :** Hafner et al., « Mastering Diverse Domains through World Models » (https://arxiv.org/abs/2301.04104), qui compresse les grandes entrées avec un logarithme symétrique. Cité de mémoire, page retrouvée ce jour mais pas relue. Des jeux et du contrôle, pas une imitation.
 
 **Priorité : basse.** Aucun gain promis.
+
+## 2026-12-30 — STR-346 — La liste des cibles de bombe ne montre que les 16 premiers bâtiments, dans l'ordre des joueurs du moteur : en NorthAmerica, le plus gros rival ne reçoit que 7 % des bombes A, autant que le hasard ; mais viser mieux n'aurait presque rien changé, donc méthode inventée « VitrineDAgger » abandonnée pour la bombe A ; la liste est à refaire avant tout essai de MIRV
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (`nukeCands`, `maxN = 16`), `ofsi/rl2/env2.py` (`_cands`), `ofsi/rl2/teacher_v2.py` (étape 5), `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` (tableau des actions), `docs/OBS_LIMITS.md` ; journaux `reports/e4/ctrl.json.events/`, `reports/e5/ctrl.json.events/`, `reports/e6/complet.json.events/` ; `data/demos_v3`, `data/demos_v4` ; `reports/diag_northamerica/replay/suivi_*.json`. **Apparentées :** STR-172 (même point bombardé en boucle), STR-185 (à qui vont les bombes), STR-289 (liste gardée 3 décisions). **Déjà connu :** la doc E2 dit que la liste suit l'ordre de `players()`, et OBS_LIMITS que la perte n'est pas mesurée. **Ce qui est nouveau :** la mesure, et ce qu'elle corrige dans STR-185. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Le défaut.** On parcourt les joueurs dans l'ordre du moteur, et leurs bâtiments un par un. On s'arrête à 16 cibles acceptées. Le professeur choisit ensuite « le plus gros propriétaire » parmi ces 16. L'élève pointe dans la même liste. Un humain clique où il veut. Dans 12 rejeux joués par v5, après la décision 600, il y a environ 39 bâtiments par joueur vivant (médiane de 289 relevés, minimum 19, agent et alliés compris). Un seul rival peut donc remplir la liste.
+
+**2. Mesure en NorthAmerica.** Tirs de bombe A de l'agent sur un joueur. « Plus gros rival » : au relevé d'avant, 94 ticks au plus. IC95 par bootstrap sur les parties.
+
+| joueur | parties avec tir | tirs | sur le plus gros rival | cible au moins 4 fois plus petite que lui |
+|---|---|---|---|---|
+| v5 (E4) | 543 | 4 175 | 275 (6,6 % [4,7 ; 8,8]) | 3 439 |
+| `sam` (E5) | 921 | 47 797 | 3 568 (7,5 % [5,8 ; 9,3]) | 37 430 |
+| `sam_pression` (E6) | 897 | 31 346 | 2 227 (7,1 % [5,6 ; 8,7]) | 24 270 |
+
+Tirer au hasard un joueur vivant donnerait 7,7 à 9,5 %. **Correction de STR-185 :** « v5 vise la case dont le propriétaire a le plus de cases » est vrai dans la règle, pas dans les parties.
+
+**3. Est-ce bien la liste ?** Sur les petites cartes (démos, professeur v2), on voit la liste elle-même. Décisions avec au moins deux ennemis non alliés, présence du plus gros :
+
+| liste | décisions | parties | plus gros ennemi présent |
+|---|---|---|---|
+| pleine (16) | 6 257 | 89 | 4 491 (72 %) |
+| pas pleine | 1 147 | 58 | 1 112 (97 %) |
+
+En NorthAmerica, les journaux ne disent pas qui est allié. Une partie des 93 % vient donc sans doute d'alliances : dans les 12 rejeux, quand l'agent mène, 15 % des autres joueurs sont ses alliés (1 404 sur 9 215). Il faudrait que le plus gros le soit presque toujours pour tout expliquer. Je ne peux pas l'exclure.
+
+**4. VitrineDAgger (méthode inventée, hypothèse), et pourquoi elle s'arrête.** L'idée : une liste élargie, quatre rivaux et quatre points chacun, du plus gros au plus petit. Le professeur étiquette sur cette liste, et on ne corrige que les décisions où son choix manquait dans l'ancienne. Premier test gratuit : une bombe sur le plus gros fait-elle plus mal ? Premier tir sur chaque point, bombes interceptées comptées zéro :
+
+| | plus gros rival : tirs, explosées | cases retirées par tir | autres : tirs, explosées | cases retirées par tir | écart (IC95) |
+|---|---|---|---|---|---|
+| E5 `sam` | 474, 177 (37 %) | 444 | 9 066, 5 630 (62 %) | 447 | −2 [−86 ; 71] |
+| E6 `sam_pression` | 410, 153 (37 %) | 483 | 7 503, 4 689 (62 %) | 381 | +102 [15 ; 180] |
+
+Le plus gros a plus de SAM (niveaux cumulés, médiane 10 à 12 contre 1), donc il intercepte plus. Le gain est au mieux d'une centaine de cases par tir, sur une carte de 1,24 million. **Abandon pour la bombe A** : ni liste neuve, ni réétiquetage, ni partie. Ce n'est pas une cause des morts.
+
+**5. Ce qui reste vrai.**
+- **MIRV et bombe H :** elles réutilisent cette liste. Une MIRV retire des dizaines de milliers de cases (STR-183), et là le choix de la cible compte. Avant tout essai de MIRV par l'agent, refaire la liste, sinon on testerait une MIRV sur un voisin pris dans l'ordre du moteur.
+- **DauphinDAgger (STR-185) :** son deuxième test, changer seulement la cible des bombes, est impossible avec cette liste, et le tableau ci-dessus en baisse l'intérêt.
+- **SatiétéDAgger (STR-172) :** le bras « 2 tirs au plus par point » irait surtout chez le même rival. Couper les bombes reste le bras le plus parlant.
+
+**Quand :** rien avant P1. Si la liste change un jour, en option éteinte par défaut, **à fusionner après le verdict P1**, et sans mélanger les données des deux listes.
+
+**Ce qui plaide contre :**
+- Les tirs sur le plus gros ne sont pas tirés au hasard : ce sont les parties où il est tôt dans la liste ou non allié.
+- « Cases retirées » ne compte ni les troupes ni les villes. Dans E6, une bombe qui explose retire 1,1 niveau de ville en moyenne dans les deux cas.
+- Trois scripts, pas it6 : ses tirs n'ont pas de journal publié. Il a la même liste.
+
+**Parenté :** Dulac-Arnold et al., « Deep Reinforcement Learning in Large Discrete Action Spaces » (https://arxiv.org/abs/1512.07679) : proposer d'abord quelques actions, puis choisir parmi elles. Résumé lu par un outil, pas l'article. Chez nous, une action absente de la proposition ne peut pas être choisie, ni par le maître ni par l'élève. Leur résumé parle de tâches à un million d'actions, pas d'un jeu de conquête.
+
+**Priorité : basse** pour la bombe A, **préalable obligatoire** pour la MIRV. Aucun gain promis.
