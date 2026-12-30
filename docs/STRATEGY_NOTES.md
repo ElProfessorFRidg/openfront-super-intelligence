@@ -10030,3 +10030,58 @@ L'essai de secours du §5, « réserve qui baisse quand l'agent mène », ne co�
 **Parenté :** EMA, « Guideline on the choice of the non-inferiority margin » (https://ema.europa.eu/documents/scientific-guideline/guideline-choice-non-inferiority-margin_en.pdf) : l'estimation seule ne suffit pas, il faut l'intervalle. Des essais cliniques, pas un jeu. Lu par un outil de résumé.
 
 **Priorité : haute pour le point 1**, la fenêtre se ferme à la première partie. NorthAmerica Medium seulement, des scripts, pas un progrès du réseau. Aucun gain promis.
+
+## 2026-12-30 — STR-339 — À fermer avant P1 : si la grande réserve est retenue, le plan ne réétiquette que les collectes it7 ; or la recette d'it6 ajoute les nouvelles données aux anciennes, et 2,44 millions d'ordres de `sam_pression` à petite réserve pèseraient 12 fois plus que les nouveaux ; l'élève attaquerait encore ≈ 92 fois sur 100 là où le nouveau maître attend ; méthode inventée « RavalementDAgger »
+
+**Références :** main-vl3jm6 `7c6ba51226fc40f7eee0bea05aafd6bd644325ac` : `docs/PREREGISTRATION_P1.md` §5, `docs/PREREGISTRATION_IT6.md`, `docs/PREREGISTRATION_IT7.md`, `perf/run_bc_it6.sh`, `reports/it6/donnees.sha256`, `ofsi/rl2/collect_v2.py` (champs `frac`, `src`), `ofsi/rl2/pretrain.py`, `ofsi/rl2/teacher_v5.py` ; feat/coord-autonome `8274ae38` : `distributed/campaigns/dagger_it6.json`. **Apparentées :** STR-314 (RetoucheDAgger, la formule), STR-197 (DosageDAgger, les parts de chaque source), STR-305 (la réserve retarde les attaques), STR-316 (l'arrondi perce la réserve), STR-328 (départ d'it7), STR-338. **Ce qui est nouveau :** STR-314 retouche les collectes it7. Ici, ce sont les anciennes données qui posent problème, et elles sont 12 fois plus nombreuses. Aucune partie jouée, aucun shard ouvert, aucune issue lue.
+
+**1. Le trou.** P1 §5 dit : si RESERVE_RETENUE, « les collectes it7 déjà faites (étiquetées par P) sont ré-étiquetées ou écartées, jamais mélangées telles quelles ». Rien sur les données d'it4, it5 et it6. Pourtant `run_bc_it6.sh` prend tout l'agrégat, depuis zéro. Si it7 suit la même recette, l'ancien maître reste majoritaire sans que personne l'ait décidé. La recette d'it7 n'est pas encore écrite, donc rien n'est cassé.
+
+| source | décisions | réserve dans l'étiquette |
+|---|---|---|
+| agrégat it6, `sam_pression` | ≈ 2 442 000 (STR-197) | 0,15 |
+| agrégat it6, v5 et apparitions | ≈ 171 000 (STR-197) | 0,15 |
+| it7 au plafond actuel, retouchée | 220 000 | 0,30 |
+
+Part des nouvelles étiquettes : 220 000 sur 2 833 841, soit **7,8 %**.
+
+**2. Ce que l'élève apprendrait.** L'imitation apprend la fréquence des étiquettes. Prenons une décision « disputée » : l'ancien maître attaque, le nouveau attend. Si ces états sont aussi fréquents des deux côtés, l'élève attaque avec la probabilité de l'ancienne part. La réserve de F retarde une attaque de 2 à 3 décisions (STR-305). L'élève, lui, retire au sort à chaque décision :
+
+| poids donné aux données it7 | part nouvelle | attaque quand même | attente moyenne |
+|---|---|---|---|
+| × 1 | 7,8 % | 92 % | 0,08 décision |
+| × 4 | 25 % | 75 % | 0,3 |
+| × 12 | 50 % | 50 % | 1,0 |
+| × 24 | 67 % | 33 % | 2,0 |
+
+Donc `--oversample` ne rattrape pas ça proprement : il faudrait un facteur d'environ 24, et l'élève relirait surtout 220 000 décisions. C'est un calcul, pas une mesure.
+
+**3. Le risque pour les conclusions.** it7 pourrait sortir avec la survie d'it6. On lirait « un maître plus prudent ne donne pas un élève plus prudent », alors que l'élève aurait surtout copié l'ancien. Un entraînement (≈ 20 h) et une éval pour une réponse fausse.
+
+**4. RavalementDAgger (méthode inventée, hypothèse).** Quand le maître change, on refait toute la façade, pas seulement le dernier étage : aucune étiquette ne reste signée par une ancienne version du maître.
+1. Passer la formule de STR-314 sur **tous** les shards qui ont `frac`, dans un nouveau dossier. Les originaux ne bougent pas.
+2. Jeter les cas limites, comme dans STR-314.
+3. Écarter les shards sans `frac`, ou garder leurs seules décisions où aucun ordre de troupes n'est en jeu.
+4. Mettre de côté les décisions disputées de quelques tâches jamais apprises. C'est l'examen : à quelle fréquence l'élève attaque-t-il là où le nouveau maître attend ?
+
+La formule tient aussi avec β = 0,5. La réserve filtre après la mémoire du maître, et on ne change que l'étiquette, pas l'ordre joué. Une limite : ces états viennent de parties où l'ancien maître jouait une décision sur deux. L'étiquette est juste, mais les états d'un joueur prudent restent rares.
+
+Différence avec RetoucheDAgger : même formule, autre périmètre, et un examen qui dit si le changement est passé dans l'élève. Différence avec DosageDAgger : on ne change pas les poids, on supprime la contradiction.
+
+**5. Tests, du moins cher au plus cher.**
+1. **Un shard it4, un it5, un it6. Quelques minutes, sans partie.** Retoucher à 0,15 doit rendre les étiquettes à l'identique, hors cas limites. Une différence : ce shard vient d'un autre maître, on l'écarte.
+2. **Compter les décisions disputées à 0,30.** **Abandon** sous 20 sur 1 000 (seuil de STR-314) : les deux maîtres sont trop proches pour que le mélange compte.
+3. **Faire passer l'examen à it6 tel quel.** Attendu : il attaque dans au moins 80 % des décisions disputées où l'ancien maître attaque. Sous 50 %, il est déjà plus prudent que son maître, et ce calcul est faux.
+4. **Après l'entraînement it7, avant l'éval :** même examen. Si it7 attaque encore dans plus de 50 % des cas, ne pas dépenser l'éval : le changement n'est pas appris. Seuils proposés, à figer dans la recette d'it7.
+
+**6. Amendement proposé pour P1 §5, daté, avant la première partie.** « Si RESERVE_RETENUE, toutes les étiquettes de l'ancienne réserve utilisées pour it7, agrégat it6 compris, sont ré-étiquetées ou écartées. » À écrire en même temps que celui de STR-338. Ni les graines, ni les bras, ni les critères ne bougent. Si l'équipe préfère partir d'it6 et n'apprendre que les données it7, le problème change : plus de dilution, mais un risque d'oubli (STR-197, STR-328). À écrire aussi.
+
+**Ce qui plaide contre :**
+- L'égalité « fréquence apprise = part des étiquettes » suppose que le réseau ne distingue pas les deux sources. Les états d'it6 seul diffèrent un peu : il pourrait en partie les séparer.
+- Les parts viennent de STR-197, déduites des scripts. Les shards ne sont pas publiés.
+- L'arrondi des doses (STR-316) percera un peu la réserve, même avec des étiquettes propres.
+- Si P1 finit PROFESSEUR_ACTUEL, tout ceci ne sert à rien.
+
+**Parenté :** Yi et al., « Conflict-Aware Multi-Teacher On-Policy Distillation in Aligned Action Spaces for Cross-Game Generalization » (https://arxiv.org/abs/2611.21094, lu par un outil de résumé). Quand des maîtres se contredisent, mélanger à parts égales réussit 7 essais sur 30, pondérer selon le conflit 26 sur 30, sur un jeu d'arcade tenu à l'écart. Ils pondèrent par maître. Ici on peut faire mieux, parce que notre maître est un script : on recalcule sa réponse. De petits jeux d'arcade et un modèle de langage, pas un jeu de conquête.
+
+**Priorité : haute si P1 finit RESERVE_RETENUE**, nulle sinon. La phrase d'amendement ne coûte rien maintenant. NorthAmerica Medium. Aucun gain promis.
