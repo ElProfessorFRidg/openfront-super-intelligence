@@ -18,7 +18,8 @@ Calcul pour chaque machine et pour l'ensemble :
   running parties jouees en parallele en ce moment (somme des taches actives de la machine).
 
 Adresse publique GET /api/v1/public/live (sans jeton) : seulement si OFSI_PUBLIC_LIVE=1 (sinon 404), reponse en cache 10 s, appels limites par IP et
-globalement (429). Format EXACT et liste blanche stricte : ni issue de partie, ni materiel, ni IP, ni identifiant interne, ni jeton."""
+globalement (429). Format EXACT et liste blanche stricte : ni issue de partie, ni IP, ni identifiant interne, ni jeton. Du materiel, seulement 4 mesures par PC (temperature,
+processeur, RAM libre, disque libre ; ext_sensors) et la place libre du serveur, demandees par Aubin pour le widget (22/12) ; null sans mesure fraiche."""
 import datetime, json, os, re, threading, time
 from .store import L
 
@@ -27,8 +28,9 @@ KEEP_LEASE_S = 26 * 3600
 MAX_DELTA = 5000                         # garde-fou : un compte aberrant ne peut pas inonder les statistiques
 PUBLIC_MAX = 12
 PUBLIC_CACHE_S = 10.0
-TOTAL_KEYS = ("gph", "gph15", "last_h", "today", "online", "busy")
-MACHINE_KEYS = ("name", "online", "busy", "gph", "gph15", "last_h", "today", "running", "task", "exp", "last_game", "last_seen")
+TOTAL_KEYS = ("gph", "gph15", "last_h", "today", "online", "busy", "server_disk_gb")
+MACHINE_KEYS = ("name", "online", "busy", "gph", "gph15", "last_h", "today", "running", "task", "exp", "last_game", "last_seen",
+                "temp_c", "cpu_pct", "ram_free_gb", "disk_free_gb")
 PUBLIC_KEYS = ("t", "total", "machines")
 
 
@@ -213,21 +215,23 @@ def short_task(kind, params):
 
 
 def public_payload(app, now=None):
+    from . import ext_sensors as SN
     s = app.store; now = time.time() if now is None else now; st = stats(app, now)
     tasks = {}
     for t in s.q("SELECT lease_worker, kind, params, experiment_id FROM tasks WHERE status IN ('leased','running','suspending') ORDER BY started"):
         tasks.setdefault(t["lease_worker"], t)
     ms = []
     for w in s.q("SELECT id, name, online, last_seen FROM workers WHERE revoked=0"):
-        g = st.get(w["id"]) or ZERO; t = tasks.get(w["id"])
+        g = st.get(w["id"]) or ZERO; t = tasks.get(w["id"]); m = SN.latest(app, w["id"], now)
         ms.append({"name": str(w["name"] or "?")[:40], "online": bool(w["online"]), "busy": t is not None, "gph": float(g["gph"]), "gph15": float(g["gph15"]),
                    "last_h": int(g["last_h"]), "today": int(g["today"]), "running": int(g["running"]),
                    "task": short_task(t["kind"], L(t["params"], {})) if t else None, "exp": (str(t["experiment_id"])[:64] if t and t["experiment_id"] else None),
-                   "last_game": g["last_game"], "last_seen": int(w["last_seen"]) if w["last_seen"] else None})
+                   "last_game": g["last_game"], "last_seen": int(w["last_seen"]) if w["last_seen"] else None,
+                   "temp_c": m.get("temp_c"), "cpu_pct": m.get("cpu_pct"), "ram_free_gb": m.get("ram_avail_gb"), "disk_free_gb": m.get("disk_free_gb")})
     ms.sort(key=lambda m: (not m["online"], -m["gph"], m["name"]))
     tot = st["*"]
     return {"t": int(now), "total": {"gph": float(tot["gph"]), "gph15": float(tot["gph15"]), "last_h": int(tot["last_h"]), "today": int(tot["today"]),
-                                     "online": sum(1 for m in ms if m["online"]), "busy": sum(1 for m in ms if m["busy"])},
+                                     "online": sum(1 for m in ms if m["online"]), "busy": sum(1 for m in ms if m["busy"]), "server_disk_gb": SN.coordinator_disk_gb(app)},
             "machines": ms[:PUBLIC_MAX]}
 
 

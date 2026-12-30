@@ -20,6 +20,7 @@ class Retarget(unittest.TestCase):
     def test_equal_compat_proven_dry_then_auto_with_trace_and_undo(self):
         add_version(self.app, "v_old", "revoked", dict(VER["compat"]), 0)
         self.app.planner.submit({"experiment": {"id": "e"}, "tasks": [syn("t1", version="v_old")]})
+        pilot.set_config(self.s, mode="dry")                  # le mode par defaut est `auto` depuis feat/coord-autonome : `dry` est explicite
         r = pilot.tick(self.app); self.assertEqual(r["applied"], 0)
         d = self.s.q1("SELECT * FROM decisions WHERE kind='retarget_version'"); self.assertEqual(d["applied"], 0); self.assertIn("v_test1", d["reason"]); self.assertIn("dry-run", d["reason"])
         self.assertEqual(self.s.q1("SELECT version FROM tasks WHERE id='t1'")["version"], "v_old")
@@ -59,7 +60,7 @@ class DiagSupervision(unittest.TestCase):
         X.route_result(self.app, {"body": {"correlation_id": cid, "results": results, **({"repair": repair} if repair else {})}, "worker": self.w})
 
     def test_dry_only_proposes(self):
-        inc = self.fail("t1"); pilot.tick(self.app)
+        inc = self.fail("t1"); pilot.set_config(self.s, mode="dry"); pilot.tick(self.app)
         d = self.s.q1("SELECT * FROM decisions WHERE kind='diag_chain'"); self.assertEqual(d["applied"], 0); self.assertIn("dry-run", d["reason"]); self.assertEqual(d["subject"], f"incident:{inc['seq']}")
         self.assertIsNone(self.s.kv_get(f"diag.chain.{inc['seq']}")); self.assertEqual(self.s.kv_get("diag.open", {}), {})
 
@@ -170,6 +171,16 @@ class Autonomy(unittest.TestCase):
         self.s.kv_set("autonomy.config", {"report_every_s": 3600}); pilot.set_config(self.s, mode="off"); A.tick(self.app); self.assertIsNone(A.latest(self.s))
         pilot.set_config(self.s, mode="dry"); self.app.planner.submit({"experiment": {"id": "ex"}, "tasks": [syn("t1")]}); A.tick(self.app); r1 = A.latest(self.s); self.assertIsNotNone(r1)
         A.tick(self.app); self.assertEqual(A.latest(self.s)["id"], r1["id"]); A.tick(self.app, time.time() + 4000); self.assertNotEqual(A.latest(self.s)["id"], r1["id"])
+
+
+
+def setUpModule():       # les campagnes du depot ne doivent pas ajouter de taches dans les bases de ces tests
+    import tempfile
+    global _camp; from distributed.coordinator import ext_continuous as EC; _camp, EC.DIR = EC.DIR, tempfile.mkdtemp(prefix="ofsi_nocamp_")
+
+
+def tearDownModule():
+    from distributed.coordinator import ext_continuous as EC; EC.DIR = _camp
 
 
 if __name__ == "__main__":

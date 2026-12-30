@@ -1,0 +1,108 @@
+{
+ "schema": "ofsi-campagne-continue/1",
+ "id": "dagger_it7",
+ "version": 1,
+ "enabled": true,
+ "title": "DAgger it7 : etiquettes sam_pression, eleve it6 seul aux commandes",
+ "note": "Remplace ops/keepbusy (processus du conteneur cloud). Recette it7 relevee sur les taches executees en production (dagger_it7_s1201 et suivantes) : eleve it6 seul (beta 0), professeur sam_pression_complet. Donnees d'entrainement seulement, aucune issue lue. Graines 1201-1500 (plafond 3 000 000 decisions). Pas de liste blanche : toute machine enrolee peut prendre une tache.",
+ "experiment": {
+  "id": "dagger_it7",
+  "title": "DAgger it7 : etiquettes sam_pression, eleve it6 seul aux commandes",
+  "priority": 30
+ },
+ "recipe": {
+  "id": "dagger_it7_s{seed}",
+  "name": "dagger_it7_s{seed}",
+  "kind": "script",
+  "params": {
+   "script": "ofsi/rl2/collect_v2.py",
+   "args": [
+    "--teacher",
+    "e2",
+    "--teacher-preset",
+    "sam_pression_complet",
+    "--student",
+    "runs/_snap/spawn_it6_last.pt",
+    "--beta",
+    "0.0",
+    "--maps",
+    "NorthAmerica",
+    "--bots",
+    "20,100",
+    "--difficulties",
+    "Medium",
+    "--decisions",
+    "10000",
+    "--max-steps",
+    "2500",
+    "--overtime",
+    "--envs",
+    "4",
+    "--shard",
+    "2000",
+    "--seed",
+    "{seed}",
+    "--out",
+    "data/dagger_e2na_it7_s{seed}"
+   ],
+   "outputs": [
+    "data/dagger_e2na_it7_s{seed}/meta_{seed}.json",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0000.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0001.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0002.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0003.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0004.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0005.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0006.npz",
+    "data/dagger_e2na_it7_s{seed}/shard_{seed}_0007.npz"
+   ],
+   "output_kind": "dataset"
+  },
+  "req": {
+   "cores": 4,
+   "ram_gb": 6
+  },
+  "version": "0fabd38ff740",
+  "compat_need": "",
+  "value": 1.0,
+  "est_cost": 3600.0,
+  "unit": "seconds",
+  "inputs": [
+   {
+    "sha": "5fa7af5905bb8d4ca70ff806c1a83cdbdd987e7ad2726781a38a92a4e6323d5e",
+    "path": "runs/_snap/spawn_it6_last.pt"
+   },
+   {
+    "sha": "839c2aa818f030cb893cc8b0d166db3a7b7009fddcdd410253ebc3d73911e7b7",
+    "path": "runs/_snap/spawn_it6_last.pt.sha256"
+   },
+   {
+    "sha": "c36498f11fa20e06bbdd732fe3489c8bf2b5a39002b49c105221864ea1bbf9c6",
+    "path": "runs/_snap/spawn_it3_last.pt"
+   },
+   {
+    "sha": "0d5009b69ae335efb3e9995ffe9ccda4f1e1f3f6b2fb89145ed692058329a849",
+    "path": "runs/_snap/spawn_it3_last.pt.sha256"
+   }
+  ],
+  "env": {
+   "OFSI_OBS": "v3",
+   "OFSI_FRACS": "fine",
+   "OFSI_SPAWNFEAT": "share"
+  },
+  "device_mode": "cpu",
+  "max_attempts": 3,
+  "priority": 30
+ },
+ "seeds": {
+  "start": 1201,
+  "step": 1
+ },
+ "per_task": 10000,
+ "unit": "decisions",
+ "cap": 3000000,
+ "min_ready": 3,
+ "max_ready": 8,
+ "max_per_tick": 3,
+ "max_storage_pct": 80
+}

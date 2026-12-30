@@ -380,9 +380,10 @@ Envoie une commande PowerShell, cmd, sh ou Python du runtime à **un** PC et en 
 ## 9. Déploiement (Coolify)
 
 - Application `ofsi-coordinator` du projet *OpenFront SI*, construite depuis la branche configurée dans Coolify avec `distributed/deploy/Dockerfile`.
-  **Au 7 décembre 2026, la production exécute le code de `plan/worker-manager-v2` (PR n°5, console à distance `ext_rcmd.py`)** : déployer une branche
+  **Au 21 décembre 2026, la production exécute `plan/worker-manager-v2` @ `e49f9a2b` (déployée le 20/12 à 09:01 UTC ; vérifié par l'API Coolify et `/healthz`) — la branche `claude/keen-euler-5j6ch0` citée plus haut dans ce mode d'emploi est dépassée (ancêtre de `plan/worker-manager-v2`) : ne pas déployer depuis elle (PR n°5, console à distance `ext_rcmd.py`, mode de calcul, débit en direct)** : déployer une branche
   qui ne contient pas ce code retirerait des fonctions de la production. Vérifier la branche suivie et `git merge-base --is-ancestor` avant tout redéploiement
   (`python -m distributed.coordinator.server`, port 8787, `/data` persistant, santé `GET /healthz`). Limites : 512 Mo de RAM, 1 CPU.
+- **Autonomie (feat/coord-autonome)** : pilote `auto` par défaut, contraintes de placement, campagnes continues, télémétrie publiée toutes les 5 min, `GET /api/v1/public/widget` : voir `docs/COORDINATEUR_AUTONOME.md`. Variables ajoutées : `OFSI_PUBLIC_WIDGET` (ou `OFSI_PUBLIC_LIVE=1`), `OFSI_WIDGET_DISPATCH_MIN_S` (défaut 900), `OFSI_WIDGET_DISPATCH_EVENT` (défaut `ofsi-telemetry`).
 - Variables : `OFSI_ADMIN_TOKEN`, `OFSI_READ_TOKEN`, `OFSI_SIGNING_PUBKEY`, `OFSI_ARTIFACT_QUOTA_GB`, `OFSI_MAX_ARTIFACT_MB`, `OFSI_MIN_FREE_DISK_GB`,
   facultatives `OFSI_PUBLIC_URL`, `OFSI_RELEASES_URL`, `OFSI_TRUSTED_PROXIES`, `OFSI_GITHUB_REMOTE`/`OFSI_GITHUB_BRANCH`/`OFSI_GITHUB_TOKEN`, `OFSI_PRIVATE_BACKEND`.
 - Déployer une nouvelle version du coordinateur : pousser sur la branche suivie puis *Redeploy* dans Coolify. Au démarrage, si le schéma doit évoluer,

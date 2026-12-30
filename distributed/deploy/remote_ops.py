@@ -9,7 +9,9 @@ par l'API Coolify sans acces reseau direct au coordinateur. Commandes courtes (C
   retarget <ancienne_version> <nouvelle_version|latest> [prefixe_id]   re-pointe les taches NON terminees (pas en cours) vers une version corrigee
   show <id>                                detail d'une tache : version, essais, params, fin de l'erreur
   report                                   taches non terminees avec raison + evenements « intervention requise » (compact)
-  brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache."""
+  brief                                    resume d'etat (comme ofsi_dist.py brief) dans la sortie de la tache.
+  snapshots                                lit (lecture seule) chaque instantane de /data/snapshots : taille, age, PRAGMA integrity_check, nombres de lignes (PRECONDITION de deploiement : « sauvegarde relue »).
+  backup                                   instantane coherent manuel `manual_<date>.sqlite3` (VACUUM INTO), relu aussitot avec les memes controles ; ne remplace ni ne supprime rien."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from distributed.common.protocol import Client
@@ -89,6 +91,32 @@ def brief():
     print("RESULT versions", [(v["id"], v["status"]) for v in s["versions"]]); return 0
 
 
+def _check_snapshot(path):
+    import sqlite3, time
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        ok = c.execute("PRAGMA integrity_check").fetchone()[0]
+        n = {t: c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("tasks", "workers", "results", "events", "experiments", "publish")}
+    finally: c.close()
+    print("RESULT", pathlib.Path(path).name, "taille", pathlib.Path(path).stat().st_size, "age_min", round((time.time() - pathlib.Path(path).stat().st_mtime) / 60), "integrite", ok, n)
+    return ok == "ok"
+
+
+def snapshots():
+    d = pathlib.Path(os.environ.get("OFSI_COORD_DATA", "/data")) / "snapshots"; fs = sorted(d.glob("*.sqlite3"))
+    if not fs: print("RESULT aucun instantane"); return 1
+    return 0 if all([_check_snapshot(f) for f in fs]) else 1
+
+
+def backup():
+    import sqlite3, time
+    data = pathlib.Path(os.environ.get("OFSI_COORD_DATA", "/data")); dst = data / "snapshots" / time.strftime("manual_%Y%m%d_%H%M%S.sqlite3"); dst.parent.mkdir(exist_ok=True)
+    src = sqlite3.connect(data / "coordinator.sqlite3")
+    try: src.execute("VACUUM INTO ?", (str(dst),))
+    finally: src.close()
+    return 0 if _check_snapshot(dst) else 1
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
-    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "show": lambda: show(a[1]), "retarget": lambda: retarget(*a[1:4]), "report": report, "brief": brief}[a[0]]())
+    sys.exit({"release": lambda: release(*a[1:5]), "submit": lambda: submit(a[1], a[2]), "version": lambda: version(a[1], a[2]), "task": lambda: task(*a[1:4]), "show": lambda: show(a[1]), "retarget": lambda: retarget(*a[1:4]), "snapshots": snapshots, "backup": backup, "report": report, "brief": brief}[a[0]]())
