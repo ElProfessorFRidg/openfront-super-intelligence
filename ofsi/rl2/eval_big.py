@@ -119,6 +119,10 @@ def play(job):
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v5 import TeacherV5
                 _dm, _ff = map(float, agent.split(":")[1:]); ag = TeacherAgent(TeacherV5, spec["_id"], def_mult=_dm, floor_frac=_ff)
+            elif agent.startswith("profres:"):                         # professeur d'it7 (preset sam_pression_complet de collect_v2) a reserve reglable : "profres:<def_mult>:<floor_frac>" ; "profres:1.3:0.15" = professeur actuel
+                from ofsi.rl2.league import TeacherAgent
+                from ofsi.rl2.teacher_e2 import TeacherV5E2
+                _dm, _ff = map(float, agent.split(":")[1:]); ag = TeacherAgent(TeacherV5E2, spec["_id"], e2_mode="sam_pression", trig_share=0.25, pression_seuil=0.6, pression_bateau=True, pression_rupture=True, def_mult=_dm, floor_frac=_ff)
             elif agent.startswith("teacher5"):                         # TeacherV5 : troupes dynamiques ; "teacher5" | "teacher5:<json>"
                 from ofsi.rl2.league import TeacherAgent
                 from ofsi.rl2.teacher_v5 import TeacherV5
