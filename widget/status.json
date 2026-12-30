@@ -1,19 +1,19 @@
 {
-  "at": "2026-12-30T18:43:39+00:00",
+  "at": "2026-12-30T20:07:01+00:00",
   "state": "run",
-  "phase": "30/12, 15:00 UTC : P1 gelé",
-  "now": "dagger_it7 · 260000/300000 décisions",
+  "phase": "30/12, 20:10 UTC : Coolify rétabli",
+  "now": "p1_eval · 5/6 tâches",
   "next": [],
   "errors": [],
   "run": {
-    "name": "dagger_it7",
-    "done": 260000,
-    "total": 300000,
-    "rate": 13333,
-    "unit": "décisions",
+    "name": "p1_eval",
+    "done": 5,
+    "total": 6,
+    "rate": 1,
+    "unit": "tâches",
     "per": "/h",
-    "eta": 1798667019270,
-    "end": 1798667019270
+    "eta": 1798664821000,
+    "end": 1798664821000
   },
   "wins": [
     {
@@ -115,6 +115,11 @@
   ],
   "notes": [
     {
+      "id": "STR-341",
+      "t": "P1 attend un jeton",
+      "s": ""
+    },
+    {
       "id": "STR-340",
       "t": "Avant de lancer P1",
       "s": ""
@@ -122,11 +127,6 @@
     {
       "id": "STR-339",
       "t": "À fermer avant P1",
-      "s": ""
-    },
-    {
-      "id": "STR-338",
-      "t": "P1 est gelé mais pas joué",
       "s": ""
     }
   ],
@@ -261,17 +261,17 @@
     "up": true,
     "workers": [
       {
+        "m": "MSI",
+        "on": true,
+        "t": "pc1130_paired_heldout"
+      },
+      {
         "m": "cloud-principal",
         "on": true,
-        "t": "dagger_it7_s1227"
+        "t": "p1i_R_100"
       },
       {
         "m": "cloud-principal",
-        "on": false,
-        "t": ""
-      },
-      {
-        "m": "MSI",
         "on": false,
         "t": ""
       },
@@ -293,11 +293,10 @@
     ],
     "tasks": {
       "cancelled": 302,
-      "failed": 27,
-      "ready": 3,
-      "running": 1,
-      "succeeded": 1377,
-      "suspended": 1
+      "failed": 21,
+      "ready": 2,
+      "running": 4,
+      "succeeded": 1391
     }
   },
   "keep": "v5",
@@ -308,18 +307,18 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 3,
-    "running": 1,
-    "succeeded": 169,
-    "failed": 0,
-    "cancelled": 0
+    "ready": 2,
+    "running": 4,
+    "succeeded": 206,
+    "failed": 7,
+    "cancelled": 9
   },
   "co_machines": {
-    "online": 1,
-    "busy": 1,
+    "online": 2,
+    "busy": 2,
     "idle": 0
   },
-  "co_interruptions_24h": 0,
+  "co_interruptions_24h": 2,
   "co_autonomy": {
     "mode": "auto",
     "paused": 0
@@ -330,8 +329,30 @@
       "state": "done",
       "ready": 0,
       "running": 0,
-      "done": 143,
+      "done": 144,
       "total": 144,
+      "unit": "tâches",
+      "rate": 0,
+      "eta": null
+    },
+    {
+      "id": "p1_eval",
+      "state": "run",
+      "ready": 0,
+      "running": 1,
+      "done": 5,
+      "total": 6,
+      "unit": "tâches",
+      "rate": 1,
+      "eta": 1798665559000
+    },
+    {
+      "id": "versions",
+      "state": "done",
+      "ready": 0,
+      "running": 0,
+      "done": 18,
+      "total": 25,
       "unit": "tâches",
       "rate": 0,
       "eta": null
@@ -339,13 +360,46 @@
     {
       "id": "dagger_it7",
       "state": "run",
-      "ready": 3,
-      "running": 1,
-      "done": 260000,
-      "total": 300000,
+      "ready": 0,
+      "running": 2,
+      "done": 300000,
+      "total": 320000,
       "unit": "décisions",
-      "rate": 13333,
-      "eta": 1798667019000
+      "rate": 20000,
+      "eta": 1798664821000
+    },
+    {
+      "id": "pc_cpu_smoke_20261130",
+      "state": "done",
+      "ready": 0,
+      "running": 0,
+      "done": 3,
+      "total": 3,
+      "unit": "tâches",
+      "rate": 0,
+      "eta": null
+    },
+    {
+      "id": "pc_rtx5060_ppo_20261130",
+      "state": "idle",
+      "ready": 1,
+      "running": 0,
+      "done": 1,
+      "total": 2,
+      "unit": "tâches",
+      "rate": 0,
+      "eta": null
+    },
+    {
+      "id": "pc_victoires_ppo_20261130",
+      "state": "run",
+      "ready": 1,
+      "running": 1,
+      "done": 5,
+      "total": 7,
+      "unit": "tâches",
+      "rate": 0,
+      "eta": 1798703574000
     }
   ],
   "live": []
