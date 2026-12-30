@@ -9861,3 +9861,53 @@ Seuil proposé, à figer avant de lancer.
 **Parenté :** Codevilla, Santana, López et Gaidon, « Exploring the Limitations of Behavior Cloning for Autonomous Driving » (2019, https://arxiv.org/abs/1904.08980) : même recette, graines différentes, et le taux de réussite peut bouger jusqu'à 42 % en trafic dense. Kanervisto, Karttunen et Hautamäki, « Playing Minecraft with Behavioural Cloning » (2020, https://arxiv.org/abs/2005.03374) : récompense moyenne de 9,5 à 13,1 selon le moment où on arrête l'entraînement. De la conduite simulée et Minecraft, pas un jeu de conquête. Lus par un outil de résumé, pas en entier. Ces chiffres ne disent rien de la taille de l'effet chez nous.
 
 **Priorité : moyenne**, à lire avec STR-328 avant d'écrire la recette it7. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-30 — STR-336 — Rendre la main au maître quand ça va mal, est-ce que ça aide vraiment ? La réponse est déjà dans les collectes it6 : une pièce y tire au sort qui joue chaque décision ; calcul de précision fait : assez pour un effet rapide pendant une chute (≈ 4 %), pas pour un effet lent (≈ 8 %) ; méthode inventée « VolantDAgger », premier test sans partie ni entraînement
+
+**Références :** main-vl3jm6 `939e08c13bc90cb3723612fdfd7e6db437c3302a` : `ofsi/rl2/collect_v2.py` (`rng.random() >= a.beta`, champs `src`, `ep`, `step`, `self`), `reports/s4/bruts/` (`tuiles_hist`, un relevé toutes les 25 décisions). **Apparentées :** STR-294 (même pièce, mais pour mesurer la « surprise »), STR-317 (it6 chute plus souvent que v5, et une fois la chute commencée la différence n'est pas démontrée), STR-180 (PassationDAgger), STR-335. **Ce qui est nouveau :** se servir de la pièce pour mesurer l'effet du conducteur sur les terres, avec la précision attendue, et en faire un test qui peut fermer d'un coup les méthodes « le maître reprend le volant ». **Aucune issue de R2 ni de C1 lue, aucune partie jouée.**
+
+**1. Le problème.** Plusieurs idées supposent que v5 s'en sortirait mieux que l'élève dans les moments chauds. En comparant des parties entières, on ne peut pas le savoir : les deux n'arrivent pas dans la chute avec le même empire.
+
+Recalcul sur S4 (540 parties par bras). Croissance des terres en log sur 25 décisions, IC95 par bootstrap sur les graines :
+
+| moment | it6 (tire sa case) | v5 | v5 − it6 |
+|---|---|---|---|
+| avant la décision 100 | +0,353 | +0,344 | −0,009 [−0,027 ; 0,010] |
+| 100 à 300 | +0,157 | +0,158 | +0,001 [−0,010 ; 0,012] |
+| après 300, près du pic | +0,048 | +0,037 | −0,011 [−0,016 ; −0,007] |
+| en chute (sous 70 % du pic) | −0,068 | −0,036 | **+0,032** [0,016 ; 0,049] |
+
+v5 n'a l'avantage que pendant les chutes. Mais il y entre plus gros : 254 876 cases en médiane au premier passage, contre 174 483. Une fenêtre sur trois y est immobile chez v5 (31 %), une sur quatre chez it6 (26 %). Donc ce +0,032 ne dit pas que v5 conduit mieux. Il peut venir de la taille seule, ce que STR-317 laisse penser.
+
+**2. VolantDAgger (méthode inventée, hypothèse).** Dans les collectes à β = 0,5, la pièce ne regarde pas la partie. Pour un même état, elle donne la main au maître ou à l'élève au hasard. Ça enlève l'effet de taille.
+1. Pour chaque décision : la variation des terres (en log), et qui avait la main dans les L décisions d'avant.
+2. Régresser l'une sur l'autre, séparément selon les quatre moments du tableau. Le moment se lit AVANT la pièce, jamais après.
+3. Test exact : retirer les pièces au sort 1 000 fois.
+4. Si le maître aide nettement dans un moment, c'est là qu'on lui rend la main ou qu'on pèse plus ses étiquettes. Sinon on arrête de proposer ça.
+
+**3. Précision attendue.** Calcul, pas une mesure. Hypothèses : 2 050 000 décisions (compteur de STR-294), 20,3 % en chute comme chez it6 dans S4, dispersion de 0,382 par fenêtre de 25, marche au hasard entre deux relevés. Effet compté pour 25 décisions, maître contre élève :
+
+| l'effet se voit en | erreur type | plus petit effet vu 8 fois sur 10 |
+|---|---|---|
+| 1 décision | 0,006 | 0,017 |
+| 5 décisions | 0,013 | 0,037 |
+| 25 décisions | 0,030 | 0,083 |
+
+À comparer aux 0,032 du tableau. Un bon réflexe (défendre, ne pas vider le stock) serait à peu près visible. Un bon plan sur 25 décisions ne le serait pas.
+
+**4. Premier test et abandon.** Sur les shards it6 à β = 0,5, sur la machine qui les a. Pas de modèle à faire tourner : `src` et les terres suffisent. Vérifier d'abord que `src` est bien dedans, le code l'écrit mais je n'ai pas vu les fichiers.
+- **Abandon** des reprises de volant pendant les chutes si le haut de l'IC95, à 5 décisions, est sous 0,03. Si le vrai effet est nul, le test le dit environ 6 fois sur 10.
+- **On garde** si le bas de l'IC95 est au-dessus de 0.
+- Entre les deux : non concluant, et on ne lance pas de collecte sur cette idée.
+Seuils proposés, à figer avant de lire. Quatre moments testés : corriger avec Holm.
+
+**Ce qui plaide contre :**
+- L'élève de ces collectes est it5, pas it6. Un « le maître aide » peut ne plus être vrai pour it6.
+- La pièce saute à chaque décision. Elle ne dit rien d'un maître qui tient le volant 50 décisions de suite.
+- Souvent maître et élève donnent le même ordre. L'effet moyen est donc dilué, et un effet nul ici n'interdit pas un effet sur les seuls désaccords.
+- Les terres ne sont pas la survie. v5 peut perdre des cases exprès pour garder ses troupes.
+- La marche au hasard est approchée : deux fenêtres de suite en chute sont un peu liées (0,18 chez it6, 0,22 chez v5). La vraie erreur type peut bouger, le test du point 2.3 ne dépend pas de ça.
+
+**Parenté :** Ye et al., « A Few Teacher Steps Go a Long Way » (2026, https://arxiv.org/abs/2607.04574) : le professeur reprend la main depuis un état atteint par l'élève, pour quelques tours seulement. Selon les auteurs, 5 tours font mieux que finir la tâche sur ALFWorld, et le bon nombre change selon le domaine. Li et al., « Revisiting DAgger in the Era of LLM-Agents » (2026, https://arxiv.org/abs/2605.12913) : mélange tour par tour, avec le professeur gardé à au moins 60 %. Des agents de texte et de code, pas un jeu de conquête. Lus par un outil de résumé, pas en entier.
+
+**Priorité : moyenne.** Gratuit, à faire avant de choisir la prochaine façon de collecter. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
