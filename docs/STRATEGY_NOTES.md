@@ -9911,3 +9911,59 @@ Seuils proposés, à figer avant de lire. Quatre moments testés : corriger avec
 **Parenté :** Ye et al., « A Few Teacher Steps Go a Long Way » (2026, https://arxiv.org/abs/2607.04574) : le professeur reprend la main depuis un état atteint par l'élève, pour quelques tours seulement. Selon les auteurs, 5 tours font mieux que finir la tâche sur ALFWorld, et le bon nombre change selon le domaine. Li et al., « Revisiting DAgger in the Era of LLM-Agents » (2026, https://arxiv.org/abs/2605.12913) : mélange tour par tour, avec le professeur gardé à au moins 60 %. Des agents de texte et de code, pas un jeu de conquête. Lus par un outil de résumé, pas en entier.
 
 **Priorité : moyenne.** Gratuit, à faire avant de choisir la prochaine façon de collecter. Rien à changer dans R2, C1 ou la collecte it7. Aucun gain promis.
+
+## 2026-12-30 — STR-337 — R2 est CONFIRMEE, bilan des lectures écrites d'avance : F survit plus (1 165 contre 1 097 sur 1 260) et le contrôle du bras est bon ; mais son avantage disparaît après la décision 800 (52 morts contre 52), donc SaisonDAgger est abandonnée par sa propre règle ; et la garantie « pas plus de 5 points de victoires perdus » ne tient que sur les 15 tirages de v5
+
+**Références :** main-vl3jm6 `3be12e1e231b2b532806c1e112b67632e20cf16f` : `reports/r2/verdict.json`, `reports/r2/descriptif.json`, `reports/r2/bruts/` (168 fichiers), `docs/PREREGISTRATION_R2.md`, `ofsi/rl2/r2_verdict.py`. **Apparentées :** STR-313, 315, 323, 324, 325, 326, 332 (lectures et prévisions écrites avant), STR-311 (la suite proposée). **Ce qui est nouveau :** les réponses, et deux corrections de ce que R1 laissait croire. Verdict relancé ici sur les bruts : fichier identique. Aucune partie jouée.
+
+**1. Le résultat.** 1 260 paires, NorthAmerica Medium. Champ `end` lu partie par partie, aucune partie coupée par l'horizon (la plus longue : 1 638 décisions sur 2 500).
+
+| | victoire | autre vainqueur, vivant | mort | coupée |
+|---|---|---|---|---|
+| F (réserve 0,30) | 364 | 801 | 95 | 0 |
+| v5 (réserve 0,15) | 379 | 718 | 163 | 0 |
+
+- Survie : +5,40 points [3,06 ; 7,75], 148 paires contre 80, McNemar p = 0,000008.
+- Victoires : −1,19 point [−4,69 ; 2,31], 246 contre 261, p = 0,53. La limite était −5. **Cinq victoires de F en moins, et l'étiquette devenait SURVIE_SEULE.**
+
+**2. Les lectures écrites d'avance.**
+
+| note | annoncé | observé | suite |
+|---|---|---|---|
+| STR-325, bras F bien réglé | terres au relevé 1 : 0,85 à 0,92 ; derrière dans 75 % des paires | 0,88 ; 83 % | c'est bien F |
+| STR-326 et 310, gain de survie | 4 à 9 points | 5,4 | tient. R1 disait 9,6, c'était gonflé |
+| STR-315, parties arrêtées plus tôt | moins de 2 points d'écart | 4,84 au lieu de 5,40 | rien à ajouter |
+| STR-323, prix pivot | sous 0,35 | 0,18 | tient. À 0,5 victoire : +2,1 [−0,2 ; 4,4], pas démontré |
+| STR-332, effondrements sous 80 000 cases | rapport de 0,45 à 0,90 | 109 contre 150, soit 0,73 | F chute bien moins |
+| **STR-324, morts après 800** | rapport de 0,15 à 0,70, abandon à 0,80 | **1,02 [0,69 ; 1,50]** | **fausse, abandon** |
+| **STR-313, victoires groupées par tirage** | au-dessus de −5 ? | **[−6,1 ; 3,7]** | ajouter « sur ces 15 tirages de v5 » |
+
+**3. Première correction : F ne protège pas toute la partie.**
+
+| décisions | morts F | morts v5 | rapport par décision jouée |
+|---|---|---|---|
+| avant 300 | 10 | 21 | 0,47 [0,22 ; 1,01] |
+| 300 à 800 | 33 | 90 | **0,36 [0,24 ; 0,53]** |
+| après 800 | 52 | 52 | 1,02 [0,69 ; 1,50] |
+
+R1 montrait 2 morts contre 12 après 800. C'était du hasard sur très peu de morts. L'effet est entre 300 et 800. Ce n'est pas que F repousse les morts : sur les 111 parties où v5 meurt avant 800, F en finit 101 vivant et n'en perd que 4 plus tard. Après 800, les morts viennent surtout d'empires déjà petits, chez les deux : 41 des 52 morts de F et 42 des 52 de v5 avaient moins de 100 000 cases à la décision 800.
+
+Conséquences :
+- **SaisonDAgger est abandonnée**, avec ses 72 tâches de croisement à la décision 300.
+- La phrase de STR-324 « son effet ne s'use pas » est fausse.
+- Pour it7, les étiquettes qui comptent sont sans doute celles d'avant 800. Pas une preuve : comparer par tranche compare aussi des survivants différents.
+
+**4. Deuxième correction : les victoires dépendent peut-être du tirage.** L'écart F − v5 va de −20 à +12 points selon le tirage (84 paires chacun). Effet de plan 1,65, p = 0,05 par permutation. Dans R1 on ne voyait rien. La survie, elle, ne bouge pas (0,96, p = 0,50) : son intervalle groupé est [2,9 ; 7,9]. L'étiquette CONFIRMEE reste, comme prévu dans STR-313, qui prévenait aussi qu'un désaccord arrive par hasard (environ 7 fois sur 100). Phrase juste : « F survit plus que v5, et rien ne montre qu'il gagne moins ; la perte est limitée à 5 points sur ces 15 tirages de v5 ». Prochaine éval de ce réglage : avec la PR #16.
+
+**5. Ce que ça ne dit pas.** F est un script. Le réseau n'a pas progressé. Au contraire la barre monte : it6 qui tire sa case serait à −12,3 points de survie de F (environ ± 5,4) et +10,3 de victoires (± 6,4), par calcul indirect S4 puis R2.
+
+**6. La suite la plus utile.** Le bras PF de STR-311 : `sam_pression` à réserve 0,30 contre `sam_pression` à 0,15, sur des graines communes, plan figé avant la première partie. Il décide quel maître it7 doit copier. L'entraînement it7 (≈ 20 h) attend cette réponse, comme écrit dans STR-326 (gain au-dessus de 4 points, donc la priorité tient). La collecte it7 peut continuer : ses étiquettes se recalculent (STR-314).
+- **Garder 0,15** si la survie de PF ne monte pas d'au moins 3 points, ou si ses victoires baissent nettement : l'avantage de `sam_pression` vient d'attaques que la réserve peut freiner.
+Seuils proposés, à figer avant.
+
+**Ce qui plaide contre :**
+- Sept lectures d'un coup : une ou deux peuvent être fausses par hasard.
+- La tranche « après 800 » n'a que 104 morts. Un rapport de 0,7 n'est pas exclu.
+- Une seule carte, une seule difficulté, une seule machine.
+
+**Priorité : haute** pour le point 6, avant tout entraînement it7. Aucun gain promis.
