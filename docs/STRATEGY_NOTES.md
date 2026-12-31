@@ -11265,3 +11265,57 @@ La règle de STR-172 est plus simple et perd moins d'explosions pour presque aut
 **Parenté :** Swamy et al., « Sequence Model Imitation Learning with Unobserved Contexts » (2022, https://arxiv.org/abs/2208.02225, déjà cité dans STR-198) : quand l'élève ne voit pas une information, l'historique peut la révéler, mais une imitation hors ligne risque surtout d'apprendre à répéter ses actions passées. Résumé lu seulement. Des tâches de contrôle, pas un jeu.
 
 **Priorité : moyenne pour le bras C de STR-172, basse pour la case « SAM ».** Aucun gain promis.
+
+## 2026-12-31 — STR-363 — Vérifié : la carte et les positions n'ont pas le même repère ; sur une carte allongée comme NorthAmerica, une ville à mi-hauteur a y = 0,5 mais se trouve à la ligne 8 sur 32 de la carte du réseau, pas à la 16 ; remettre les deux d'accord ne change que 1 à 4 % des premiers ordres d'it5 et d'it6, donc pas de réentraînement pour ça ; le profil v4 le règle déjà ; méthode inventée « CalqueDAgger », à ne pas faire en imitation simple
+
+**Références :** main-vl3jm6 `a84a8935` : `adapter/daemon.mts` (`grid2`, l. 152-169), `ofsi/rl2/space.py` (`build_obs`), `ofsi/rl2/model.py` (`encode`), `ofsi/rl2/teacher_e2.py` (`_sam`, l. 89-96), `adapter/views4.mts` (l. 55 et 86-88) ; `data/demos_v3` et `data/demos_v4` (professeur v2, 8 petites cartes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés) ; dimensions de NorthAmerica lues dans un journal de `reports/e5/ctrl.json.events/` (2 800 × 1 448). **Apparentées :** STR-351 (le réseau regarde peu la carte), STR-229 (position absolue ; note déjà que 17 lignes sur 32 sont remplies), STR-345 (échelles). **Ce qui est nouveau :** le désaccord entre les deux repères, sa mesure, et son effet sur les vrais réseaux. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Le défaut.** La carte est découpée en carrés : en NorthAmerica, 88 cases de côté, donc 32 colonnes et 17 lignes ; les 15 lignes du bas restent vides. Les positions (bâtiments, bateaux, cases à bâtir, bombes), elles, sont divisées par la largeur et par la hauteur : elles vont de 0 à 1 dans les deux sens. Conséquences :
+- la même hauteur s'écrit de deux façons : y = 1 tombe à la ligne 16,5, pas à la ligne 32 ;
+- 100 cases vers le sud valent 0,069 et 100 cases vers l'est 0,036, soit 1,93 fois moins ;
+- ni la largeur ni la hauteur de la carte ne sont données au réseau. Il peut seulement les deviner aux lignes vides.
+
+**2. La mesure.** On prend des bâtiments à nous et on regarde si la carte dit « à moi » à cet endroit (au plus 6 000 par carte).
+
+| carte (démos) | lecture directe (32 × y) | lecture avec la bonne échelle |
+|---|---|---|
+| Onion (carrée) | 99,6 % | 99,6 % |
+| Pangaea | 96,5 % | 99,5 % |
+| Caucasus | 54,1 % | 99,5 % |
+| BeringStrait | 52,8 % | 99,9 % |
+| Iceland | 43,3 % | 99,8 % |
+| BlackSea | 30,0 % | 99,9 % |
+| DanishStraits | 29,9 % | 99,8 % |
+| BosphorusStraits | 29,8 % | 99,5 % |
+
+L'échelle de chaque carte est retrouvée par calage, pas lue dans le moteur. Aucune donnée n'est donc fausse : les deux infos sont justes, mais pas dans le même repère.
+
+**3. Est-ce que ça change ses ordres ?** Deux corrections testées sur les vrais réseaux : étirer la carte au repère des positions, ou ramener les positions au repère de la carte. 12 252 états de 276 parties, hors apparition, moins de 24 autres joueurs. IC95 par bootstrap sur les parties.
+
+| premier ordre le plus probable changé (type ou cible) | it6 | it5 |
+|---|---|---|
+| carte étirée, 6 cartes allongées (n = 9 477, 213 parties) | 3,3 % [2,8 ; 3,9] | 4,3 % [3,7 ; 5,0] |
+| positions ramenées, 6 cartes allongées | 1,1 % [0,8 ; 1,4] | 1,1 % [0,8 ; 1,5] |
+| témoin, Onion et Pangaea (n = 2 775, 63 parties) | 0,3 % et 0,1 % | 0,3 % et 0,0 % |
+
+La cible du professeur ne devient ni plus ni moins probable quand son ordre dépend d'un lieu (bâtir, améliorer, bateau, bombe ; n = 989) : −0,001 [−0,004 ; 0,002] et +0,002 [−0,003 ; 0,005] pour it6. **Conclusion : défaut réel, sans effet visible sur l'élève actuel.** Il ne croise presque pas ses positions avec la carte, ce qui colle avec STR-351.
+
+**4. Et le maître ?** La règle SAM de `sam` et `sam_pression` choisit la case la plus proche du centre des villes, avec cette même distance écrasée. Calcul sur la géométrie de 1 614 états des démos (147 parties), étirée aux dimensions de NorthAmerica : le choix change dans 31 % des cas [27 ; 36], pour une case plus loin de 17 cases en médiane. Mais la part des villes à 70 cases ou moins du SAM reste la même (11,8 % contre 11,9 %). Rien à corriger pour l'instant. C'est une géométrie empruntée à de petites cartes, pas des SAM de vraies parties NorthAmerica.
+
+**5. Le profil v4 règle déjà le problème.** Ses vues contiennent deux canaux, `map_x` et `map_y`, qui donnent à chaque cellule sa position dans le même repère que les bâtiments, et un canal `onmap` pour les lignes vides. Donc : ne pas corriger v3, qui rendrait it5 et it6 incomparables. Si une vue est refaite un jour, garder ces trois canaux et ajouter hauteur / largeur dans une des cases vides de `self`.
+
+**6. CalqueDAgger (méthode inventée, hypothèse).** Poser chaque bâtiment, bateau et case candidate directement sur sa cellule de la carte, comme un calque, au lieu de laisser le réseau faire le rapprochement. À la collecte, étiqueter d'abord les états où deux cases candidates ont des alentours très différents.
+- **Premier test, déjà fait en partie :** remettre les repères d'accord devrait aider l'élève à retrouver la case du maître, si cette case dépendait des alentours. L'aide mesurée est nulle (point 3). Normal : le professeur de base tire ses cases de construction au hasard (STR-230).
+- **Donc abandon en imitation simple.** Elle ne redevient utile qu'avec des étiquettes qui dépendent du lieu, par exemple celles de RegardDAgger (STR-351), et après son examen.
+
+**7. Ce qui plaide contre, et les limites.**
+- Une entrée corrigée est une entrée que le réseau n'a jamais vue. « Peu de changement » dit qu'il n'utilise pas le lien, pas que le lien serait inutile à un réseau entraîné avec.
+- Petites cartes et professeur v2. En NorthAmerica, le défaut est calculé d'après les dimensions, l'effet sur les ordres n'est pas mesuré.
+- it6 a surtout appris une seule carte (STR-197) : il a pu apprendre l'échelle de NorthAmerica par cœur. Le défaut pèserait alors plus sur une carte nouvelle, ce qui reste à tester.
+- Seul le premier ordre le plus probable est comparé.
+
+**Aucun verdict publié n'est faussé :** tous les bras ont les mêmes entrées. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Liu et al., « An Intriguing Failing of Convolutional Neural Networks and the CoordConv Solution » (2018, https://arxiv.org/abs/1807.03247) : un réseau convolutif passe très mal de coordonnées (x, y) à une case de l'image, et ajouter des canaux de coordonnées l'aide. « AlphaStar Unplugged » (2023, https://arxiv.org/abs/2308.03526) pose la description de chaque unité à sa place sur la carte ; je n'y ai pas trouvé de test qui isole ce choix. Lus par un outil de résumé, pas en entier.
+
+**Priorité : basse.** Aucun gain promis.
