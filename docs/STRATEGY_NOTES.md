@@ -10555,3 +10555,52 @@ Dans la première passe de la liste, l'ordre nord-sud est respecté 157 497 fois
 **Parenté :** Hubert et al., « Learning and Planning in Complex Action Spaces » (https://arxiv.org/abs/2104.06303) : quand on ne regarde qu'un échantillon des actions, il faut tenir compte de la façon dont il a été tiré. Lu par un outil de résumé, pas en entier. Go, Atari et contrôle de robots simulés, pas un jeu de conquête.
 
 **Priorité : moyenne.** Aucun gain promis.
+
+## 2026-12-31 — STR-350 — Vérifié : la collecte it7 et l'éval P1 ont les mêmes réglages et le même code d'observation ; et le réseau ne voit pas un débarquement arriver, mais ça ne concerne qu'une grosse attaque sur cinq environ dans les démos, sans danger en plus démontré à taille égale ; méthode inventée « VigieDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/space.py` (`build_obs`), `adapter/state2.mts`, `ofsi/rl2/env2.py`, `docs/PLAN_VISION_ET_INVASION.md` (tableau des entrées : transports ennemis « invisibles jusqu'au débarquement »), `reports/p1/identite/p1i_P_20.json` (réglages seulement), `reports/diag_northamerica/replay/suivi_*.json` (24 rejeux it3 et v5, 6 graines), `data/demos_v3` et `data/demos_v4` (284 parties, professeur v2, petites cartes) ; feat/coord-autonome `f294cc87` : `distributed/campaigns/dagger_it7.json` ; versions `0fabd38f` (collecte) et `bdb0513e` (P1). **Apparentées :** STR-208 (attaquant anonyme), STR-347 (fenêtre de 8 attaques), STR-342 (case relation). **Déjà connu :** le trou lui-même, écrit dans le plan vision. **Ce qui est nouveau :** la comparaison des réglages, et la taille du trou. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Collecte it7 contre éval P1 : rien ne diffère côté observation.**
+
+| réglage | collecte it7 | P1 |
+|---|---|---|
+| carte, difficulté, bots | NorthAmerica, Medium, 20 et 100 | pareil |
+| overtime | oui | oui |
+| horizon | 2 500 | 2 500 |
+| ticks par décision | 20 | 20 |
+| profil, doses, case d'apparition | v3, fine, share | pareil |
+| `OFSI_MASKFIX` | absent | absent |
+
+`env2.py`, `space.py`, `model.py`, `league.py`, les professeurs v2, v5, E2 et tout `adapter/` ont le même blob Git dans les deux versions. La seule différence sous `ofsi/` et `adapter/` est `eval_big.py` (agents ajoutés) et `hybrid_agent.py`. Limite : la recette vient du fichier de campagne, qui se dit relevé sur les tâches exécutées. Je n'ai pas lu les tâches elles-mêmes.
+
+**2. Le trou.** En profil v3, le réseau reçoit ses propres unités et les attaques déjà engagées. Un transport ennemi en route n'est nulle part. Il devient une attaque quand il touche la côte.
+
+**3. Combien ça pèse.** Grosse attaque = plus de 20 % de notre maximum de troupes, alors qu'aucune attaque n'était en cours juste avant. « Suspecte » = aucun voisin à la décision d'avant, ou un voisin non allié de plus à la même décision.
+
+| | grosses attaques | suspectes | un voisin de plus, en temps normal |
+|---|---|---|---|
+| démos, relevé à chaque décision | 644 (170 parties) | 142, soit 22 % [18 ; 26] | 3,1 % des décisions |
+| NorthAmerica, relevé toutes les 5 décisions | 45 | 18 avec un voisin de plus, dont 1 sans aucun voisin avant | 17 % des intervalles |
+
+Preuve plus stricte dans les démos : 14 grosses attaques sur 644 arrivent alors qu'on n'avait aucune frontière depuis au moins 10 décisions. IC95 par bootstrap sur les parties. En NorthAmerica, si on retire la part attendue par hasard, il reste environ 10 attaques sur 45. C'est une estimation grossière.
+
+**4. Est-ce plus dangereux ?** À première vue oui : la partie est perdue sous 2 % des terres dans les 40 décisions pour 44 suspectes sur 142, contre 81 sur 502. Mais les suspectes tombent sur des empires bien plus petits (part de terres médiane 1,0 % contre 4,7 %). À taille comparable (trois tranches), l'écart tombe à +5,0 points [−4,7 ; 15,2] : pas démontré.
+
+**5. VigieDAgger (méthode inventée, hypothèse).** Le professeur lirait les transports ennemis en route et garderait une réserve, ou poserait un poste, avant le débarquement. L'élève recevrait la même alerte en entrée. **À ne pas faire seule**, pour deux raisons :
+- Nos professeurs ne lisent pas les transports non plus. Ajouter l'entrée sans changer la règle du maître donne une case que l'imitation n'a aucune raison d'utiliser.
+- Le gain possible est borné par une minorité d'attaques, et le danger en plus n'est pas démontré.
+
+Si un profil d'entrée neuf est créé pour une autre raison (STR-342), ajouter alors deux nombres : troupes ennemies en mer vers nous, et temps avant la première arrivée. **Premier test, après le verdict P1 :** 4 graines techniques, noter chaque transport ennemi qui vise nos côtes et le délai avant l'attaque. **Abandon définitif** si moins de 10 % des grosses attaques viennent de la mer, ou si le délai médian est sous 3 décisions (un poste met environ 2,5 décisions à se construire, STR-167).
+
+**6. Ce qui plaide contre cette mesure.**
+- « Suspecte » n'est pas « par la mer » : un voisin peut aussi arriver par la terre dans la même décision. Le chiffre peut donc être trop haut.
+- Un voisin déjà au contact qui débarque ailleurs n'est pas compté. Le chiffre peut donc aussi être trop bas.
+- Démos : petites cartes et professeur v2, pas it6. NorthAmerica : 6 graines, plusieurs rejeux par graine, donc pas 45 essais indépendants.
+- Seuils (20 %, 40 décisions, 2 % des terres) choisis pour cette lecture, sans correction.
+- Les bombes et MIRV en approche manquent aussi à l'entrée. Je ne les ai pas mesurées ici.
+
+Aucun verdict publié n'est faussé : tous les bras ont le même trou. Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après le verdict P1.**
+
+**Parenté :** « Distilling Realizable Students from Unrealizable Teachers » (https://arxiv.org/abs/2505.09546), déjà cité pour STR-309 : un maître qui voit plus que l'élève donne des ordres impossibles à copier. Ici c'est l'inverse, aucun des deux ne voit. Lu par un outil de résumé, pas en entier. Des robots, pas un jeu de conquête.
+
+**Priorité : basse.** Aucun gain promis.
