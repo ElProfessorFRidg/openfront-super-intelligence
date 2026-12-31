@@ -2555,3 +2555,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Débit du MSI (tâches it7 de 10 000 décisions, d'après le coordinateur) : 7,46/h à 4 emplacements de 00:00 à 08:27 (63 tâches), 6,72/h de 08:27 à 10:23 (13 tâches), **8,43/h à 5 emplacements** de 10:35 à 13:41 (26 tâches). Soit environ +13 % par rapport à la nuit ; comparaison avant/après sur peu de tâches, pas un essai contrôlé. Occupation moyenne 4,79 sur 5 : les places vides vues à 12:11 et 13:29 étaient brèves. Aucun échec ; mémoire engagée 38 Go sur 49, RAM libre 5 Go.
 - `dagger_it7_s1294` attendait depuis l'expiration de son bail (04:32 UTC). Cause : après un échec, son score est multiplié par 0,7, donc elle passe derrière chaque nouvelle tâche de la campagne continue. Priorité portée de 30 à 60. **Défaut à corriger dans le coordinateur** : une reprise de campagne continue peut attendre indéfiniment. Pas de redéploiement sans accord.
 - P1 : 69/180 à 13:38 UTC, aucune issue lue.
+
+## 31/12, 16:35 UTC : collecte it7 suspendue par la protection du disque du VPS
+- À 16:14 UTC, la campagne it7 s'est suspendue seule : 18,8 Go libres pour un seuil de 19 (réserve 15 + marge 4). Le quota d'artefacts n'est pas en cause (6,0 Go sur 10,7).
+- Cause probable : environ 37 Go libres à 09:00, 19,9 à 16:00 (métriques Coolify), pendant 18 déploiements de deux autres applications du serveur ; it7 n'occupe que 1,9 Go en tout. Corrélation, pas une mesure par application.
+- Le nettoyage Docker déjà programmé à 00:00 UTC ramène d'habitude le disque vers 60 % ; la campagne reprend alors seule. Seuil inchangé, aucune tâche soumise à la main pour le contourner, aucun nettoyage lancé sans accord. P1 (81/180) continue ; sous 15 Go, ses envois seraient refusés puis réessayés.
