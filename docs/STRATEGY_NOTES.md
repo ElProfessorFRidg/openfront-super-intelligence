@@ -10810,3 +10810,68 @@ Aucun verdict publié n'est faussé : la case est la même pour tous les élève
 **Parenté :** de Haan, Jayaraman et Levine, « Causal Confusion in Imitation Learning » (https://arxiv.org/abs/1905.11979), déjà cité dans STR-278 : un imitateur peut s'appuyer sur un indice que l'expert n'utilise pas. Page retrouvée ce jour, pas relue en entier. Contrôle et Atari, pas un jeu de conquête.
 
 **Priorité : basse pour les évals actuelles, moyenne avant toute partie avec beaucoup plus de joueurs.** Aucun gain promis.
+
+## 2026-12-31 — STR-355 — Suite de STR-214 : la liste des côtes, gardée 8 décisions, fait bien perdre des ordres de bateau ; dans les rejeux publiés, redemander une côte qui n'a pas donné de départ échoue 67 fois sur 70 ; et les troupes affichées sur ces côtes vieillissent aussi, donc la dose de v5 peut tomber trop bas ; méthode inventée « TamponDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/env2.py` (`TTL["boat"] = 8`, `_fresh`, `_cands`), `adapter/cands.mts` (`boatCandidates` : `owner`, `ownerTroops`, `ownerTiles`), `ofsi/rl2/space.py` (`build_obs`, colonnes 4 à 6 de la banque `boat`), `ofsi/rl2/teacher_v2.py` (étape 3), `ofsi/rl2/teacher_v5.py` (dose des bateaux) ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5, 6 graines) ; `data/demos_v3`, `data/demos_v4`. **Apparentées :** STR-214 (30 % d'ordres jamais partis, liste de 8 décisions soupçonnée, « non prouvé »), STR-266 (même défaut, prouvé pour les constructions), STR-267 (deux bateaux vers la même côte), STR-349 (balayage nord-sud). **Ce qui est nouveau :** la mesure pour les bateaux, et l'âge des troupes affichées. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Ce que fait le code.** Le moteur valide les côtes une fois, puis `env2.py` garde la réponse 8 décisions. Le propriétaire, ses terres et ses troupes sont recopiés dans la liste à ce moment-là et ne bougent plus. Envoyer un bateau ne vide pas la liste.
+
+**2. Les ordres perdus.** 629 ordres de bateau dans les 24 rejeux (décisions 0 à 499). Âge de la liste reconstruit depuis les types disponibles. « Pas vu partir » = aucun départ dans le suivi à cette décision.
+
+| ordre | pas vu partir |
+|---|---|
+| première demande de cette côte sur cette liste | 140 / 453 (31 %) |
+| côte déjà demandée sur la même liste | 98 / 176 (56 %) |
+| dont : la demande d'avant n'était pas partie non plus | **67 / 70 (96 %)** |
+| dont : la demande d'avant était partie | 31 / 106 (29 %) |
+
+L'écart entre « déjà demandée » et « première demande » vaut +25 points (IC95 +21 à +31, par graine, 6 graines seulement).
+
+La reconstruction de l'âge tient : à 7 décisions d'écart ou moins, la même côte revient 193 fois sur 197 quand la liste n'a pas changé, et 1 fois sur 263 quand elle a été refaite.
+
+| | ordres | pas vus partir | dont demandés à nouveau après un premier non parti |
+|---|---|---|---|
+| v5 | 359 | 136 | 29 |
+| it3 | 270 | 102 | 38 |
+
+Donc 67 des 238 ordres sans départ (28 %) étaient prévisibles sans rien demander au moteur.
+
+**3. L'âge compte aussi pour une première demande, chez v5.** Liste neuve : 15 / 84 pas vus partir. Liste âgée d'une décision ou plus : 67 / 177 (+20 points, IC95 +16 à +25 par graine). Chez it3 : 16 / 49 contre 42 / 143, aucun écart démontré.
+
+**4. Les troupes affichées vieillissent.** Dans les démos (281 parties, petites cartes, professeur v2), j'ai suivi le propriétaire de chaque côte pendant que la liste reste gelée. Rapport entre ses vraies troupes et celles de la liste :
+
+| âge de la liste | suivis | 5e et 95e centiles | vraies troupes > 1,37 fois l'affichage | devenu notre allié |
+|---|---|---|---|---|
+| 1 | 128 487 | 0,83 à 1,12 | 0,7 % | 1,2 % |
+| 4 | 100 008 | 0,71 à 1,41 | 6,3 % | 2,8 % |
+| 7 | 83 555 | 0,69 à 1,64 | 18,3 % | 4,0 % |
+
+Pourquoi 1,37 : v5 envoie 1,67 fois les troupes affichées et refuse de partir sous 1,22. Au-delà de 1,37, il part sous son propre minimum sans le savoir. Sur les 2 441 côtes de joueur choisies et suivies, 297 (12 %) sont dans ce cas, et 37 appartiennent à un allié depuis. Le réseau lit les mêmes vieux chiffres. Les fiches des joueurs, elles, sont à jour : la même observation contient donc deux valeurs différentes pour la même nation.
+
+**5. TamponDAgger (méthode inventée, hypothèse).** Tamponner la liste au lieu de la redemander au moteur.
+1. *Côte brûlée :* si un ordre de bateau ne fait pas monter le nombre de transports, sa côte sort de la liste jusqu'au prochain relevé. Si le bateau est passé en moins d'une décision, la côte est à nous, donc la retirer reste juste.
+2. *Chiffres frais :* à chaque décision, recopier troupes, terres et alliance du propriétaire depuis la fiche joueur, déjà dans l'état. Une côte devenue alliée sort de la liste.
+3. *Étiquettes :* dans les données it7, ne plus compter dans la perte une demande sur une côte brûlée.
+
+Aucun appel moteur de plus. Différence avec ListeFraîcheDAgger (STR-266) : là-bas on refait la liste après un ordre, ce qui coûte une requête ; ici on corrige celle qu'on a. Différence avec DispatchDAgger (STR-267) : là-bas on évite un deuxième bateau quand le premier est en route ; ici on ne touche qu'aux demandes qui n'ont rien donné.
+
+**Premiers tests, du moins cher au plus cher :**
+1. *Sans partie :* compter les côtes brûlées dans les étiquettes `BOAT` d'it7. **Abandon** du point 3 sous 5 %.
+2. *Les 6 graines déjà publiées, v5 avec et sans l'option :* option éteinte = partie identique. Option allumée : les redemandes mortes tombent à 0. **Abandon** si le nombre de bateaux partis selon le moteur ne monte pas d'au moins 5 %.
+3. Ensuite seulement, un criblage sur graines neuves, règle écrite d'avance.
+
+Seuils proposés, à geler avant de regarder.
+
+**6. Ce qui plaide contre.**
+- « Pas vu partir » mélange les ordres refusés et les traversées de moins de 20 ticks (STR-214). Les deux rendent la redemande inutile, mais je ne sais pas les séparer ici.
+- Un bateau porte peu, ≈ 0,7 % du stock (STR-215). L'effet sur une partie peut être nul.
+- v5 attend 5 décisions entre deux bateaux. L'ordre perdu lui coûte surtout ce délai.
+- Le point 4 vient de petites cartes. Environ la moitié des propriétaires sont perdus en route par mon suivi, sans doute ceux qui changent le plus vite. En NorthAmerica : non mesuré.
+- 6 graines choisies pour un diagnostic. it3 et v5, pas it6.
+
+**Aucun verdict publié n'est faussé :** v5, les professeurs et les élèves passent par la même liste, dans tous les bras. Pas de PR, parce que corriger ce cache change v5 lui-même, donc toutes les références. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Derman, Dalal et Mannor, « Acting in Delayed Environments with Non-Stationary Markov Policies » (https://arxiv.org/abs/2101.11992). Résumé lu, pas l'article. Ils traitent des actions exécutées en retard, sur des jeux Atari et de la physique simulée. Chez nous c'est l'information qui est en retard, et le retard vient d'un cache : mieux vaut l'enlever que l'apprendre.
+
+**Priorité : moyenne-basse, à grouper avec STR-266 le jour où le cache est ouvert.** Aucun gain promis.
