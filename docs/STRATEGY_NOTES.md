@@ -10393,3 +10393,41 @@ Le plus gros a plus de SAM (niveaux cumulés, médiane 10 à 12 contre 1), donc 
 **Parenté :** Dulac-Arnold et al., « Deep Reinforcement Learning in Large Discrete Action Spaces » (https://arxiv.org/abs/1512.07679) : proposer d'abord quelques actions, puis choisir parmi elles. Résumé lu par un outil, pas l'article. Chez nous, une action absente de la proposition ne peut pas être choisie, ni par le maître ni par l'élève. Leur résumé parle de tâches à un million d'actions, pas d'un jeu de conquête.
 
 **Priorité : basse** pour la bombe A, **préalable obligatoire** pour la MIRV. Aucun gain promis.
+
+## 2026-12-31 — STR-347 — Vérifié : la fenêtre de 8 attaques entrantes et 8 sortantes ne déborde pas (au plus 4 et 3 sur 40 269 décisions avant une mort en NorthAmerica) ; et nommer l'attaquant n'ajouterait une information nette que dans 7,5 % des décisions sous attaque ; méthode inventée « BrassardDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (`outgoingAttacks`, `incomingAttacks`), `ofsi/rl2/space.py` (`N_ATT`, jetons `atts`), `ofsi/rl2/model.py` (`e_at`, `slot_at`), `ofsi/rl2/eval_big.py` (`fin_trace`) ; `data/demos_v3`, `data/demos_v4` ; `fin_trace` de D2, D2bis, S1 à S4, R1, R2, C1. **Apparentées :** STR-208 (la place dans la liste donne l'attaquant), STR-230 (48 unités, là ça déborde), STR-342 (case relation), STR-173. **Déjà connu :** les tailles 8 et 8. **Ce qui est nouveau :** la mesure du débordement, et le cas à plusieurs attaquants compté sur 2 884 morts au lieu de deux bras. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Le doute.** Le réseau reçoit les 8 premières attaques entrantes et les 8 premières sortantes, dans l'ordre du moteur, sans tri par taille. Si une neuvième existe, elle disparaît, même si c'est la plus grosse.
+
+**2. Mesure.**
+
+| source | décisions | parties | max entrantes | max sortantes |
+|---|---|---|---|---|
+| démos, petites cartes, professeur v2 | 68 773 | 171 | 5 | 3 |
+| NorthAmerica, 14 dernières décisions des morts | 40 269 | 2 884 | 4 | 3 |
+
+Dans les démos, la somme des attaques montrées redonne aussi le total écrit dans l'état de l'agent (« entrant » sans les retraites, « sortant ») dans 68 773 décisions sur 68 773, à 1 % près. **Rien à corriger ici.**
+
+**3. Plusieurs attaquants à la fois.** Mêmes 2 884 morts, 19 694 décisions sous attaque :
+
+| cas | décisions | part |
+|---|---|---|
+| au moins deux joueurs différents attaquent | 3 157 | 16,0 % (IC95 14,8 à 17,2, bootstrap par partie) |
+| dont un seul fait au moins 80 % des troupes | 1 672 | 8,5 % |
+| dont aucun ne domine | 1 485 | 7,5 % |
+
+Avec un seul attaquant, la place dans la liste donne déjà son nom (STR-208), s'il partage une frontière. Avec deux, elle donne les noms, pas qui envoie quoi.
+
+**4. BrassardDAgger (méthode inventée, hypothèse).** Les deux dernières colonnes du jeton d'attaque valent toujours zéro. On peut y écrire la place de l'attaquant dans la liste et ses troupes restantes, sans changer la taille du réseau. Les poids de ces deux colonnes n'ont jamais rien appris : il faut les mettre à zéro au départ, sinon ils ajoutent du bruit tiré au hasard. Les anciennes données se complètent seules quand il n'y a qu'un attaquant frontalier ; ailleurs on laisse zéro, avec le risque que zéro veuille dire deux choses.
+
+**5. Décision proposée.** Pas de réentraînement pour ça. Le premier test est celui de STR-208, point 2 : échanger les places 1 et 2 et regarder si l'élève suit. **Abandon** si l'élève lit déjà la place. S'il l'ignore, joindre ces colonnes au changement d'entrées de STR-342, en une seule fois. **À fusionner après le verdict P1.**
+
+**Ce qui plaide contre :**
+- `fin_trace` n'existe que pour les morts et ne compte pas les attaques en retraite, alors que l'entrée du réseau les compte. En NorthAmerica, le milieu des parties gagnées n'est pas mesuré : le débordement y est improbable, pas exclu.
+- Les bras partagent des graines : l'intervalle est sans doute un peu trop étroit.
+- Savoir qui frappe ne dit pas quoi faire. Le professeur actuel ne riposte pas exprès.
+
+**Parenté :** Raiman, Zhang et Dennison, « Neural Network Surgery with Sets » (https://arxiv.org/abs/1912.06719) : changer les entrées d'un réseau déjà entraîné sans repartir de zéro. Page retrouvée ce jour, article pas relu. C'est de l'apprentissage par renforcement sur un autre jeu.
+
+**Priorité : basse.** Aucun gain promis.
