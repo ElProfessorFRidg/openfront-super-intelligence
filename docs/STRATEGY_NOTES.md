@@ -11319,3 +11319,51 @@ La cible du professeur ne devient ni plus ni moins probable quand son ordre dép
 **Parenté :** Liu et al., « An Intriguing Failing of Convolutional Neural Networks and the CoordConv Solution » (2018, https://arxiv.org/abs/1807.03247) : un réseau convolutif passe très mal de coordonnées (x, y) à une case de l'image, et ajouter des canaux de coordonnées l'aide. « AlphaStar Unplugged » (2023, https://arxiv.org/abs/2308.03526) pose la description de chaque unité à sa place sur la carte ; je n'y ai pas trouvé de test qui isole ce choix. Lus par un outil de résumé, pas en entier.
 
 **Priorité : basse.** Aucun gain promis.
+
+## 2026-12-31 — STR-364 — La pause disque va laisser le MSI à vide jusqu'à minuit, alors que P1 attend sur le cloud seul ; partager les paquets P1 jamais commencés, comme S4 l'avait prévu, avancerait le verdict d'environ 13 à 16 h (estimation) ; et la pause elle-même protège peu : une tâche it7 pèse ≈ 10 Mo ; méthode inventée « RobinetDAgger » pour savoir quand fermer la collecte
+
+**Références :** main-vl3jm6 `2547d8dd` : `docs/JOURNAL.md` (31/12, 13:45 et 16:35), `docs/PREREGISTRATION_P1.md` §3, `ops/p1/p1_coord.py`, `ofsi/rl2/p1_verdict.py` (`check_prov`), `ops/s4/s4_coord.py` (`tasks`, `canon`), `docs/PREREGISTRATION_S4.md` (amendement 1), `reports/c1/bruts` (champ `secondes` seulement), `reports/c1/provenance.json` ; main `c477c060` : `widget/status.json` de 16:33 UTC ; feat/coord-autonome `f294cc87` : `ext_continuous.py` (`storage_guard`), `campaigns/dagger_it7.json`. **Apparentées :** STR-212 (épinglage levé après 30 min d'absence), STR-341 (avancer un bras de P1), STR-314 et STR-339 (réétiqueter it7). **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Ce qui se passe.** À 16:14 UTC la collecte it7 s'est suspendue : 18,8 Go libres sur le serveur, seuil à 19. À 16:33 il restait 4 tâches it7 en cours et 1 prête. Ensuite le MSI n'a plus rien : les tâches P1 sont réservées au cloud (`placement: {"workers": [CLOUD]}`). Le journal attend la reprise après le nettoyage de 00:00 UTC. Ça fait environ 6 h de MSI perdues (déduit de la file, pas observé).
+
+**2. P1 est le goulot, pas it7.** P1 en est à 81 tâches sur 180. Le cloud en rend 4,1 à 4,3 par heure (69 à 13:38, 74 à 14:55, 81 à 16:33). Fin vers 16:00 à 17:30 UTC le 1er janvier. Et P1 décide quel maître étiquette it7 : tant qu'il n'est pas fini, chaque étiquette it7 en plus est peut-être à refaire.
+
+**3. Le MSI sait jouer ces tâches.** Dans C1 il a joué 60 paquets sur 72. Durée médiane d'une tâche de 15 parties : 1 370 s (A, 60 tâches) et 1 519 s (B, 60 tâches), à 4 emplacements prévus. Soit ≈ 10 tâches par heure. L'empreinte de l'adaptateur est la même sur les deux machines dans les 4 fichiers C1 regardés.
+
+| | fin estimée de P1 (UTC, 1er janvier) |
+|---|---|
+| cloud seul, comme maintenant | 16:00 à 17:30 |
+| cloud + MSI à partir de 19:00, 7 à 10 tâches/h | 01:00 à 03:00 |
+
+Les deux lignes sont des estimations. P1 a la priorité 55 et it7 30 : après minuit, le MSI finirait P1 d'abord.
+
+**4. Comment, sans abîmer le protocole.** Le verdict accepte plusieurs machines, du moment que les trois bras d'un paquet viennent de la même. S4 l'a déjà fait dans son amendement 1. À reprendre tel quel :
+1. **Amendement daté, avant toute lecture d'issue.** `PLAN`, empreinte, graines, bras et seuils inchangés. Seule la phrase « cloud-principal » du §3 change.
+2. **Identité sur le MSI d'abord** : V, P et R sur les 4 graines techniques, comparés à `reports/p1/identite`. Un écart : on arrête là, P1 reste sur le cloud.
+3. Prendre seulement les paquets **dont aucun bras n'a commencé**. Annuler leurs 3 tâches, les resoumettre en `p1b_*` avec `allow: [cloud, MSI]`, `group: p1b_pNN`, `sticky: true`. Un paquet entamé reste au cloud.
+4. Ajouter la fonction `canon` de S4 à `p1_coord.py` : sans elle, `fetch` cherche encore les noms `p1_*` et `check_prov` refuse tout.
+5. MSI à 4 emplacements, pas 5 : une tâche P1 demande 6 Go, et il lui restait 5 Go de RAM libre à 13:41.
+6. Publier la répartition par machine avec le verdict.
+
+**Abandon :** si l'identité échoue, ou si moins de 10 paquets sont encore intacts quand l'amendement est prêt. Le gain ne vaudrait plus le dérangement.
+
+**5. La pause protège peu.** 1,9 Go pour ≈ 187 tâches it7, donc ≈ 10 Mo la tâche. Au débit du MSI (8,4 par heure), une nuit de 8 h pèse ≈ 0,7 Go. La marge ajoutée au seuil est de 4 Go, soit ≈ 400 tâches, plus que ce qu'il reste à collecter (113). Le disque a perdu ≈ 17 Go dans la journée pour une autre raison (déploiements, d'après le journal). Les bruts P1, eux, pèsent ≈ 0,1 Mo si on se fie à ceux de C1. **Ne pas contourner la protection à la main** : le serveur est partagé. À régler avec le prochain redéploiement accepté : une marge calée sur ce que la campagne écrit en une journée, par exemple 1 Go. Et le widget affiche encore la collecte en « run » : il devrait dire « suspendue, disque ».
+
+**6. RobinetDAgger (méthode inventée, hypothèse).** Le plafond d'it7 (3 000 000) est un chiffre rond, pas une mesure. L'idée : fermer le robinet quand les données neuves n'apprennent plus rien.
+- Mettre de côté 20 tâches it7, jamais apprises.
+- Partir d'it6, faire trois affinages courts à même nombre de pas, avec 25 %, 50 % et 100 % du reste d'it7. Lire la perte sur les tâches mises de côté, par type d'ordre.
+- **Fermer** si passer de 50 à 100 % rapporte moins d'un cinquième de ce qu'a rapporté le passage de 25 à 50 %. **Continuer** seulement pour les types d'ordre où ça baisse encore.
+- **Premier test, pas cher :** ces trois affinages sur les 1,87 million de décisions déjà là, une fois P1 fini et les étiquettes fixées. Aucune partie. **Abandon de la méthode** si les écarts entre 25, 50 et 100 % sont plus petits que l'écart entre deux affinages identiques à graines différentes : l'instrument ne verrait rien.
+
+**7. Ce qui plaide contre, et les limites.**
+- Un deuxième amendement de machine demande du soin. S'il est mal fait, des paquets sont refusés et on perd du temps au lieu d'en gagner.
+- Le MSI a déjà planté sous charge (STR-184) et peut se mettre en veille. Le coordinateur lève alors l'épinglage au bout de 30 min (STR-212). `group` et `sticky` sont faits pour ça, mais je n'ai pas testé le cas de la veille.
+- MSI et cloud ne donnent pas toujours la même partie à graine égale (`reports/d1/machines.md`, 10 sur 40, avec un réseau et parfois le GPU). Ici ce sont des scripts, et chaque trio reste sur une seule machine.
+- Un verdict plus tôt n'est pas un meilleur verdict : rien n'est gagné en niveau de jeu.
+- Pour RobinetDAgger : la perte d'imitation ne dit pas si l'élève survit mieux. Elle peut fermer le robinet, pas prouver un progrès.
+
+**Aucun verdict publié n'est touché.** Pas de PR : rien n'est faux dans le code qui juge.
+
+**Parenté :** Fu et al., « Data-Efficient Multitask DAgger » (https://arxiv.org/abs/2509.25466, lu par un outil de résumé). À chaque tour, ils donnent plus de démonstrations aux tâches dont la perte d'imitation baisse encore. Ils répartissent un budget fixe, sans règle d'arrêt claire. Des bras de robot, pas un jeu.
+
+**Priorité : haute pour le point 4 si c'est fait ce soir, nulle demain.** Moyenne pour RobinetDAgger. Aucun gain promis.
