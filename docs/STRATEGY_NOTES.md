@@ -10698,3 +10698,61 @@ Aucun verdict publié n'est faussé : tous les élèves ont le même réseau. Pa
 **Parenté :** « AlphaStar Unplugged » (https://arxiv.org/abs/2308.03526) encode les unités avec un transformer et choisit la cible avec un pointeur sur ces unités. Lu par un outil de résumé ; le texte ne dit pas si les clés sont les sorties de l'encodeur. StarCraft à deux joueurs, pas un jeu de conquête.
 
 **Priorité : moyenne pour le piège des 24 cases (à lire avant de figer les entrées d'it7), basse pour DossardDAgger.** Aucun gain promis.
+
+## 2026-12-31 — STR-353 — Vérifié : la liste des bâtiments à améliorer s'arrête aux 16 plus anciens ; elle est pleine dans 135 améliorations de v5 sur 152 en NorthAmerica, et les SAM en sont presque toujours absents ; la règle « améliorer un SAM » de nos professeurs n'a donc que 38 ordres en 3 240 parties ; effet probable faible aujourd'hui ; méthode inventée « OrganigrammeDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (`upgradeCands`, sans tri ni limite), `ofsi/rl2/space.py` (`DOM` : 16 places `upgrade`, remplies par `[:16]`), `ofsi/rl2/teacher_v2.py` l. 102-104, `ofsi/rl2/teacher_e2.py` (`_sam`), `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` (prix du SAM), `data/demos_v3` et `data/demos_v4` (54 fichiers, 284 parties, professeur v2, petites cartes), `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux, 6 graines), `reports/e4/sam.json`, `reports/e5/pression.json`, `reports/e6/complet.json`. **Apparentées :** STR-230 (48 unités), STR-299 (tout l'or sur le premier port), STR-346 (cibles de bombe), STR-348 (cases à bâtir). **Ce qui est nouveau :** la même coupure à 16, sur la liste `upgrade`, jamais mesurée. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Ce que dit le code.** L'adaptateur renvoie tous les bâtiments améliorables, dans l'ordre des unités du moteur. Le réseau et les professeurs n'en reçoivent que les 16 premiers. Rien ne signale que la liste est coupée.
+
+**2. La liste déborde vite.**
+
+| mesure | résultat |
+|---|---|
+| NorthAmerica, ordres UPGRADE donnés avec une liste pleine | v5 135 sur 152 (8 rejeux), it3 108 sur 125 (7 rejeux) |
+| premier ordre UPGRADE avec liste pleine, 10 rejeux | entre les décisions 234 et 494 |
+| démos, états où la liste existe | 10 136 (205 parties), dont 6 636 pleins (113 parties) |
+| démos, bâtiments de ces types quand elle est pleine | médiane 81 pour 16 places |
+
+**3. Qui disparaît (démos, liste pleine, l'agent possède au moins un bâtiment du type).**
+
+| type | absent de la liste |
+|---|---|
+| ville | 0 état sur 6 633 |
+| port | 107 sur 6 636 |
+| usine | 1 242 sur 6 628 |
+| silo | 4 150 sur 5 459 |
+| SAM | 3 346 sur 3 624 (92 %, IC95 86 à 98 par bootstrap sur 54 parties) |
+
+Une partie de ces absences peut venir de l'or, pas de la coupure : le moteur ne propose que ce qu'on peut payer, et un SAM est cher. Les données ne séparent pas les deux. Quand la liste n'est pas pleine, les 32 états avec SAM n'en montrent aucun non plus.
+
+**4. La règle SAM des professeurs.** `sam` et `sam_pression` doivent bâtir un SAM, ou sinon en améliorer un. Compteurs `e2_agent` publiés :
+
+| bras | parties | SAM bâtis (ordres) | SAM améliorés (ordres) |
+|---|---|---|---|
+| E4 `sam` | 1 080 | 26 466 | 8 |
+| E5 `sam_pression` | 1 080 | 19 153 | 20 |
+| E6 `sam_pression` complet | 1 080 | 18 248 | 10 |
+
+La liste n'est sans doute pas la cause principale. La règle essaie d'abord de bâtir, et bâtir coûte le même prix qu'améliorer. L'amélioration n'est qu'un repli. **Ça précise STR-299 :** ses comptes d'améliorations de `sam_pression` étaient dits « mélangés avec les SAM ». Dans E6, c'est 10 sur 20 255. Presque tout vient donc de la règle ordinaire de v5.
+
+**5. Une bonne nouvelle pour ÉtageDAgger (STR-299).** Cette idée déplace l'amélioration du port vers une ville au même prix de la même liste. Une ville est présente dans tous les états pleins mesurés. La coupure ne la bloque donc pas. À revérifier en NorthAmerica.
+
+**6. OrganigrammeDAgger (méthode inventée, hypothèse).** Donner à chaque place un rôle, pas un rang d'ancienneté.
+- Pour chacun des 5 types : le premier de la liste actuelle, le plus bas niveau, et le plus proche de la frontière menacée. 15 places, plus une libre.
+- La première place reste celle d'aujourd'hui.
+- Pour les étiquettes, le moteur départage : même état, on améliore un rôle ou un autre, et on garde celui qui laisse le plus de troupes ou de terres 200 décisions plus tard. Sinon l'élève apprendrait encore la règle de v5, qui n'a pas besoin des autres rôles.
+
+**Premier test, sans réseau :** 30 états de `sam_pression` en NorthAmerica avec liste pleine, trois suites chacun (premier port, ville la moins haute, SAM le plus proche du front). **Abandon** si les trois donnent les mêmes terres à 10 % près 200 décisions plus tard dans plus de 80 % des états. Seuils proposés, à écrire avant de regarder.
+
+**7. Ce qui plaide contre.**
+- v5 prend le moins cher, et 1 751 de ses 1 764 étiquettes d'amélioration dans les démos visent la première place. Une meilleure liste ne changerait presque rien à lui, donc rien à un élève qui l'imite.
+- L'élève meurt surtout petit (STR-228). Une liste pleine est un souci d'empire déjà installé. Aucun lien montré avec les morts.
+- Démos anciennes sur petites cartes. Les rejeux NorthAmerica n'ont que 6 graines et ne donnent pas la composition de la liste.
+- Changer la liste change l'entrée d'it6 : à faire seulement avec un nouvel entraînement.
+
+Aucun verdict publié n'est faussé : tous les bras ont la même coupure. Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après le verdict P1.**
+
+**Parenté :** Kanervisto et al., « Action Space Shaping in Deep Reinforcement Learning » (https://arxiv.org/abs/2004.00980) : retirer des actions aide parfois à apprendre, et nuit dans d'autres cas. Lu par un outil de résumé. Doom, Atari et mini-jeux StarCraft, pas un jeu de conquête.
+
+**Priorité : basse seule, à regrouper avec STR-346 et STR-348 si on refait les listes.** Aucun gain promis.
