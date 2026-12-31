@@ -11423,3 +11423,72 @@ Différence avec ContrefortDAgger : lui fixe une règle (10 à 20 cases en retra
 **Parenté :** Takahashi et al., « Feasibility-aware Imitation Learning from Observation with Multimodal Feedback » (https://arxiv.org/abs/2602.15351, lu par un outil de résumé). Ils pèsent chaque pas d'une démonstration selon qu'un robot peut vraiment l'exécuter. Insertion et tracé, 15 participants. Chez nous l'ordre est exécutable, c'est le résultat qui n'arrive pas.
 
 **Priorité : moyenne à haute** pour le deuxième test, il ne demande aucun réseau. Aucun gain promis.
+
+## 2026-12-31 — STR-366 — Vérifié : ce que l'élève lit sur une case à bâtir ; pour un poste il copie la règle du maître à 100 %, pour une ville il tire au sort comme lui, mais pour un SAM il vise le milieu de la CARTE au lieu du centre de ses villes, et ne les couvre pas mieux que le hasard ; méthode inventée « ParapluieDAgger »
+
+**Références :** main-vl3jm6 `2547d8dd` : `ofsi/rl2/space.py` (`tiles_*`, 7 colonnes remplies sur 24), `ofsi/rl2/model.py` (`encode`, `ptr_q`, `ptr_k`), `ofsi/rl2/teacher_v2.py` (`build`), `ofsi/rl2/teacher_e2.py` (`_sam`, l. 83-97) ; `data/demos_v3` et `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 d'it6 vérifié) ; `reports/s4/bruts/` (champ `ledger`, verdict publié). **Apparentées :** STR-229 (position absolue, test du miroir proposé), STR-230 (la règle SAM lit des unités que l'élève ne voit pas toutes), STR-363 (repère de la règle SAM), STR-171 et STR-348 (villes au hasard, 16 cases du vieux centre), STR-365. **Déjà connu :** les villes sont posées au hasard et un ancien élève ne faisait pas mieux que le hasard dessus (JOURNAL). **Ce qui est nouveau :** la mesure trait par trait sur it5 et it6, et le défaut des SAM. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Les cases où tout va bien.** États de démos, convertis au format 64 joueurs. IC95 par bootstrap sur les parties.
+
+| ordre | ce que fait le maître | ce que fait it6 |
+|---|---|---|
+| poste de défense, sous attaque (155 états, 72 parties) | une case de frontière, s'il y en a | 100 % de sa probabilité sur la frontière (hasard 13 %) |
+| quelle case de frontière (80 états) | au hasard | au hasard, à 1 % près |
+| ville (376 états) | au hasard | au hasard, à 0,3 % près |
+| usine (433), port (391) | au hasard | au hasard, à 0,8 % et 1,2 % près |
+
+« À x % près » = distance en variation totale avec le tirage uniforme. Le relief, le rail, la côte et le prix ne changent rien. it5 donne la même chose, un peu moins net (100 % sur la frontière, villes à 1 %, usines et ports à 2 à 3 %).
+
+**À retenir :** quand la raison du maître est écrite dans une colonne de la case, l'élève la copie parfaitement. Pour les villes, usines et ports, il n'a rien appris à perdre : une règle de placement peut remplacer son tirage sans abîmer ce qu'il sait.
+
+**2. Le SAM : la raison n'est écrite nulle part.** La règle prend la case la plus proche du centre des villes, à 30 cases au moins des autres SAM. L'élève reçoit la position de la case et celles de 48 unités au plus. À lui de faire le calcul. Test : 239 états sans SAM posé, 66 parties, 12 états au plus par partie.
+
+| case préférée | it6 | it5 | hasard |
+|---|---|---|---|
+| la plus proche du centre des villes (règle du maître) | 23 % [13 ; 34] | 23 % [13 ; 36] | 6 % |
+| la plus proche du milieu de la carte (0,5 ; 0,5) | **71 % [63 ; 79]** | 57 % [48 ; 66] | 6 % |
+| quand les deux diffèrent (174 états) : centre des villes | 4 % [1 ; 9] | 10 % [4 ; 18] | |
+| quand les deux diffèrent : milieu de la carte | **70 % [61 ; 79]** | 56 % [44 ; 68] | |
+
+Contrôle le plus parlant : on garde les cases, et on remplace tout le reste de l'observation (unités, voisins, carte, troupes) par celui d'une autre partie. it6 préfère la même case dans **96 %** des états [92 ; 99], it5 dans 90 % [80 ; 98]. Le choix ne dépend donc presque que de la position de la case.
+
+Miroir ouest-est (le test de STR-229) : la règle garde la même case. it6 la garde dans 60 % des états [49 ; 70], it5 dans 30 % [20 ; 41].
+
+**3. Est-ce que ça coûte ?** Part des villes vues à portée du SAM. Géométrie des démos étirée à 2 800 × 1 448, comme STR-363.
+
+| rayon | règle du maître | it6 | hasard | meilleure des 16 cases |
+|---|---|---|---|---|
+| 70 cases | 19,6 % | 13,6 % | 15,3 % | 29,3 % |
+| 150 cases | 38,6 % | 30,5 % | 31,8 % | 49,6 % |
+
+Écart règle − it6 : +6,1 points [1,6 ; 11,6] à 70 cases, +8,1 [3,6 ; 13,2] à 150. it6 ne fait pas mieux que le hasard. Et le maître lui-même est loin du mieux possible : le centre moyen des villes peut tomber là où il n'y a pas de ville.
+
+Ce n'est pas un ordre rare. Dans S4, it6 en a fait accepter 8 942 en 540 parties (404 parties avec au moins un), et jusqu'à 3 millions d'or pièce.
+
+**4. ParapluieDAgger (méthode inventée, hypothèse).** Deux changements, en option éteinte par défaut :
+- *L'étiquette :* parmi les 16 cases, celle qui couvre le plus de niveaux de ville pas encore couverts par un autre SAM. À égalité, la règle actuelle.
+- *La raison dans la case :* ce compte est écrit dans une des 17 colonnes toujours à zéro de la case. C'est ce qui marche pour le poste. Un humain voit ses villes et la portée à l'écran, donc rien d'interdit.
+
+Un départ depuis it6 exige de mettre à zéro les poids de cette colonne : elle n'a jamais servi, ils valent n'importe quoi.
+
+**La version sans entraînement, à tester d'abord :** le réseau décide QUAND poser un SAM, la règle décide OÙ.
+
+**5. Premier test, sans partie :** refaire les tableaux 2 et 3 sur les données it7 (NorthAmerica, maître `sam_pression`), qui ne sont pas publiées. **Abandon** si it6 couvre au moins autant de villes que la règle à 2 points près : il aurait appris la bonne chose sur cette carte.
+
+**Deuxième test, après le verdict P1 :** it6 contre it6 + règle de couverture, mêmes graines. Lire d'abord les bombes et ogives interceptées et les niveaux de ville perdus par bombe, puis la survie. **Abandon** si les niveaux de ville perdus ne baissent pas. Seuils à écrire avant.
+
+**6. Ce qui plaide contre.**
+- **Petites cartes, états du professeur v2, qui ne pose pas de SAM.** it6 a surtout appris sur NorthAmerica. Là-bas, le milieu de la carte est peut-être souvent près de ses villes, et il regarde peut-être plus le contexte. C'est l'objection principale, et le premier test y répond.
+- Les 16 cases viennent presque toutes du vieux centre (STR-348). Elles sont proches les unes des autres, donc le gain est borné.
+- 463 des 514 états sans SAM ont la fenêtre de 48 unités pleine : le centre calculé ici vient des villes vues, pas de toutes. Le maître, lui, les voit toutes.
+- Les états avec un SAM déjà posé sont exclus. La règle des 30 cases n'est donc pas testée.
+- Aucun lien montré avec les morts ni les victoires. Les étirements de carte sont un calcul, pas de vraies parties.
+- J'ai essayé le milieu de la carte en premier. Une grille de points fixes trouve à peine mieux (0,4 ; 0,5 : 72 %).
+
+**Aucun verdict publié n'est faussé :** l'élève joue comme il a appris, partout pareil. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**7. Correction à STR-364.** Elle prévoyait un MSI à vide jusqu'à minuit pendant la pause disque. La route publique du coordinateur, lue à 18:58 UTC, donne it7 à 2 060 000 décisions (1 870 000 à 16:33), 5 tâches en cours et 3 prêtes. À 16:33 il ne restait que 5 tâches engagées : de nouvelles ont donc été créées depuis. La collecte a donc repris avant minuit (cause non vérifiée), et le partage de P1 avec le MSI n'a plus cette raison-là.
+
+**Parenté :** Lee et al., « Modular Architecture for StarCraft II with Deep Reinforcement Learning » (https://arxiv.org/abs/1811.03555) : l'ordre de construction est appris, et des macros écrites à la main exécutent une partie du reste, dont le lieu des nouvelles bases. Lu par un outil de résumé. Un autre jeu, et rien sur l'imitation.
+
+**Priorité : moyenne.** Le premier test est gratuit pour qui a les données it7. Aucun gain promis.
