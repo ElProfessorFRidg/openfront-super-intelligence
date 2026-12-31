@@ -11207,3 +11207,61 @@ Version encore plus simple : apprendre en fp32, sans autocast. À comparer d'abo
 **Parenté :** Qi et al., « Defeating the Training-Inference Mismatch via FP16 » (2025, https://arxiv.org/abs/2510.26788) : pour des modèles de langage affinés par renforcement, l'arrondi bf16 sépare l'apprentissage de l'inférence et rend l'entraînement instable ; ils passent en fp16. Résumé lu seulement. Notre réseau est minuscule à côté, et leur gain ne se transporte pas tel quel.
 
 **Priorité : basse aujourd'hui, à lire avant tout PPO réparti.** Aucun gain promis.
+
+## 2026-12-31 — STR-362 — Nos bombes A comparées à celles des nations dans les mêmes parties : 17 à 21 % des nôtres explosent, contre 59 à 60 % des leurs ; presque tout l'écart vient de nos tirs répétés sur un point où la bombe d'avant a été interceptée, pas des SAM que le réseau ne voit pas ; méthode inventée « RicochetDAgger », abandonnée par son premier test au profit de la règle plus simple de STR-172 (2 tirs au plus par point)
+
+**Références :** main-vl3jm6 `a84a8935` : journaux `reports/e5/ctrl.json.events/` (1 080 parties, maître `sam`), `reports/e6/complet.json.events/` (1 080, `sam_pression`), `reports/e4/ctrl.json.events/` (v5, NorthAmerica) : événements `bombe_lancement` et `bombe_issue` ; `ofsi/rl2/space.py` (banque `nuke`), `ofsi/rl2/teacher_v2.py` (étape 5), `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` (SAM, choix des nations). **Apparentées :** STR-172 (SatiétéDAgger, tirs répétés), STR-289 (liste gardée 3 décisions), STR-346 (ordre de la liste), STR-343 (comparer nos coups à ceux des nations). **Déjà connu :** le réseau ne voit pas les SAM des autres, et nos tirs se répètent sur le même point. **Ce qui est nouveau :** la comparaison avec les nations, le poids réel de ces SAM invisibles, et le tri entre deux règles d'arrêt. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'entrée vérifiée.** Pour chaque cible de bombe, le réseau reçoit quatre nombres : position (2), terres du propriétaire, prix. Pas les SAM du propriétaire, ni le genre de bâtiment visé, ni le résultat du tir d'avant. Un humain voit les SAM à l'écran. En Medium, les nations aussi évitent un point qui a un SAM de la cible à 50 cases ou moins.
+
+**2. Mêmes parties, bombes A seulement, NorthAmerica Medium.** Tirs sur un joueur, issue connue. IC95 par bootstrap sur les parties.
+
+| | nous, `sam` (E5) | nations (E5) | nous, `sam_pression` (E6) | nations (E6) |
+|---|---|---|---|---|
+| tirs | 47 692 | 120 584 | 31 254 | 116 800 |
+| **explosent** | **16,7 % [15,4 ; 18,0]** | **59,4 % [58,9 ; 59,8]** | **21,4 % [19,7 ; 23,0]** | **60,1 % [59,6 ; 60,5]** |
+| tirs sur un joueur qui a un SAM | 90,5 % | 63,6 % | 89,3 % | 62,4 % |
+| tirs sur un point où notre dernière bombe a été interceptée | 37 092 (78 %) | 5 851 (5 %) | 22 507 (72 %) | 5 125 (4 %) |
+| ceux-là explosent | 3,6 % | 3,5 % | 5,2 % | 3,3 % |
+| point neuf, aucun tir à nous à 50 cases | 58,5 % [57,1 ; 60,1] | 63,2 % [62,8 ; 63,7] | 58,4 % [56,9 ; 60,0] | 63,7 % [63,3 ; 64,2] |
+
+Sur un point neuf, on fait presque aussi bien que les nations, alors qu'elles tiennent compte des SAM. La différence, c'est qu'elles changent de point et nous non. Attendre ne répare rien : même plus de 1 000 ticks après l'interception, le tir suivant n'explose que 45 fois sur 690 (E5) et 29 sur 544 (E6).
+
+**3. Et le SAM invisible ?** Premier tir sur chaque point :
+
+| | propriétaire sans SAM | avec au moins un SAM |
+|---|---|---|
+| v5 (E4) | 184 / 217 (85 %) | 412 / 977 (42 %) |
+| `sam` (E5) | 2 950 / 3 311 (89 %) | 2 857 / 6 224 (46 %) |
+| `sam_pression` (E6) | 2 341 / 2 571 (91 %) | 2 501 / 5 334 (47 %) |
+
+L'information compte donc : deux fois plus de chances. Mais elle est en partie devinable. Pour prévoir si un premier tir explose, l'heure, les terres et les troupes de la cible donnent une AUC de 0,69 (appris sur E5, noté sur E6) ; ajouter ses SAM donne 0,75. Dans l'autre sens : 0,67 puis 0,75. Sur tous les tirs, savoir combien de fois on a déjà visé ce point apporte bien plus (0,83 vers 0,92) que les SAM (0,83 vers 0,85).
+
+**4. RicochetDAgger (méthode inventée, hypothèse), testée et abandonnée.** L'idée : une interception est un signal gratuit. Après elle, le maître n'a plus le droit de viser ce point, et l'élève reçoit une case « intercepté ici ». Premier test, sur les journaux : quels tirs chaque règle aurait-elle coupés, et combien d'explosions avec ?
+
+| règle | E5 : tirs coupés, explosions perdues | E6 : tirs coupés, explosions perdues |
+|---|---|---|
+| après une interception ici | 37 092, dont 1 334 (3,6 %) | 22 507, dont 1 167 (5,2 %) |
+| 2 tirs au plus par point (STR-172) | 34 373, dont 748 (2,2 %) | 20 294, dont 712 (3,5 %) |
+
+La règle de STR-172 est plus simple et perd moins d'explosions pour presque autant de tirs évités. **RicochetDAgger s'arrête là.** Avec les 2 tirs au plus, ≈ 54 % des tirs restants auraient explosé dans les deux expériences (7 227 / 13 319 et 5 965 / 10 960). À 750 000 l'unité, les tirs coupés valent en moyenne ≈ 24 M d'or par partie (E5) et ≈ 14 M (E6). C'est un calcul sur des parties déjà jouées : en vrai, l'or et les tirs suivants changeraient.
+
+**5. Ce que ça change.**
+- Le bras C de STR-172 (2 tirs au plus par point) passe devant l'ajout des SAM dans les entrées. Il se code dans le maître, sans toucher au réseau.
+- Pour l'élève, il faut aussi une case « tirs déjà faits ici ». Sans elle, il ne peut pas copier l'arrêt. La banque `nuke` a 20 colonnes toujours vides sur 24 et son propre encodeur, donc la forme du réseau ne bouge pas. Mais les poids de ces colonnes n'ont jamais rien appris : les mettre à zéro avant de repartir d'it6.
+- « SAM du propriétaire » peut prendre une deuxième colonne le même jour. Seule, elle ne vaut pas une collecte.
+
+**Premier test pour la suite, sans partie :** sur les étiquettes it7, compter les ordres de bombe A du maître à partir du 3e sur la même case de la partie. **Abandon** si c'est moins de 20 % (seuil de STR-172) : le maître à compléter aurait alors déjà changé de comportement.
+
+**6. Ce qui plaide contre, et les limites.**
+- STR-346 : une bombe qui explose retire quelques centaines de cases sur 1,24 million. Mieux tirer ne gagnera pas une partie. L'enjeu, c'est l'or, et la règle des villes peut empêcher de bien le dépenser.
+- Des bombes interceptées occupent peut-être les SAM adverses et aident d'autres tirs. Non mesuré.
+- Nations en Medium seulement. Rien ici sur Difficile ni Impossible, donc STR-343 reste à faire. Et ce n'est pas la même situation : ni les mêmes voisins, ni les mêmes cibles.
+- « Même point » veut dire même case exacte. 1 016 tirs d'E5 et 882 d'E6 sont exclus (terre neutre, ou issue absente).
+- Trois maîtres scriptés. Les tirs d'it6 n'ont pas de journal publié.
+
+**Aucun verdict publié n'est faussé :** les bras ont joué avec ces règles, telles qu'écrites. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Swamy et al., « Sequence Model Imitation Learning with Unobserved Contexts » (2022, https://arxiv.org/abs/2208.02225, déjà cité dans STR-198) : quand l'élève ne voit pas une information, l'historique peut la révéler, mais une imitation hors ligne risque surtout d'apprendre à répéter ses actions passées. Résumé lu seulement. Des tâches de contrôle, pas un jeu.
+
+**Priorité : moyenne pour le bras C de STR-172, basse pour la case « SAM ».** Aucun gain promis.
