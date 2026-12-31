@@ -11367,3 +11367,59 @@ Les deux lignes sont des estimations. P1 a la priorité 55 et it7 30 : après mi
 **Parenté :** Fu et al., « Data-Efficient Multitask DAgger » (https://arxiv.org/abs/2509.25466, lu par un outil de résumé). À chaque tour, ils donnent plus de démonstrations aux tâches dont la perte d'imitation baisse encore. Ils répartissent un budget fixe, sans règle d'arrêt claire. Des bras de robot, pas un jeu.
 
 **Priorité : haute pour le point 4 si c'est fait ce soir, nulle demain.** Moyenne pour RobinetDAgger. Aucun gain promis.
+
+## 2026-12-31 — STR-365 — Un poste de défense posé sur le front terrestre n'est fini et debout que 79 fois sur 315 (25 %) ; sur une côte, 224 sur 303 ; à l'intérieur, 383 sur 468 ; « case de frontière » mélange front et côte, et v5 tire au sort entre les deux ; ça relance ContrefortDAgger et corrige l'ordre conseillé dans STR-266 ; méthode inventée « LivraisonDAgger »
+
+**Références :** main-vl3jm6 `2547d8dd` : `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes), `ofsi/rl2/teacher_v2.py` (`build("Defense Post", "border")`), `ofsi/rl2/env2.py` (`TTL["tiles"] = 4`), `adapter/state2.mts` (`units`, `buildCandsAll` : `border: m.isBorder(c)`, `shore: m.isShore(c)`), `docs/MECHANICS_MATRIX.md` § 4 (poste 50 ticks, portée 30). **Apparentées :** STR-265 (postes perdus, cause non prouvée), STR-266 (liste gardée 4 décisions), STR-348 (pas de case de frontière dans 45 % des décisions sous attaque), STR-167 (demande trop tardive). **Ce qui est nouveau :** la mesure par endroit, la séparation front / côte, et la réponse à la question ouverte de STR-265. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Point technique vérifié.** `state2` n'envoie pas « en construction ». Un humain le voit, le réseau et les professeurs non : un poste apparaît comme un poste normal dès la décision qui suit l'ordre, alors qu'il lui faut 50 ticks (2,5 décisions). Ça concerne 1 398 états sur 95 231 (1,5 %, états de moins de 48 unités). Défaut réel, rare pour les postes. Pour un SAM (300 ticks, 15 décisions) ça dure plus longtemps, mais ces démos n'en construisent pas : non mesuré.
+
+**2. La mesure.** Première demande sur une case (les répétitions de STR-266 sont retirées). « Livré » = le poste est là, à moi, sur cette case, 3 décisions après, donc fini. IC95 par bootstrap sur les parties.
+
+| case demandée | livré | parties |
+|---|---|---|
+| frontière, terre | 79 / 315, **25 %** [19 ; 32] | 108 |
+| frontière, côte | 224 / 303, **74 %** [68 ; 79] | 105 |
+| intérieur (aucune frontière proposée) | 383 / 468, **82 %** [77 ; 86] | 163 |
+
+À menace proche (troupes entrantes / mon maximum) :
+
+| menace | front terrestre | côte | intérieur |
+|---|---|---|---|
+| moins de 0,3 | 26 / 61 | 70 / 80 | 197 / 208 |
+| 0,3 à 0,7 | 32 / 126 | 88 / 113 | 143 / 182 |
+| 0,7 et plus | 21 / 128 | 66 / 110 | 43 / 78 |
+
+À taille d'empire et menace comparables, l'intérieur livre 44 points de plus que le front terrestre [35 ; 54]. Côte contre intérieur : pas d'écart démontré (−2,5 points pour l'intérieur [−8 ; 5]).
+
+**3. Pourquoi : la case tombe.** Quand mes terres bougent peu dans la décision (moins de 2 % de perte), 109 premières demandes de frontière sur 123 donnent un poste au tour suivant. Quand je perds 10 % ou plus, 85 sur 265. Et sur une liste toute fraîche, 178 demandes de frontière sur 349 ne donnent rien ; dans 89 de ces 178, l'or a pourtant baissé d'au moins la moitié du prix du poste. Il a donc très probablement été payé, puis perdu en moins de 20 ticks. L'explication 4 de STR-265 tient, au moins sur ces cartes.
+
+**4. Ce que ça corrige.**
+- **STR-266** disait : régler la liste d'abord, ContrefortDAgger ensuite. Les répétitions existent bien ici aussi (232 demandes de frontière sur 884, contre 4 sur 475 à l'intérieur). Mais une liste fraîche ne suffit pas : la moitié des premières demandes y échoue quand même. L'endroit compte au moins autant que la liste.
+- **STR-265** demandait si une côte compte comme frontière. Oui : 303 des 618 demandes « frontière » sont sur une côte. Le professeur ne fait pas la différence.
+- Dans 1 664 décisions sous attaque sur 6 491 (26 %), les seules cases de frontière proposées sont des côtes. Le poste y survit, mais rien ne dit qu'il est du bon côté.
+
+**5. LivraisonDAgger (méthode inventée, hypothèse).** Apprendre des livraisons, pas des ordres.
+1. À la collecte, noter pour chaque ordre à effet retardé s'il a été livré. L'info est déjà dans les données, trois décisions plus loin.
+2. Entraîner un petit score « sera livré » sur l'état et la case.
+3. Le professeur choisit au hasard entre des cases qu'il juge égales. Remplacer ce hasard par le meilleur score, **parmi les cases assez proches de l'attaquant pour que la portée de 30 couvre le front**. Sans cette condition, le score enverrait tous les postes au calme, où ils ne servent à rien.
+4. L'élève reçoit enfin une étiquette de case qui a une raison, pas un tirage.
+
+Différence avec ContrefortDAgger : lui fixe une règle (10 à 20 cases en retrait). Ici la distance est apprise des échecs, et la même recette vaut pour les SAM et les silos.
+
+**Premier test, déjà fait, sans partie :** le score voit-il quelque chose dans la case ? Régression logistique, 1 086 demandes, 194 parties, validation croisée par partie. État seul : AUC 0,730 [0,69 ; 0,77]. État plus case (frontière, côte, relief) : 0,829 [0,80 ; 0,86]. Écart +0,098 [0,065 ; 0,136]. Test passé.
+
+**Deuxième test, qui peut tuer l'idée, après le verdict P1 :** une centaine de premières demandes de `sam_pression` en NorthAmerica, même état, trois branches : case d'origine, case en retrait à 30 cases ou moins de l'attaquant, aucun poste. Lire les terres 12 décisions après. **Abandon** si la case en retrait ne garde pas plus de terres que la case d'origine, ou si « aucun poste » fait aussi bien. Seuils à écrire avant de regarder.
+
+**6. Ce qui plaide contre, et les limites.**
+- **Livré ne veut pas dire utile.** La distance entre ces postes intérieurs et l'attaquant n'est pas mesurée. Une partie est sans doute trop loin pour servir. C'est l'objection principale.
+- Un poste perdu en route n'aide pas, mais je n'ai pas montré qu'un poste fini ralentit l'attaque dans ces données.
+- Les cases ne sont pas tirées au sort entre front et intérieur : l'intérieur n'est choisi que faute de frontière. L'ajustement sur la taille et la menace ne remplace pas une fourche.
+- Petites cartes, professeur v2. Même règle de placement chez v5, mais pas mesuré en NorthAmerica. Les demandes à 48 unités ou plus, et celles des 3 dernières décisions d'une partie, sont exclues.
+- Une attaque très supérieure passe de toute façon (STR-166).
+
+**Aucun verdict publié n'est faussé :** tous les bras ont la même règle et la même observation. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Takahashi et al., « Feasibility-aware Imitation Learning from Observation with Multimodal Feedback » (https://arxiv.org/abs/2602.15351, lu par un outil de résumé). Ils pèsent chaque pas d'une démonstration selon qu'un robot peut vraiment l'exécuter. Insertion et tracé, 15 participants. Chez nous l'ordre est exécutable, c'est le résultat qui n'arrive pas.
+
+**Priorité : moyenne à haute** pour le deuxième test, il ne demande aucun réseau. Aucun gain promis.
