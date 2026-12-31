@@ -10493,3 +10493,65 @@ Pendant la collecte, une pièce tirée à chaque décision choisit l'ancienne ou
 **Parenté :** Ahmad, Lelis et Bowling, « Marginal Utility for Planning in Continuous or Large Discrete Action Spaces » (https://arxiv.org/abs/2006.06054) : la qualité d'une recherche dépend de la variété des actions proposées. Article lu par un outil, pas en entier. Curling et jeu de placement sur une grille 10 × 10, pas un jeu de conquête.
 
 **Priorité : moyenne** pour les postes, basse pour les villes. Aucun gain promis.
+
+## 2026-12-31 — STR-349 — Les côtes proposées aux bateaux sont balayées du nord au sud : en NorthAmerica, avant la décision 60, 33 ordres de bateau sur 39 partent du Mexique ou du golfe vers la même bande tout au nord, à ≈ 1 300 cases et ≈ 138 décisions de trajet ; EscaleDAgger (STR-214) ne peut pas le réparer seule, parce que la côte proche n'est peut-être pas dans la liste ; méthode inventée « CabotageDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/cands.mts` (`boatCandidates`, `stride = 6`, 3 cases par groupe, 24 en tout), `ofsi/rl2/env2.py` (`TTL["boat"] = 8`), `ofsi/rl2/teacher_v2.py` (étape 3), `ofsi/rl2/teacher_e2.py` (`_pression_bateau`), `docs/DIAGNOSTIC_MORTS_PRECOCES.md` l. 56 ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux it3 et v5, 6 graines) ; `data/demos_v3`, `data/demos_v4`. **Apparentées :** STR-214 (trajets longs, EscaleDAgger), STR-267 (doublons, DispatchDAgger), STR-346 et STR-348 (même genre de défaut pour les bombes et les cases à bâtir). **Déjà connu :** les places prises par des trajets longs, et la distance que personne ne lit. **Ce qui est nouveau :** la cause en amont, dans l'ordre de la liste, et les destinations répétées d'une graine à l'autre. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Le défaut, lu dans le code.** La carte est balayée ligne par ligne, du haut vers le bas. Pour chaque couple (masse de terre, propriétaire), on garde les 3 premières cases légales, puis on arrête de chercher. Les groupes sont triés par taille de masse, et à masse égale par ordre de rencontre. La liste s'arrête à 24.
+- La côte « neutre » d'un continent est donc sa côte neutre légale la plus au nord, pas la plus proche.
+- Les propriétaires du sud passent après ceux du nord, et sortent les premiers quand la liste est pleine.
+
+v5 prend une côte neutre, sur la plus grande masse, et garde la première à égalité. Il tombe donc sur la plus au nord. Un humain, lui, clique la côte qu'il veut.
+
+**2. NorthAmerica.** Dans 629 ordres `BOAT` sur 629, la liste avait 24 côtes sur 24. Ordres d'avant la décision 60, traversées courtes comprises :
+
+| | nombre |
+|---|---|
+| ordres | 39, dans 12 des 14 rejeux qui démarrent au sud (y ≥ 800), 0 dans les 10 autres |
+| vers une côte à moins de 200 cases du départ | 0 |
+| vers une côte à 600 cases ou plus | 35 |
+| vers la bande nord (y < 300) | 33 |
+
+Les 6 graines y sont. Les mêmes points reviennent : autour de (1 377, 229) et de (234, 237). Le suivi voit 28 départs neutres avant 60 : 27 vont à 25 cases ou moins d'un de ces deux points. Distance médiane 1 283 cases, durée médiane 138 décisions, 27 arrivées sur 27. À eux seuls, ces 27 trajets et un 28e parti plus tard prennent 3 130 des 11 808 décisions de place des bateaux partis avant 300 (27 %).
+
+**3. Petites cartes (démos, professeur v2).** 5 934 listes différentes avec une côte neutre, 279 parties. « Choisie » = celle que la règle de v2 et v5 prendrait. Mesuré sur la grille 32 × 32, IC95 par bootstrap sur les parties.
+
+| mesure | valeur |
+|---|---|
+| rang nord-sud de la côte choisie parmi les cellules neutres côtières de sa masse (0 = nord, 0,5 = réparti) | 0,228 [0,213 ; 0,242], 3 714 listes |
+| dans le quart nord | 67 % [65 ; 70] |
+| à plus de 4 cellules de mon territoire | 54 % [50 ; 57] |
+| aucune côte neutre de la liste à 4 cellules ou moins | 30 % [27 ; 34] |
+| côtes neutres de la même masse tenant dans 1 cellule, quand il y en a au moins deux | 48 % [44 ; 51], 3 437 listes |
+
+Dans la première passe de la liste, l'ordre nord-sud est respecté 157 497 fois sur 157 529 à l'intérieur de la plus grande masse. La dernière ligne du tableau dit que les places 2 et 3 d'un groupe sont souvent des voisines de la première, donc presque des doublons.
+
+**4. Ce que ça change pour les notes d'avant.**
+- *STR-214 :* son premier test cherche une cible plus proche **dans la liste**. Si la liste ne contient que le nord, il peut faire abandonner une bonne idée. À faire après le test 1 ci-dessous.
+- *STR-267 :* deux bateaux au même endroit, c'est aussi parce que la première côte de la liste revient presque à l'identique.
+- *P1 et it7 :* dans E5, presque tous les envois de la pression sont des bateaux (STR-338), vers « le joueur atteignable le plus faible ». C'est le plus faible **parmi les 24 de la liste**. Combien de joueurs manquent : non disponible, les traces ne gardent pas la liste.
+
+**5. CabotageDAgger (méthode inventée, hypothèse).** En option éteinte par défaut :
+1. *Liste :* dans chaque groupe, garder la case légale la plus proche de mon territoire, puis deux autres loin l'une de l'autre. Réserver 8 des 24 places aux côtes les plus proches, toutes masses confondues.
+2. *Collecte :* une pièce tirée à chaque rafraîchissement choisit l'ancienne ou la nouvelle liste, et on note laquelle. Le professeur étiquette sur la liste affichée. L'élève apprend donc à choisir une côte, pas à cliquer la première place.
+3. *Règle du professeur :* à égalité, la plus proche au lieu de la première. À tester séparément de la liste.
+
+**Tests, dans l'ordre, tous après le verdict P1 :**
+1. *4 graines techniques, sans juger la force :* à chaque liste d'avant la décision 300, chercher toutes les côtes neutres légales du même balayage, sans la limite de 3. **Abandon** si, dans plus de 75 % des listes, la plus proche était déjà proposée ou n'est pas au moins deux fois plus près que celle que v5 choisit.
+2. *Coût :* le balayage complet appelle plus souvent le moteur. **Abandon de cette version** si le débit baisse de plus de 5 % ; trier alors par distance avant de demander la légalité.
+3. *v5 avec la nouvelle liste contre v5,* 270 graines neuves, règle de tri écrite avant, victoires, autres vainqueurs, morts et parties coupées à part. **Abandon** si ni la survie ni les victoires ne montent d'au moins 3 points.
+
+**À fusionner après le verdict P1**, puisque ça touche `adapter/`. Ne pas activer sur it6 tel quel. Aucun verdict publié n'est faussé : tous les bras ont la même liste. Pas de PR : c'est un choix de conception à tester, pas un calcul faux.
+
+**Ce qui plaide contre :**
+- Je n'ai pas prouvé qu'une côte neutre plus proche était légale à ce moment-là en NorthAmerica. v5 n'envoie un bateau que si son expansion cale, donc les côtes voisines étaient peut-être déjà prises. C'est exactement le test 1.
+- Le grand nord vide est peut-être un bon endroit : personne ne le dispute, et les 27 bateaux arrivent. Ce que chaque débarquement rapporte n'est pas mesuré.
+- Sur les petites cartes, la côte choisie est quand même plus proche que la moyenne : 34 % [32 ; 37] seulement des cellules neutres côtières de la masse, hors contact, sont plus près. Le biais y coûte donc moins qu'en NorthAmerica.
+- Un bateau porte peu de troupes. L'effet sur une partie peut être nul.
+- 6 graines choisies pour un diagnostic, et plusieurs rejeux par graine : 12 parties ne sont pas 12 essais indépendants. it3 et v5, pas it6.
+- Une cellule de la grille n'est pas une case : « neutre côtière » y est approché, l'accès par mer n'est pas vérifié, et l'échelle de chaque carte est retrouvée par calage (96 à 99,6 % des côtes tombent au bon endroit).
+
+**Parenté :** Hubert et al., « Learning and Planning in Complex Action Spaces » (https://arxiv.org/abs/2104.06303) : quand on ne regarde qu'un échantillon des actions, il faut tenir compte de la façon dont il a été tiré. Lu par un outil de résumé, pas en entier. Go, Atari et contrôle de robots simulés, pas un jeu de conquête.
+
+**Priorité : moyenne.** Aucun gain promis.
