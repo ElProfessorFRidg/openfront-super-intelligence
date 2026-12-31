@@ -10756,3 +10756,57 @@ Aucun verdict publié n'est faussé : tous les bras ont la même coupure. Pas de
 **Parenté :** Kanervisto et al., « Action Space Shaping in Deep Reinforcement Learning » (https://arxiv.org/abs/2004.00980) : retirer des actions aide parfois à apprendre, et nuit dans d'autres cas. Lu par un outil de résumé. Doom, Atari et mini-jeux StarCraft, pas un jeu de conquête.
 
 **Priorité : basse seule, à regrouper avec STR-346 et STR-348 si on refait les listes.** Aucun gain promis.
+
+## 2026-12-31 — STR-354 — Vérifié : la case « partenaires commerciaux » n'a pas de plafond et monte à 21 en NorthAmerica (171 partenaires / 8), c'est en pratique un compteur de joueurs en vie ; aucun professeur ne la lit, mais elle change jusqu'à 26 % des premiers ordres d'it6 en début de partie, surtout vers des demandes d'alliance ; précision à STR-345 ; méthode inventée « FouleDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (`tradingPartners`), `ofsi/rl2/space.py` (`build_obs`, case 11 de l'état propre : `tradingPartners / 8`, case 10 : alliés / 4), `ofsi/rl2/teacher_v2.py` à `teacher_e2.py`, `reports/diag_recuperation/cf_*.json` (champs `partners`, `nalive`), `reports/diag_northamerica/replay/suivi_*.json` (`allies_n`), `data/demos_v3` et `data/demos_v4`, `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-345 (échelles), STR-309 (minuterie d'alliance), STR-278 (de Haan et al.), STR-351. **Ce qui est nouveau :** cette case n'avait jamais été regardée. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'échelle.** STR-345 disait : maximum 7,75 parmi les autres cases, pour les alliés. C'est vrai sur les démos, donc sur de petites cartes. En NorthAmerica, c'est plus haut.
+
+| case | démos | NorthAmerica |
+|---|---|---|
+| partenaires / 8 | maximum 5,4 (43 partenaires) | maximum 11,4 à 20 bots (91), 21,4 à 100 bots (171) |
+| alliés / 4 | maximum 7,75 (31 alliés) | maximum 15 (60 alliés, 24 rejeux) |
+
+La case partenaires dépasse 5 dans 2 474 relevés sur 3 156 à 20 bots et 3 052 sur 6 772 à 100 bots (14 fichiers de reprise chacun, donc peu de parties différentes). Le rapport partenaires / joueurs en vie vaut 0,94 à 0,96 en médiane. La case dit donc surtout « combien de joueurs restent ». La case 19 donne la même idée en proportion, bien bornée.
+
+**2. Personne ne s'en sert chez les maîtres.** Aucun fichier `teacher_*.py` ne lit `tradingPartners` ni `nOthersAlive`. L'étiquette ne dépend donc jamais directement de cette case.
+
+**3. L'élève, lui, s'en sert.** 4 050 états de démos (273 parties, moins de 24 autres joueurs, convertis au format 64 joueurs). On ne change que cette case, avec la médiane mesurée en NorthAmerica à 100 bots au même moment de la partie. IC95 par bootstrap sur les parties.
+
+| décisions | n | partenaires, démos → NorthAmerica | premier ordre changé, it6 | it5 |
+|---|---|---|---|---|
+| 0 à 99 | 660 | 15 → 135 | 25,8 % | 15,3 % |
+| 100 à 199 | 1 056 | 12 → 54 | 10,5 % | 9,0 % |
+| 200 à 299 | 856 | 6 → 36 | 5,4 % | 4,3 % |
+| 300 et plus | 1 478 | 2 à 4 → 16 à 26 | 1,6 à 3,0 % | 2,2 à 3,2 % |
+| tout | 4 050 | | 8,9 % [7,6 ; 10,4] | 6,7 % [5,7 ; 7,8] |
+
+Avant la décision 100, le premier ordre d'it6 devient une demande d'alliance dans 195 états au lieu de 54, et STOP passe de 473 à 350. L'élève a donc sans doute appris « beaucoup de monde = début de partie = demander des alliances ». Ça colle avec STR-309 : il ne voit pas la minuterie du maître, il se rabat sur un indice.
+
+**4. Ce qui va bien.**
+- Pas de noyade : avec la case à 171, mélanger or, troupes et terres change encore 36 % des premiers ordres d'it6 (30 % avec la case à 0). Le réseau lit toujours le reste.
+- it5 et it6 ont été entraînés avec des parties NorthAmerica. Pour eux, ces valeurs sont connues, et les demandes d'alliance de début peuvent être bonnes.
+- Avec des valeurs prises dans une autre partie des démos, l'ordre ne change que dans 1,6 % des états.
+
+**5. Où ça peut casser.** Avec plus de monde que tout ce qu'il a vu, la case sort de sa plage. À 300 partenaires, 58 % des premiers ordres d'it6 changent (it5 39 %). À 500, 85 % (it5 63 %), et it6 demande une alliance dans 3 254 états sur 4 050. Une partie publique très peuplée pourrait y arriver ; ce nombre de joueurs n'est pas vérifié ici. Pour nos évals NorthAmerica, rien ne change.
+
+**6. FouleDAgger (méthode inventée, hypothèse).** Pendant l'imitation, dans un exemple sur deux, remplacer cette case par la valeur d'un autre exemple, et garder l'étiquette. Comme aucun maître ne la lit, l'étiquette reste exacte : pas de question au maître, pas de partie de plus. L'élève doit alors trouver l'indice utile ailleurs (qui est déjà allié, qui accepte une demande). La version la plus simple est de remplacer la case par un logarithme, ou de la mettre à zéro dans un profil neuf.
+
+**Premier test, sans entraînement :** sur les données it7 en NorthAmerica, échanger la case entre deux parties au même moment (par tranche de 100 décisions).
+- **Abandon** si le premier ordre d'it6 change dans moins de 3 % des états avant la décision 200 : le raccourci ne joue pas là où on évalue.
+- Sinon, mesurer sur ces états si les ordres changés s'éloignent de l'étiquette du maître. S'ils ne s'en éloignent pas, abandon aussi.
+
+Seuils proposés, à écrire avant de regarder.
+
+**7. Ce qui plaide contre.**
+- Les états retouchés sont un peu impossibles : 135 partenaires avec moins de 24 joueurs listés et un résumé des autres à zéro. L'effet réel en NorthAmerica peut être plus petit.
+- Seul le premier ordre le plus probable est comparé. En éval, l'élève tire au sort.
+- Retirer un indice peut aussi faire perdre : le nombre de joueurs en vie dit vraiment où en est la partie.
+- Aucun lien montré avec les morts ou les victoires.
+
+Aucun verdict publié n'est faussé : la case est la même pour tous les élèves, et v5 ne la lit pas. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** de Haan, Jayaraman et Levine, « Causal Confusion in Imitation Learning » (https://arxiv.org/abs/1905.11979), déjà cité dans STR-278 : un imitateur peut s'appuyer sur un indice que l'expert n'utilise pas. Page retrouvée ce jour, pas relue en entier. Contrôle et Atari, pas un jeu de conquête.
+
+**Priorité : basse pour les évals actuelles, moyenne avant toute partie avec beaucoup plus de joueurs.** Aucun gain promis.
