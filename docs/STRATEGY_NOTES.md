@@ -10431,3 +10431,65 @@ Avec un seul attaquant, la place dans la liste donne déjà son nom (STR-208), s
 **Parenté :** Raiman, Zhang et Dennison, « Neural Network Surgery with Sets » (https://arxiv.org/abs/1912.06719) : changer les entrées d'un réseau déjà entraîné sans repartir de zéro. Page retrouvée ce jour, article pas relu. C'est de l'apprentissage par renforcement sur un autre jeu.
 
 **Priorité : basse.** Aucun gain promis.
+
+## 2026-12-31 — STR-348 — Les 16 cases à bâtir viennent presque toutes de la partie la plus ancienne de l'empire : ni v5 ni l'élève ne peuvent construire dans la moitié récente ; et dans 45 % des décisions sous attaque, aucune case de frontière n'est proposée pour un poste de défense ; méthode inventée « SemisDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (`buildCandsAll`, `maxN = 16`, `probe = 160`), `ofsi/rl2/env2.py` (`_cands`), `ofsi/rl2/space.py` (`tiles_*`), `ofsi/rl2/teacher_v2.py` (`build`, étape 4), `adapter/ticks.mts` (l. 102 : la liste de cases du moteur est en ordre d'insertion), `docs/MECHANICS_MATRIX.md` (l. 48 et 52) ; `data/demos_v3`, `data/demos_v4` ; `reports/diag_northamerica/replay/trace_*.jsonl` et `suivi_*.json`. **Apparentées :** STR-171 (tirage au sort parmi ces 16 cases, « ne couvrent pas tout le territoire », sans mesure), STR-265 et STR-266 (postes perdus, liste gardée 4 décisions), STR-167 (poste trop tardif), STR-346 (même genre de défaut pour les bombes). **Ce qui est nouveau :** la cause, la mesure, et ce que ça change pour STR-171 et STR-265. **Aucune issue de P1 lue, aucune partie jouée.**
+
+**1. Le défaut.** Le code regarde une case sur (taille / 160), dans l'ordre où l'empire les a prises. Dès qu'un type a 16 cases légales, il n'en reçoit plus. Pour une ville, presque toutes les cases sont légales : on s'arrête donc après environ 16 sondages sur 160, soit les 10 % les plus anciens. Une case perdue puis reprise repasse à la fin. Un humain, lui, clique où il veut.
+
+**2. Mesure sur l'âge des cases.** Démos (petites cartes, professeur v2), listes de villes pleines, une décision sur 20 au plus : 2 358 listes, 267 parties. Âge lu sur la grille 32 × 32 : première décision où la cellule est à nous. 0 = le plus ancien, 1 = le plus récent ; une liste bien répartie donnerait 0,5. IC95 par bootstrap sur les parties.
+
+| mesure | listes actuelles | si la liste était répartie |
+|---|---|---|
+| âge moyen des cases proposées | 0,094 [0,088 ; 0,100] | 0,5 |
+| cases dans la moitié récente du territoire | 0,2 % [0,1 ; 0,5] | 50 % |
+| territoire à plus de 4 cellules de toute case proposée | 44 % [42 ; 46] | 8 % (tirage simulé) |
+
+Plus l'empire est grand, plus le trou est grand : 60 % du territoire est hors de portée des cases proposées au-delà de 150 cellules (14 % avec un tirage réparti).
+
+**3. En NorthAmerica.** Les rejeux ne gardent pas la forme de l'empire, donc borne prudente. Pour une surface donnée, au plus la moitié des cases peut être à moins de 0,707 rayon d'un point, le rayon étant celui du disque de même surface. Villes posées par v5 et it3, 24 rejeux, 6 graines, distance à la case de départ :
+
+| décisions | villes sous ce seuil | part (IC95 par graine) | maximum si réparti |
+|---|---|---|---|
+| 0 à 299 | 211 sur 260 | 81 % [70 ; 93] | 50 % |
+| 300 à 599 | 336 sur 522 | 64 % [45 ; 75] | 50 % |
+
+Net avant 300, pas démontré ensuite (une grosse perte de terres change aussi l'ordre).
+
+**4. Le poste de défense, là où ça peut coûter.** Le professeur veut une case de frontière. S'il n'y en a pas dans la liste, il en prend une au hasard, donc à l'intérieur.
+
+| démos | nombre | part |
+|---|---|---|
+| décisions sous attaque (entrant > 2 % du maximum), liste de postes présente | 6 495 (249 parties) | |
+| dont aucune case de frontière proposée | 2 902 | 44,7 % [40,9 ; 48,6] |
+| postes demandés par le professeur v2 | 1 913 (207 parties) | |
+| dont posés hors frontière, faute de choix | 705 | 36,9 % |
+
+Quand une case de frontière est proposée, il la prend 1 208 fois sur 1 208. **Correction de STR-265 :** « v5 les vise sur la case de frontière » est la règle, pas toujours le résultat. Et rien ne dit que la case de frontière proposée est du côté de l'attaquant. Le bonus du poste ne porte qu'à 30 cases (matrice, l. 52).
+
+**5. Ce que ça corrige ailleurs.** HasardDAgger (STR-171) voulait lire les tirages au sort du professeur comme une expérience « où bâtir ». Ces tirages comparent des cases du vieux centre entre elles. Ils ne peuvent rien dire sur « centre ou bord ».
+
+**6. SemisDAgger (méthode inventée, hypothèse).** Deux changements, en option éteinte par défaut :
+- *Liste répartie :* les mêmes 160 sondages, visités dans un ordre qui saute d'un bout à l'autre de la liste, toujours arrêtés à 16. Le nombre d'appels au moteur ne change presque pas.
+- *Postes :* 8 des 16 places réservées à des cases de frontière, prises d'abord chez le voisin qui attaque.
+
+Pendant la collecte, une pièce tirée à chaque décision choisit l'ancienne ou la nouvelle liste, et on note laquelle. Le professeur étiquette sur la liste affichée. L'élève voit donc les deux, et on obtient l'expérience « centre ou bord » qui manque à STR-171.
+
+**Tests, dans l'ordre, tous après le verdict P1 :**
+1. *Sans partie complète, 4 graines :* compter les décisions sous attaque sans case de frontière, avant et après. **Abandon** si on ne passe pas sous 10 %.
+2. *Sans élève :* v5 avec la liste de postes neuve contre v5, puis v5 avec la liste de villes neuve contre v5. Deux bras séparés, 270 graines neuves, règle de tri de R1 écrite avant. **Abandon** d'un bras si sa survie ne monte pas d'au moins 3 points.
+3. *Seulement si un bras passe la confirmation :* collecte SemisDAgger pour l'élève.
+
+**À fusionner après le verdict P1.** Ne pas activer sur it6 tel quel : il a appris avec des listes du vieux centre. P1, R1, R2, C1 et S1 à S4 ne sont pas faussés, tous les bras ont la même liste.
+
+**Ce qui plaide contre :**
+- Bâtir au centre a peut-être du bon : une ville au bord se fait prendre. STR-331 ne voyait pas les villes tomber plus vite que les terres. La liste répartie peut donc faire perdre. C'est pour ça que villes et postes sont séparés.
+- L'effet défensif d'un poste n'a jamais été mesuré ici (matrice, l. 52).
+- Les points 2 et 4 viennent de petites cartes et du professeur v2. Le code est le même en NorthAmerica, mais la part de 45 % n'y est pas mesurée : les traces ne disent pas si une case est sur la frontière.
+- L'âge est lu par cellule, pas par case : une cellule reprise en partie garde son ancien âge.
+- Les 24 rejeux partagent 6 graines, et la taille de l'empire y est relevée toutes les 5 décisions environ.
+
+**Parenté :** Ahmad, Lelis et Bowling, « Marginal Utility for Planning in Continuous or Large Discrete Action Spaces » (https://arxiv.org/abs/2006.06054) : la qualité d'une recherche dépend de la variété des actions proposées. Article lu par un outil, pas en entier. Curling et jeu de placement sur une grille 10 × 10, pas un jeu de conquête.
+
+**Priorité : moyenne** pour les postes, basse pour les villes. Aucun gain promis.
