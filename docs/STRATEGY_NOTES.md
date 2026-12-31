@@ -10932,3 +10932,60 @@ L'effet est réel et se retrouve dans les deux sens. Il est petit. Les cases dé
 **Parenté :** Messikommer et al., « Student-Informed Teacher Training » (https://arxiv.org/abs/2412.09149), déjà cité dans STR-334 : l'écart entre ce que voient le maître et l'élève. Ici c'est différent, le trou est le même pour les deux. Des robots, pas un jeu.
 
 **Priorité : basse.** Aucun gain promis.
+
+## 2026-12-31 — STR-357 — Vérifié : le réseau reçoit SA part du seuil de victoire, mais jamais celle des rivaux ni la taille de la carte ; la même case vaut « rival à la moitié du chemin » en Europe et « rival presque gagnant » en NorthAmerica ; en NorthAmerica seule ça ne coûte presque rien, et it6 ne réagit pas à un rival qui va gagner ; méthode inventée « ClassementDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/space.py` (`player_feat`, `build_obs`, cases 3 et 4 de `self`), `ofsi/rl2/teacher_v2.py`, `teacher_v5.py`, `teacher_e2.py` ; `reports/e2|e4|e5/ctrl.json.events/` (relevés `echantillon`, un toutes les 5 décisions, expériences terminées) ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it6_last.pt`. **Apparentées :** STR-185 (futur vainqueur), STR-211 (écart au vainqueur, GardienDAgger), STR-169 (FinaleDAgger), STR-345 (échelles), STR-356 (plafond des rivaux). **Ce qui est nouveau :** ces notes proposent des règles de fin de partie ; aucune n'avait regardé si l'entrée permet de les apprendre. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement du bot.**
+
+**1. Ce que dit le code.** Pour nous : terres / terre de la carte, et terres / seuil de victoire. Pour un rival : `log(terres) / 12`, et ses terres divisées par celles du plus gros joueur listé. Nos terres en cases ne sont pas données, la taille de la carte non plus. Quand un rival est premier, sa deuxième case vaut 1, qu'il soit à 30 % ou à 95 % du seuil. Il ne reste que le logarithme, où passer de 50 % à 95 % ne bouge que de 0,054.
+
+**2. La même valeur, deux sens.** Case `log(terres) / 12` du plus gros rival, relevés d'E2, E4 et E5 où l'agent est en vie :
+
+| rival à | NorthAmerica, 5e / 50e / 95e centile | Europe, 5e / 50e / 95e |
+|---|---|---|
+| 45 à 55 % du seuil | 1,045 / 1,077 / 1,094 (31 223 relevés) | 1,105 / 1,129 / 1,149 (14 184) |
+| 90 à 100 % du seuil | 1,085 / 1,117 / 1,145 (10 800) | 1,123 / 1,164 / 1,199 (3 659) |
+
+**3. On a le temps de le voir.** Défaites en vie, délai entre le dernier passage du futur vainqueur sous 80 % du seuil et la fin, médiane (quartiles) : E5 NorthAmerica 94 décisions (46 à 152) sur 611 parties ; E4 NorthAmerica 87 (50 à 136) sur 342 ; E4 Europe 90 (48 à 140) sur 248.
+
+**4. Est-ce que la case manquante aide à prévoir « un rival gagne dans les 50 décisions » ?** Modèle à arbres, appris sur un bloc, noté sur un autre. Base : heure, notre part, nos troupes, terres et troupes du rival en logarithme, joueurs en vie.
+
+| appris sur, noté sur | base (AUC) | avec la part du seuil du rival | écart, IC95 par partie |
+|---|---|---|---|
+| E4 vers E5, NorthAmerica | 0,984 | 0,986 | +0,001 à +0,003 |
+| E5 vers E4, NorthAmerica | 0,985 | 0,987 | +0,001 à +0,003 |
+| E5 NorthAmerica vers Europe (E2 et E4) | 0,961 | 0,982 | +0,018 à +0,026 |
+
+Donc sur une seule carte, l'information est là : la terre totale est une constante qu'on peut apprendre. En changeant de carte, elle manque. Le chiffre de NorthAmerica est la bonne mesure pour P1 et pour l'éval d'it7.
+
+**5. it6 s'en sert-il ?** Non, presque pas. 2 124 états de démos, on ne change que les terres du plus gros rival (ses deux cases, et celles des autres joueurs qui en dépendent).
+
+| changement | premier ordre différent | variation moyenne des probabilités |
+|---|---|---|
+| rival de 50 % à 95 % du seuil | 3 sur 2 124 | 0,002 |
+| rival de 30 % à 95 % | 7 sur 2 124 | 0,003 |
+| témoin : notre part × 1,9 | 14 sur 2 124 | 0,005 |
+
+Quand ce rival est attaquable et qu'il y a un autre choix (213 états), la probabilité de le viser passe de 0,134 à 0,132. C'est attendu : aucune règle de v2, v5 ou `sam_pression` ne lit la part d'un rival. L'élève copie des maîtres qui ne regardent pas qui est en train de gagner. **Le premier manque est donc la règle du maître, pas l'entrée.**
+
+**6. ClassementDAgger (méthode inventée, hypothèse).** Deux morceaux, à faire ensemble ou pas du tout :
+1. *Entrée :* part du seuil de chaque joueur listé, dans les 24 premières cases (STR-352), à la place de « terres / plus gros joueur » qui sature à 1.
+2. *Perte annexe :* une petite tête « un rival gagne dans les 50 décisions ». L'étiquette est gratuite, elle se lit dans la fin des parties déjà collectées. Les parties coupées sans vainqueur ont une étiquette inconnue, pas « non ».
+
+Ça ne donne aucun ordre nouveau. Ça ne sert que si une règle vise le meneur : GardienDAgger (STR-211) ou FinaleDAgger (STR-169).
+
+**Premier test, sans partie :** sur les données it7, une sonde linéaire sur la sortie de l'encodeur d'it6, pour prédire la part du seuil du plus gros rival, parties de test séparées. **Abandon du point 1 pour NorthAmerica** si R² ≥ 0,90 : le réseau la connaît déjà. **Abandon du tout** si la règle GardienDAgger échoue à son propre test, qui passe avant. Indice à ne pas surinterpréter, sur les démos et des cartes tenues à l'écart (7 groupes de cartes seulement) : R² 0,57 pour la sonde, 0,73 pour des arbres sur les entrées brutes.
+
+**7. Ce qui plaide contre, et les limites.**
+- STR-211 : pour l'élève, les défaites proches sont un petit réservoir, 4 à 6 points au plus. Son problème reste les morts.
+- Point 5 : petites cartes et professeur v2, états retouchés, premier ordre glouton seulement. Un it6 qui réagirait seulement en NorthAmerica ne serait pas vu ici. Je n'ai pas d'état complet publié de NorthAmerica en fin de partie.
+- Points 2 à 4 : je ne vois que le plus gros rival. Le réseau voit jusqu'à 64 joueurs et une carte 32 × 32, il peut donc deviner un peu mieux la terre totale que mon modèle.
+- E4 a 1 084 fichiers pour 1 080 parties prévues, je ne les ai pas triés.
+- Seuils (50 décisions, 80 %) choisis par moi, sans correction.
+- À ma connaissance, un humain voit le pourcentage de terres de chaque joueur dans le classement du jeu. Je ne l'ai pas revérifié dans le moteur.
+
+**Aucun verdict publié n'est faussé :** tous les bras ont la même entrée. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Kartal, Hernandez-Leal et Taylor, « Terminal Prediction as an Auxiliary Task for Deep Reinforcement Learning » (https://arxiv.org/abs/1907.10827) : prédire la distance à la fin de l'épisode comme tâche annexe. Lu par un outil de résumé, pas en entier. Atari, un robot simulé et un petit Pommerman, 3 graines. Chez eux on prédit la fin, ici qui la provoque, et c'est de l'imitation, pas du RL.
+
+**Priorité : basse pour NorthAmerica, moyenne le jour où on juge sur plusieurs cartes.** Aucun gain promis.
