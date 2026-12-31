@@ -10604,3 +10604,56 @@ Aucun verdict publié n'est faussé : tous les bras ont le même trou. Pas de PR
 **Parenté :** « Distilling Realizable Students from Unrealizable Teachers » (https://arxiv.org/abs/2505.09546), déjà cité pour STR-309 : un maître qui voit plus que l'élève donne des ordres impossibles à copier. Ici c'est l'inverse, aucun des deux ne voit. Lu par un outil de résumé, pas en entier. Des robots, pas un jeu de conquête.
 
 **Priorité : basse.** Aucun gain promis.
+
+## 2026-12-31 — STR-351 — Vérifié : la carte que voit le réseau a jusqu'à 4 décisions de retard, et ça ne change presque rien (0,6 à 1,7 % des premiers ordres d'it6), parce qu'il la regarde à peine ; lui donner la carte d'une AUTRE partie ne change que 2 à 5 % de ses premiers ordres ; méthode inventée « RegardDAgger », avec un examen à passer avant de payer des vues plus riches
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/env2.py` (`_grid`, seuil de 5 décisions), `adapter/fast.mts` (`grid2Fast`), `ofsi/rl2/space.py`, `ofsi/rl2/model.py` (`encode`, `act`), `docs/PLAN_VISION_ET_INVASION.md` (§1.2 et §1.6), `docs/OBS_LIMITS.md` ; `data/demos_v3` et `data/demos_v4` (284 parties, 121 933 décisions, professeur v2, 8 petites cartes) ; `reports/diag_northamerica/replay/suivi_*.json` (24 rejeux it3 et v5, 6 graines) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-266 et STR-289 (listes gardées plusieurs décisions), STR-345 (même façon de tester sur les vrais réseaux), STR-229 (position absolue). **Déjà connu :** le rafraîchissement toutes les 5 décisions, et le fait qu'un ancien réseau (`bc_v5_dagger3`) regardait peu la carte (§1.2 du plan vision). **Ce qui est nouveau :** la taille du retard, son effet, et la même question posée à it5 et it6. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Le retard.** La carte 32 × 32 est relue toutes les 5 décisions. Entre deux, le réseau reçoit l'ancienne, alors que ses autres entrées (terres, troupes, voisins, unités, attaques) sont à jour. Vérifié dans les démos : la carte ne change jamais entre deux relectures (0 fois sur les quatre autres phases). La collecte et l'éval passent par le même code, donc pas d'écart entre les deux.
+
+De combien la taille de l'empire s'est écartée de celle dessinée sur la carte :
+
+| décisions | démos, 4 décisions après la relecture : écart de plus de 25 % | NorthAmerica, sur 5 décisions : écart de plus de 25 % (IC95 par graine) |
+|---|---|---|
+| 0 à 59 | 54 % (n = 3 124) | 139 sur 288, 48 % [42 ; 52] |
+| 60 à 299 | 3,1 % (12 001) | 44 sur 1 149, 3,8 % [2,5 ; 5,2] |
+| 300 et plus | 2,5 % (8 956) | 84 sur 4 013, 2,1 % [1,4 ; 2,9] |
+| attaque entrante de plus de 20 % du maximum | 22 % (1 176) | 25 sur 218, 11 % [4 ; 18] |
+
+Donc la carte est vraiment périmée au tout début et sous attaque. Ailleurs, non.
+
+**2. Est-ce que ça change ses ordres ?** On prend des états où la carte vient d'être relue, donc exacte, et on la remplace par la précédente (5 décisions de retard, un peu pire que le vrai maximum de 4). États hors apparition, moins de 24 autres joueurs. IC95 par bootstrap sur les parties. « Changé » = le type du premier ordre le plus probable.
+
+| états | n (parties) | it6, carte vieille de 5 décisions | it6, carte d'une autre partie | it5, vieille | it5, autre partie |
+|---|---|---|---|---|---|
+| décisions 6 à 59 | 1 500 (148) | 1,7 % [1,0 ; 2,4] | 2,7 % [1,8 ; 3,8] | 1,5 % | 3,3 % |
+| grosse attaque entrante | 1 055 (167) | 0,6 % [0,2 ; 1,0] | 2,0 % [1,1 ; 3,1] | 0,4 % | 1,1 % |
+| le reste | 1 500 (256) | 0,7 % [0,3 ; 1,2] | 5,0 % [3,8 ; 6,3] | 0,6 % | 3,4 % |
+
+« Autre partie » = même terrain, empire de taille proche (entre la moitié et le double), mais ailleurs, avec d'autres voisins. En comptant aussi la cible, it6 change dans 2,6 à 5,8 % des cas.
+
+**Conclusion 1 : relire la carte à chaque décision ne vaut pas un changement de code.** Le défaut est réel, l'effet est minuscule.
+
+**Conclusion 2, la plus utile : it6 joue presque pareil avec la carte de quelqu'un d'autre.** L'ordre du professeur v2 n'est pas nettement moins probable avec la mauvaise carte, sauf un petit peu au début (0,025 [0,004 ; 0,048] pour it6). Le réseau n'est pas aveugle pour autant : il a la liste des voisins, qui touche qui, et la position de ses bâtiments. Et la carte sert à quelque chose : si on efface moi, alliés et autres, l'ordre change dans 48 % des cas du reste (it6). Mais une carte vide est une entrée qu'il n'a jamais vue, donc ce chiffre dit surtout qu'il est surpris.
+
+**3. Pourquoi.** Aucun de nos professeurs ne lit cette grille. L'imitation n'a donc pas de raison d'apprendre à la lire. Huit fois plus de données (it5 à it6) n'ont pas changé ça nettement.
+
+**4. RegardDAgger (méthode inventée, hypothèse).** Une vue plus riche (profil v4) ne servira que si certaines étiquettes en dépendent. Donc :
+- garder le professeur habituel pour la plupart des décisions ;
+- pour une petite part d'états, laisser le moteur départager 2 ou 3 lieux possibles (où bâtir, où débarquer) par des suites courtes depuis le même état, et prendre le meilleur lieu comme étiquette ;
+- ajouter à la perte un contrôle par échange : la préférence pour le bon lieu doit baisser quand on donne au réseau la carte d'une autre partie. Sinon, il a appris un raccourci.
+
+**L'examen à passer d'abord, sans partie :** refaire l'échange du point 2 sur les données it7 (NorthAmerica, étiquettes `sam_pression`), qui ne sont pas publiées. **Abandon des vues v4 en imitation simple** si la mauvaise carte coûte moins de 0,02 de log-probabilité à l'ordre du professeur. **Abandon de RegardDAgger** si, sur 40 états, les lieux proposés donnent la même taille d'empire à 10 % près 100 décisions plus tard dans plus de 80 % des cas : il n'y aurait rien à apprendre du lieu. Seuils proposés, à écrire avant de regarder.
+
+**5. Ce qui plaide contre.**
+- Les réseaux sont testés sur de petites cartes et des états du professeur v2. En NorthAmerica, je n'ai mesuré que le retard, pas l'effet sur les ordres.
+- Seul le premier ordre le plus probable est comparé. En éval, l'élève tire au sort et peut donner trois ordres.
+- 2 % d'ordres changés peuvent compter s'ils tombent au mauvais moment. Sous attaque, c'est là que ça change le moins.
+- Ne pas se servir d'une entrée ne prouve pas qu'elle est inutile pour gagner. Ça dit que l'imitation ne l'exploite pas.
+- La case d'apparition n'est pas testée ici : à ce moment-là, la carte est vide pour tout le monde.
+
+Aucun verdict publié n'est faussé : tous les bras ont la même carte. Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après le verdict P1.**
+
+**Parenté :** « Feature Extractor or Decision Maker: Rethinking the Role of Visual Encoders in Visuomotor Policies » (https://arxiv.org/abs/2409.20248), qui échange l'encodeur de vue d'une tâche à l'autre et trouve qu'il apprend ce que la tâche lui demande. Ici, le professeur ne demande rien à la carte. Lu par un outil de résumé, pas en entier. Des robots, pas un jeu de conquête.
+
+**Priorité : basse pour le retard, moyenne pour l'examen avant toute collecte v4.** Aucun gain promis.
