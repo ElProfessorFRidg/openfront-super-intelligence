@@ -10875,3 +10875,60 @@ Seuils proposés, à geler avant de regarder.
 **Parenté :** Derman, Dalal et Mannor, « Acting in Delayed Environments with Non-Stationary Markov Policies » (https://arxiv.org/abs/2101.11992). Résumé lu, pas l'article. Ils traitent des actions exécutées en retard, sur des jeux Atari et de la physique simulée. Chez nous c'est l'information qui est en retard, et le retard vient d'un cache : mieux vaut l'enlever que l'apprendre.
 
 **Priorité : moyenne-basse, à grouper avec STR-266 le jour où le cache est ouvert.** Aucun gain promis.
+
+## 2026-12-31 — STR-356 — Vérifié : le réseau lit les troupes de chaque rival mais pas son plafond ; à terres et troupes proches, le même rival est rempli à 35 % ou à 97 % ; mais savoir lequel aide très peu à prévoir s'il va nous attaquer (AUC +0,008 à +0,010) ; méthode inventée « CiterneDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` (liste `players`), `ofsi/rl2/space.py` (`player_feat`, 28 cases), `ofsi/rl2/academy/visibility.py`, `adapter/nukeevents.mts` (relevés `echantillon`, un tous les 100 ticks, soit 5 décisions) ; `reports/e4/ctrl.json.events/` (v5) et `reports/e5/ctrl.json.events/` (`sam`), NorthAmerica Medium, expériences terminées. **Apparentées :** STR-236 (l'or des autres, invisible), STR-331 (formule du plafond), STR-342 (relation), STR-347 (qui attaque), STR-352 (24 cases lues sur 28 pour choisir une cible). **Ce qui est nouveau :** le plafond des rivaux n'avait jamais été regardé. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement du bot.**
+
+**1. Le trou.** Pour nous, le réseau reçoit troupes / plafond. Pour un rival, il reçoit ses troupes, ses terres et son rapport de troupes avec nous. Ni son plafond, ni ses niveaux de ville. Or le plafond dépend surtout des villes : 250 000 par niveau. Les terres seules expliquent 58 à 64 % de sa variation (R², en logarithme).
+
+**2. La taille du trou.** Les relevés donnent les niveaux de ville des deux joueurs qui en ont le plus. Je garde donc les nations première ou deuxième en terres dont les villes sont connues : 66 006 relevés sur 177 961 dans E4 (534 parties), 128 628 sur 348 954 dans E5 (1 062 parties).
+
+La formule du plafond, testée sur l'agent, est exacte en médiane (1 % des relevés s'en écartent de 5 % ou plus). Pour une nation Medium, les troupes butent à 0,75 fois cette formule : 0,03 % des relevés d'E4 dépassent ce plafond de plus de 2 %. Je prends donc 0,75. C'est déduit des données, pas lu dans le moteur.
+
+| remplissage du rival (troupes / plafond) | 5e centile | médiane | 95e centile |
+|---|---|---|---|
+| tous les relevés, E4 | 0,32 | 0,50 | 0,96 |
+| tous les relevés, E5 | 0,32 | 0,51 | 0,97 |
+| 200 000 à 400 000 cases et 8 à 10 millions de troupes, E4 (4 640 relevés) | 0,35 | 0,54 | 0,96 |
+| même tranche, E5 (8 547 relevés) | 0,35 | 0,55 | 0,98 |
+
+Donc deux rivaux presque identiques pour le réseau peuvent être l'un au tiers, l'autre plein.
+
+**3. Est-ce que ça sert à voir venir une attaque ?** Un peu. Rivaux qui ne nous attaquent pas encore, part qui attaque au relevé suivant (5 décisions) :
+
+| remplissage | E4 | E5 |
+|---|---|---|
+| moins de 0,4 | 2,7 % (459 / 16 746) | 2,5 % (783 / 31 269) |
+| 0,4 à 0,5 | 1,5 % (167 / 11 038) | 1,7 % (350 / 20 603) |
+| 0,5 à 0,65 | 1,9 % (209 / 11 107) | 2,5 % (542 / 21 434) |
+| 0,65 à 0,8 | 2,5 % (225 / 9 096) | 2,6 % (459 / 17 934) |
+| 0,8 et plus | 4,0 % (417 / 10 518) | 3,7 % (777 / 21 229) |
+
+Puis un modèle à arbres, appris sur une expérience et noté sur l'autre. Entrées de base : tick, terres et troupes du rival, les nôtres, notre remplissage, son rang.
+
+| attaque dans | sens | base | avec le plafond | écart, IC95 par partie | avec son or à la place |
+|---|---|---|---|---|---|
+| 5 décisions | E4 vers E5 | 0,777 | 0,786 | +0,006 à +0,011 | 0,781 |
+| 5 décisions | E5 vers E4 | 0,805 | 0,815 | +0,007 à +0,014 | 0,811 |
+| 25 décisions | E4 vers E5 | 0,710 | 0,718 | +0,005 à +0,011 | 0,719 |
+| 25 décisions | E5 vers E4 | 0,727 | 0,735 | +0,005 à +0,011 | 0,736 |
+
+L'effet est réel et se retrouve dans les deux sens. Il est petit. Les cases déjà visibles font presque tout le travail. L'or du rival apporte à peu près autant.
+
+**4. CiterneDAgger (méthode inventée, hypothèse).** Ajouter le remplissage de chaque joueur listé, dans les 24 premières cases (STR-352), et une petite tête qui apprend « ce joueur m'attaque dans les 25 décisions ». L'étiquette d'ordre du professeur ne change pas, il ne lit pas cette case non plus. Il n'y a donc rien à gagner en imitation pure : un élève qui copie bien v5 n'en a pas besoin. Ça ne peut servir qu'à une étape qui dépasse le professeur (choix de cible, PPO ancré, ArbitreDAgger).
+
+**Premier test, sans partie :** celui du point 3. Je n'avais pas écrit de seuil avant de regarder, donc pas de verdict formel. Ma lecture : trop petit pour payer seul une nouvelle collecte.
+**Test suivant, seulement si le profil d'entrée change de toute façon :** noter niveaux de ville et plafond de tous les voisins dans 20 parties de collecte, et refaire le point 3 sur les vrais voisins. **Abandon** si l'AUC monte de moins de 0,02 dans un des deux sens.
+
+**5. Ce qui plaide contre, et les limites.**
+- Je ne vois que les gros rivaux qui ont beaucoup de villes. Le petit voisin, celui qui compte tôt dans la partie, n'est pas mesuré.
+- Les relevés ne disent ni qui est voisin, ni qui est allié. Le réseau, lui, le sait : sa base est donc meilleure que la mienne, et le gain réel peut être encore plus petit.
+- L'autre usage possible, attaquer un rival vide avant qu'il se remplisse, n'est pas testé ici.
+- Ce qu'un humain voit : il voit les villes sur la carte, donc il peut estimer le plafond. Je n'ai pas trouvé de source qui confirme que l'interface de base affiche le chiffre. Un script ajouté par des joueurs le calcule (https://greasyfork.org/scripts/560119-openfront-io-ui-enhancer/code).
+
+**6. Conséquence.** Pas une cause des morts démontrée. Aucun verdict publié n'est faussé : tous les bras ont la même entrée. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.** À grouper avec l'or des autres (STR-236) et `theirRelation` (STR-342) si une collecte neuve est décidée, pas avant.
+
+**Parenté :** Messikommer et al., « Student-Informed Teacher Training » (https://arxiv.org/abs/2412.09149), déjà cité dans STR-334 : l'écart entre ce que voient le maître et l'élève. Ici c'est différent, le trou est le même pour les deux. Des robots, pas un jeu.
+
+**Priorité : basse.** Aucun gain promis.
