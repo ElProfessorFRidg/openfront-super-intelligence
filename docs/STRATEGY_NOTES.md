@@ -10989,3 +10989,63 @@ Quand ce rival est attaquable et qu'il y a un autre choix (213 états), la proba
 **Parenté :** Kartal, Hernandez-Leal et Taylor, « Terminal Prediction as an Auxiliary Task for Deep Reinforcement Learning » (https://arxiv.org/abs/1907.10827) : prédire la distance à la fin de l'épisode comme tâche annexe. Lu par un outil de résumé, pas en entier. Atari, un robot simulé et un petit Pommerman, 3 graines. Chez eux on prédit la fin, ici qui la provoque, et c'est de l'imitation, pas du RL.
 
 **Priorité : basse pour NorthAmerica, moyenne le jour où on juge sur plusieurs cartes.** Aucun gain promis.
+
+## 2026-12-31 — STR-358 — Vérifié : la case « heure de la partie » du réseau contient bien l'horloge de son maître, au temps près, mais son échelle la rend illisible ; en stagnation, le maître attaque le neutre 9 742 fois sur 10 053 au bon temps et 101 fois sur 30 173 aux trois autres, it6 le fait 1 fois sur 3 à tous les temps ; et rallonger les parties ne dérègle presque rien avant ≈ 1 500 décisions ; méthode inventée « DéphasageDAgger », à greffer sur MontreDAgger
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/space.py` (`build_obs`, case 6 de l'état propre : `tick / 40000`), `ofsi/rl2/teacher_v2.py` (`stalled`, `self.i % 4`), `data/demos_v3`, `data/demos_v4`, `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`). **Apparentées :** STR-226 (MontreDAgger), STR-287 (RéveilDAgger), STR-334 (AmnésieDAgger), STR-354 (même méthode de test), STR-278 (EtSiDAgger), STR-098 (horizon). **Ce qui est nouveau :** le premier test de MontreDAgger, jamais fait, sur les étiquettes elles-mêmes ; et la case de l'heure, jamais mesurée. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'échelle.** Une décision vaut 20 ticks, soit 0,0005 dans cette case. Dans les démos, `tick − 20 × step` vaut 182 en médiane (172 à 192, l'écart vient de l'arrondi float16). Calcul fait sur cet arrondi : le temps modulo 4 se retrouve sans erreur jusqu'à la décision 1 600, puis dans 72 % des cas entre 1 600 et 2 500. L'information est donc dans les données. Aucun fichier `teacher_*.py` ne lit le tick de la partie ; les maîtres comptent leurs propres décisions.
+
+**2. Le premier test de MontreDAgger passe.** Toutes les démos, hors apparition : 121 649 décisions. On garde celles où l'empire stagne, où l'attaque neutre est permise et où aucun voisin n'est attaquable : 40 226, soit 33 %. Part qui contient l'ordre « neutre » :
+
+| `step` modulo 4 | maître v2 |
+|---|---|
+| 0 | 37 / 10 040 |
+| 1 | 35 / 10 065 |
+| 2 | 29 / 10 068 |
+| 3 | **9 742 / 10 053** |
+
+Hors du bon temps : 0,33 %. STR-226 fixait l'abandon à plus de 5 %. Et `i = step + 1` est confirmé. L'incertitude sur cet ordre passe de 0,556 à 0,051 nat par décision quand on connaît le temps.
+
+**3. Les élèves ne lisent pas l'heure.** Mêmes états, 4 050 tirés dans 235 parties, ordres tirés au sort comme en éval :
+
+| `step` modulo 4 | maître (échantillon) | it6 | it5 |
+|---|---|---|---|
+| 0 | 5 / 977 | 329 / 977 | 348 / 977 |
+| 1 | 3 / 1 027 | 348 / 1 027 | 373 / 1 027 |
+| 2 | 3 / 999 | 363 / 999 | 375 / 999 |
+| 3 | 1 016 / 1 047 | 348 / 1 047 | 370 / 1 047 |
+
+Avancer l'heure d'une ou deux décisions bouge la probabilité d'it6 de 0,00001 en moyenne, 0,0007 au plus. Il a appris « environ une fois sur trois », rien de plus. Ça confirme sur it5 et it6 ce que STR-226 voyait sur it3.
+
+**4. Bonne nouvelle pour l'horizon.** Autres états, 4 050 dans 271 parties, tous moments mélangés. On ne change que l'heure. Part des premiers ordres (type ou cible, choix le plus probable) qui changent, IC95 par bootstrap sur les parties :
+
+| heure affichée | it6 | it5 |
+|---|---|---|
+| + 100 décisions | 0,3 % [0,1 ; 0,5] | 0,2 % [0,1 ; 0,4] |
+| + 300 décisions | 0,8 % [0,5 ; 1,1] | 0,9 % [0,6 ; 1,3] |
+| celle d'un autre état | 0,5 % [0,3 ; 0,7] | 0,9 % [0,5 ; 1,2] |
+| décision 1 500 | 2,7 % [2,2 ; 3,2] | 4,4 % [3,7 ; 5,1] |
+| décision 2 500 | 5,2 % [4,4 ; 6,0] | 8,2 % [7,2 ; 9,2] |
+| décision 6 000 | 12,6 % [11,3 ; 14,0] | 18,5 % [16,8 ; 20,4] |
+| témoin : troupes d'un autre état | 31,8 % [30,0 ; 33,7] | 34,0 % [32,1 ; 35,8] |
+
+L'heure n'est donc pas un raccourci appris, contrairement au nombre de partenaires (STR-354). Dans D2bis, la partie la plus longue fait 1 592 décisions. Un horizon plus long n'y change rien. Mais si un jour des parties durent vraiment 2 500 décisions et plus, cette case sort de ce que le réseau a vu, et il dérive un peu. La borner coûte une ligne dans un profil neuf.
+
+**5. DéphasageDAgger (méthode inventée, hypothèse).** MontreDAgger ajoute une case « c'est le bon temps ». Pour que l'élève s'en serve vraiment, on peut lui montrer chaque état de stagnation quatre fois, avec les quatre temps possibles, et l'étiquette « neutre » recalculée pour chacun par la règle du maître. Tout le reste est identique, donc la case est la seule façon de réussir. C'est l'idée d'EtSiDAgger (STR-278) appliquée à la mémoire du maître. Pas de partie, pas de collecte. Attention : les étiquettes de bateau et de bombe A ont leurs propres minuteries, il ne faut retoucher que l'ordre neutre.
+
+**Premier test, sans partie :** trois petits BC sur les mêmes démos et la même graine : témoin, MontreDAgger, MontreDAgger avec déphasage. Lire la perte du type, seulement en stagnation, sur des parties mises de côté.
+- **Abandon de DéphasageDAgger** s'il ne fait pas mieux que MontreDAgger seule d'au moins 0,02 nat : la case suffit sans lui. C'est l'issue que je crois la plus probable, l'écart entre 97 % et 0,3 % est déjà très facile à apprendre.
+- **Abandon des deux** si la perte en stagnation ne baisse pas d'au moins 0,2 nat, sur les 0,5 possibles.
+
+**6. Ce qui plaide contre, et les limites.**
+- STR-226 le disait déjà : attaquer une fois sur quatre au hasard vaut peut-être autant qu'à heure fixe. Et STR-264 : au moins un tiers des ordres neutres de v5 ne font rien. Une perte plus basse ne promet donc aucune victoire.
+- Démos du professeur v2, petites cartes. v5 et `sam_pression` héritent de la règle, mais je ne l'ai pas recomptée sur leurs étiquettes, non publiées.
+- Je garde « moins de 0,8 % de croissance » pour rester à l'écart du seuil de 1 % malgré l'arrondi. Les 311 ordres absents au bon temps ne sont pas expliqués (la règle de réserve en couvre sans doute une partie).
+- Point 4 : états retouchés. La décision 6 000 avec un empire de début de partie n'existe pas en vrai.
+
+**7. Conséquence.** À savoir avant de lire une perte de validation it7 : une part vient de cette horloge, dans des états qui font un tiers des démos. Aucun verdict publié n'est faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Pardo et al., « Time Limits in Reinforcement Learning » (ICML 2018, https://proceedings.mlr.press/v80/pardo18a.html), déjà cité dans STR-169 : mettre le temps dans l'entrée quand la tâche en dépend. Résumé lu seulement. Du RL sur de petites tâches, pas de l'imitation.
+
+**Priorité : moyenne si le profil d'entrée d'it7 change de toute façon, basse sinon.** Aucun gain promis.
