@@ -2560,3 +2560,9 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - À 16:14 UTC, la campagne it7 s'est suspendue seule : 18,8 Go libres pour un seuil de 19 (réserve 15 + marge 4). Le quota d'artefacts n'est pas en cause (6,0 Go sur 10,7).
 - Cause probable : environ 37 Go libres à 09:00, 19,9 à 16:00 (métriques Coolify), pendant 18 déploiements de deux autres applications du serveur ; it7 n'occupe que 1,9 Go en tout. Corrélation, pas une mesure par application.
 - Le nettoyage Docker déjà programmé à 00:00 UTC ramène d'habitude le disque vers 60 % ; la campagne reprend alors seule. Seuil inchangé, aucune tâche soumise à la main pour le contourner, aucun nettoyage lancé sans accord. P1 (81/180) continue ; sous 15 Go, ses envois seraient refusés puis réessayés.
+
+## 31/12, 21:30 UTC : reprise d'it7 et 5e emplacement du MSI souvent vide
+- La collecte it7 avait repris seule avant 17:22 UTC : 37,4 Go libres sur le VPS, sans action de notre part (cause de la libération inconnue). À 21:17 UTC : 2 290 000 décisions, 0 échec ; P1 à 99/180, aucune issue lue.
+- Depuis 20:37 UTC, le MSI n'exécute que 4 tâches sur 5 emplacements malgré 4 tâches prêtes. Mesuré : environ 7 Go de RAM libre avec 4 tâches.
+- Explication la plus probable, lue dans le code de l'agent 3.4 (journal du worker MSI non consulté) : `profiles.resolve` abaisse le plafond de RAM à la mémoire libre moins `min_free_ram_gb`, puis `slot_cap` le divise par 2 Go par emplacement. La mémoire déjà prise par les tâches en cours est donc comptée deux fois : rouvrir le 5e emplacement exige environ 11 Go libres avec 4 tâches lancées. C'est le défaut d'agent « RAM et emplacements » déjà listé.
+- Rien changé : aucun échec, l'emplacement peut revenir seul quand la mémoire se libère. Correctif à prévoir : ajouter la mémoire des tâches en cours avant de calculer le plafond, avec un test ; il passe par une mise à jour de l'agent, à ne pas faire pendant une mesure appariée sur cette machine.
