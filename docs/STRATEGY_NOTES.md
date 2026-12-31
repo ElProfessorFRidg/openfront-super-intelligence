@@ -11154,3 +11154,56 @@ Pas de canal « irradié » sur la carte : en fin de partie il répéterait le c
 **Parenté :** Warrington et al., « Robust Asymmetric Learning in POMDPs » (ICML 2021, https://arxiv.org/abs/2012.15566) : quand le maître voit ce que l'élève ne voit pas, l'imiter peut donner un mauvais élève ; ils corrigent le maître pour l'élève. Résumé lu seulement. Ici on peut simplement donner l'information, ce qui est moins cher.
 
 **Priorité : basse seule, à grouper avec tout changement du profil d'entrée d'it7.** Aucun gain promis.
+
+## 2026-12-31 — STR-361 — Vérifié : la précision des nombres ne sépare pas la collecte, l'entraînement et l'éval du réseau ; ranger les entrées en float16 ne change rien (1 premier ordre d'it6 sur 4 591) ; mais un futur PPO « acteurs sur CPU, apprentissage sur GPU » partirait avec 2,6 % de décisions déjà faussées de plus de 20 % environ ; méthode inventée « ÉtalonPPO »
+
+**Références :** main-vl3jm6 `a84a8935` : `ofsi/rl2/collect_v2.py` (`F16`, `pack`, `unpack`, élève `device="cpu"`), `ofsi/rl2/pretrain.py` l. 283 (`amp`), `ofsi/rl2/ppo2.py` l. 160-200, `docs/PORTABILITY.md` l. 20, `docs/PLAN_BRAS_ALTERNATIFS.md` § D (APPO / IMPALA) ; release/v34-reserve `bdb0513e` : `ofsi/rl2/league.py` (`bf16`) ; champ `calcul` de `reports/{s1,s2,s3,s4}/bruts` ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`). **Apparentées :** STR-110 (bf16 et générateur sur le GPU du MSI), STR-067 (acteurs CPU, apprentissage GPU), STR-345 (échelles). **Déjà connu :** bf16 contre fp32 sur deux anciens réseaux (PORTABILITY : écart moyen 0,011 à 0,013, maximum 0,17 à 0,23). **Ce qui est nouveau :** l'effet du rangement en float16, la mesure sur it5 et it6, et ce que ça donne pour le rapport de PPO. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Les trois étapes calculent pareil.**
+- *Collecte :* l'élève joue sur CPU, en fp32 (écrit en dur).
+- *Entraînement :* bf16 seulement si CUDA est là. it6 a été entraîné sur le cloud, sans GPU (JOURNAL, 23/12), donc en fp32.
+- *Éval :* les 2 160 parties d'élève pur de S1 à S4 (bras A, IT6, K0, E, R) portent toutes « cpu, fp32 ».
+
+Un seul écart : le réseau apprend sur des entrées arrondies en float16, et joue sur des entrées non arrondies.
+
+**2. Cet arrondi ne fait rien.** 4 591 états de démos (272 parties, moins de 24 rivaux, convertis au format 64 joueurs). J'ai déplacé chaque valeur au hasard dans la largeur de son arrondi, donc j'ai simulé la valeur d'avant. Décodage glouton pour les changements d'ordre.
+
+| | premier ordre changé | décision entière changée (type, cible, dose) | distance moyenne entre lois du type |
+|---|---|---|---|
+| it5, float16 | 1 / 4 591 | 6 / 4 591 | 0,0002 |
+| it6, float16 | 1 / 4 591 | 7 / 4 591 | 0,0002 |
+| it5, bf16 | 18 / 4 591 | 256 / 4 591 (5,6 %) | 0,003 |
+| it6, bf16 | 23 / 4 591 | 331 / 4 591 (7,2 %) | 0,003 |
+
+On peut garder le float16 des shards. Le calcul en bf16, lui, bouge surtout la cible et la dose.
+
+**3. Pour PPO, c'est autre chose.** PPO compare la probabilité d'une action maintenant à celle du moment où elle a été jouée. Au départ, le rapport doit valoir 1. Actions tirées par le réseau en fp32, puis notées en bf16 avec les mêmes poids (2 274 états, 267 parties, log-probabilité de la décision entière) :
+
+| | écart absolu moyen | 99e centile | écart > 0,18 (≈ 20 %, la borne `--clip` de PPO) |
+|---|---|---|---|
+| it5 | 0,018 | 0,20 | 30 (1,3 %) |
+| it6 | 0,025 | 0,32 | 59 (2,6 %) |
+| it6, bf16 des deux côtés, lots différents | 0,0006 | 0,008 | 1 |
+
+- `ppo2.py` d'aujourd'hui collecte et apprend sous la même précision : c'est la dernière ligne, rien à corriger.
+- Le plan D (acteurs CPU qui renvoient `logp_mu`, apprentissage sur GPU) tomberait dans la ligne it6. Le plan ne parle pas de précision.
+
+**4. ÉtalonPPO (méthode inventée, hypothèse).** Avant d'apprendre sur un lot venu d'ailleurs :
+1. l'apprentissage recharge la version exacte des poids de l'acteur et recalcule `logp_mu` dans sa propre précision. Le rapport de départ redevient 1 ;
+2. il garde l'écart avec la valeur envoyée par l'acteur comme contrôle. Un grand écart dit « mauvais poids, mauvais masque ou mauvais profil », pas « politique qui a bougé ».
+
+Version encore plus simple : apprendre en fp32, sans autocast. À comparer d'abord.
+
+**Premier test, sans partie :** un lot collecté sur CPU, zéro pas d'apprentissage, sur le vrai GPU. La part écrêtée doit être nulle. **Abandon** d'ÉtalonPPO si l'apprentissage en fp32 coûte moins de 20 % de temps en plus : alors on prend fp32. Seuils proposés, à écrire avant de mesurer.
+
+**5. Limites.**
+- bf16 émulé sur CPU, pas sur la carte du MSI. L'ordre de grandeur recoupe PORTABILITY, sans plus.
+- Démos du professeur v2 sur petites cartes. Résumé des joueurs non listés mis à zéro. Rien de mesuré en NorthAmerica.
+- Le plus gros écart (4,08 chez it6) vient d'un seul état, non étudié.
+- Aucun PPO n'est prévu tout de suite. Effet sur l'apprentissage non mesuré.
+
+**Aucun verdict publié n'est faussé** par ce point. Pas de PR. Tout changement de `ofsi/` : à fusionner après le verdict P1.
+
+**Parenté :** Qi et al., « Defeating the Training-Inference Mismatch via FP16 » (2025, https://arxiv.org/abs/2510.26788) : pour des modèles de langage affinés par renforcement, l'arrondi bf16 sépare l'apprentissage de l'inférence et rend l'entraînement instable ; ils passent en fp16. Résumé lu seulement. Notre réseau est minuscule à côté, et leur gain ne se transporte pas tel quel.
+
+**Priorité : basse aujourd'hui, à lire avant tout PPO réparti.** Aucun gain promis.
