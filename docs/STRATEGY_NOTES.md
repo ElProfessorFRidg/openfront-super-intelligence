@@ -10657,3 +10657,44 @@ Aucun verdict publié n'est faussé : tous les bras ont la même carte. Pas de P
 **Parenté :** « Feature Extractor or Decision Maker: Rethinking the Role of Visual Encoders in Visuomotor Policies » (https://arxiv.org/abs/2409.20248), qui échange l'encodeur de vue d'une tâche à l'autre et trouve qu'il apprend ce que la tâche lui demande. Ici, le professeur ne demande rien à la carte. Lu par un outil de résumé, pas en entier. Des robots, pas un jeu de conquête.
 
 **Priorité : basse pour le retard, moyenne pour l'examen avant toute collecte v4.** Aucun gain promis.
+
+## 2026-12-31 — STR-352 — Vérifié : le réseau ne se sert pas de la place dans la liste, donc l'attaquant « rangé en tête » (STR-208) reste un inconnu pour lui (cible préférée inchangée dans 99,9 % des états sous attaque, it5 et it6) ; et piège pour it7 : le choix de cible ne lit que les 24 premières cases d'un joueur, une case ajoutée à la fin lui serait invisible ; méthode inventée « DossardDAgger »
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/space.py` (`FC` = 24, `FP` = 28, `player_feat`, `put("players", …)`), `ofsi/rl2/model.py` (`encode`, `act` : `bank_emb`, `ptr_k`, `slot_pl`), `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes), `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-089 (les candidats n'ont pas d'attention directe sur le reste), STR-208, STR-342, STR-347. **Ce qui est nouveau :** le test 2 de STR-208, jamais fait, et la coupure à 24 cases. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Ce que dit le code.** L'encodeur reçoit la place de chaque joueur (`slot_pl`). Mais quand le réseau choisit une cible, il note chaque joueur avec une clé calculée sur ses caractéristiques brutes seulement : pas sa place, pas ce que l'encodeur a compris de lui. L'information « la place 1 m'attaque » ne peut donc passer que par un détour : décrire ce joueur dans la question posée aux candidats.
+
+**2. Le test.** États avec une seule attaque entrante et aucun ordre sortant contre un joueur, deux premiers joueurs frontaliers et attaquables tous les deux, moins de 24 autres joueurs. On échange les joueurs des places 1 et 2 partout (jetons, banque, masques). S'il lisait la place, sa préférence bougerait. IC95 par bootstrap sur les parties.
+
+| états | n (parties) | cible d'attaque préférée changée, it6 | it5 | cible d'alliance changée, it6 | it5 |
+|---|---|---|---|---|---|
+| sous attaque | 2 500 (160) | 0,1 % [0,0 ; 0,3] | 0,1 % [0,0 ; 0,2] | 0,5 % (n = 2 124) | 0,8 % |
+| attaque de plus de 20 % du maximum | 1 183 (111) | 0,1 % [0,0 ; 0,3] | 0,1 % [0,0 ; 0,3] | 0,5 % (n = 1 026) | 1,0 % |
+| sans attaque (témoin) | 2 500 (167) | 0,1 % [0,0 ; 0,2] | 0,1 % [0,0 ; 0,3] | 0,5 % (n = 2 127) | 0,4 % |
+
+« Préférée » = entre ces deux joueurs, si l'ordre est de ce type. L'écart de score entre les deux joueurs est d'environ 6 (médiane, attaque) ; l'échange le bouge de 0,003 à 0,007. Sous attaque ou non, c'est pareil.
+
+**Le réseau voit pourtant l'attaque.** Si on l'efface, le type de son premier ordre change dans 22 % des états chez it6 (37 % sous grosse attaque), 30 % et 47 % chez it5. Mais la cible d'attaque préférée ne change que dans environ 1 % des cas. Il sait qu'on le frappe, il n'en tire presque rien sur qui viser.
+
+**Conclusion.** L'argument de STR-208 (« le nom est là, codé par la place ») est juste pour nos données, faux pour nos élèves. Le critère d'abandon de STR-347 (« l'élève lit déjà la place ») n'est pas rempli.
+
+**3. Le piège à éviter dans le profil it7.** `player_feat` remplit 28 cases, toutes occupées. La banque des cibles n'en copie que 24. Les quatre dernières (peut rompre, peut mettre un embargo, peut envoyer un emoji, présent) n'arrivent jamais au choix de cible. Ce n'est pas grave aujourd'hui, les masques les remplacent. Mais **toute case ajoutée à la fin de `player_feat` serait lue par l'encodeur et invisible pour le choix de cible**, sans erreur ni avertissement. Ça vaut pour une nouvelle case `theirRelation` (STR-342). Et les colonnes de BrassardDAgger (STR-347), qui écrivent une place dans le jeton d'attaque, auraient le même défaut : la place n'existe pas côté cible.
+
+**4. DossardDAgger (méthode inventée, hypothèse).** Mettre le dossard sur le joueur, pas sur l'attaque.
+- Une case « troupes que ce joueur m'envoie, sur mon maximum », dans les 24 premières ou dans une banque élargie, avec des poids à zéro au départ : it6 joue alors exactement pareil au premier jour.
+- Les étiquettes viennent de RétroDAgger (règle de riposte, sans rejouer).
+- En plus, des états jumeaux : la même situation avec le dossard déplacé du joueur A au joueur B, et l'étiquette de riposte qui suit. L'élève ne peut réussir qu'en lisant le dossard, pas en devinant « le plus faible ».
+
+**Premier test, sans partie :** sur les états it7 où l'attaquant est décodable, geler it6 et n'apprendre que les poids de la nouvelle case. **Abandon** si la bonne cible est retrouvée dans moins de 90 % des états jumeaux mis de côté : le tuyau ne marcherait pas. Et **rien de tout ça avant** que la riposte ait payé chez le professeur (STR-208, test 3). Sinon on construit un tuyau pour une information inutile. Seuils à écrire avant de regarder.
+
+**5. Ce qui plaide contre.**
+- Petites cartes et états du professeur v2, d'avant le tri « en guerre avec moi » (démos du 26 et 28/11, tri du 29/11). La place 1 n'y est donc pas forcément l'attaquant. Le test mesure si la place compte, pas si l'élève riposte bien. À refaire sur les données it7, non publiées.
+- Seuls le premier ordre et les deux premières places sont testés.
+- Nos professeurs visent le voisin le plus faible (STR-286). L'élève n'avait aucune raison d'apprendre la place : ce n'est pas une preuve qu'il en serait incapable.
+- Aucun lien montré avec les morts.
+
+Aucun verdict publié n'est faussé : tous les élèves ont le même réseau. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** « AlphaStar Unplugged » (https://arxiv.org/abs/2308.03526) encode les unités avec un transformer et choisit la cible avec un pointeur sur ces unités. Lu par un outil de résumé ; le texte ne dit pas si les clés sont les sorties de l'encodeur. StarCraft à deux joueurs, pas un jeu de conquête.
+
+**Priorité : moyenne pour le piège des 24 cases (à lire avant de figer les entrées d'it7), basse pour DossardDAgger.** Aucun gain promis.
