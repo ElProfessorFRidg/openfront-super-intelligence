@@ -11102,3 +11102,55 @@ Même sens, beaucoup moins fort : it3 déborde 1 fois sur 5, pas 9 sur 10. Ces l
 **Parenté :** Samadi, Koufos, Debattista et Dianati, « Good Data Is All Imitation Learning Needs » (https://arxiv.org/abs/2409.17605) : fabriquer des exemples juste de l'autre côté de la décision de l'expert, puis lui demander l'étiquette. Lu par un outil de résumé, pas en entier. Conduite simulée, une seule ville de test, pas un jeu de conquête.
 
 **Priorité : moyenne pour l'étape 1 (elle simplifie le maître), basse pour le reste tant que le premier test n'a pas parlé.** Aucun gain promis.
+
+## 2026-12-31 — STR-360 — Vérifié : le seuil de victoire qui baisse arrive bien dans les entrées du réseau ; mais la terre irradiée, non : pour lui c'est de la terre neutre normale, alors qu'en fin de partie NorthAmerica 99,5 % de la terre neutre est irradiée ; et pour gagner, une case irradiée reprise ne vaut que 1 − seuil (0,2 à 80 %) contre 1 pour une case prise à un rival ; correction au détecteur de DécontaminDAgger (STR-183) ; méthode inventée « TarifDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `54dd4aca` : `adapter/state2.mts` l. 78 (`win.landTiles`, `win.thresholdTenths`), `ofsi/rl2/space.py` (`build_obs`, cases 3 et 4 de `self`), `adapter/fast.mts` (`grid2Fast`), `adapter/views4.mts` (`V4_CH`, canal `neutral`), `adapter/ticks.mts` (`attackLogicFast`, `conquer`), `ofsi/rl2/teacher_v5.py` (`NEUTRAL_SAT`), `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` § 1.2 ; `reports/e5/{ctrl,pression}.json`, `reports/e4/ctrl.json` et leurs `.events/` (expériences terminées) ; `data/demos_v3`, `data/demos_v4`. **Apparentées :** STR-183 (les trous de bombe restent vides), STR-357 (taille de la carte absente), STR-351 (it6 regarde peu la carte), STR-264 (ordres neutres sans effet). **Ce qui est nouveau :** ce que le réseau reçoit sur les retombées, la part irradiée de la terre neutre, et le prix d'une case irradiée pour la victoire. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Le seuil : rien à corriger.** Dans les journaux d'E5 (1 080 parties), il vaut 80 % jusqu'à la 30e minute, puis perd 2 points par minute, comme la règle écrite. `state2` lit la même fonction du moteur, et le réseau reçoit nos terres divisées par ce seuil. À savoir : dans `demos_v3` et `demos_v4`, il vaut 80 % partout (98 798 décisions lisibles). Ces démos n'apprennent donc rien sur la baisse. Les collectes NorthAmerica, elles, sont faites avec.
+
+**2. Les retombées : le réseau ne les voit pas.** La carte 32 × 32 a quatre canaux : terre, moi, allié, autre. Le canal « neutre » du profil v4 compte toute case sans propriétaire. Aucun ne lit les retombées, alors que `win.landTiles` (terre hors retombées) est déjà dans l'état Python. Elle ne sert qu'à diviser nos terres. Deux effets :
+- une bombe tombée loin fait monter « notre part » sans qu'on ait rien pris. À 12 % de retombées, la case affiche 13,6 % de plus ;
+- le réseau ne sait pas de combien.
+
+**3. En fin de partie, « neutre » veut dire « irradié ».** Terre neutre = terre de la carte − cases possédées (`tuiles_finales` / `part_territoire`). Retombées = dernier relevé, 100 ticks avant la fin au plus. Parties où l'agent est en vie à la fin :
+
+| expérience, carte | parties | neutre / terre, médiane | irradié / neutre, somme sur toutes les parties | parties où il dépasse 90 % |
+|---|---|---|---|---|
+| E5 témoin, NorthAmerica | 928 | 9,9 % | 99,5 % | 876 |
+| E5 pression, NorthAmerica | 911 | 9,6 % | 99,7 % | 855 |
+| E4 témoin, NorthAmerica | 469 | 14,8 % | 99,9 % | 446 |
+| E4 témoin, Europe | 464 | 14,7 % | 99,7 % | 444 |
+
+C'est déjà vrai pour les parties finies entre les décisions 600 et 900 (E5 témoin, 66 parties : médiane 99,6 %). Avant, je ne peux pas le mesurer : les relevés ne donnent pas le total des cases possédées en cours de partie.
+
+**4. Une case irradiée vaut peu pour gagner.** La reprendre efface ses retombées (`conquer`). Nos terres montent de 1, mais la terre à posséder monte du seuil. On ne se rapproche donc que de 1 − seuil : 0,2 à 80 %, 0,4 à 60 %, 0,5 à 50 %. Une case prise à un rival rapproche de 1. Vérification sur les 611 défaites « autre vainqueur » du témoin E5 : au meilleur moment de chaque partie après le tick 12 000, le reste figé, il aurait fallu reprendre 25 % de toutes les retombées au plus dans 22 parties (3,6 %), et 100 % au plus dans 86 (14 %). STR-183 trouvait 5 sur 101 avec 25 %. Même ordre de grandeur, ce qui plaide contre un gros effet.
+
+**5. Correction à STR-183.** Son détecteur de contamination est annoncé « reconnaissable avec ce que l'agent voit déjà ». C'est vrai pour l'état Python, pas pour le réseau. L'élève ne reçoit pas `win.landTiles`. Peut-il la deviner ? Modèle à arbres : heure, notre part, nos troupes, plafond, rang, joueurs en vie, terres du plus gros rival, or. Relevés NorthAmerica après le tick 6 000, un sur quatre :
+
+| appris sur, noté sur | R² | erreur absolue médiane / 95e centile, en points de la terre |
+|---|---|---|
+| E4 vers E5 (1 066 parties) | 0,23 | 3,0 / 13,3 |
+| E5 vers E4 (533 parties) | 0,64 | 2,6 / 12,4 |
+
+Donc il la devine mal. Il voit aussi la carte, ses unités et 64 joueurs, que mon modèle n'a pas : c'est une borne basse. Sans cette entrée, des étiquettes DécontaminDAgger se contrediraient à ses yeux.
+
+**6. TarifDAgger (méthode inventée, hypothèse).** Donner le prix, pas la carte.
+1. *Une case d'entrée :* part de la terre irradiée = 1 − `win.landTiles` / terre de la carte. Les deux nombres sont déjà en Python, aucun appel moteur en plus. Dans les 48 cases de l'état propre.
+2. *Étiquette :* quand cette part dépasse un seuil et qu'un rival est attaquable, l'ordre neutre du maître est remplacé par rien. S'il n'y a personne à attaquer, il reste.
+
+Pas de canal « irradié » sur la carte : en fin de partie il répéterait le canal neutre, et it6 regarde peu la carte (STR-351).
+
+**Premier test, sans partie :** sur les étiquettes it7, compter les ordres neutres du professeur et d'it6 après la décision 600, et ceux donnés alors qu'un rival est attaquable. **Abandon** si ces derniers font moins de 2 % des ordres du professeur ET moins de 5 % de ceux d'it6 à ce stade. C'est probable côté professeur : v5 n'attaque le neutre que s'il n'a personne à attaquer à 1,5 contre 1 (STR-183). Seuils proposés, à écrire avant de regarder.
+
+**7. Limites.**
+- Le surcoût d'une case irradiée existe dans le code (`falloutDefenseModifier` multiplie pertes et lenteur), mais sa valeur est dans le moteur, absent du dépôt. Le ≈ 4,7 de STR-183 vient d'une source secondaire.
+- Une case reprise sert aussi au plafond de troupes. Le point 4 ne parle que du seuil de victoire.
+- Parties de professeurs scriptés, agent en vie à la fin. Rien de mesuré sur it6 en fin de partie NorthAmerica, ni sur les morts.
+- Les 52 parties du témoin E5 sous 90 % ont presque toutes très peu de terre neutre (médiane 0,1 % de la carte, 41 sur 52 sous 3 %) ; le rapport y est bruité (décalage de 100 ticks au plus).
+
+**Aucun verdict publié n'est faussé :** tous les bras ont la même entrée. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Warrington et al., « Robust Asymmetric Learning in POMDPs » (ICML 2021, https://arxiv.org/abs/2012.15566) : quand le maître voit ce que l'élève ne voit pas, l'imiter peut donner un mauvais élève ; ils corrigent le maître pour l'élève. Résumé lu seulement. Ici on peut simplement donner l'information, ce qui est moins cher.
+
+**Priorité : basse seule, à grouper avec tout changement du profil d'entrée d'it7.** Aucun gain promis.
