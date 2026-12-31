@@ -11546,3 +11546,65 @@ Les 39 décisions restantes de la première ligne ne sont pas des refus. Le maî
 **Parenté :** Parekh, Nemlekar et Losey, « Towards Balanced Behavior Cloning from Imbalanced Datasets » (https://arxiv.org/abs/2508.06319) : à poids égal par décision, l'élève penche vers les comportements fréquents ; ils rééquilibrent sans supervision et disent qu'aucune méthode ne gagne partout. Résumé lu par un outil, pas l'article. Pas un jeu de conquête.
 
 **Priorité : basse** seule, **moyenne** pour la passe de détection, qui est gratuite. Aucun gain promis.
+
+## 2026-12-31 — STR-368 — Vérifié : le réseau reçoit bien le nombre de ses ports et de ses usines, mais il ne s'en sert presque pas ; faire disparaître son port ou son usine de l'entrée bouge ses commandes de 0,7 point au plus ; il commande des usines à peu près aussi souvent que le maître, mais trois fois sur quatre quand le maître n'en commande jamais ; méthode inventée « InventaireDAgger »
+
+**Références :** main-vl3jm6 `7683a209` : `ofsi/rl2/space.py` (`build_obs`, cases 23 et 33 de l'état propre), `ofsi/rl2/teacher_v2.py` (règle 4), `ofsi/rl2/model.py` (`act`, le type d'ordre ne se choisit qu'à partir du résumé `ctx`) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-359 (quota de villes), STR-366 (l'élève copie quand la raison est écrite dans la case), STR-252 (cadences par type d'ordre), STR-354 (une case que le maître ne lit pas). **Ce qui est nouveau :** la première mesure des compteurs de ports et d'usines, et un tri de toutes les cases d'un coup. **Aucune issue de P1 lue, aucune partie jouée, aucun réseau entraîné.** Une petite régression a été ajustée sur des données publiées, au point 4.
+
+**1. L'entrée est bonne.** Les deux compteurs arrivent au bon endroit. La règle du maître : une usine seulement s'il a au moins 3 villes, au moins un port, et moins d'usines que de ports. En relisant ces compteurs dans l'entrée, la règle tient sans exception : 0 commande d'usine sur 1 029 décisions où elle dit non.
+
+**2. L'élève a le bon nombre, au mauvais moment.** États où une usine est payable, sans grosse attaque (entrant sous la moitié de nos troupes). « Commande » : un des trois ordres. Élève : 8 tirages par état. IC95 par bootstrap sur les parties.
+
+| situation | décisions | parties | maître | it6 | it5 |
+|---|---|---|---|---|---|
+| la règle dit non | 1 029 | 233 | 0 % | 14,7 % [11,2 ; 18,2] | 11,0 % [8,2 ; 13,9] |
+| la règle dit oui | 1 026 | 185 | 16,4 % [14,0 ; 19,1] | 4,8 % [3,8 ; 5,8] | 4,3 % [3,4 ; 5,2] |
+| 1 port, 0 usine | 74 | 65 | 83,8 % | 31,2 % [25,3 ; 37,5] | 28,0 % |
+| 1 port, 1 usine | 163 | 74 | 0 % | 13,5 % [10,3 ; 17,6] | 12,8 % |
+
+Au total, it6 commande 1,19 fois le nombre d'usines du maître sur ces états, et 75 % de ses commandes tombent quand la règle dit non (it5 : 0,93 fois et 72 %). **Attention à la lecture :** « 14,7 contre 4,8 » ne veut pas dire que l'élève joue à l'envers. Quand la règle dit oui, le maître commande souvent une ville ou un port à la place. À nombre de ports égal, l'élève va dans le bon sens, à moitié.
+
+**3. Ce n'est pas le compteur qui le guide.** On retouche l'entrée et on refait les mêmes tirages.
+
+| retouche | décisions | it6, avant → après | it5, avant → après |
+|---|---|---|---|
+| 1 usine → 0 : compteur et bâtiment effacés, commande d'usine | 163 | 13,8 → 13,7 % (écart −0,2 [−0,4 ; 0,1]) | 12,1 → 12,1 % |
+| 1 port → 0 : compteur et bâtiment effacés, commande de port | 243 | 23,9 → 24,6 % (écart +0,7 [0,4 ; 1,1]) | 22,4 → 23,5 % (écart +1,1 [0,6 ; 1,7]) |
+
+Le maître, lui, passe de 0 à 83,8 % pour l'usine. Pour le port, sans port, il en commande un dans 80,5 % de ces décisions (220 décisions, 138 parties). L'élève devine donc le moment par autre chose, sans doute l'avancement de la partie et le reste de l'empire. Contrôle : mélanger le compteur de **villes** entre parties au même moment change 3,8 % des premiers ordres d'it6, celui des ports 0,4 %, celui des usines 0,2 % (1 380 états, 276 parties). La méthode voit donc bien une case qui sert.
+
+**4. L'information se perd dans le réseau.** « Reste-t-il une usine à faire ? », deviné par une régression logistique, validée sur d'autres parties (1 384 états) :
+
+| à partir de | AUC | avec 1 port seulement (244 états) |
+|---|---|---|
+| les deux compteurs | 0,999 | 1,000 |
+| le résumé `ctx` d'it6 | 0,793 | 0,679 |
+| le résumé `ctx` d'it5 | 0,822 | 0,726 |
+
+La tête qui choisit le type d'ordre ne lit que ce résumé. Elle ne peut donc pas appliquer la règle proprement. it6 a vu environ huit fois plus de données qu'it5 et ne fait pas mieux ici.
+
+**5. Au passage, le tri de toutes les cases.** Même mélange, une case à la fois, premier ordre d'it6. Les plus utiles : remplissage des troupes (26,9 %), frontière commune (14,8 %), rapport de troupes (10,2 %), attaque entrante (9,6 %). Aucune case que les maîtres ne lisent pas ne dépasse 2,3 % au même moment de la partie. C'est rassurant : pas de gros raccourci caché de ce type dans ces états. STR-354 reste vraie, elle changeait la case bien plus loin que ce mélange.
+
+**6. InventaireDAgger (méthode inventée, hypothèse).** L'imitation pèse chaque ordre pareil. Une règle qui ne sert que quelques fois par partie donne donc très peu de signal, et le réseau s'arrête à « à peu près au bon moment ».
+- *Pendant l'imitation :* ajouter quelques questions oui/non dont la réponse se calcule depuis l'entrée. « Manque-t-il une usine ? », « un port ? », « le quota de villes est-il atteint ? ». Une petite tête y répond depuis `ctx`, avec un poids faible.
+- *Effet voulu :* forcer le résumé à garder ces compteurs. La tête des ordres peut alors s'en servir. Elle n'est pas obligée.
+- *À l'éval :* on jette les têtes en plus. Mêmes entrées, même format, départ depuis it6 possible.
+- *Différence avec STR-366 :* là, on écrit la raison dans l'entrée. Ici elle y est déjà, elle se perd en route.
+
+**Premier test, sans partie ni entraînement :** refaire les points 2 et 3 sur les données it7 (NorthAmerica, maître `sam_pression`), qui ne sont pas publiées. **Abandon** si effacer le port ou l'usine y bouge la commande d'au moins 20 points dans le sens du maître : le réseau saurait compter là où on l'évalue. **Deuxième test :** une époque depuis it6, avec et sans les questions, mêmes lots. **Abandon** si les commandes d'usine hors règle ne baissent pas d'un tiers. Seuils proposés, à figer avant.
+
+**Plus simple, à essayer d'abord pour ce seul défaut :** l'élève décide de bâtir, la règle écrite choisit quoi (ville, port ou usine).
+
+**7. Ce qui plaide contre.**
+- **Petites cartes et professeur v2.** it6 a surtout appris en NorthAmerica. La règle 4 est la même dans v5 et `sam_pression`, mais l'élève compte peut-être mieux là-bas. C'est l'objection principale.
+- **L'enjeu est peut-être faible.** En grands empires, it6 commande déjà des usines au même rythme que son maître (0,7 contre 0,6 pour 100 décisions, STR-252). Aucun lien avec les morts ni les victoires n'est montré. Une usine de trop renchérit le port suivant, d'après les docs citées dans STR-299 ; coût réel pas mesuré.
+- La règle du maître n'est pas forcément la bonne. La copier mieux ne garantit rien.
+- Effacer un bâtiment fabrique un état un peu faux : l'or, les troupes et les trains ne bougent pas.
+- La régression est linéaire et ajustée sur 1 384 états. Une AUC de 0,79 veut dire « pas facile à lire », pas « absent ».
+- J'ai regardé si les poids de ces colonnes étaient restés à leur taille de départ. Oui, mais ceux des partenaires commerciaux aussi, qui jouent pourtant sur les ordres (STR-354). Ce n'est donc pas une preuve, et je ne m'en sers pas.
+
+**Aucun verdict publié n'est faussé :** l'élève joue comme il a appris. Pas de PR. **Tout changement de `ofsi/` : à fusionner après le verdict P1.**
+
+**Parenté :** Pezeshki et al., « Gradient Starvation: A Learning Proclivity in Neural Networks » (NeurIPS 2021, https://arxiv.org/abs/2011.09468) : avec l'entropie croisée, un réseau peut s'arrêter à une partie des indices utiles et ne jamais apprendre les autres. Résumé lu, pas l'article entier. Que ce soit la cause ici est une hypothèse. Pas un jeu.
+
+**Priorité : basse** pour les usines seules, **moyenne** pour le premier test, qui est gratuit et dit si l'élève sait compter en NorthAmerica. Aucun gain promis.
