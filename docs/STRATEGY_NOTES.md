@@ -11049,3 +11049,56 @@ L'heure n'est donc pas un raccourci appris, contrairement au nombre de partenair
 **Parenté :** Pardo et al., « Time Limits in Reinforcement Learning » (ICML 2018, https://proceedings.mlr.press/v80/pardo18a.html), déjà cité dans STR-169 : mettre le temps dans l'entrée quand la tâche en dépend. Résumé lu seulement. Du RL sur de petites tâches, pas de l'imitation.
 
 **Priorité : moyenne si le profil d'entrée d'it7 change de toute façon, basse sinon.** Aucun gain promis.
+
+## 2026-12-31 — STR-359 — Vérifié : le quota de villes du maître (3 + une ville par 3 500 cases) dépend de nos terres en cases, que le réseau ne reçoit pas ; sur les petites cartes, quota atteint, le maître commande une ville 5 fois sur 2 490, it6 dans 86 % des tirages ; mais lui corriger la part de terre n'y change rien, donc ce n'est pas l'entrée qui bloque ; méthode inventée « QuotaDAgger », et d'abord vérifier si le quota mérite d'être copié
+
+**Références :** main-vl3jm6 `54dd4aca` : `ofsi/rl2/teacher_v2.py` (`want_city = 3 + tuiles // 3500`), `ofsi/rl2/space.py` (`build_obs`), `adapter/state2.mts`, `docs/JOURNAL.md` l. 468 (variantes de `demos_v4`), `data/demos_v3`, `data/demos_v4`, `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés), `reports/diag_northamerica/replay/{suivi,trace}_*` (24 rejeux, 6 graines). **Apparentées :** STR-189 (it5 bâtit 1,22 fois plus de villes que v5 sous 25 % des terres), STR-299 (ÉtageDAgger, le premier port), STR-357 (nos terres en cases ne sont pas données), STR-278 (EtSiDAgger). **Ce qui est nouveau :** la règle du quota elle-même, jamais comparée à l'élève. **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'entrée.** Le réseau reçoit notre part de la terre et notre nombre de villes. Il ne reçoit ni nos cases ni la taille de la carte. Le quota n'est donc pas lisible directement. Sur nos cartes de démos, la terre va de 210 000 cases (Onion) à 1 165 000 (BlackSea) : la même part veut dire 5,5 fois plus ou moins de villes. Le chiffre reste devinable par détour, via le plafond de troupes ou les cases des rivaux.
+
+**2. La règle est bien celle-là.** Terre de chaque carte estimée depuis les observations (écart de moins de 1 % entre quartiles). Décisions où une ville est permise, sans poste de défense ni port ordonné :
+
+| données | quota atteint : ordres de ville | quota pas atteint |
+|---|---|---|
+| quatre collectes à 3 500 cases par ville | 5 / 2 490 | 5 374 / 5 471 |
+| variante 3, réglée à 1 500 | 0 / 165 | 582 / 582 |
+
+La variante 3 est exclue de la suite. Quota atteint, le maître améliore un bâtiment, fait une usine, ou ne dépense rien.
+
+**3. Les élèves ne s'arrêtent pas.** Mêmes états, moins de 24 rivaux, convertis au format 64 joueurs, 8 tirages au sort par état comme en éval. IC95 par bootstrap sur les parties.
+
+| situation | n | maître | it6 | it5 |
+|---|---|---|---|---|
+| quota atteint | 2 490 | 0,2 % | 86,1 % [73,0 ; 95,0] | 82,8 % [66,0 ; 93,7] |
+| dont 3 % des terres au plus | 478 | 0 % | 38,4 % [18,7 ; 61,4] | 26,8 % [14,0 ; 49,2] |
+| dont plus de 10 % des terres | 1 985 | 0,3 % | 97,5 % [96,3 ; 99,3] | 96,1 % [92,1 ; 99,1] |
+| il manque 1 à 3 villes | 473 | 88,6 % | 90,4 % | 88,3 % |
+| il manque 4 villes ou plus | 4 908 | 99,1 % | 95,1 % | 97,8 % |
+
+Leur règle ressemble à « je peux payer une ville, donc je la prends ».
+
+**4. Mon explication de départ est fausse.** Je pensais qu'ils appliquaient le quota de NorthAmerica à la part de terre. Test : on remplace la part (et la part du seuil) par celle que donneraient les mêmes cases en NorthAmerica (1 243 929 cases). it6 passe de 86,1 à 87,1 %, it5 reste à 82,8 %. Rien. En multipliant par 3 le nombre de villes affiché, it6 tombe à 62,2 % [46,0 ; 76,1] : il regarde un peu ce compteur, sans connaître la limite. **Ajouter « nos terres en cases » à l'entrée ne suffirait donc pas forcément.** Limite du test : la grille et les bâtiments n'ont pas été retouchés, et l'information devinable par le plafond de troupes non plus.
+
+**5. Et en NorthAmerica ?** Rejeux it3 et v5, 200 à 500 décisions. Les niveaux de ville se lisent dans le plafond de troupes ; ils comptent aussi les améliorations, donc le quota paraît atteint un peu trop tôt.
+
+| niveaux de ville | v5 : ordres de ville / décisions où c'est permis | it3 |
+|---|---|---|
+| 4 ou plus au-dessus du quota | 3 / 57 | 56 / 267 |
+| de 3 au-dessus à pile dessus | 36 / 293 | 28 / 84 |
+| en dessous | 382 / 443 | 291 / 333 |
+
+Même sens, beaucoup moins fort : it3 déborde 1 fois sur 5, pas 9 sur 10. Ces lignes ne viennent que de 3 ou 4 graines. Le cas « permis et quota atteint » pèse environ 6 % des décisions (350 sur 5 988 pour v5, 351 sur 5 775 pour it3). it6 n'est pas mesuré ici : les 14 dernières décisions de ses morts ne disent pas si une ville était permise, et il n'y en commande qu'une sur 88 au-dessus du quota.
+
+**6. Est-ce grave ? On ne sait pas.** Le quota est un nombre écrit à la main. STR-299 a montré que v5 met alors son or dans son premier port, et qu'au même prix un niveau de ville donne 250 000 troupes de plafond. L'élève désobéit peut-être dans le bon sens. Dans l'autre sens, trop de villes attire les MIRV des nations. Et STR-189 a déjà montré que les morts d'it5 ne viennent pas d'un manque de villes.
+
+**7. QuotaDAgger (méthode inventée, hypothèse).** Deux étapes, dans cet ordre :
+1. *Juger la règle avant de l'enseigner.* Le réglage `city_per_tiles` existe déjà. Un v5 à 1 500 contre v5 à 3 500, sur graines neuves. S'il ne perd pas, le quota est du bruit pour l'élève : on le retire du maître, et une condition de moins est à copier.
+2. *Sinon, montrer la frontière.* Pour chaque état où une ville est permise, on fabrique son jumeau de l'autre côté du quota en changeant le nombre de villes, et on recalcule l'étiquette avec la règle. Les jumeaux ne diffèrent que par ce compteur, donc le raccourci « je peux payer » ne marche plus. Il faut aussi l'entrée « villes / quota », dans les 48 cases de l'état propre.
+
+**Premier test, sans partie :** sur les étiquettes it7, compter les décisions où une ville est permise et le quota atteint, et la part où it6 commande une ville. **Abandon du tout** si ces états font moins de 2 % des décisions, ou si it6 y déborde moins de 10 % du temps : en NorthAmerica, il aurait alors appris la règle. Seuils proposés, à écrire avant de regarder.
+
+**8. Limites.** Démos du professeur v2 sur petites cartes, et je n'ai pas vérifié si elles sont dans l'agrégat d'it5 ou d'it6. 41 parties seulement pour la ligne « quota atteint ». Résumé des joueurs non listés mis à zéro. Aucun lien montré avec les morts ou les victoires. **Aucun verdict publié n'est faussé.** Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict P1.**
+
+**Parenté :** Samadi, Koufos, Debattista et Dianati, « Good Data Is All Imitation Learning Needs » (https://arxiv.org/abs/2409.17605) : fabriquer des exemples juste de l'autre côté de la décision de l'expert, puis lui demander l'étiquette. Lu par un outil de résumé, pas en entier. Conduite simulée, une seule ville de test, pas un jeu de conquête.
+
+**Priorité : moyenne pour l'étape 1 (elle simplifie le maître), basse pour le reste tant que le premier test n'a pas parlé.** Aucun gain promis.
