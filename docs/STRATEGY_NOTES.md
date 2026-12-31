@@ -11492,3 +11492,57 @@ Un départ depuis it6 exige de mettre à zéro les poids de cette colonne : elle
 **Parenté :** Lee et al., « Modular Architecture for StarCraft II with Deep Reinforcement Learning » (https://arxiv.org/abs/1811.03555) : l'ordre de construction est appris, et des macros écrites à la main exécutent une partie du reste, dont le lieu des nouvelles bases. Lu par un outil de résumé. Un autre jeu, et rien sur l'imitation.
 
 **Priorité : moyenne.** Le premier test est gratuit pour qui a les données it7. Aucun gain promis.
+
+## 2026-12-31 — STR-367 — Vérifié : le réseau voit bien qu'un joueur lui propose une alliance, et il s'en sert, mais mollement ; quand le demandeur est plus fort que nous, le maître répond toujours par une demande d'alliance, it6 n'accepte le demandeur que dans 17 % des tirages ; défaut réel, rare, sans doute en partie rattrapé aux décisions suivantes ; méthode inventée « SonnetteDAgger »
+
+**Références :** main-vl3jm6 `2547d8dd` : `adapter/state2.mts` (`incomingRequest`), `ofsi/rl2/space.py` (`player_feat`, colonne 19 ; masque `ALLY_REQUEST`), `ofsi/rl2/teacher_v2.py` (règles 0 et 1), `ofsi/rl2/model.py` (`act`) ; `data/demos_v3` et `data/demos_v4` (121 933 décisions, 284 parties) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-309 (redemandes d'alliance ; elle notait que les traces ne séparent pas demander et accepter), STR-201 et STR-218 (trop d'alliés faibles), STR-330 (PerroquetDAgger, abandonnée). **Ce qui est nouveau :** la première mesure de la case « demande reçue ». **Aucune issue de P1 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'entrée est bonne.** La case vaut 1 dans 1 694 décisions, 128 parties. Le masque autorise la réponse pour tous les demandeurs. La demande apparaît pendant 303 fenêtres, 5 décisions en médiane, 10 au 95e centile.
+
+**2. Ce que fait le maître.** Sa règle : accepter si le demandeur a plus de troupes que nous.
+
+| demandeur | décisions | parties | le maître accepte un demandeur |
+|---|---|---|---|
+| au moins un plus fort que nous | 128 | 67 | 69,5 % [56,8 ; 82,0] |
+| tous plus faibles ou égaux | 1 566 | 107 | 1,7 % [1,1 ; 2,5] |
+
+Les 39 décisions restantes de la première ligne ne sont pas des refus. Le maître y envoie une demande d'alliance à un **autre** joueur : sa règle « demander aux menaces » passe avant, et un seul ordre par type est permis par décision. L'acceptation est donc repoussée. C'est un petit défaut du maître, pas un bug du verdict.
+
+**3. Ce que fait l'élève.** Mêmes états, convertis au format 64 joueurs, 20 tirages par état. « Accepte » : un des trois ordres vise un demandeur. IC95 par bootstrap sur les parties.
+
+| | it5 | it6 | it6, case mise à zéro |
+|---|---|---|---|
+| demandeur plus fort : premier ordre = demande d'alliance (maître : 100 %) | 26,5 % | 33,2 % [25,9 ; 41,3] | 27,0 % |
+| demandeur plus fort : cible sur un demandeur, si alliance (hasard 21 %) | 54,6 % | 62,2 % [56,1 ; 68,5] | 28,4 % |
+| **demandeur plus fort : accepte** | 12,3 % [9,0 ; 16,0] | **17,1 % [13,7 ; 20,8]** | 5,5 % |
+| demandeurs plus faibles : accepte | 1,5 % | 2,1 % [1,5 ; 2,8] | 0,6 % |
+
+**À retenir :** la case sert à choisir QUI (28 à 62 %), presque pas à décider QUAND (27 à 33 %). it6 a vu environ huit fois plus de données qu'it5, et l'écart avec le maître reste grand.
+
+**4. Combien ça coûte ?** Sans doute peu, et je ne l'ai pas mesuré.
+- C'est rare : 93 fenêtres avec un demandeur plus fort, en 284 parties.
+- L'élève a plusieurs essais. À 17 % par décision, il accepterait environ 6 fois sur 10 en 5 décisions, 85 % en 10. C'est un calcul qui suppose des tirages indépendants, pas une mesure.
+- Un allié ne nous attaque pas pendant l'alliance. Rater la paix avec un plus fort peut donc compter pour la survie, mais aucun lien avec les morts n'est montré ici.
+
+**5. SonnetteDAgger (méthode inventée, hypothèse).** Une « sonnette » est une case de l'entrée qui passe de 0 à 1 rarement et à laquelle le maître répond presque toujours pareil. L'imitation pèse chaque décision autant, donc elle noie ces réflexes.
+- *Détecter :* pour chaque case binaire de l'entrée, comparer la réponse du maître quand elle vaut 1 et quand elle vaut 0. Garder celles où le maître change nettement et où l'élève change beaucoup moins.
+- *Corriger :* donner plus de poids à ces décisions-là, avec un plafond, pour que chaque sonnette pèse au plus 1 % de la perte.
+- *Différence avec PerroquetDAgger :* le déclencheur est une case de l'entrée, pas un changement d'ordre du maître. La liste se lit et se vérifie à la main.
+
+**Premier test, sans partie ni entraînement :** la passe de détection sur les données it7 (NorthAmerica, `sam_pression`), qui ne sont pas publiées. **Abandon** si moins de trois cases sonnent, ou si leurs décisions pèsent moins de 0,5 % des morts d'it6 (décisions à sonnette dans les 100 dernières). Seuils proposés, à figer avant de regarder.
+
+**Plus simple encore :** pour ce seul réflexe, une règle de jeu suffit. Si un joueur plus fort demande la paix, accepter. À ne jouer que groupée avec d'autres réflexes : seule, une éval ne la verrait pas.
+
+**6. Côté maître.** Mettre la règle 1 avant la règle 0 dans `teacher_v2.py` rendrait l'étiquette nette dans ces 39 décisions sur 128. **À ne pas faire maintenant : à fusionner après le verdict P1**, et seulement si les étiquettes it7 sont refaites (STR-314, STR-339). Le changement modifie aussi v5, donc la référence de tous les verdicts.
+
+**7. Ce qui plaide contre.**
+- Petites cartes et professeur v2. Le maître d'it6 en NorthAmerica hérite de la même règle, mais je n'ai pas ses données. La fréquence des demandes y est inconnue.
+- 128 décisions seulement dans la ligne qui compte.
+- Mettre la case à zéro fabrique un état un peu faux : les autres cases du joueur ne bougent pas.
+- it6 a pu apprendre une autre habitude dans ses données de collecte, où la même situation porte parfois une étiquette différente (mémoire du maître, STR-198).
+
+**Aucun verdict publié n'est faussé.** Pas de PR.
+
+**Parenté :** Parekh, Nemlekar et Losey, « Towards Balanced Behavior Cloning from Imbalanced Datasets » (https://arxiv.org/abs/2508.06319) : à poids égal par décision, l'élève penche vers les comportements fréquents ; ils rééquilibrent sans supervision et disent qu'aucune méthode ne gagne partout. Résumé lu par un outil, pas l'article. Pas un jeu de conquête.
+
+**Priorité : basse** seule, **moyenne** pour la passe de détection, qui est gratuite. Aucun gain promis.
