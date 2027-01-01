@@ -11707,3 +11707,54 @@ Total : 60 parties, 7 741 bateaux, 894 bombes, environ 1 h 41 de calcul sur un e
 **Ce qui plaide contre :** le ×2,2 vient d'une seule partie sous profilage, le banc apparié n'est pas fini. Si le gain réel est petit, ce contrôle peut attendre. Quatre paquets identiques ne prouvent pas l'égalité partout, surtout si un terrain est modifié : le nombre de parties de C1 dans ce cas n'est pas publié.
 
 **Pas de PR :** aucun bug trouvé. **Priorité : moyenne**, mais avant tout déploiement de `lazy`. Aucun gain de niveau attendu, seulement de la vitesse.
+
+## 2027-01-01 — STR-371 — Vérifié : la case « troupes du rival / nos troupes » bute à 4, et c'est justement au-dessus de 4 que nos empires meurent ; derrière cette butée, le risque de mort va de 8 à 50 %, mais le réseau réagit pareil, et son maître aussi ; changer l'entrée seule ne servirait donc à rien ; méthode inventée « ManomètreDAgger », à ne pas faire seule
+
+**Références :** main-vl3jm6 `dba0dbf2` : `ofsi/rl2/space.py` (`player_feat`, 3e case : `min(4, troupes / nos troupes) / 4` ; même formule dans la banque `boat`), `ofsi/rl2/teacher_v2.py`, `teacher_v5.py`, `teacher_e2.py` ; `reports/e4/ctrl.json` et `reports/e5/ctrl.json` (champs `end`, `tick`) avec leurs relevés `echantillon`, NorthAmerica Medium, expériences terminées ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-274 (it6 meurt face à des attaquants sous 8 fois son plafond), STR-345 (cases sans plafond), STR-356 (remplissage du rival), STR-166 (attaquant plus fort que notre maximum). **Ce qui est nouveau :** les cases trop larges avaient été vérifiées, pas celle qui coupe. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Ce que le réseau lit.** Un rival 4 fois plus fort et un rival 40 fois plus fort donnent la même case. L'information n'est pas perdue : les troupes du rival arrivent aussi en logarithme, et les nôtres aussi. Mais il faut que le réseau fasse la soustraction. Un humain voit les deux nombres à l'écran.
+
+**2. La butée tombe là où on meurt.** Relevés toutes les 5 décisions, agent en vie, attaqué par au moins une nation. Rapport : troupes de la plus forte nation attaquante / nos troupes du moment. « Mort » : partie finie en `dead` dans les 50 décisions. IC95 par bootstrap sur les parties.
+
+| rapport | E4 (540 parties, 71 morts) | E5 (1 080 parties, 152 morts) |
+|---|---|---|
+| 1 à 2 | 44 / 5 740, 0,8 % | 98 / 11 818, 0,8 % |
+| 2 à 4 | 54 / 2 153, 2,5 % | 118 / 4 497, 2,6 % |
+| **4 à 8** | 50 / 611, 8,2 % [5,4 ; 11,3] | 97 / 1 287, 7,5 % [5,8 ; 9,3] |
+| **8 à 16** | 38 / 174, 21,8 % [14,6 ; 30,1] | 81 / 332, 24,4 % [19,1 ; 29,7] |
+| **plus de 16** | 43 / 85, 50,6 % [35,0 ; 65,2] | 106 / 219, 48,4 % [40,6 ; 56,4] |
+
+- Ces trois dernières lignes sont une seule valeur pour le réseau. Elles ne font que 3,6 % des relevés sous attaque (870 sur 23 958, 1 838 sur 50 577).
+- Mais 57 morts sur 71 dans E4, et 129 sur 152 dans E5, ont un tel relevé dans leurs 50 dernières décisions.
+- Une grosse part de l'écart vient de la taille : on a un gros rapport quand on est déjà petit. À terres proches (7 tranches), passer de « 4 à 8 » à « plus de 8 » ajoute 6,9 points de risque dans E4 [0,7 ; 14,1] et 6,6 dans E5 [2,7 ; 10,3].
+
+**3. Le réseau ne s'en sert pas.** 1 412 états de démos avec au moins un voisin en butée (207 parties, au plus 8 par partie, rapport réel médian 9,8). On retouche l'entrée, on regarde si le premier ordre le plus probable change.
+
+| retouche des voisins en butée | it6 | it5 |
+|---|---|---|
+| troupes × 2 (case log seule) | 0 sur 1 412 | 0 |
+| troupes × 4 | 1 | 0 |
+| ramenés à un rapport de 2 | 27 (1,9 %) | 48 (3,4 %) |
+| butée enlevée (vrai rapport, jusqu'à 64) | 107 (7,6 %) | 19 (1,3 %) |
+
+Donc un voisin 8 fois ou 32 fois plus fort, c'est pareil pour lui. La dernière ligne n'est pas une amélioration : le réseau n'a jamais vu ces valeurs, et it6 y répond surtout par des demandes d'alliance en plus (+7,9 points). **Ne pas enlever la butée à l'éval.**
+
+**4. Et c'est fidèle au maître.** J'ai relu les comparaisons de troupes des trois maîtres. Leurs seuils sont tous sous 2 fois nos troupes : un voisin plus faible à attaquer, une alliance à demander à partir de 0,6 fois, un poste à poser quand l'attaque dépasse la moitié. Aucun ne sépare un rival 4 fois plus fort d'un rival 40 fois plus fort. L'élève n'a donc rien raté à cet endroit : personne ne lui a montré de réponse différente.
+
+**5. ManomètreDAgger (méthode inventée, hypothèse).** Deux morceaux, inutiles l'un sans l'autre.
+- *L'entrée :* le rapport en logarithme, sans butée, dans la même case. Il faut alors réentraîner.
+- *L'étiquette :* une réponse du maître qui change avec le rapport. Par exemple tenir sous 8, et au-dessus demander la paix ou partir en bateau (STR-175, STR-190).
+
+**Premier test, sans réseau :** reprendre 40 états publiables de v5 sous 20 000 cases, 20 avec un rapport de 4 à 8 et 20 au-dessus de 16. Depuis chacun, jouer trois suites : poste de défense, demande d'alliance à l'attaquant, rien. Plusieurs tirages par suite. **Abandon** si la meilleure suite est la même dans les deux groupes : la butée ne cacherait alors rien d'utile. Seuil proposé, à figer avant. C'est un tri, 40 états ne prouvent pas un gain.
+
+**6. Ce qui plaide contre.**
+- À plus de 16, la partie est peut-être déjà perdue quoi qu'on fasse. L'information ne servirait alors qu'à constater.
+- Le risque mesuré est une corrélation. Nos troupes sont basses parce que l'attaque a commencé, donc le rapport monte en partie avec la chute elle-même.
+- E4 et E5 sont joués par des scripts, pas par l'élève. Le test du réseau vient de petites cartes et du professeur v2, premier ordre seulement, pas la dose ni la cible.
+- Plusieurs relevés viennent de la même partie. D'où le bootstrap par partie, mais « plus de 16 » repose sur peu d'empires.
+
+**Pour it7 :** rien à changer avant l'entraînement. Si un profil d'entrée neuf est créé pour STR-342 ou STR-236, mettre ce rapport en logarithme au passage. **Aucun verdict publié n'est faussé**, tous les bras ont la même entrée. Pas de PR. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.**
+
+**Parenté :** Gorishniy et al., « On Embeddings for Numerical Features in Tabular Deep Learning » (NeurIPS 2022, https://arxiv.org/abs/2203.05556) : la façon d'écrire un nombre à l'entrée change beaucoup ce qu'un réseau en tire. Résumé lu, pas l'article entier. Des tableaux de données, pas un jeu.
+
+**Priorité : basse** seule, **moyenne** si un maître apprend un jour à répondre autrement à un très gros attaquant. Aucun gain promis.
