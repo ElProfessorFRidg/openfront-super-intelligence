@@ -11939,3 +11939,64 @@ En décisions : 24 sur 20 727. À la dernière décision tracée, 1 472 morts su
 **Parenté :** « Integrating human knowledge through action masking in reinforcement learning for operations research » (http://eprints.cs.univie.ac.at/8878/1/CAIE_Action_Masking.pdf) : un masque trop strict, tiré d'une règle humaine, peut faire baisser le niveau. Extraits lus seulement. De la planification industrielle, pas un jeu.
 
 **Priorité : très basse.** Pas de PR : rien de faux dans les résultats. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
+
+## 2027-01-01 — STR-376 — À lire AVANT de rallumer le MSI : S5 ne repartira pas tout seule, et son verrou « MSI seulement » a sans doute sauté vers 09:32, quatre minutes après la vérification du journal ; une seule commande règle les deux
+
+**Références :** main-vl3jm6 `c2cc6504` : `docs/JOURNAL.md` (01/01, 09:30), `docs/PREREGISTRATION_S5.md` §3, `ops/s5/s5_coord.py`, `ops/s1/s1_coord.py` (`placement: {"workers": [MSI]}`), `ofsi/rl2/s5_verdict.py` (`check_prov`) ; feat/coord-autonome `f294cc87` (version déployée selon le journal du 30/12) : `distributed/coordinator/constraints.py`, `sched.py`, `planner.py`, `pilot.py`, `ext_telemetry.py` ; main `29f174ba` : `widget/status.json` de 09:47. **Apparentées :** STR-212 (le même piège pendant C1, qui s'est réalisé), STR-206. **Ce qui est nouveau :** le cas des tâches suspendues, la réparation en un geste, et l'affichage « terminé ». **Aucune issue de S5 ni de P1 lue. Code lu, rien lancé, base du coordinateur non lue.**
+
+**1. S5 ne repart pas seule.** Les 75 tâches restantes sont « suspendues ». Le coordinateur ne donne que des tâches « prêtes ». Je ne trouve aucune règle automatique qui réveille une tâche suspendue d'une expérience comme S5. Au rallumage, le MSI prendrait donc les 4 collectes it7 prêtes, puis celles que la campagne ajoute. S5 a beau avoir une priorité plus haute (45 contre 30), elle n'est pas dans la file.
+
+**2. Le verrou a une minuterie.** S5 demande le MSI avec `workers`, sans `allow` ni `group`. Ce verrou est levé quand la machine est absente depuis 30 minutes et qu'une autre peut faire le travail. La règle vise aussi les tâches suspendues (`release_pins` les cite).
+- Dernier signal du MSI : 09:01:49. Trente minutes après : 09:31:49.
+- Vérification du journal : 09:28, donc avant.
+- Le pilote était en mode `auto`, sans pause, à 09:47.
+- Pendant C1, même forme de tâche, le verrou a bien sauté et le cloud a pris un paquet (journal du 24/12).
+
+**3. Ce que ça coûterait.** Un `resume` ne remet pas le verrou. Le MSI et le cloud se partageraient alors S5. Il y a 4 bras par paquet et 69 tâches finies : au moins un paquet est entamé. `s5_verdict.py` refuse un paquet joué sur deux machines, donc **pas de faux résultat possible**, mais des paquets entiers à rejouer, et P1 ralentie sur le cloud.
+
+**4. La commande.** Pour chacune des 75 tâches : `POST /api/v1/tasks/<id>/control` avec `{"action": "placement", "value": {"workers": ["<MSI>"], "allow": ["<MSI>"]}}`.
+- Sur une tâche suspendue, cette action remet le verrou ET la relance. Pas besoin de `resume`.
+- `allow` n'expire pas. Avec lui, aucune autre machine ne convient, donc le pilote garde le verrou même si le PC se rendort.
+- On peut le faire avant ou après le réveil.
+- Même machine, mêmes graines, même version : rien ne change dans le plan gelé.
+
+**5. L'affichage trompe.** La télémétrie appelle « terminé » toute expérience sans tâche prête ni en cours. Elle publie donc `s5_eval : done, 75/150`. Proposé : un état « en pause » s'il reste des tâches suspendues. Mineur, pas de PR.
+
+**6. Ce que je n'ai pas vérifié.** Que le verrou est vraiment levé : la décision `release_pin` du pilote le dirait. Il tiendrait encore si la version `41401a317d14` n'était pas approuvée pour le cloud, ou si l'équipe a changé le délai. Le point 1 ne dépend pas de ça. Et l'équipe compte peut-être déjà relancer S5 à la main.
+
+**Pour les prochaines évals :** `group: "<exp>_pXX"` et `allow` dès la soumission (STR-212 le demandait déjà).
+
+**Priorité : haute, avant le rallumage.** Aucun gain de niveau promis, juste du calcul sauvé.
+
+## 2027-01-01 — STR-377 — Vérifié : les ordres d'une décision sont toujours rangés pareil chez le professeur v2, mais pas chez `sam_pression`, qui ajoute son bateau ou son attaque à la FIN ; l'élève apprend donc peut-être deux rangements pour le même lot ; méthode inventée « RangementDAgger », avec un test gratuit qui peut la tuer
+
+**Références :** main-vl3jm6 `c2cc6504` : `ofsi/rl2/model.py` (`act` : chaque ordre est prédit après les précédents), `ofsi/rl2/collect_v2.py` (étiquettes gardées dans l'ordre donné), `ofsi/rl2/teacher_v2.py`, `teacher_e2.py` (`_pression`, `_pression_bateau`, `_sam`) ; `data/demos_v3`, `data/demos_v4` ; `reports/e6/complet.json` (`e2_agent`, `ledger`). **Apparentées :** STR-020 (préfixe des ordres), STR-318 (deux envois dans la même décision). **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. L'entrée en question.** Le réseau sort ses 3 ordres un par un. L'imitation lui demande le bon ordre à la bonne PLACE. Si le maître donne « bateau puis ville » un jour et « ville puis bateau » le lendemain, le réseau est puni pour un lot pourtant juste.
+
+**2. Professeur v2 : rien à signaler.** 121 933 décisions, 7 438 avec au moins deux ordres (6,1 %). Aucune paire de types n'apparaît dans les deux sens.
+
+**3. `sam_pression` : deux rangements possibles.** v5 place la guerre et les bateaux AVANT les bâtiments. La règle « pression » ajoute les siens APRÈS. Dans E6, 1 080 parties :
+
+| ordre exécuté | total | ajouté à la fin par « pression » |
+|---|---|---|
+| bateau | 128 796 | 39 249 (30 %) |
+| attaque de joueur | 215 124 | 1 474 (0,7 %) |
+
+C'est un plafond. L'ordre ajouté ne change de place que s'il y a déjà un bâtiment ou une bombe dans la même décision, et le fichier ne le dit pas.
+
+**4. RangementDAgger (méthode inventée, hypothèse).** Avant l'imitation, on trie les ordres de chaque étiquette dans un ordre fixe : diplomatie, attaque, bateau, bâtiment, bombe. Mêmes ordres, mêmes cibles, mêmes doses. Aucune collecte, aucune entrée nouvelle, départ depuis it6 possible. Quand le maître donne un lot, l'élève n'a plus qu'une bonne réponse par place.
+
+**Premier test, gratuit, sur les données it6 ou it7 (non publiées) :** parmi les décisions qui contiennent un bateau ET un bâtiment, compter les deux sens. **Abandon** si le sens le plus rare fait moins de 10 % de ces décisions, ou si ces décisions font moins de 1 % du total. Seuils proposés, à figer avant.
+
+**Deuxième test, seulement si le premier passe :** une époque depuis it6, étiquettes triées ou non. Comparer la perte du LOT (peu importe la place), pas la perte par place, qui baisserait toute seule. **Abandon** si elle ne baisse pas.
+
+**5. Ce qui plaide contre.**
+- « Pression » ne joue que quand l'agent mène avec au moins 25 % des terres. Le réseau voit sa part de terre, il peut donc deviner quel rangement appliquer.
+- La plupart des décisions ont zéro ou un ordre (chez v2, 93,9 %). L'effet est sans doute petit.
+- Trier change aussi ce que le réseau sait quand il choisit la suite. Un tri mal choisi peut gêner.
+- Je n'ai aucune preuve que ça joue sur les morts.
+
+**Parenté :** Vinyals et al., « Order Matters: Sequence to sequence for sets » (https://arxiv.org/abs/1511.06391) : l'ordre des sorties change l'apprentissage, et pour des ensembles ils cherchent le bon ordre pendant l'entraînement. Résumé lu seulement. Pas un jeu, pas une imitation de joueur.
+
+**Pour it7 :** ne rien arrêter. Le tri se ferait dans l'entraînement, pas dans la collecte. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.** Pas de PR. **Priorité : basse.** Aucun gain promis.
