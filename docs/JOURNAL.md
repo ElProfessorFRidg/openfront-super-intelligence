@@ -2582,3 +2582,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - **Non déployé** : P1 et S5 gardent leurs versions signées. Ces mesures ralentissent P1 sur le cloud (pas ses résultats).
 - MSI : mode Équilibré et ventilateurs automatiques depuis 03:45 UTC à la demande de l'utilisateur. La RTX 3050 est masquée par le réglage « GPU intégré » de MSI Center. Pleine puissance prévue à 12:05 UTC, puis GPU après confirmation de sa présence devant le PC.
 - **04:29 UTC, banc apparié terminé** (`reports/perf/lazy/bench_cloud.jsonl`, COMPLET, `perf/bench_lazy.sh`, ordre alterné, professeur v5, horizon 2 500, cloud partagé avec P1) : 6 paires, même décision finale, même tick et même issue dans les 6. Temps total 1 006 s → 675 s, soit **×1,49** (100 bots ×1,59 ; 20 bots ×1,41 ; par partie ×1,15 à ×1,71). Le ×2,2 initial (700 premières décisions d'une partie, sous profilage) surestimait le gain sur parties complètes. Le coût des bateaux est divisé par 5 à 6 ; les ticks, inchangés, dominent désormais. Limites : 6 parties, NorthAmerica seule, sans réseau de neurones ; MSI non mesuré.
+
+## 2027-01-01 09:30 UTC — S5 interrompu à 69/144 (veille prolongée du MSI)
+- À 09:00 UTC, à la demande de l'utilisateur, le MSI passe en veille prolongée (dernier signal à 09:01:49). Les 75 tâches S5 restantes sont suspendues ; les 69 résultats terminés sont conservés. 4 tâches étaient en cours : elles seront rejouées en entier, mêmes graines.
+- Les 144 tâches restent épinglées au MSI (vérifié à 09:28) : aucun mélange de machines. Aucune issue lue, plan et critères inchangés. Motif extérieur aux résultats.
+- P1 continue sur le cloud : 146/180. La pleine puissance de 12:05 UTC et l'essai GPU attendent le rallumage du PC.
