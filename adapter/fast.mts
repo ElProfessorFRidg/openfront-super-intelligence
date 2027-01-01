@@ -8,6 +8,7 @@
 //   spawn  : spawn_candidates en cache par carte quand AUCUNE tuile n'est possedee (le resultat ne depend alors que du terrain) ; sinon reference
 //   view   : calculs de PRESENTATION du moteur (toUpdate par joueur et par tick, placeName, empaquetage des mises a jour) neutralises sur les prototypes (voir viewless.mts)
 //   boat   : canBuildTransportShip de boatCandidates avec rejet anticipe des cibles non attaquables et memoire EXACTE de closestShoreByWater entre decisions (boatProbe)
+//   lazy   : boatCandidates n'essaie que les cotes qui peuvent figurer dans la reponse, teste l'EXISTENCE du trajet sans le lisser, et ne calcule le depart exact que pour les candidats rendus (exige boat)
 //   ghost  : pendant les requetes de candidats, pas de trace fantome des rails (previsualisation d'interface jamais lue) dans buildableUnits (withoutGhostRails)
 // Toute optimisation qui depend d'un terrain intact retombe sur l'algorithme de reference des que le terrain a ete modifie (bombes : waterVersion()>0).
 import { createRequire } from "module";
@@ -16,7 +17,7 @@ import { targetTransportTile } from "@openfront/engine/game/TransportShipUtils";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 
 const RAW = (process.env.OFSI_FAST ?? "1").trim();   // DEFAUT = "1" (toutes les optimisations validees) depuis 2026-12-02 ; OFSI_FAST=0 ou vide = voie de reference exacte
-export const FAST_ALL = ["border", "inter", "land", "grid", "build", "spawn", "view", "boat", "ghost"] as const;
+export const FAST_ALL = ["border", "inter", "land", "grid", "build", "spawn", "view", "boat", "ghost", "lazy"] as const;
 const SEL = RAW === "" || RAW === "0" ? [] : RAW === "1" || RAW === "all" ? [...FAST_ALL] : RAW.split(",").map((s) => s.trim()).filter(Boolean);
 for (const k of SEL) if (!(FAST_ALL as readonly string[]).includes(k)) throw new Error(`OFSI_FAST : optimisation inconnue « ${k} » (connues : ${FAST_ALL.join(",")})`);
 const ON = new Set<string>(SEL);
@@ -169,8 +170,9 @@ export function spawnCandsFast(g: any, mapKey: string, stride: number, minTiles:
  *      (liste ORDONNEE des tuiles de ma frontiere qui sont rivage+terre de la composante d'eau de dst, dst, terrain) et le terrain/graphe d'eau est couvert par
  *      (waterVersion, waterGraphVersion) — commentaires et code du moteur : la chaine d'eau ne lit que le terrain. La liste est recalculee a chaque appel et
  *      comparee element par element a celle memorisee ; toute difference vide la memoire de cette composante. En cas d'absence, on appelle la fonction du moteur. */
-const LAUNCH = new WeakMap<object, { wv: number; gv: number; byComp: Map<number, { shores: Int32Array; launches: Map<number, number | null> }> }>();
-export const boatStats = { calls: 0, skippedFriendly: 0, launchHit: 0, launchMiss: 0, quota: 0 };
+type LaunchEntry = { shores: Int32Array; launches: Map<number, number | null>; exists: Map<number, boolean>; water: number[] | null };
+const LAUNCH = new WeakMap<object, { wv: number; gv: number; byComp: Map<number, LaunchEntry> }>();
+export const boatStats = { calls: 0, skippedFriendly: 0, launchHit: 0, launchMiss: 0, quota: 0, existHit: 0, existMiss: 0 };
 export function boatProbe(g: any, me: any) {
   const SQ: any = SpatialQuery, TTT: any = targetTransportTile, UT: any = UnitType;
   const quotaFull = me.unitCount(UT.TransportShip) >= g.config().boatMaxNumber();
@@ -180,7 +182,8 @@ export function boatProbe(g: any, me: any) {
   let lc = LAUNCH.get(me);
   if (!lc || lc.wv !== wv || lc.gv !== gv) { lc = { wv, gv, byComp: new Map() }; LAUNCH.set(me, lc); }
   const checked = new Set<number>();                                  // composantes dont la liste memorisee a ete verifiee pendant CET appel
-  const launch = (dst: number): number | null => {
+  /** Entree de la composante d'eau de dst, verifiee une fois par appel ; null = aucun depart possible (memes gardes que findShoreByWater). */
+  const entry = (dst: number): LaunchEntry | null => {
     if (!g.isWater(dst) && !g.isShore(dst)) return null;              // memes gardes que findShoreByWater
     const tc = g.getWaterComponent(dst); if (tc === null) return null;
     if (!curShores) {
@@ -198,26 +201,74 @@ export function boatProbe(g: any, me: any) {
       checked.add(tc);
       let same = !!e && e.shores.length === cur.length;
       if (same) for (let i = 0; i < cur.length; i++) if (e!.shores[i] !== cur[i]) { same = false; break; }
-      if (!same) { e = { shores: Int32Array.from(cur), launches: new Map() }; lc!.byComp.set(tc, e); }
+      if (!same) { e = { shores: Int32Array.from(cur), launches: new Map(), exists: new Map(), water: null }; lc!.byComp.set(tc, e); }
     }
-    const k = e!.launches.get(dst);
+    return e!;
+  };
+  const launch = (dst: number): number | null => {
+    const e = entry(dst); if (e === null) return null;
+    const k = e.launches.get(dst);
     if (k !== undefined) { boatStats.launchHit++; return k; }
     boatStats.launchMiss++;
     const r = new SQ(g).closestShoreByWater(me, dst);
-    e!.launches.set(dst, r); return r;
+    e.launches.set(dst, r); return r;
+  };
+  /** closestShoreByWater(me, dst) !== null, sans calculer le trajet final. Chaine du moteur (PathFinder.ts, buildWaterChain) :
+   *  MiniMap(ShoreCoercing(Smoothing(ComponentCheck(HPA)))) puis refineStartTile. Lissage, remise a l'echelle et refineStartTile transforment un trajet non vide en
+   *  trajet (ou tuile) non vide : la reponse est null SI ET SEULEMENT SI la conversion en eau echoue, aucune source n'est dans la composante, ou l'HPA rend null/vide.
+   *  On appelle donc l'HPA du moteur avec les memes sources (sans doublons de tuile : sans effet sur l'existence ; le cas « plusieurs sources » reste une liste, car
+   *  l'HPA traite differemment une source unique). Terrain modifie ou graphe absent : repli sur le calcul complet. */
+  const hpa = wv === 0 ? g.miniWaterHPA() : null, graph = wv === 0 ? g.miniWaterGraph() : null;
+  const direct = !!hpa && !!graph && graph.nodeCount >= 100;
+  const mm = direct ? g.miniMap() : null, gm = g.map();
+  const wet = (t: number): number => {                                // ShoreCoercingTransformer : tuile d'eau, sinon meilleure voisine d'eau (premiere en cas d'egalite), sinon -1
+    if (mm.isWater(t)) return t;
+    let best = -1, top = -1; const a: number[] = [0, 0, 0, 0], b: number[] = [0, 0, 0, 0], n = mm.neighbors4(t, a);
+    for (let i = 0; i < n; i++) {
+      if (!mm.isWater(a[i])) continue;
+      let c = 0; const k = mm.neighbors4(a[i], b); for (let j = 0; j < k; j++) if (mm.isWater(b[j])) c++;
+      if (c > top) { top = c; best = a[i]; }
+    }
+    return best;
+  };
+  const mini = (t: number): number => mm.ref(Math.floor(gm.x(t) / 2), Math.floor(gm.y(t) / 2));
+  const exists = (dst: number): boolean => {
+    const e = entry(dst); if (e === null) return false;
+    const l = e.launches.get(dst); if (l !== undefined) { boatStats.existHit++; return l !== null; }
+    const k = e.exists.get(dst); if (k !== undefined) { boatStats.existHit++; return k; }
+    boatStats.existMiss++;
+    let r: boolean;
+    if (!direct) r = launch(dst) !== null;
+    else {
+      const to = wet(mini(dst));
+      if (to === -1) r = false;
+      else {
+        if (e.water === null) { e.water = []; for (const s of e.shores) { const w = wet(mini(s)); if (w !== -1) e.water.push(w); } }
+        const comp = graph.getComponentId(to), src = e.water.filter((w) => graph.getComponentId(w) === comp);
+        if (src.length === 0) r = false;
+        else {
+          let from: number | number[] = src[0];
+          if (src.length > 1) { const u = [...new Set(src)]; from = u.length > 1 ? u : [u[0], u[0]]; }
+          const p = hpa.findPath(from, to); r = !!p && p.length > 0;
+        }
+      }
+    }
+    e.exists.set(dst, r); return r;
+  };
+  const landing = (t: number, other: any): number | null => {         // refus communs puis rivage d'atterrissage
+    boatStats.calls++;
+    if (quotaFull) { boatStats.quota++; return null; }
+    if (other === me) return null;
+    if (other.isPlayer()) {
+      let ok = canAtk.get(other); if (ok === undefined) { ok = me.canAttackPlayer(other); canAtk.set(other, ok); }
+      if (!ok) { boatStats.skippedFriendly++; return null; }
+    }
+    return TTT(g, me, t);
   };
   return {
-    canBuild(t: number, other: any): number | false {
-      boatStats.calls++;
-      if (quotaFull) { boatStats.quota++; return false; }
-      if (other === me) return false;
-      if (other.isPlayer()) {
-        let ok = canAtk.get(other); if (ok === undefined) { ok = me.canAttackPlayer(other); canAtk.set(other, ok); }
-        if (!ok) { boatStats.skippedFriendly++; return false; }
-      }
-      const dst = TTT(g, me, t); if (dst === null) return false;
-      return launch(dst) ?? false;
-    },
+    canBuild(t: number, other: any): number | false { const dst = landing(t, other); return dst === null ? false : launch(dst) ?? false; },
+    /** canBuild(t, other) !== false */
+    can(t: number, other: any): boolean { const dst = landing(t, other); return dst !== null && exists(dst); },
   };
 }
 

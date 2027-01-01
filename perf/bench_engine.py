@@ -40,11 +40,12 @@ def main():
     ap.add_argument("--lane", choices=["ref", "refflag", "fast"], help="ref = adaptateur d'origine gele (sans chronometrage par phase) ; refflag = adaptateur courant, OFSI_FAST=0 (branches de reference + chronometrage) ; fast = OFSI_FAST", required=True); ap.add_argument("--ref-rev", default="merge-base")
     ap.add_argument("--cases", default="Europe:20,Iceland:100:compact"); ap.add_argument("--horizon", type=int, default=200); ap.add_argument("--games", type=int, default=1)
     ap.add_argument("--seed", default="bench"); ap.add_argument("--fast", default="1"); ap.add_argument("--fast-env", action="append", default=[])
+    ap.add_argument("--fast-dir", default="osi", help="dossier de l'adaptateur de la voie rapide dans vendor/openfront-engine (defaut osi)")
     ap.add_argument("--cpu-prof-dir", default=None, help="profil Node --cpu-prof du demon (une partie, a ouvrir dans Chrome DevTools / speedscope)")
     a = ap.parse_args()
     if a.lane == "ref": d, sha = export_ref(a.ref_rev); daemon = f"{d.name}/daemon.mts"; env = {"OFSI_FAST": None}
     elif a.lane == "refflag": daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": "0"}
-    else: daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": a.fast, "OFSI_TICKS": None}; env.update(dict(kv.split("=", 1) for kv in a.fast_env))   # OFSI_TICKS jamais herite du shell : seulement via --fast-env
+    else: daemon, sha = f"{a.fast_dir}/daemon.mts", a.fast_dir; env = {"OFSI_FAST": a.fast, "OFSI_TICKS": None}; env.update(dict(kv.split("=", 1) for kv in a.fast_env))   # OFSI_TICKS jamais herite du shell : seulement via --fast-env
     env["OFSI_PHASE_TIMING"] = "1"
     if a.cpu_prof_dir: pathlib.Path(a.cpu_prof_dir).mkdir(parents=True, exist_ok=True); env["NODE_OPTIONS"] = f"--cpu-prof --cpu-prof-dir={pathlib.Path(a.cpu_prof_dir).resolve()}"
     print(json.dumps({"lane": a.lane, "daemon": daemon, "rev": sha, "env": env, "horizon": a.horizon, "games": a.games}), flush=True)
