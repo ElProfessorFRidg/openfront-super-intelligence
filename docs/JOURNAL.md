@@ -2566,3 +2566,9 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Depuis 20:37 UTC, le MSI n'exécute que 4 tâches sur 5 emplacements malgré 4 tâches prêtes. Mesuré : environ 7 Go de RAM libre avec 4 tâches.
 - Explication la plus probable, lue dans le code de l'agent 3.4 (journal du worker MSI non consulté) : `profiles.resolve` abaisse le plafond de RAM à la mémoire libre moins `min_free_ram_gb`, puis `slot_cap` le divise par 2 Go par emplacement. La mémoire déjà prise par les tâches en cours est donc comptée deux fois : rouvrir le 5e emplacement exige environ 11 Go libres avec 4 tâches lancées. C'est le défaut d'agent « RAM et emplacements » déjà listé.
 - Rien changé : aucun échec, l'emplacement peut revenir seul quand la mémoire se libère. Correctif à prévoir : ajouter la mémoire des tâches en cours avant de calculer le plafond, avec un test ; il passe par une mise à jour de l'agent, à ne pas faire pendant une mesure appariée sur cette machine.
+
+## 01/01/2027, 01:35 UTC : S5 lancé sur le MSI (OPEN à réserve de troupes)
+- Raison : la collecte it7 touche à son plafond (3 M) vers 05:00 UTC et le MSI n'aurait plus eu de travail. S5 est la proposition 2 de l'entrée C1 de `docs/CHALLENGES.md`, gelée dans `docs/PREREGISTRATION_S5.md` avant toute partie du bloc 203 M et avant toute lecture de P1.
+- Version signée 41401a317d14 (branche `release/v35-open-reserve`) : agent `openres5`, qui réduit ou retire les ordres de troupes du réseau entamant la réserve.
+- Contrôle technique sur le MSI réussi : v5 et OPEN identiques à S1, réserve jamais active = OPEN, aucune erreur, G300 modifie bien des ordres (169 sur 695 dans les deux parties techniques). Ces parties ne comptent pas dans S5.
+- 144 tâches soumises, priorité 45, avant la collecte it7. Aucune issue lue avant 144/144.
