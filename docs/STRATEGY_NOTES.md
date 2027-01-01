@@ -12104,3 +12104,38 @@ Sans la nouvelle entrée, l'élève verrait le maître envoyer tantôt tout, tan
 **Parenté :** Churchill et Buro, « Portfolio Greedy Search and Simulation for Large-Scale Combat in StarCraft » (https://www.cs.mun.ca/~dchurchill/publications/pdf/combat13.pdf). Leur script NOK-AV ne vise plus une unité qui a déjà reçu des dégâts mortels dans le tour. Même idée, ne pas payer deux fois la même cible. Combats d'unités, pas de territoires, et la partie que j'ai lue ne compare pas ce script au script sans la règle.
 
 **Ce que ça change :** aucun verdict publié n'est faussé, les deux bras jouaient avec la même règle. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse à moyenne.** Aucun gain promis.
+
+## 2027-01-01 — STR-380 — Vérifié : la case « ce joueur est un humain » n'a jamais été allumée dans les démos, donc le réseau ne l'a sans doute jamais apprise ; l'allumer à la place de « nation » ne change que 2,2 % des premiers ordres d'it6, parce qu'il ne se sert presque pas du type de joueur ; rien à corriger, mais ne pas en conclure qu'il sait jouer contre des humains ; méthode inventée « PasseportDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`players.type`), `ofsi/rl2/space.py` (`player_feat`, cases 8 à 10 : bot, humain, nation ; banque `boat`, cases 7 à 9 : même chose pour le propriétaire de la côte), `ofsi/rl2/teacher_v2.py`, `ofsi/rl2/model.py`, `ofsi/rl2/pretrain.py` l. 283 ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). **Apparentées :** STR-354 (même méthode de mesure), STR-345, STR-342. **Ce qui est nouveau :** le type de joueur n'avait jamais été regardé. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Les cases mortes.** J'ai passé en revue chaque case d'entrée sur 121 649 décisions de démos. Dans les fiches des rivaux (1 348 062 fiches), une seule case d'information n'est jamais allumée : « humain ». Même chose pour le propriétaire d'une côte (1 813 647 candidats). Logique : il n'y a que des bots et des nations.
+
+Le risque : une case toujours à zéro ne reçoit aucun apprentissage. Son poids reste celui du tirage de départ. Dans it6, la taille de la colonne « humain » vaut 1,25 dans l'encodeur des rivaux, pour 1,23 attendu d'un tirage neuf. Le jour où elle s'allume, elle peut donc injecter du bruit.
+
+**2. Mesure.** 4 860 états (272 parties, moins de 24 rivaux, convertis au format 64 joueurs, décodage glouton). Je change seulement le type, dans la fiche, la liste de cibles et les côtes. IC95 par bootstrap sur les parties.
+
+| changement | premier ordre changé, it6 | it5 |
+|---|---|---|
+| toutes les nations deviennent « humain » | 2,2 % [1,8 ; 2,7] | 3,5 % [3,0 ; 4,1] |
+| toutes les nations sans type | 2,8 % [2,3 ; 3,4] | 4,1 % [3,5 ; 4,8] |
+| toutes les nations deviennent « bot » | 1,2 % [0,9 ; 1,6] | 4,2 % [3,6 ; 4,9] |
+| seulement la nation voisine la plus forte devient « humain » (3 986 états) | 0,4 % [0,2 ; 0,6] | 0,8 % [0,5 ; 1,1] |
+
+La cible d'une attaque ne change jamais chez it6 (0 sur 267) et 3 fois sur 281 chez it5, avec toutes les nations en « humain ».
+
+**3. Ce que ça dit.**
+- La case morte est sans danger visible. Pas de correctif.
+- it6 traite un bot et une nation presque pareil, à taille, troupes et relation égales. C'est cohérent avec son maître : dans `teacher_v2` à `teacher_e2`, le type ne sert qu'à tenir un carnet passif des demandes d'alliance et à une règle d'emoji de v3. Aucune attaque n'en dépend.
+
+**4. PasseportDAgger (méthode inventée, hypothèse).** L'idée : pendant l'imitation, renommer au hasard une nation en « humain » dans un exemple sur dix, en gardant l'étiquette. Elle reste juste, puisque le maître ne regarde pas le type pour attaquer. La case apprendrait alors « fais comme avec une nation ». **Abandonnée :** il n'y a que 2,2 % à récupérer au mieux, et plus simple existe. Si une partie contre des humains arrive un jour, on peut leur donner l'étiquette « nation » à l'entrée, sans entraînement : l'écart tombe à zéro par construction.
+
+**5. Ce que ça ne dit pas.**
+- Ce n'est pas une preuve de niveau contre des humains. Un humain bluffe, s'allie et attaque autrement qu'une nation. C'est son comportement qui sort de l'entraînement, pas son étiquette. Aucune partie de ce genre n'est publiée.
+- Petites cartes, démos du professeur v2, résumé des joueurs non listés à zéro. Rien de mesuré en NorthAmerica. Seul l'ordre le plus probable est comparé, alors que l'élève tire au sort.
+- Les données it5 et it6 ne sont pas publiées. Que la case y soit aussi toujours à zéro est déduit du montage (un seul agent par partie) et de la taille de la colonne, pas lu.
+- Autres cases mortes dans ces démos : « en déclin » et or de piraterie. Non testées ici.
+
+**Parenté :** Strouse et al., « Collaborating with Humans without Human Data » (https://arxiv.org/abs/2110.08176) : ils entraînent un agent avec une population d'agents variés et d'anciennes versions, sans donnée humaine, puis le testent avec de vrais humains. Résumé lu seulement. C'est de la coopération en cuisine (Overcooked), pas une guerre de territoire. Ce qui se transporte : varier les adversaires, pas l'étiquette.
+
+**Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Priorité : très basse aujourd'hui, à relire avant toute partie contre des humains.** Aucun gain promis.
