@@ -11899,3 +11899,43 @@ Le témoin montre que le réseau lit bien ce qui est écrit sur la côte. Ce qui
 **Parenté :** SpireNet (arXiv, décembre 2026, https://arxiv.org/html/2612.14299v1), un réseau qui joue à Slay the Spire 2. Chaque action possible y porte un lien vers les entités qu'elle touche, et son score lit le jeton de la cible. C'est ce qui manque à nos côtes. Extraits lus, pas l'article entier. Un jeu de cartes, pas une conquête.
 
 **Priorité : basse** tant qu'aucun maître ne choisit selon le propriétaire, **à faire d'abord** si on en écrit un. Aucun gain promis.
+
+## 2027-01-01 — STR-375 — Vérifié : le masque « exact » cache deux seuils écrits à la main, pas d'attaque sous 2 000 troupes et pas de bateau sous 5 000 ; en NorthAmerica ça ne touche presque aucune mort (14 sur 1 482, 10 avec une place de bateau libre), et aucun maître ne passerait d'ordre là ; rien à corriger, mais à savoir avant un RL ; méthode inventée « CanotDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `ofsi/rl2/space.py` (`build_obs`, `ok_troops = troops > 2000`, puis `troops > 5000` pour `BOAT`), `ofsi/rl2/env2.py` (`_cands`, le même 5 000), `ofsi/rl2/teacher_v2.py`, `teacher_v5.py` (ordre jeté sous 1 500) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes) ; `fin_trace` de D2bis, S4, R2 et C1. **Apparentées :** STR-175 (ExodeDAgger, le bateau de sauvetage), STR-264 (`OFSI_MASKFIX`), STR-082 (paramètres). **Ce qui est nouveau :** ces deux seuils n'avaient été ni signalés comme une règle maison, ni mesurés. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. Le doute.** Le code annonce des masques « exacts : fournis par le moteur ». Deux lignes ne viennent pas du moteur. Sous 2 000 troupes, le réseau n'a plus le droit d'attaquer. Sous 5 000, plus le droit de lancer un bateau, et la liste des côtes n'est même pas demandée.
+
+Dans la branche `main` publique d'OpenFront, `AttackExecution` et `TransportShipExecution` ramènent juste la dose à ce qu'on possède. Je n'y vois aucun minimum de ce genre. Limite : je n'ai pas pu lire la version épinglée par le projet (`db8bf7c4`).
+
+**2. En NorthAmerica, sur les morts publiées.** 14 dernières décisions au plus de chaque partie perdue par mort.
+
+| bras | morts | morts avec un passage à 5 000 troupes ou moins | dont place de bateau libre |
+|---|---|---|---|
+| it5 (D2bis) | 357 | 3 | 2 |
+| it6, deux réglages de case (S4) | 272 | 6 | 4 |
+| OPEN (C1) | 219 | 3 | 3 |
+| v5 (D2bis, S4, R2, C1) | 539 | 2 | 1 |
+| F (R2) | 95 | 0 | 0 |
+| **total** | **1 482** | **14** | **10** |
+
+En décisions : 24 sur 20 727. À la dernière décision tracée, 1 472 morts sur 1 482 ont encore plus de 5 000 troupes, 60 075 en médiane. **Nos empires ne meurent pas à sec, ils meurent avec une armée.** Ce n'est donc pas ce masque qui les empêche de fuir.
+
+**3. Sur petites cartes, dans les démos.** 308 décisions sur 121 649 à 5 000 troupes ou moins (0,25 %), dans 97 parties sur 284. Une place de bateau est libre dans 177. Aucune n'est dans les 30 premières décisions. Ce n'est pas la fin pour autant : 87 de ces 97 parties durent encore au moins 50 décisions, et 24 sont gagnées.
+
+**4. Ouvrir le masque ne changerait aucune étiquette.** Le professeur v2 demande la moitié de son plafond pour un bateau. Son plus petit stock au moment d'un ordre de bateau : ≈ 54 000 troupes (6 477 décisions). Entre 5 000 et 10 000 troupes, là où le masque l'autorise déjà, il n'en lance aucun (0 sur 131). Sous 5 000, le stock vaut au plus 3,7 % du plafond, loin sous la réserve de v5 (15 %). L'élève n'a donc rien à copier là.
+
+**5. CanotDAgger (méthode inventée, hypothèse, abandonnée).** L'idée : ouvrir ces deux seuils, puis étiqueter « dernier bateau » quand l'empire n'a presque plus rien. *Premier test, fait ici sans partie :* compter les morts que ça pourrait toucher. Plafond : 10 sur 1 482 (0,7 %), avant même de savoir s'il y a une côte à portée et si le bateau arrive. **Abandonnée.** ExodeDAgger (STR-175) reste la bonne version : partir plus tôt, avec une vraie armée.
+
+**6. Ce que ça change.**
+- **Aucun verdict publié n'est faussé** : tous les bras ont les mêmes seuils. Les bras à réserve de S5 jettent déjà tout ordre sous 1 500 troupes.
+- Ne pas dépenser d'éval là-dessus.
+- Avant un RL, qui explore sans maître : soit retirer les deux seuils, soit les écrire dans la doc comme une règle maison. Il faut changer `space.py` ET `env2.py`, sinon `BOAT` reste fermé sans erreur, faute de liste.
+
+**7. Ce qui plaide contre.**
+- `fin_trace` ne montre que la fin des parties perdues. Un passage à sec en milieu de partie, suivi d'une remontée, n'est pas compté en NorthAmerica. Les démos montrent que ça existe.
+- Les troupes des démos sont relues depuis l'entrée du réseau (float16), à environ 1 % près vers 5 000.
+
+**Parenté :** « Integrating human knowledge through action masking in reinforcement learning for operations research » (http://eprints.cs.univie.ac.at/8878/1/CAIE_Action_Masking.pdf) : un masque trop strict, tiré d'une règle humaine, peut faire baisser le niveau. Extraits lus seulement. De la planification industrielle, pas un jeu.
+
+**Priorité : très basse.** Pas de PR : rien de faux dans les résultats. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
