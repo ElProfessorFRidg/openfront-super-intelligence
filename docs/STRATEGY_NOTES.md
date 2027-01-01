@@ -12231,3 +12231,47 @@ Premier test, sans entraînement : si ces indices le trompaient, les échanger d
 **Parenté :** de Haan et al., « Causal Confusion in Imitation Learning » (NeurIPS 2019, https://proceedings.neurips.cc/paper_files/paper/2019/file/947018640bf36a2bb609d3557a285329-Paper.pdf) : plus d'information peut donner une moins bonne imitation. Park et al., « Object-Aware Regularization for Addressing Causal Confusion in Imitation Learning » (NeurIPS 2021, https://proceedings.neurips.cc/paper_files/paper/2021/file/17a3120e4e5fbdc3cb5b5f946809b06a-Paper.pdf) : ils cachent au hasard des objets entiers de l'image pour enlever les faux indices. Résumés lus seulement. Ce sont des images et des tâches de contrôle, pas une guerre de territoire.
 
 **Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse pour l'or cumulé, moyenne pour la question du point 4 avant de figer les entrées d'it7.** Aucun gain promis.
+
+## 2027-01-01 — STR-383 — Vérifié : le réseau ne voit pas les postes de défense des autres, et aucun de ses maîtres non plus ; or une case couverte par un poste coûte 5 fois plus de troupes et prend 3 fois plus de temps ; dans quatre parties de nations publiées, 2 à 7 % des cases attaquées étaient sous un poste, soit environ 8 à 28 % des troupes perdues (estimation) ; rien de mesuré sur NOS attaques ; méthode inventée « HérissonDAgger », avec un premier test qui peut la tuer
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`units` : `me.units()` seulement), `ofsi/rl2/space.py` (`player_feat`), `adapter/views4.mts` (l. 15 et 103), `adapter/ticks.mts` (`attackLogicFast`), `adapter/scripts/ticks_check.mts`, `perf/results_ticks/check/*.jsonl`, `docs/MECHANICS_MATRIX.md` l. 52 (« effet défensif : aucune mesure »), `ofsi/rl2/teacher_v5.py` ; `reports/diag_revenus/runs/rev_v5_own_*.json`. **Apparentées :** STR-365 (NOS postes), STR-346 (bâtiments adverses vus seulement comme cibles de bombe), STR-379 (dose de v5), STR-187 et STR-188 (choix de la cible). **Déjà connu :** les docs disent que le réseau v3 ne voit aucune unité adverse. **Ce qui est nouveau :** ce que ça coûte pour les postes, et le fait que le maître est aveugle lui aussi. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. L'entrée.** Un humain voit les postes de ses voisins. L'adaptateur ne sort que nos propres bâtiments. Le réseau ne reçoit donc rien, et les professeurs, qui lisent le même état, non plus. Le profil v4 a bien une carte des bâtiments adverses, mais elle compte ensemble villes, postes, usines, SAM et silos : un poste n'y est pas reconnaissable.
+
+**2. La règle du moteur.** Dans un rayon de 30 cases autour d'un poste, l'attaquant perd 5 fois plus de troupes par case et avance 3 fois moins vite.
+
+**3. À quelle fréquence ?** Un banc de vitesse publié compte, à chaque case attaquée, si un poste la couvre. Ce sont des parties sans agent : seulement des nations et des bots. Je convertis le compte en part des troupes perdues, à terrain et rapport de forces égaux.
+
+| partie (une seule graine chacune) | ticks | cases de joueur attaquées | sous un poste | troupes perdues là | temps passé là |
+|---|---|---|---|---|---|
+| Europe, 20 bots, Medium | 4 000 | 1 264 849 | 3,1 % | 14 % | 9 % |
+| Britannia, 100 bots, Hard | 4 000 | 1 077 428 | 1,8 % | 8 % | 5 % |
+| Europe compacte, 20 bots, Impossible | 14 531 | 1 123 147 | 5,3 % | 22 % | 14 % |
+| Britannia compacte, 100 bots, Hard | 14 601 | 654 551 | 7,4 % | 28 % | 19 % |
+
+Les deux premières colonnes de chiffres sont lues, les deux dernières estimées. Ça monte avec le temps : la partie Europe Medium existe aussi arrêtée à 3 000 ticks, avec 1,7 %. Entre 3 000 et 4 000 ticks, c'est donc 6,8 % des cases, environ 27 % des pertes. Les deux parties d'Islande (or infini pour au moins l'une) sont écartées.
+
+**4. Et pour une attaque de v5 ?** Un poste posé sur le front couvre côté ennemi un demi-disque d'environ 1 400 cases. Sur 12 444 relevés de nations d'au moins 5 000 cases (10 parties de v5, Europe et NorthAmerica, 400 décisions), le traverser en entier coûterait en plus 19 % de la dose de v5 en médiane, et 32 % ou plus dans un quart des cas. C'est gênant, rarement fatal. Calcul fait en plaine et au meilleur rapport de forces, donc plutôt bas.
+
+**5. HérissonDAgger (méthode inventée, hypothèse).**
+- *Maître :* quand deux voisins sont attaquables, il compare leur coût réel, c'est-à-dire la part de la frontière commune couverte par un poste, et prend le moins cher. S'il n'y a qu'une cible, il augmente la dose ou attend.
+- *Élève :* il reçoit cette même part dans la fiche de chaque rival. Attention, la fiche est pleine (28 cases sur 28) : il faut l'élargir, avec un poids de départ à zéro.
+- *Poids :* on insiste sur les décisions où l'ancien et le nouveau maître ne choisissent pas la même cible. Ailleurs, rien ne change.
+
+L'entrée seule ne servirait à rien : aucune règle actuelle ne la lit (STR-382, point 4).
+
+**6. Tests, du moins cher au plus cher.**
+1. Rejouer 6 graines de v5 en NorthAmerica en notant, pour NOS cases attaquées, si un poste les couvre, et s'il y avait un autre voisin attaquable sans poste. **Abandon** si moins de 2,2 % de nos cases sont sous un poste (moins de 10 % des pertes), ou si une autre cible n'existait que dans moins d'une attaque touchée sur cinq. Seuils proposés après avoir vu le tableau du point 3.
+2. Sinon, maître corrigé contre v5, sans réseau, graines neuves, critères de victoire et de survie gelés avant. **Abandon** si la survie baisse.
+3. L'élève seulement après.
+
+**7. Ce qui plaide contre.**
+- Aucune mesure sur nos attaques, ni sur NorthAmerica. Les bots ne sont pas séparés des nations dans le compte.
+- Une attaque vise un joueur, pas un endroit. On ne peut pas contourner un poste, seulement changer de cible, de moment ou passer par la mer.
+- Le moteur avance moins vite sous un poste : l'attaque prend d'abord les cases faciles, donc une attaque courte en touche peut-être très peu.
+- Le voisin sans poste est peut-être aussi celui qui n'a pas besoin d'en poser parce qu'il est fort.
+- Je n'ai aucune preuve que ça joue sur nos morts.
+
+**Parenté :** Critch et Churchill, « Sneak-Attacks in StarCraft using Influence Maps with Heuristic Search » (2021, https://www.cs.mun.ca/~dchurchill/publications/pdf/cog2021sneak.pdf) : leurs navettes évitent les zones vues ou battues par l'ennemi, et meurent moins que par le chemin direct, contre l'IA intégrée. Lu par résumé automatique. Ce sont des trajets d'unités, pas un choix de voisin à attaquer.
+
+**Ce que ça change :** aucun verdict publié n'est faussé, tous les bras jouaient avec le même angle mort. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : moyenne pour le test 1, qui peut se greffer sur celui de STR-379 (mêmes 6 graines).** Aucun gain promis.
