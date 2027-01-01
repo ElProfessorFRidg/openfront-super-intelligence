@@ -308,4 +308,4 @@ F est un bot à règles : ce n'est pas une progression neuronale. **« Un résea
 | Bot à règles R (réserve 0,30) > v5, NorthAmerica Medium | **CONFIRMÉE** : victoires +11,33 pts [7,05 ; 15,56], survie +7,44 pts [4,45 ; 10,46] | `reports/p1/verdict.json`, `reports/p1/bruts` | bot à règles, **pas un réseau** ; une carte, une difficulté |
 | R survit plus que le professeur actuel P | **CONFIRMÉE** : +7,11 pts [4,15 ; 10,09] | idem | condition la plus fragile (35 parties) |
 | R gagne plus que P | NON DÉMONTRÉ : +1,89 pt [−2,52 ; 6,28] | idem | — |
-| Identité de machine pendant P1 | ENTORSE : hôte changé au paquet 44, contrôle refait après coup | `reports/p1/sensibilite.json`, `reports/p1/identite2` (en attente) | même décision sans le paquet 44 et sur les paquets 0–43 |
+| Identité de machine pendant P1 | ENTORSE : hôte changé au paquet 44 ; contrôle refait après coup, 12/12 parties identiques entre les deux hôtes | `reports/p1/sensibilite.json`, `reports/p1/identite2/resultat.json` | même décision sans le paquet 44 et sur les paquets 0–43 |

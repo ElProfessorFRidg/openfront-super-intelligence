@@ -2599,3 +2599,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - **Oubli à déclarer** : le conteneur cloud a redémarré le 01/01 à 05:48 UTC sur un autre processeur pendant P1. Le protocole demandait de refaire l'identité ; je ne l'ai pas fait. Le contradicteur l'a trouvé. Identité refaite après coup (6 tâches `p1j_*`), comparée à celle de l'ancien hôte ; analyse de sensibilité : même décision sans le paquet 44 et sur les paquets 0 à 43.
 - À corriger dans les prochains verdicts : comparer l'hôte (processeur, heure de démarrage), pas seulement l'identifiant du worker.
 - R devient le professeur d'it7. Campagne `dagger_it7` désactivée (270 tâches faites, 1 finit, 3 suspendues) ; collecte `dagger_it7r` lancée, graines 1501 et suivantes, version `d5ff06474160`.
+
+## 2027-01-01 21:00 UTC — Identité P1 refaite : 12/12 ; ré-étiquetage it7 : première validation réussie
+- Identité entre l'ancien et le nouvel hôte du cloud : 12/12 parties identiques (4 graines techniques × V, P, R), `reports/p1/identite2/resultat.json`. L'entorse reste déclarée (contrôle fait après coup), mais rien n'indique que le changement de processeur ait modifié les parties.
+- Ré-étiquetage hors ligne, graine 1201, contre une vraie collecte avec la réserve 0,30 (`reports/it7r/relabel_1201.json`) : 10 162 décisions communes, états identiques, accord 93,08 % avant → **99,97 %** après ; 99,57 % sur les étiquettes réellement changées ; 0 étiquette abîmée à tort, 3 désaccords.
+- Pas encore de décision : la graine 1350 (ancienne collecte faite sur le MSI) est en cours. Les 2,7 M de décisions ne servent pas avant.
