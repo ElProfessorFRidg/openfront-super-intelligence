@@ -2609,3 +2609,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Graine 1350 (ancienne collecte sur le MSI, vraie collecte sur le cloud) : 10 831 décisions, états identiques entre les deux machines, accord 91,94 % → **99,96 %**, 2 étiquettes abîmées à tort (`reports/it7r/relabel_1350.json`).
 - Décision : les 271 tâches `dagger_it7` sont gardées, ré-étiquetées à réserve 0,30 (`ops/it7r/relabel_all.py`, manifeste sha256).
 - Recette, évaluation et conséquences gelées avant tout entraînement : `docs/PREREGISTRATION_I7.md`. Entraînement sur le cloud dès que les données sont prêtes ; la collecte `dagger_it7r` continue en priorité basse et ne sert pas à it7.
+
+## 2027-01-01 23:15 UTC — Entraînement it7 : époque 0 finie ; lanceur de l'évaluation I7 prêt
+- Départ 21:44 UTC, époque 0 finie à 22:34 (50 min par époque, soit environ 20 h au total) : val 3,666. Les validations d'it6 et d'it7 portent sur des données et des étiquettes différentes : pas de comparaison entre elles.
+- `ops/i7/i7_coord.py` écrit et vérifié à blanc (180 tâches, graines 204000001 à 204000900, provenance acceptée par `i7_verdict.py`, empreinte du plan inchangée). Il refuse de lancer sans réseau commité, sans identité réussie, ou si l'hôte a changé depuis. Rien n'est soumis.
