@@ -12050,3 +12050,5 @@ Un SAM prêt évite au mieux environ 68 % des explosions (28 % au lieu de 89 %).
 **État de S5, lu à 11:58 UTC sur le point public du coordinateur (compteurs seulement) :** aucune tâche S5 prête ni en cours, 75 finies sur 150 contrôles compris, affichée « terminée ». Le point 1 de STR-376 est donc confirmé : il faut la relancer à la main. L'état du verrou reste non lu.
 
 **Priorité : très basse.** Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
+
+**Correction du titre de STR-378 (12:05 UTC) :** lire « au plus 2,4 % », pas « 3 % ». Le tableau et le point 2 sont justes.
