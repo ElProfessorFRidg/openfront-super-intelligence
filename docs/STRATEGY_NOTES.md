@@ -11672,3 +11672,5 @@ La ligne en gras est un réseau qui récupère la moitié de son trou en gardant
 - Le calcul du point 4 suppose survie et victoires indépendantes, comme le plan, et un seul candidat. Avec deux, la chance monte un peu.
 
 **Pas de PR :** aucun résultat publié n'est faux, et S5 peut partir tel quel. **Priorité : haute pour le point 4**, la fenêtre se ferme à la première partie. Le reste se lit après. NorthAmerica Medium, des hybrides, pas un progrès du réseau. Aucun gain promis.
+
+**Précision au point 7 (même contrôle) :** les 667 relevés sont ceux où 1,3 fois la menace dépasse toutes nos troupes, sur des empires d'au moins 2 000 cases, dans les morts d'OPEN après la décision 314. Entre le plancher de 30 % et ce cas extrême, la règle de menace peut encore réduire une dose. Les doses ne sont pas dans ces bruts, donc non mesuré.
