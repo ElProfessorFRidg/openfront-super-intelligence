@@ -12052,3 +12052,55 @@ Un SAM prêt évite au mieux environ 68 % des explosions (28 % au lieu de 89 %).
 **Priorité : très basse.** Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
 
 **Correction du titre de STR-378 (12:05 UTC) :** lire « au plus 2,4 % », pas « 3 % ». Le tableau et le point 2 sont justes.
+
+## 2027-01-01 — STR-379 — Vérifié : le réseau voit qu'une attaque à lui est en cours, mais pas contre QUI ; son maître v5 le sait et n'en tient pas compte non plus : il renvoie une dose entière sur la cible qu'il attaquait déjà à la décision d'avant dans 40 % de ses attaques de joueurs, soit environ un quart des troupes envoyées en trop (estimation) ; méthode inventée « AppointDAgger »
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`outgoingAttacks.target`), `ofsi/rl2/space.py` (jetons `atts`, banque `myatt`), `ofsi/rl2/teacher_v5.py` (`act`, variable `committed`), `docs/ACADEMIE_PROFESSEURS.md` (E4), `docs/OFAL_REGISTRE.md` (R-12) ; `reports/diag_northamerica/replay/{trace,suivi}_*` (24 rejeux, 6 graines, NorthAmerica Medium, v5 et it3) ; `data/demos_v3`, `data/demos_v4` (professeur v2). **Apparentées :** STR-286 (il refrappe souvent la même cible), STR-318 (deux ordres dans la MÊME décision), STR-347 (nom de l'attaquant), STR-001. **Ce qui est nouveau :** la cible de NOS attaques, et la dose envoyée deux fois de suite. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. L'entrée.** Pour chaque attaque sortante, le réseau reçoit les troupes, « en retraite » et « joueur ou neutre ». L'adaptateur donne aussi l'identifiant de la cible, mais `space.py` ne le transmet pas. Un humain voit quel voisin il attaque. Avec deux voisins possibles, le réseau ne peut pas savoir lequel est déjà visé.
+
+**2. Le maître.** v5 vise 1,67 fois les troupes de l'adversaire : au-delà, son propre commentaire dit que ça immobilise des troupes sans rien gagner. Mais il calcule cette dose sans retirer ce qui est déjà parti. La variable `committed` est calculée, jamais utilisée.
+
+| ordres d'attaque de joueur | v5 | it3 |
+|---|---|---|
+| total (12 rejeux chacun) | 988 | 898 |
+| même cible qu'à la décision juste avant | 392 (39,7 %) | 305 (34,0 %) |
+| IC95, bootstrap sur les 6 graines | 24,8 à 49,0 % | 19,4 à 43,8 % |
+| 2e dose / 1re dose, médiane | 0,97 | 0,92 |
+
+La deuxième dose est donc une dose entière, pas un complément.
+
+**3. Les deux s'additionnent.** 74 relevés où les 2 ou 3 derniers ordres visent une seule cible, sans ordre neutre ni bateau depuis 20 décisions : une seule attaque dehors dans 58, deux dans 7, aucune dans 9. Les renforts rejoignent donc presque toujours l'attaque existante. Ça répond à la question laissée ouverte en R-12 : un renfort accepté ne fait pas monter le nombre d'attaques, donc le ledger le range à tort dans « rejetées ou sans effet ». Code du moteur non relu.
+
+**4. Combien de trop.** Il me manque les troupes restantes dans ces rejeux. Je les prends dans les démos de v2 : une décision après une attaque neuve, il reste 72 % de la dose en médiane (4 231 cas ; quartiles 18 et 90 %). « De trop » = ce qui dépasse 1,67 fois l'adversaire en comptant ce reste.
+
+| reste supposé après une décision | v5 : de trop, part des troupes envoyées aux joueurs | de trop / stock, médiane | plus de 20 % du stock |
+|---|---|---|---|
+| 50 % | 23,5 % | 7,4 % | 51 sur 389 |
+| 72 % | 28,3 % | 8,9 % | 68 sur 389 |
+| 90 % | 30,7 % | 9,3 % | 76 sur 389 |
+
+C'est une **estimation** : autre professeur, petites cartes, dose fixe de 50 %. Le pourcentage du total dépend surtout des plus gros envois.
+
+**5. AppointDAgger (méthode inventée, hypothèse).**
+- *Maître :* dose = 1,67 fois l'adversaire, moins ce qui est déjà engagé contre LUI. Si le manque est sous 1 500 troupes, pas d'ordre : la place sert à autre chose.
+- *Élève :* la place de la cible et la part déjà couverte vont dans les deux colonnes vides du jeton d'attaque, celles de BrassardDAgger (STR-347). Les deux idées se feraient en une seule fois.
+- *Poids :* on insiste sur les décisions où maître actuel et maître corrigé diffèrent. Ailleurs, les étiquettes ne changent pas.
+
+Sans la nouvelle entrée, l'élève verrait le maître envoyer tantôt tout, tantôt rien, sans pouvoir deviner pourquoi. Il faut donc les deux ou aucune.
+
+**6. Tests, du moins cher au plus cher.**
+1. Rejouer les 6 graines de v5 en notant les troupes restantes par cible. **Abandon** si le trop-plein réel fait moins de 15 % des troupes envoyées aux joueurs. Seuil proposé après avoir vu l'estimation, donc pas un test aveugle.
+2. Sinon, le maître corrigé contre v5, sans réseau, mêmes graines neuves, critère de victoire et de survie gelé avant. **Abandon** si la survie baisse.
+3. L'élève seulement après.
+
+**7. Ce qui plaide contre.**
+- Les troupes de trop ne sont pas perdues : elles restent dehors, puis une partie revient. Le coût est de ne pas les avoir en défense pendant ce temps.
+- Le cas typique est petit, moins de 10 % du stock. La réserve plancher de 15 % tient quand même.
+- Un surplus peut aider : l'attaque fond plus vite que l'adversaire, donc la deuxième dose maintient la pression. C'est peut-être un bon réglage trouvé par hasard.
+- STR-238 : chez it5, la réserve est à 72 % du plafond quand la vague mortelle arrive. Ce défaut n'explique donc sans doute pas les morts.
+- it3, pas it6. La règle `_pression` de `sam_pression` n'est pas dans ces rejeux.
+
+**Parenté :** Churchill et Buro, « Portfolio Greedy Search and Simulation for Large-Scale Combat in StarCraft » (https://www.cs.mun.ca/~dchurchill/publications/pdf/combat13.pdf). Leur script NOK-AV ne vise plus une unité qui a déjà reçu des dégâts mortels dans le tour. Même idée, ne pas payer deux fois la même cible. Combats d'unités, pas de territoires, et la partie que j'ai lue ne compare pas ce script au script sans la règle.
+
+**Ce que ça change :** aucun verdict publié n'est faussé, les deux bras jouaient avec la même règle. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse à moyenne.** Aucun gain promis.
