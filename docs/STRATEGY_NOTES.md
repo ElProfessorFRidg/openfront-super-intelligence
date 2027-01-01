@@ -11674,3 +11674,36 @@ La ligne en gras est un réseau qui récupère la moitié de son trou en gardant
 **Pas de PR :** aucun résultat publié n'est faux, et S5 peut partir tel quel. **Priorité : haute pour le point 4**, la fenêtre se ferme à la première partie. Le reste se lit après. NorthAmerica Medium, des hybrides, pas un progrès du réseau. Aucun gain promis.
 
 **Précision au point 7 (même contrôle) :** les 667 relevés sont ceux où 1,3 fois la menace dépasse toutes nos troupes, sur des empires d'au moins 2 000 cases, dans les morts d'OPEN après la décision 314. Entre le plancher de 30 % et ce cas extrême, la règle de menace peut encore réduire une dose. Les doses ne sont pas dans ces bruts, donc non mesuré.
+
+## 2027-01-01 — STR-370 — Avant de déployer la voie `lazy` des bateaux : relecture faite, rien de faux trouvé, mais l'identité en partie ne couvre que 14 listes ; un contrôle plus fort existe déjà, rejouer 4 paquets publiés de C1 sur le MSI et exiger les mêmes parties
+
+**Références :** main-vl3jm6 `3c609885b921043c8b6ee8fb9f4c4ecb24c295e8` : `adapter/cands.mts` (`boatCandidatesLazy`), `adapter/fast.mts` (`boatProbe`, `exists`, `FAST_ALL`), `adapter/scripts/lazy_check.mts`, `perf/diff_engine.py`, `reports/perf/lazy/*.txt`, `docs/JOURNAL.md` (04:10 UTC) ; `reports/c1/bruts/` (champs `ledger`, `steps`, `secondes`, `profil`, verdict publié). **Apparentées :** STR-349 et STR-355 (liste des côtes), STR-369 (contrôle d'identité de S5), PR #16. **Ce qui est nouveau :** ce que les contrôles de `lazy` ne peuvent pas voir, et un contrôle qui le voit. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun test lancé ici.**
+
+**1. Relecture.** L'ordre des groupes, l'égalité de taille, l'arrêt à 24 et les rangs 2 et 3 donnent bien la même liste que la boucle complète. Les contrôles publiés le confirment : 0 écart sur les listes de NorthAmerica (174), World (173), Britannia (198), Japan (107) et Iceland (273), et le sabotage est détecté.
+P1 et S5 ne sont pas touchés : ils tournent sur des versions signées plus anciennes.
+
+**2. Ce que ces contrôles ne voient pas.**
+- `lazy_check.mts` compare deux listes dans la même partie, et personne n'y joue pour nous. Il ne dit rien d'un effet de bord : `lazy` appelle le chercheur de chemin du moteur avec d'autres questions que l'ancienne voie. Si ce chercheur garde une mémoire, la suite de la partie pourrait bouger. Le code du moteur n'est pas dans le dépôt, donc je n'ai pas pu le vérifier. C'est un doute, pas un défaut trouvé.
+- `diff_engine.py --snaphash` voit ce genre d'effet, mais sur 250 décisions et 14 listes. Une partie de C1 dure en moyenne 1 046 décisions (2 258 407 décisions, 2 160 parties).
+- Windows n'est pas couvert. C'est là que tournent la collecte et S5.
+
+**3. Le contrôle proposé.** Rejouer sur le MSI, avec la version `lazy` signée, quatre paquets déjà publiés de C1. Ce sont ceux du MSI qui ont le plus de bateaux dans chaque densité :
+
+| paquet | bots | parties | décisions | bateaux exécutés | bombes exécutées | durée d'origine |
+|---|---|---|---|---|---|---|
+| `c1_A_p27` (OPEN) | 20 | 15 | 14 919 | 2 120 | 335 | 1 547 s |
+| `c1_B_p27` (v5) | 20 | 15 | 17 245 | 1 664 | 113 | 1 704 s |
+| `c1_A_p39` (OPEN) | 100 | 15 | 15 390 | 2 134 | 308 | 1 574 s |
+| `c1_B_p39` (v5) | 100 | 15 | 18 057 | 1 823 | 138 | 1 220 s |
+
+Total : 60 parties, 7 741 bateaux, 894 bombes, environ 1 h 41 de calcul sur un emplacement à l'ancienne vitesse.
+- **Exiger l'égalité** de `steps`, `tick`, `end`, `tuiles_hist`, `ledger` et `fin_trace`, partie par partie. Seuls `secondes`, le nom de tâche, la mémoire, le nombre de fils annoncé et le SHA de l'adaptateur ont le droit de changer.
+- **Une seule différence :** ne pas déployer. Rejouer alors la partie avec `OFSI_FAST=border,inter,land,grid,build,spawn,view,boat,ghost` sur la même version. Si l'écart reste, `lazy` n'est pas en cause.
+- **Rejouer les paquets entiers, sans la PR #16.** La graine du professeur vient de la place dans le paquet. Une partie rejouée seule, ou avec la PR #16, serait différente pour une autre raison.
+- Les `secondes` donnent en prime la vitesse sur Windows. À lire comme un ordre de grandeur : la charge du PC n'est pas la même.
+
+**4. Quand.** Après S5, pas pendant. Le MSI est limité à 4 emplacements par la mémoire, et S5 compare des bras qui doivent rester sur la même version. Ne pas changer de version au milieu de P1 ni de S5.
+
+**Ce qui plaide contre :** le ×2,2 vient d'une seule partie sous profilage, le banc apparié n'est pas fini. Si le gain réel est petit, ce contrôle peut attendre. Quatre paquets identiques ne prouvent pas l'égalité partout, surtout si un terrain est modifié : le nombre de parties de C1 dans ce cas n'est pas publié.
+
+**Pas de PR :** aucun bug trouvé. **Priorité : moyenne**, mais avant tout déploiement de `lazy`. Aucun gain de niveau attendu, seulement de la vitesse.
