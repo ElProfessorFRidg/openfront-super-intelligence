@@ -2572,3 +2572,4 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Version signée 41401a317d14 (branche `release/v35-open-reserve`) : agent `openres5`, qui réduit ou retire les ordres de troupes du réseau entamant la réserve.
 - Contrôle technique sur le MSI réussi : v5 et OPEN identiques à S1, réserve jamais active = OPEN, aucune erreur, G300 modifie bien des ordres (169 sur 695 dans les deux parties techniques). Ces parties ne comptent pas dans S5.
 - 144 tâches soumises, priorité 45, avant la collecte it7. Aucune issue lue avant 144/144.
+- 02:30 UTC : MSI ramené de 5 à 4 emplacements pendant S5, avant tout échec. Mesuré : 3,6 Go de RAM libre avec 4 tâches `eval_big`, plus lourdes que la collecte ; un 5e emplacement de ce type avait fait planter dix tentatives le 22/12. À remettre à 5 pour la collecte. À 02:24 UTC : S5 3/144, P1 119/180, aucun échec.
