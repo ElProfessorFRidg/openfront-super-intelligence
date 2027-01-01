@@ -12177,3 +12177,57 @@ Le reste de la règle est bien copié : 98,0 % (it6) et 99,4 % (it5) sur du neut
 **Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse.** Aucun gain promis.
 
 **Correction à STR-381 (01/01, même contrôle).** Deux phrases trop larges. Point 4 : la comparaison utile est it5 contre it6, soit environ huit fois plus de données d'entraînement, pas cent. Le constat tient : it6 ne fait pas mieux qu'it5 sur ces cas. Point 5 : l'élève ne se trompe pas seulement entre petites îles. Quand l'écart est de 1 à 10 % des terres, il ne donne que 56 % à la plus grande. Le coût moyen annoncé compte déjà ces cas.
+
+## 2027-01-01 — STR-382 — Vérifié : l'or gagné par le commerce et les trains est donné au réseau en cumul depuis le début, pas en revenu, et il ne s'en sert pas (0,6 % des premiers ordres) ; plus large : dans sa propre fiche, quatre familles de cases font presque tout (troupes sur maximum, achats possibles, attaque entrante, nombre de villes) ; méthode inventée « TamisDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`tradeGold`, `trainGold`), `ofsi/rl2/space.py` (`build_obs`, cases 0 à 43 de l'état propre), `ofsi/rl2/teacher_v2.py` à `teacher_e2.py`, `ofsi/rl2/model.py` ; `data/demos_v3`, `data/demos_v4` ; `reports/diag_recuperation/cf_*.json` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). **Apparentées :** STR-354 (partenaires commerciaux, FouleDAgger), STR-351 (même échange, sur la carte), STR-358 (heure), STR-368 (ports et usines), STR-271 (seuil des 30 %), STR-372 (prix). **Ce qui est nouveau :** les cases d'or cumulé n'avaient jamais été regardées, et personne n'avait classé toutes les cases de l'état propre avec la même mesure. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Les cases 14 et 15.** Elles valent le logarithme de tout l'or gagné par les navires marchands et par les trains depuis le début. Sur 121 649 décisions de démos, elles ne baissent jamais. Un empire qui a perdu tous ses ports garde donc la même valeur. Et le logarithme écrase la suite : passer de 10,9 à 24,4 millions ne bouge la case que de 0,81 à 0,85. Le réseau ne reçoit donc nulle part son revenu actuel. Aucun professeur ne lit ces cases.
+
+L'échelle, elle, est bonne : maximum 1,01 dans les démos. En NorthAmerica, maximum 0,87 dans les reprises publiées (une seule graine par densité, donc un simple contrôle de plage).
+
+**2. Mesure.** On remplace une case par la valeur d'une autre partie, prise dans la même tranche de 100 décisions. On regarde si le type du premier ordre le plus probable change. États hors apparition, moins de 24 rivaux, convertis au format 64 joueurs, masques inchangés. IC95 par bootstrap sur les 276 parties. Détail sur 1 656 états :
+
+| case échangée | premier ordre changé, it6 | it5 |
+|---|---|---|
+| troupes / maximum | 27,7 % [25,4 ; 30,0] | 29,5 % [27,1 ; 31,9] |
+| achats possibles (10 cases) | 10,3 % [8,8 ; 12,0] | 8,5 % [7,2 ; 9,9] |
+| attaque entrante | 6,3 % [5,1 ; 7,5] | 6,4 % [5,1 ; 7,7] |
+| nombre de villes | 4,2 % [3,1 ; 5,3] | 2,0 % [1,4 ; 2,7] |
+| places de bateau | 2,6 % | 2,3 % |
+| alliés | 2,3 % | 2,4 % |
+| troupes | 2,0 % | 3,4 % |
+| embargo général, partenaires, terres (2 cases), transports | 0,8 à 1,5 % | 0,4 à 1,3 % |
+| or, or cumulé (2 cases), heure, frontière, ports, usines, SAM, silos, postes, trains, marchands, attaque sortante, survivants, immunité, traître | 0 à 0,5 % | 0 à 0,6 % |
+
+**3. Les groupes**, sur 3 864 états :
+
+| groupe échangé d'un coup | it6 | it5 |
+|---|---|---|
+| tout l'état propre | 36,8 % [35,0 ; 38,7] | 38,9 % [37,2 ; 40,8] |
+| troupes, troupes / maximum, attaque entrante, villes, achats | 37,1 % [35,3 ; 39,0] | 38,4 % [36,6 ; 40,2] |
+| tout le reste | 5,7 % [4,9 ; 6,6] | 5,4 % [4,6 ; 6,3] |
+| or cumulé (14 et 15) | 0,6 % [0,4 ; 0,9] | 0,7 % [0,4 ; 1,0] |
+
+Échanger « tout le reste » d'un coup répond à l'objection des doublons : deux cases qui disent la même chose peuvent se couvrir l'une l'autre quand on n'en touche qu'une. Ici, même ensemble, elles pèsent peu.
+
+**4. Ce que ça dit.** L'élève lit surtout ce que la règle du maître lit : le seuil de troupes, la menace, le quota de villes, ce qu'il peut payer. C'est sain. Ça dit aussi qu'ajouter une case ne servira à rien si aucune étiquette n'en dépend. Avant d'ajouter une entrée à it7, demander : « quelle règle du maître la lit ? ». Si la réponse est « aucune », l'imitation n'a pas de raison de l'apprendre. Une case « revenu actuel » est dans ce cas aujourd'hui. Elle ne redevient utile qu'avec un maître qui épargne (STR-372) ou avec du RL.
+
+**5. TamisDAgger (méthode inventée, hypothèse).** FouleDAgger (STR-354) brouillait une seule case. L'idée ici : brouiller ensemble les 17 cases de l'état propre qu'aucun professeur ne lit directement (frontière, traître, en déclin, alliés, partenaires, embargo général, or cumulé, attaque sortante, survivants, compteurs de navires et de trains), dans un exemple sur deux, en gardant l'étiquette. L'élève ne pourrait plus s'appuyer sur ces indices.
+
+Premier test, sans entraînement : si ces indices le trompaient, les échanger devrait l'éloigner du maître ou changer beaucoup d'ordres.
+- Premier ordre changé : it6 3,4 % [2,8 ; 4,0], it5 4,2 % [3,5 ; 4,9]. Avant la décision 200 : 5,6 % et 5,7 %.
+- Chance donnée à l'ordre du maître v2 : it6 −0,11 point [−0,34 ; +0,12], it5 −0,15 [−0,36 ; +0,06]. Avant la décision 200, rien de net non plus.
+
+**Abandonnée** selon la règle en deux temps de STR-354 : ça dépasse 3 % au début, mais les ordres changés ne s'éloignent pas du maître. Il y a peu de raccourci à enlever sur ces cartes. Cette règle avait été écrite pour des états NorthAmerica. FouleDAgger reste donc ouverte pour NorthAmerica, où la case « partenaires » prend d'autres valeurs.
+
+**6. Ce que ça ne dit pas.**
+- Petites cartes, états du professeur v2. En NorthAmerica, le classement peut bouger.
+- Seul l'état propre est classé. Les fiches des rivaux, les unités et les attaques ne sont pas échangées ici.
+- Le type du premier ordre seulement, ni la cible, ni la dose, ni les deux ordres suivants. Les terres ou les troupes peuvent compter davantage pour la dose.
+- Les états échangés sont parfois impossibles (« achat possible » faux alors que le masque l'autorise). Ça gonfle plutôt les gros chiffres.
+- « Il ne s'en sert pas » ne veut pas dire « inutile pour gagner ». Ça veut dire que l'imitation ne lui a pas appris à s'en servir.
+
+**Parenté :** de Haan et al., « Causal Confusion in Imitation Learning » (NeurIPS 2019, https://proceedings.neurips.cc/paper_files/paper/2019/file/947018640bf36a2bb609d3557a285329-Paper.pdf) : plus d'information peut donner une moins bonne imitation. Park et al., « Object-Aware Regularization for Addressing Causal Confusion in Imitation Learning » (NeurIPS 2021, https://proceedings.neurips.cc/paper_files/paper/2021/file/17a3120e4e5fbdc3cb5b5f946809b06a-Paper.pdf) : ils cachent au hasard des objets entiers de l'image pour enlever les faux indices. Résumés lus seulement. Ce sont des images et des tâches de contrôle, pas une guerre de territoire.
+
+**Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse pour l'or cumulé, moyenne pour la question du point 4 avant de figer les entrées d'it7.** Aucun gain promis.
