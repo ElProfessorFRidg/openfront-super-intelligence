@@ -11758,3 +11758,47 @@ Donc un voisin 8 fois ou 32 fois plus fort, c'est pareil pour lui. La dernière 
 **Parenté :** Gorishniy et al., « On Embeddings for Numerical Features in Tabular Deep Learning » (NeurIPS 2022, https://arxiv.org/abs/2203.05556) : la façon d'écrire un nombre à l'entrée change beaucoup ce qu'un réseau en tire. Résumé lu, pas l'article entier. Des tableaux de données, pas un jeu.
 
 **Priorité : basse** seule, **moyenne** si un maître apprend un jour à répondre autrement à un très gros attaquant. Aucun gain promis.
+
+## 2027-01-01 — STR-372 — Vérifié : le réseau ne voit le prix d'un bâtiment que quand il peut déjà le payer ; le prix de la ville manque dans 92 % des décisions ; ça ne gêne pas l'imitation d'aujourd'hui, parce qu'aucun maître n'épargne pour un achat, mais un maître qui économise serait impossible à copier proprement ; méthode inventée « TirelireDAgger », à ne lancer que si une vraie réserve d'or sert à quelque chose
+
+**Références :** main-vl3jm6 `dba0dbf2` : `ofsi/rl2/env2.py` (`_cands` : la liste `aff` ne garde que les types payables), `ofsi/rl2/space.py` (`build_obs` : `afford` = 0 ou 1, et le prix écrit seulement dans les cases à bâtir), `ofsi/rl2/teacher_v2.py`, `teacher_v5.py`, `teacher_e2.py`, `docs/MECHANICS_MATRIX.md` ligne 21 (formules de prix) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes, 284 parties, 121 649 décisions hors apparition). **Apparentées :** STR-172 (l'or gardé part en bombes), STR-230 (48 unités visibles), STR-288 (coffre avant la mort), STR-359 (quota de villes). **Ce qui est nouveau :** l'affichage des prix n'avait pas été vérifié. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun réseau lancé.**
+
+**1. Le constat.** Pour chaque bâtiment, le réseau reçoit un oui ou non : « je peux payer ». Le prix, lui, est écrit sur les cases à bâtir, et ces cases ne sont demandées au moteur que si l'or suffit. Donc pas assez d'or = pas de prix. Le réseau ne sait pas s'il lui manque 5 000 ou 900 000.
+
+| bâtiment | décisions sans l'or, donc sans prix affiché |
+|---|---|
+| ville | 111 799 sur 121 649 (92 %) |
+| port | 109 814 (90 %) |
+| lanceur SAM | 119 442 (98 %) |
+| silo | 113 534 (93 %) |
+| poste de défense | 33 522 (28 %) |
+
+Exceptions trouvées : 0, sur les six types (l'usine suit le port).
+
+**2. Peut-il le deviner ?** Souvent, mais pas toujours. Le prix double à chaque ville (125 000, 250 000, 500 000, puis 1 M au plus). J'ai recalculé le prix depuis les niveaux visibles et comparé au vrai prix, quand il est affiché et que la liste des 48 unités n'est pas pleine :
+- ville : juste 2 503 fois sur 2 799 (89 %) ; port : 3 164 sur 3 291 (96 %) ; usine : 4 105 sur 4 235 (97 %).
+- Pour la ville, 257 des 296 écarts vont dans le même sens : le vrai prix est plus bas. Ça colle avec la règle du moteur, qui ne compte pas les bâtiments capturés. Je n'ai pas tracé ces cas un par un.
+- La liste des 48 unités est pleine dans 26 702 décisions (22 %). Là, compter ses niveaux n'est plus fiable.
+
+Il faut donc que le réseau additionne des niveaux, applique une puissance de deux et compare à un or en logarithme. Je n'ai pas mesuré s'il y arrive.
+
+**3. Pourquoi ça ne casse rien aujourd'hui.** J'ai relu les maîtres v2, v5 et `sam_pression`. Ils ne regardent un prix que pour un achat déjà payable. Aucun ne se dit « j'attends, il me manque peu ». L'élève n'a donc rien raté ici, et aucun verdict publié n'est faussé : tous les bras ont les mêmes entrées.
+
+**4. Est-ce que le maître gaspille faute d'épargner ?** Pas avec les postes de défense, en tout cas. Il en commande 1 913 dans ces démos, dont 1 624 alors que la ville est hors budget. Mais les 1 913 tombent pendant une attaque qui dépasse la moitié de ses troupes, c'est sa règle. Attendre la ville à ce moment-là serait risqué. L'endroit où l'or fuit vraiment, c'est la bombe A en boucle (STR-172), et le remède simple est déjà écrit : 2 tirs au plus par point.
+
+**5. TirelireDAgger (méthode inventée, hypothèse).** Deux morceaux, inutiles l'un sans l'autre.
+- *L'entrée :* pour chaque type, la part du prix déjà en poche, entre 0 et 1, à la place du oui ou non. À 1, c'est le même sens qu'aujourd'hui. Il faut réentraîner.
+- *L'étiquette :* un maître qui nomme son prochain gros achat et retient les dépenses moins utiles tant qu'aucune grosse attaque n'arrive. L'élève apprend l'attente, pas seulement l'achat.
+
+**Premier test, sans réseau ni élève :** le professeur seul, mêmes graines neuves, NorthAmerica 20 et 100 bots, horizon d'au moins 6 000 décisions. A = `sam_pression` avec 2 bombes au plus par point. B = le même, qui garde en plus l'or pour le SAM ou l'amélioration suivante. C'est la vraie réserve que STR-172 disait jamais testée. **Abandon** si B ne fait pas mieux que A : voir le prix ne servirait alors à rien. Taille et seuil à figer avant.
+
+**6. Ce qui plaide contre.**
+- Petites cartes et maître v2 seulement. En NorthAmerica l'or monte plus haut (STR-172 : ≈ 184 M gagnés par partie dans E6), donc la part de décisions sans prix y est sans doute plus faible. Pas mesuré.
+- Le prix plafonne vite à 1 M pour une ville. Ensuite c'est une constante, qu'un réseau peut apprendre par cœur.
+- Ne rien acheter pendant qu'on attend retarde aussi les revenus. Épargner peut coûter plus que ça ne rapporte.
+
+**Pour it7 :** rien à changer avant l'entraînement. Si un nouveau profil d'entrée est créé (STR-342, STR-371), y mettre aussi la part du prix en poche. Pas de PR. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.**
+
+**Parenté :** JEV-Star (arXiv, septembre 2026, https://arxiv.org/html/2609.27331v1), StarCraft II piloté par un modèle de langage. Les auteurs décrivent le même piège : le filtre « ce que je peux payer » cache l'expansion, l'agent dépense au fur et à mesure, son stock ne dépasse jamais 335 minerais sur les 400 nécessaires, et il reste sur une seule base pendant 20 minutes. Extraits lus, pas l'article entier. Un autre jeu, et une seule partie décrite.
+
+**Priorité : basse** tant qu'aucun maître n'épargne. Aucun gain promis.
