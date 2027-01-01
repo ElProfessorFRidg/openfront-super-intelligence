@@ -12139,3 +12139,39 @@ La cible d'une attaque ne change jamais chez it6 (0 sur 267) et 3 fois sur 281 c
 **Parenté :** Strouse et al., « Collaborating with Humans without Human Data » (https://arxiv.org/abs/2110.08176) : ils entraînent un agent avec une population d'agents variés et d'anciennes versions, sans donnée humaine, puis le testent avec de vrais humains. Résumé lu seulement. C'est de la coopération en cuisine (Overcooked), pas une guerre de territoire. Ce qui se transporte : varier les adversaires, pas l'étiquette.
 
 **Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Priorité : très basse aujourd'hui, à relire avant toute partie contre des humains.** Aucun gain promis.
+
+## 2027-01-01 — STR-381 — Vérifié : la taille d'une île proposée à un bateau est écrite trop petit ; l'élève a bien appris la règle « la plus grande terre neutre » (99 % quand l'écart dépasse 10 % des terres), mais quand l'écart est sous 1 % il choisit au hasard ; enjeu minuscule (0,2 à 0,4 % des terres par ordre), donc rien à corriger seul ; méthode inventée « ArchipelDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `ofsi/rl2/space.py` (`build_obs`, banque `boat`, case 2 : `landmassSize / land`), `adapter/cands.mts` (`landmassSize`), `ofsi/rl2/teacher_v2.py` (règle navale), `ofsi/rl2/model.py` ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). **Apparentées :** STR-349 (ordre de la liste des côtes), STR-374 (propriétaire de la côte), STR-366 (ce que l'élève lit sur une case à bâtir), STR-358 (l'heure, écrite trop petit elle aussi), STR-345 (échelles sans plafond). **Ce qui est nouveau :** la taille de la terre visée n'avait jamais été regardée côté élève. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. La règle du maître.** S'il y a une côte neutre, v2 vise une côte neutre, sur la plus grande masse de terre. Sinon, le propriétaire le plus faible. Vérifié sur les étiquettes : 2 680 ordres sur 2 680 avec une côte neutre disponible.
+
+**2. L'entrée.** Le réseau reçoit la taille en part des terres de la carte. Une petite île vaut 0,0002, un continent 0,6. Les terres et les troupes passent par un logarithme, pas cette taille. La meilleure côte neutre fait moins de 0,4 % des terres dans la moitié des cas.
+
+**3. Mesure.** 5 883 ordres de bateau (269 parties, petites cartes, moins de 24 rivaux, convertis au format 64 joueurs). On impose à l'élève les types d'ordre du maître et on lit ses chances sur les côtes. Dans 1 591 cas (194 parties), il y a au moins deux tailles neutres. Chances données à la plus grande, parmi les neutres, IC95 par bootstrap sur les parties :
+
+| écart de taille avec la deuxième | n | it6 | it5 | hasard |
+|---|---|---|---|---|
+| 10 % des terres ou plus | 348 | 99,5 % [98,9 ; 99,9] | 99,3 % [98,6 ; 99,8] | 25 % |
+| 1 à 10 % | 232 | 55,8 % [49,6 ; 61,6] | 55,6 % [51,7 ; 59,6] | 26 % |
+| moins de 1 % | 1 011 | 30,1 % [28,1 ; 31,9] | 32,1 % [30,7 ; 33,7] | 29,5 % |
+
+Le reste de la règle est bien copié : 98,0 % (it6) et 99,4 % (it5) sur du neutre quand il y en a, contre 39 % au hasard ; 94,2 % et 95,8 % sur le plus faible quand il n'y en a pas, contre 37 %.
+
+**4. C'est l'échelle, pas la règle.** Dans les 1 011 cas du bas, je multiplie toutes les tailles neutres par le même nombre, pour que la plus grande vaille 0,4. L'ordre et les rapports ne changent pas. it6 passe de 30,1 à 85,4 % (+55,3 points [53,0 ; 57,6]), it5 de 32,1 à 85,9 % (+53,7 [51,7 ; 55,7]). Il connaît donc la règle, il ne distingue pas les chiffres. it6 a environ cent fois plus de données que les premiers élèves, et il ne fait pas mieux qu'it5 ici : plus de données ne règle pas un problème d'échelle.
+
+**5. Ce que ça coûte.** Presque rien. Sur ces 1 591 cas, l'élève vise en moyenne une terre de 15,0 % de la carte (it6) ou 14,9 % (it5), le maître 15,4 %. L'écart moyen est de 0,4 point, et de 0,2 à 0,3 point sur tous les ordres avec une côte neutre. C'est un plafond : débarquer sur une île ne veut pas dire la prendre en entier. Il se trompe seulement entre petites îles.
+
+**6. ArchipelDAgger (méthode inventée, hypothèse).** Ajouter dans une colonne vide de la côte le logarithme de la taille en cases, avec un poids de départ à zéro pour repartir d'it6 sans rien changer. Puis, à l'imitation, peser plus les ordres de bateau où les deux meilleures tailles sont proches. Étiquettes inchangées. **Abandonnée seule :** le point 5 borne le gain à moins d'un demi-point de terres par ordre, et `_pression_bateau` de `sam_pression` vise un joueur, pas une île. Seuil non écrit d'avance, donc jugement après coup. Si les entrées sont refaites pour une autre raison, la colonne est gratuite : la prendre alors.
+
+**7. La leçon utile.** Un test pas cher pour les autres cases : garder l'ordre, changer seulement l'échelle, et regarder si l'élève se met à suivre la règle. S'il la suit, c'est l'entrée qu'il faut refaire. S'il ne la suit pas, c'est la règle qu'il n'a pas apprise. À faire avant de payer des données en plus pour une règle mal copiée.
+
+**8. Ce que ça ne dit pas.**
+- NorthAmerica n'est pas mesurée ici. Ses îles et la place des Grands Lacs peuvent donner d'autres écarts.
+- Étiquettes de v2, alors qu'it6 a surtout appris de `sam_pression`. Les deux partagent cette règle navale, mais pas leurs bateaux de pression.
+- Les états agrandis sont impossibles en vrai (plusieurs terres à 20 ou 40 %). Ils prouvent la cause, pas un gain en jeu.
+- À taille égale, le maître prend toujours la première côte de la liste. L'élève, non : 42,2 % pour it6, 41,6 % au hasard. Ça colle avec STR-352, et ce n'est pas forcément un défaut (STR-349).
+
+**Parenté :** Hafner et al., « Mastering diverse control tasks through world models » (Nature 2025, https://www.nature.com/articles/s41586-025-08744-2). Ils passent les observations vectorielles par une fonction « symlog » pour gérer des échelles très différentes. Extraits lus seulement. Attention, elle ne suffirait pas ici : elle est presque neutre près de zéro, et nos chiffres sont justement près de zéro. Il faut le logarithme de la taille en cases, pas de la part.
+
+**Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : basse.** Aucun gain promis.
