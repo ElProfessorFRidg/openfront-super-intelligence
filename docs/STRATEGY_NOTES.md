@@ -12000,3 +12000,53 @@ C'est un plafond. L'ordre ajouté ne change de place que s'il y a déjà un bât
 **Parenté :** Vinyals et al., « Order Matters: Sequence to sequence for sets » (https://arxiv.org/abs/1511.06391) : l'ordre des sorties change l'apprentissage, et pour des ensembles ils cherchent le bon ordre pendant l'entraînement. Résumé lu seulement. Pas un jeu, pas une imitation de joueur.
 
 **Pour it7 :** ne rien arrêter. Le tri se ferait dans l'entraînement, pas dans la collecte. **Tout changement de `ofsi/` : à fusionner après les verdicts P1 et S5.** Pas de PR. **Priorité : basse.** Aucun gain promis.
+
+## 2027-01-01 — STR-378 — Vérifié : un SAM en chantier (15 décisions) a l'air fini pour le réseau ; en NorthAmerica ça touche 3 % des bombes A reçues une fois le premier SAM commandé, donc rien à corriger pour ça ; et commander un SAM dès la première bombe reçue ne se rembourse pas ; méthode inventée « ParatonnerreDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`units` : pas de champ « en construction »), `ofsi/rl2/space.py` (`units`), `ofsi/rl2/teacher_e2.py` (`trigger`, `_sam`), `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` § 1.1 et 1.2, `docs/MECHANICS_MATRIX.md` l. 21 ; journaux `reports/e6/complet.json.events/` (1 080 parties, `sam_pression`) et `reports/e5/ctrl.json.events/` (1 080, `sam`). **Apparentées :** STR-365 (même défaut pour les postes ; le SAM y était « non mesuré »), STR-373 (l'alerte en vol est trop courte), STR-362, STR-366. **Ce qui est nouveau :** la mesure pour les SAM, et le test d'un SAM commandé à la première bombe reçue. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. Le point technique.** Un SAM met 300 ticks à se construire, soit 15 décisions. Un humain voit le chantier. Le réseau et les professeurs voient un SAM normal.
+
+**2. Combien ça coûte.** Bombes A lancées sur nous par un autre joueur, rangées selon notre PREMIER SAM :
+
+| notre défense | E6 : bombes | explosent | E5 : bombes | explosent |
+|---|---|---|---|---|
+| aucun SAM | 3 369 | 89,5 % [87,8 ; 91,1] | 3 220 | 89,4 % [87,9 ; 90,9] |
+| premier SAM en chantier | 276 | 68,8 % [63,2 ; 74,4] | 252 | 65,9 % [60,0 ; 72,2] |
+| impossible à dire | 174 | 77 % | 170 | 69 % |
+| premier SAM prêt | 18 231 | 28,4 % [27,2 ; 29,5] | 18 618 | 27,3 % [26,1 ; 28,5] |
+
+IC95 par bootstrap sur les parties. Les relevés sont espacés de 100 ticks au plus, d'où la ligne « impossible à dire ». En chantier, nous interceptons quand même 50 bombes sur 276 : sans doute des SAM capturés, prêts tout de suite. Non vérifié.
+
+Sur 15 décisions, la protection affichée est donc en grande partie fausse. Mais ça ne fait que 450 bombes au plus sur 18 681 dans E6 (2,4 %), 422 sur 19 040 dans E5 (2,2 %). Aucun professeur ne change d'ordre selon l'âge d'un SAM, donc aucune étiquette n'est impossible à copier pour cette raison. **Défaut réel, sans effet à attendre en imitation.** À ajouter seulement le jour où les entrées changent pour autre chose.
+
+**3. Ce que j'ai trouvé à côté.** `sam_pression` ne commande un SAM que s'il mène avec 25 % des terres. Or dans 853 parties E6 sur 1 080, une bombe A nous vise avant le premier SAM. À ce moment-là on a 7 % de la carte en médiane. Le premier SAM arrive 1 988 ticks plus tard en médiane, soit une centaine de décisions.
+
+**4. ParatonnerreDAgger (méthode inventée, hypothèse).** L'idée : la première bombe qui explose chez nous déclenche l'étiquette « SAM », sans attendre de mener, et l'élève reçoit une case « déjà bombardé ». Premier test, sur les journaux. On est généreux : tout l'or gagné après l'impact va au SAM (1,5 M), et il est prêt 340 ticks après.
+
+| | E6 | E5 |
+|---|---|---|
+| parties où une bombe explose avant le premier SAM | 834 | 819 |
+| bombes reçues dans ces parties avant le premier SAM | 2 858 | 2 777 |
+| dont assez tardives pour un SAM payé et fini | 1 201 (42 %) | 1 234 (44 %) |
+| dont à portée (70 cases) du premier impact | 395 (14 %) | 392 (14 %) |
+| niveaux de ville perdus par ces dernières, par partie | 1,25 | 1,41 |
+| idem, SAM au meilleur endroit, connu après coup | 2,28 | 2,48 |
+
+Un SAM prêt évite au mieux environ 68 % des explosions (28 % au lieu de 89 %). Il sauverait donc 0,9 à 1,0 niveau de ville par partie. Une ville coûte 1 M au plus : on dépense 1,5 M pour en sauver moins de 1 M, plus environ 400 cases. Même placé en connaissant l'avenir, il sauve 1,6 à 1,7 niveau : à peine l'équilibre. Dans 590 parties E6 sur 834, aucune bombe suivante ne tombe à sa portée. **Abandonnée.** Les nations ne retapent pas au même endroit, la première bombe ne dit donc pas où mettre le SAM.
+
+**5. Ce qui plaide contre cet abandon.**
+- Le compte s'arrête au premier SAM réel. Un SAM plus tôt aurait continué à servir après.
+- Seuls les niveaux de ville et les cases sont comptés. Ports, usines, silos et troupes perdus ne le sont pas.
+- Un niveau de ville peut aussi tomber par la terre pendant le vol de la bombe : ça gonfle le gain, pas l'inverse.
+- Les nations pourraient éviter un joueur qui a un SAM. L'effet serait là, pas dans les interceptions. Seule une fourche le dirait.
+- Les 28 % viennent de la suite de la partie, où l'on a souvent plusieurs SAM. Un seul SAM de niveau 1 ferait sans doute moins bien.
+- Deux professeurs, NorthAmerica, Medium. Pas it6.
+
+**6. Ce que ça change.** Aucun verdict publié n'est faussé. Ne pas baisser le seuil de 25 % pour les SAM en espérant sauver des villes : ce calcul ne le soutient pas. Pour l'endroit des SAM, ParapluieDAgger (STR-366) reste la piste à tester.
+
+**Parenté :** Liotet et al., « Delayed Reinforcement Learning by Imitation » (https://arxiv.org/abs/2205.05569) : ils imitent, avec une variante de DAgger, un expert sans retard pour apprendre à agir malgré un retard. Résumé lu seulement. Robots simulés, contrôle et finance, pas un jeu de conquête. Chez nous le retard vient du chantier, pas de l'observation.
+
+**État de S5, lu à 11:58 UTC sur le point public du coordinateur (compteurs seulement) :** aucune tâche S5 prête ni en cours, 75 finies sur 150 contrôles compris, affichée « terminée ». Le point 1 de STR-376 est donc confirmé : il faut la relancer à la main. L'état du verrou reste non lu.
+
+**Priorité : très basse.** Pas de PR. **Tout changement de `adapter/` ou `ofsi/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
