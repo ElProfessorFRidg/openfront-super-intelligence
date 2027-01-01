@@ -11802,3 +11802,54 @@ Il faut donc que le réseau additionne des niveaux, applique une puissance de de
 **Parenté :** JEV-Star (arXiv, septembre 2026, https://arxiv.org/html/2609.27331v1), StarCraft II piloté par un modèle de langage. Les auteurs décrivent le même piège : le filtre « ce que je peux payer » cache l'expansion, l'agent dépense au fur et à mesure, son stock ne dépasse jamais 335 minerais sur les 400 nécessaires, et il reste sur une seule base pendant 20 minutes. Extraits lus, pas l'article entier. Un autre jeu, et une seule partie décrite.
 
 **Priorité : basse** tant qu'aucun maître n'épargne. Aucun gain promis.
+
+## 2027-01-01 — STR-373 — Vérifié : le réseau ne voit ni les bombes en vol ni qui a tiré ; l'alerte en vol ne servirait presque à rien (trop courte pour bâtir un SAM), mais le nom du tireur, si : la nation qui nous envoie une MIRV nous attaque ensuite par la terre dans 3 cas sur 4, en 8 décisions de médiane ; méthode inventée « RancuneDAgger »
+
+**Références :** main-vl3jm6 `dba0dbf2` : `adapter/state2.mts` (`units` = seulement les nôtres ; aucune bombe étrangère), `ofsi/rl2/space.py` (`build_obs`, `player_feat`), `ofsi/rl2/teacher_v2.py`, `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` (§ 1.1, 4.2, 4.4) ; journaux `reports/e5/ctrl.json.events/` (1 080 parties, maître `sam`) et `reports/e6/complet.json.events/` (1 080, `sam_pression`), NorthAmerica Medium, expériences terminées. **Apparentées :** STR-350 (débarquements invisibles, qui laissait ce point « non mesuré »), STR-183 (trous de MIRV), STR-204 (après le gros choc), STR-208 et STR-352 (attaquant anonyme), STR-365 (postes livrés). **Déjà connu :** le document E2 dit que les bombes en vol manquent, et décrit une partie où le tireur envahit puis gagne. **Ce qui est nouveau :** le délai réel de l'alerte, et la fréquence de l'invasion par le tireur sur 2 160 parties. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun réseau lancé.**
+
+**1. L'alerte en vol est trop courte.** Une décision dure 20 ticks. Bombes des autres sur nous, temps entre le tir et l'impact :
+
+| | reçues (E5 / E6) | explosent (E5 / E6) | vol médian | troupes perdues, médiane |
+|---|---|---|---|---|
+| bombe A | 22 329 / 22 165 | 8 295 / 8 605 | 48 / 49 ticks | 3 % |
+| bombe H | 26 572 / 24 508 | 5 638 / 5 971 | 67 / 69 ticks | 26 % |
+| MIRV | 970 / 824 | 968 / 823 | 31 ticks (1re ogive), 94 (dernière) | 92 % / 91 % |
+
+Un SAM met 300 ticks à se construire. Un vol d'au moins 300 ticks, sur les bombes A et H qui explosent : 0 sur 13 933 (E5), 1 sur 14 576 (E6). Contre une MIRV, il reste 1 ou 2 décisions avant la première ogive. **Donc ne pas ajouter de case « bombe en vol ».** La défense se joue avant le tir.
+
+**2. Le nom du tireur, lui, annonce la suite.** Après chaque MIRV reçue (670 parties d'E5, 591 d'E6), on regarde les 50 décisions suivantes, avec un relevé toutes les 5 décisions.
+
+| | E5 (968 MIRV) | E6 (823 MIRV) |
+|---|---|---|
+| le tireur nous attaquait déjà par la terre, 50 décisions avant le tir | 93 (9,6 %) | 124 (15,1 %) |
+| **il nous attaque dans les 50 décisions après** | **715 (73,9 %) [71,1 ; 76,4]** | **603 (73,3 %) [70,1 ; 76,2]** |
+| délai après la dernière ogive, médiane (quartiles) | 8 décisions (4 à 14) | 8 décisions (5 à 15) |
+| son attaque est alors la plus grosse en cours | 601 sur 715 | 504 sur 603 |
+| taille de l'attaque / nos troupes, médiane (3e quartile) | 0,69 (1,51) | 0,67 (1,49) |
+
+Contrôle : au même moment, la plus grosse autre nation, quand ce n'est pas elle qui a tiré. E5 : elle attaque 110 fois sur 535, le tireur 366 fois. E6 : 104 sur 488, le tireur 330. Écart +47,9 points [42,8 ; 52,9] et +46,3 [40,8 ; 51,3]. IC95 par bootstrap sur les parties.
+
+Quand le tireur attaque, nos cases valent 0,94 fois leur valeur d'après l'impact, 50 décisions plus tard (médiane, E5 et E6). Sinon 1,04 et 1,05. C'est une corrélation.
+
+**3. Ce que voit le réseau.** Ses troupes tombées à 8 %, et la liste des joueurs. Rien ne dit qui a tiré. Un humain le voit à l'écran. Le maître ne le sait pas non plus, et il pose son poste seulement quand l'attaque entrante dépasse la moitié de ses troupes, donc une fois l'attaque partie. L'élève n'a rien raté ici : personne ne lui a montré autre chose.
+
+**4. RancuneDAgger (méthode inventée, hypothèse).** Deux morceaux, inutiles l'un sans l'autre.
+- *L'entrée :* une case par joueur, « m'a envoyé une MIRV », à 1 au tir, puis qui baisse jusqu'à 0 en 50 décisions. Le profil v2/v3 remplit déjà ses 28 cases par joueur : il faut un profil neuf, donc un réentraînement.
+- *L'étiquette :* pendant ces 50 décisions, le maître pose ses postes sur la frontière du tireur dès la dernière ogive, et garde ses troupes au lieu d'attaquer ailleurs.
+
+**Premier test, sans réseau ni élève.** 40 états de v5 pris juste après une MIRV, dans des parties neuves. Depuis chacun, deux suites de 100 décisions, plusieurs tirages : le maître normal, et le maître avec la règle. Mesurer cases et survie. **Abandon** si l'écart médian de cases est nul ou négatif. Seuil à figer avant.
+**Encore moins cher, à faire d'abord :** sur les 24 rejeux de `reports/diag_northamerica/replay/`, vérifier si « le voisin qui a le plus de troupes » désigne déjà le tireur. **Abandon de l'entrée** si c'est vrai plus de 80 % du temps : le réseau a alors déjà l'information, seule la règle du maître manque.
+
+**5. Ce qui plaide contre.**
+- Le contrôle n'est pas à voisinage égal. Le tireur est toujours un voisin quand il attaque, la plus grosse autre nation pas forcément. Une partie de l'écart vient de là. Le journal ne donne pas la liste des voisins.
+- Le tireur n'attaque peut-être pas parce qu'il a tiré. Nos troupes viennent de fondre, et les nations visent les faibles.
+- Son stock fait environ 5 fois nos troupes restantes. Deux postes ne suffiront peut-être pas. STR-365 : sur un front terrestre, 25 % seulement des postes sont finis et debout.
+- Le journal ne garde que les 3 plus grosses attaques. Plus de 3 attaquants dans 6 % (E5) et 12 % (E6) des relevés : les deux taux sont un peu trop bas.
+- Seules 62 % (E5) et 55 % (E6) des parties reçoivent une MIRV, et seulement quand on est déjà gros. Ça ne touche pas les morts précoces de l'élève.
+- Joué par des scripts. Medium et NorthAmerica seulement.
+
+**Pour it7 :** rien à changer avant l'entraînement. **Aucun verdict publié n'est faussé**, tous les bras ont le même trou. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.**
+
+**Parenté :** Petran et Edelkamp, « When Does Opponent Modeling Pay Off? » (arXiv, octobre 2026, https://arxiv.org/abs/2610.18229) : deviner le but de l'adversaire aide surtout quand il est caché, et n'aide plus face à un adversaire qui vise l'agent lui-même. Ce deuxième point plaide plutôt contre nous. Résumé lu, pas l'article. Des petits jeux de récolte, pas OpenFront.
+
+**Priorité : moyenne pour la règle du maître, basse pour l'entrée seule.** Aucun gain promis.
