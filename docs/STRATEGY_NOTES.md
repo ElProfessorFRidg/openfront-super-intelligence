@@ -11853,3 +11853,49 @@ Quand le tireur attaque, nos cases valent 0,94 fois leur valeur d'après l'impac
 **Parenté :** Petran et Edelkamp, « When Does Opponent Modeling Pay Off? » (arXiv, octobre 2026, https://arxiv.org/abs/2610.18229) : deviner le but de l'adversaire aide surtout quand il est caché, et n'aide plus face à un adversaire qui vise l'agent lui-même. Ce deuxième point plaide plutôt contre nous. Résumé lu, pas l'article. Des petits jeux de récolte, pas OpenFront.
 
 **Priorité : moyenne pour la règle du maître, basse pour l'entrée seule.** Aucun gain promis.
+
+## 2027-01-01 — STR-374 — Vérifié : une côte proposée à un bateau ne dit pas à qui elle est, seulement la taille de son propriétaire ; le réseau ne fait pas le lien avec la fiche du joueur : lui dire « ce joueur est maintenant ton allié » ne change presque rien à ses chances de débarquer chez lui ; son maître ne regarde pas non plus, donc rien de raté aujourd'hui ; méthode inventée « FicelleDAgger »
+
+**Références :** main-vl3jm6 `dba0dbf2` : `adapter/cands.mts` (`boatCandidates` : le champ `owner` existe), `ofsi/rl2/space.py` (`build_obs`, banque `boat` : position, masse, neutre ou non, terres et troupes du propriétaire, type), `ofsi/rl2/model.py` (`encode`, `act`), `ofsi/rl2/teacher_v2.py` (étape 3) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-355 (liste gardée 8 décisions, troupes périmées, côtes devenues alliées), STR-208 (attaquant anonyme), STR-346 (cibles de bombe), STR-352 (place dans la liste). **Ce qui est nouveau :** le lien côte → joueur n'avait pas été vérifié. **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. Le trou.** L'adaptateur connaît le propriétaire de chaque côte. `build_obs` ne garde que ses terres, ses troupes et son type. Pas « voisin par la terre », pas « allié », pas un lien vers sa fiche. Un humain voit le nom à l'écran. Même forme pour les bombes : là, seulement les terres du propriétaire (lu dans le code, pas mesuré).
+
+En plus, le réseau note chaque côte à partir des seules cases de cette côte et d'un résumé global. La côte ne passe jamais à côté de la fiche du joueur.
+
+**2. Peut-on retrouver le propriétaire par ses chiffres ?** Rarement. 1 456 200 côtes de joueur proposées, dans 92 098 décisions. Terres, troupes et type collent à une seule fiche : 337 229 (23 %). À aucune : 1 112 723 (76 %), surtout sans doute parce que la liste a vieilli (STR-355).
+
+**3. Ce que fait le maître.** 6 477 ordres de bateau, dont 3 133 vers du neutre. Sur les 1 093 vers un joueur reconnu sans doute possible : 168 vont chez un voisin qui nous touche déjà par la terre (15 % [12 ; 19], IC95 par bootstrap sur 219 parties), dont 164 qu'on pouvait attaquer à pied au même moment. 9 vont chez un allié. Sa règle prend le joueur le plus faible en troupes, sans regarder la frontière.
+
+**4. Le test sur les vrais réseaux.** 1 800 états où le maître lance un bateau (250 parties). On impose « bateau » et on lit les chances de chaque côte. Le réseau copie bien : parmi les joueurs reconnus, it6 met 16,8 % sur un voisin, it5 16,8 %, le maître 17,4 %. Ensuite, dans 903 états, on prend un joueur qui a une côte reconnue et on change une seule case de sa fiche.
+
+| retouche | chances de ses côtes, écart absolu moyen, it6 | côte préférée changée, it6 | it5 |
+|---|---|---|---|
+| « allié » inversé | 0,02 point (sur 19,6) | 5 / 903 | 0,02 point, 2 / 903 |
+| « touche ma frontière » inversé | 1,0 point | 55 / 903 | 0,4 point, 33 / 903 |
+| témoin : ses troupes × 10, écrites sur la côte | 7,1 points | 119 / 903 | 7,0 points, 85 / 903 |
+
+Le témoin montre que le réseau lit bien ce qui est écrit sur la côte. Ce qui n'est écrit que sur la fiche n'y arrive pas pour l'alliance, et très peu pour la frontière.
+
+**5. Ce que ça change.**
+- Aujourd'hui, pas grand-chose : le maître ne fait pas la différence, l'élève le copie. **Aucun verdict publié n'est faussé**, tous les bras ont le même trou.
+- Mais toute règle future du type « débarque chez celui qui nous attaque », « pas chez un allié » ou « pas chez un voisin déjà attaquable » serait très mal copiée, même avec un maître parfait. À savoir avant d'écrire un tel maître (EscaleDAgger, RancuneDAgger avec des bateaux).
+
+**6. FicelleDAgger (méthode inventée, hypothèse).** Attacher chaque cible à son joueur, comme avec une ficelle.
+- *L'entrée :* pour chaque côte et chaque cible de bombe, garder le numéro de la fiche du propriétaire. Dans le réseau, ajouter à la cible le jeton déjà calculé de ce joueur, par une couche neuve qui démarre à zéro. Au départ le réseau joue donc exactement comme avant : contrôle d'identité gratuit.
+- *L'étiquette :* le maître doit d'abord avoir une raison de regarder le propriétaire. Sans elle, la ficelle ne sert à rien.
+- *Les données :* le numéro n'est pas dans ces démos, et on ne le retrouve que pour 23 % des côtes. Il faut donc l'enregistrer AVANT une collecte. it7 est presque finie (2,70 M sur 3 M à 06:02 UTC) : ne pas l'arrêter pour ça, le prévoir pour la suivante.
+
+**Premier test, sans réseau :** le maître seul, mêmes graines neuves, avec et sans la règle « pas de bateau chez un allié ni chez un voisin attaquable à pied ; sinon la côte suivante ». Mesurer les terres 100 décisions après le premier ordre qui diffère. **Abandon** si l'écart médian est nul ou négatif : le nom du propriétaire ne vaudrait alors pas une entrée de plus. Taille et seuil à figer avant.
+
+**7. Ce qui plaide contre.**
+- Débarquer chez un voisin n'est pas forcément une erreur : on ouvre un deuxième front. Je n'ai pas mesuré ce que ces bateaux rapportent.
+- Un bateau porte peu de troupes (STR-215). L'effet sur une partie peut être nul.
+- Petites cartes, maître v2, états du maître et pas de l'élève. En NorthAmerica : non mesuré.
+- Les côtes reconnues viennent surtout de listes fraîches. Les 15 % ne valent que pour elles.
+- Inverser « allié » donne parfois un état un peu impossible, une côte d'allié n'étant normalement pas proposée. C'est pourtant ce qui arrive quand la liste a vieilli.
+
+**Pour it7 :** rien à changer avant l'entraînement. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.**
+
+**Parenté :** SpireNet (arXiv, décembre 2026, https://arxiv.org/html/2612.14299v1), un réseau qui joue à Slay the Spire 2. Chaque action possible y porte un lien vers les entités qu'elle touche, et son score lit le jeton de la cible. C'est ce qui manque à nos côtes. Extraits lus, pas l'article entier. Un jeu de cartes, pas une conquête.
+
+**Priorité : basse** tant qu'aucun maître ne choisit selon le propriétaire, **à faire d'abord** si on en écrit un. Aucun gain promis.
