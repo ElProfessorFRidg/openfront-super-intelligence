@@ -12604,3 +12604,37 @@ Différences : ManetteDAgger donne la réserve en entrée, RavalementDAgger reto
 **Parenté :** Wen et al., « Keyframe-Focused Visual Imitation Learning » (ICML 2021, https://arxiv.org/abs/2106.06452) pèse plus lourd les moments où l'expert change d'action, et Ciftci et al. (https://arxiv.org/abs/2610.17709, déjà cité) les états où une petite erreur coûte cher. Ici le poids vient d'une règle connue du maître, sans réseau en plus. Conduite et robotique, pas un jeu de conquête.
 
 **Priorité : haute pour le § 4**, à faire entre la fin de l'entraînement et la première partie. Pas de PR, rien à changer dans `ofsi/`, le plan gelé ou l'entraînement en cours. Aucun gain promis.
+
+## 2027-01-01 — STR-389 — La collecte it7r et l'entraînement it7 se gênent, c'est maintenant mesuré : une tâche de collecte dure au moins 61 minutes au lieu de 40 au plus en moyenne, pour des données qu'it7 n'utilisera pas ; à garder avant la fin : les 24 points de sauvegarde d'it7, seul moyen de tester TourDAgger sans rien réentraîner ; et vérifié : la dose ré-étiquetée est bien celle que lit l'entraînement
+
+**Références :** main-vl3jm6 `aa693873` : `ops/it7r/relabel_all.py`, `ofsi/rl2/relabel_reserve.py`, `ofsi/rl2/pretrain.py` (`Data`, `StreamData.take`, `train_batches`, `run`), `perf/run_bc_it7.sh`, `docs/PREREGISTRATION_I7.md`, `docs/JOURNAL.md`, `reports/it7r/manifeste.json` ; version `0fabd38f` : `ofsi/rl2/collect_v2.py` ; `widget/status.json` sur main (`74e1906b`, `f394fe53`, `99c049d1`, `05e92e7f`) et point public du coordinateur (22:59 UTC). **Apparentées :** STR-388 (§ 7 demandait la pause, gain « non mesuré »), STR-200 (TourDAgger), STR-223 (`resume.pt` peut-être perdu pour it6). **Ce qui est nouveau :** la mesure du ralentissement, la taille du tour pour it7, et le contrôle de la dose. Compteurs seulement, aucune issue lue, aucune partie ni entraînement lancé.
+
+**1. La collecte rampe.** Une seule machine en ligne, le cloud. Elle entraîne it7 et collecte it7r en même temps.
+
+| période | tâches de 10 000 décisions finies | durée par tâche |
+|---|---|---|
+| 19:19 (fin de P1) → 21:58 UTC, avant ou juste au début de l'entraînement | 4 (`it7_s1471`, deux validations, `it7r_s1501`), plus les contrôles d'identité P1 | 40 min au plus en moyenne |
+| 21:58 → 22:59 UTC, pendant l'entraînement | 0 (`it7r_s1502` tourne encore) | 61 min au moins |
+
+Soit au moins 1,5 fois plus lent. Ce calcul suppose une seule tâche à la fois sur le cloud, comme sur tous les relevés. Quand deux calculs se partagent les mêmes cœurs, l'autre ralentit aussi en général. De combien, je ne sais pas : `reports/it7r/bc_it7.log` n'est pas encore publié. Deux lignes d'époque suffiraient pour le dire.
+
+**Proposition :** suspendre la file `dagger_it7r` jusqu'à la ligne « BC it7 TERMINE ». I7 écrit noir sur blanc que ces données ne servent pas à it7. Si le verdict est SANS_PROGRES, le plan dit même « pas de nouvelle collecte du même genre » : elles ne serviraient alors à rien. Contrôle gratuit : durée des époques avant et après la pause. Si elle bouge de moins de 5 %, relancer la collecte, la gêne n'allait que dans un sens.
+
+**2. À garder : `ckpt_e00.pt` à `ckpt_e23.pt`.** Le script passe `--save-every-epoch`, mais `runs/bc_e2na_it7/` est ignoré par git : ces fichiers ne vivent que dans le conteneur, qui a déjà redémarré pendant P1. Chaque fichier pèse ≈ 5,7 Mo si sa taille est celle des checkpoints publiés, donc ≈ 140 Mo en tout. Les 10 derniers suffisent pour le test ci-dessous.
+
+**Pourquoi 10.** 300 simulations de la file de fichiers, avec les tailles du manifeste : une époque voit ≈ 291 000 décisions sur 2 846 032, donc un tour complet prend ≈ 10 époques. Sur 24 époques, chaque fichier est vu 2 ou 3 fois, 2,45 en moyenne. Les dernières époques ne portent donc que sur une partie des données, comme pour it6 (STR-200).
+
+**TourDAgger pour it7 (méthode inventée, hypothèse, STR-200).** Moyenne simple des 10 derniers points de sauvegarde, comparée au checkpoint retenu, sur la validation seule. Abandon aux seuils de STR-200 : moins de 0,5 % de gain sur la perte globale, ou moins bien que la moyenne des 2 derniers. Ajouter l'examen des décisions disputées de STR-388. **Interdit :** remplacer it7 par cette moyenne dans I7. Le plan fixe la meilleure validation. Ce serait un autre réseau, avec son propre pré-enregistrement.
+
+**3. Vérifié, rien à corriger.**
+- **La dose.** En profil `fine`, `pretrain.py` ignore la dose discrète enregistrée (`params`) et la recalcule depuis la dose continue (`frac`). Si le ré-étiquetage n'avait corrigé que `params`, it7 aurait appris l'ancienne réserve sans aucune erreur affichée, et la validation de `relabel_1201.json` ne l'aurait pas vu dans le pourcentage d'accord (elle compare `params`). Ce n'est pas le cas : `relabel_all.py` réécrit les deux, et le fichier de validation donne aussi l'écart sur `frac`.
+- **Les parties.** Les noms de partie de la collecte (`c<graine>-…`) et de l'éval (`bg…`) n'ont pas le même préfixe, donc aucune partie d'I7 n'a été vue à l'entraînement. Les numéros d'épisode (`graine × 100 000 + compteur`) ne se croisent pas entre les 271 tâches, donc la validation est propre.
+
+**Ce qui plaide contre :**
+- Une seule tâche mesurée pendant l'entraînement. Une partie longue peut l'allonger un peu, pas la doubler facilement.
+- Les 40 min sont un plafond moyen, tiré d'heures de relevé et non d'heures de début de tâche. Le vrai ralentissement est donc plutôt plus fort.
+- TourDAgger peut ne rien donner. Ajroldi et al. (https://proceedings.mlr.press/v267/ajroldi25a.html) trouvent un gain de généralisation faible. Et si la perte descend encore à la fin, la moyenne ramène en arrière.
+
+**Parenté :** Kaddour, « Latest Weight Averaging » (https://arxiv.org/abs/2209.14981) : moyenne des derniers points de fin d'époque, bonne valeur vers 6, moins bon au-delà de 16. « Practical Guidelines for Model Merging in LLMs Pre-Training » (ACL 2026, https://aclanthology.org/2026.acl-industry.105.pdf) : ces moyennes aident tant que le taux d'apprentissage est stable, et presque plus pendant sa descente. C'est le cas d'it7, à 3e-4 constant. Extraits lus seulement. De la vision et du texte, pas un jeu.
+
+**Priorité : haute pour la pause et la copie des fichiers**, parce que les deux perdent leur intérêt demain soir. Basse pour TourDAgger. Aucun verdict faussé, pas de PR. Aucun gain promis.
