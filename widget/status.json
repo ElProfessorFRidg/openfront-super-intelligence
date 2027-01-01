@@ -1,19 +1,17 @@
 {
-  "at": "2027-01-01T20:59:24+00:00",
+  "at": "2027-01-01T21:30:01+00:00",
   "state": "run",
-  "phase": "Identité P1 refaite : 12/12",
-  "now": "it7r_validation · 10000/20000 décisions",
+  "phase": "Ré-étiquetage it7 validé",
+  "now": "dagger_it7r · 0/60000 décisions",
   "next": [],
   "errors": [],
   "run": {
-    "name": "it7r_validation",
-    "done": 10000,
-    "total": 20000,
-    "rate": 1667,
+    "name": "dagger_it7r",
+    "done": 0,
+    "total": 60000,
+    "rate": 0,
     "unit": "décisions",
-    "per": "/h",
-    "eta": 1798858759680,
-    "end": 1798858759680
+    "per": "/h"
   },
   "wins": [
     {
@@ -97,6 +95,10 @@
   ],
   "log": [
     {
+      "d": "01/01 21:30",
+      "t": "Ré-étiquetage it7 validé"
+    },
+    {
       "d": "01/01 21:00",
       "t": "Identité P1 refaite : 12/12"
     },
@@ -107,13 +109,14 @@
     {
       "d": "01/01 20:00",
       "t": "P1 terminé : verdict gelé RESERVE_RETENUE"
-    },
-    {
-      "d": "01/01 09:30",
-      "t": "S5 interrompu à 69/144"
     }
   ],
   "notes": [
+    {
+      "id": "STR-387",
+      "t": "Le prix de la réserve doublée est",
+      "s": ""
+    },
     {
       "id": "STR-386",
       "t": "P1 rend RESERVE_RETENUE",
@@ -122,11 +125,6 @@
     {
       "id": "STR-385",
       "t": "Vérifié : le résumé des joueurs",
-      "s": ""
-    },
-    {
-      "id": "STR-384",
-      "t": "Vérifié : la carte du réseau ne",
       "s": ""
     }
   ],
@@ -263,7 +261,7 @@
       {
         "m": "cloud-principal",
         "on": true,
-        "t": "it7r_valid_s1350"
+        "t": "dagger_it7r_s1501"
       },
       {
         "m": "MSI",
@@ -294,9 +292,9 @@
     "tasks": {
       "cancelled": 302,
       "failed": 21,
-      "ready": 8,
+      "ready": 7,
       "running": 1,
-      "succeeded": 1898,
+      "succeeded": 1899,
       "suspended": 78
     }
   },
@@ -308,9 +306,9 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 8,
+    "ready": 7,
     "running": 1,
-    "succeeded": 566,
+    "succeeded": 567,
     "failed": 7,
     "cancelled": 9
   },
@@ -327,14 +325,14 @@
   "co_experiments": [
     {
       "id": "it7r_validation",
-      "state": "run",
+      "state": "done",
       "ready": 0,
-      "running": 1,
-      "done": 10000,
+      "running": 0,
+      "done": 20000,
       "total": 20000,
       "unit": "décisions",
-      "rate": 1667,
-      "eta": 1798858764000
+      "rate": 3333,
+      "eta": null
     },
     {
       "id": "p1_eval",
@@ -344,7 +342,7 @@
       "done": 192,
       "total": 192,
       "unit": "tâches",
-      "rate": 4,
+      "rate": 3,
       "eta": null
     },
     {
@@ -382,9 +380,9 @@
     },
     {
       "id": "dagger_it7r",
-      "state": "idle",
-      "ready": 6,
-      "running": 0,
+      "state": "run",
+      "ready": 5,
+      "running": 1,
       "done": 0,
       "total": 60000,
       "unit": "décisions",
