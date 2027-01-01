@@ -1,19 +1,19 @@
 {
-  "at": "2027-01-01T01:03:55+00:00",
+  "at": "2027-01-01T01:34:14+00:00",
   "state": "run",
-  "phase": "31/12, 21:30 UTC : reprise d'it7 et 5e",
-  "now": "p1_eval · 120/186 tâches",
+  "phase": "01/01/2027, 01:35 UTC : S5 lancé sur le MSI",
+  "now": "p1_eval · 122/186 tâches",
   "next": [],
   "errors": [],
   "run": {
     "name": "p1_eval",
-    "done": 120,
+    "done": 122,
     "total": 186,
     "rate": 4,
     "unit": "tâches",
     "per": "/h",
-    "eta": 1798824835000,
-    "end": 1798824835000
+    "eta": 1798824854000,
+    "end": 1798824854000
   },
   "wins": [
     {
@@ -115,6 +115,11 @@
   ],
   "notes": [
     {
+      "id": "STR-369",
+      "t": "S5 est gelé, à lire avant sa",
+      "s": ""
+    },
+    {
       "id": "STR-368",
       "t": "Vérifié : le réseau reçoit bien",
       "s": ""
@@ -122,11 +127,6 @@
     {
       "id": "STR-367",
       "t": "Vérifié : le réseau voit bien",
-      "s": ""
-    },
-    {
-      "id": "STR-366",
-      "t": "Vérifié : ce que l'élève lit",
       "s": ""
     }
   ],
@@ -263,12 +263,12 @@
       {
         "m": "MSI",
         "on": true,
-        "t": "dagger_it7_s1462"
+        "t": "dagger_it7_s1466"
       },
       {
         "m": "cloud-principal",
         "on": true,
-        "t": "p1_V_p38"
+        "t": "p1_R_p38"
       },
       {
         "m": "cloud-principal",
@@ -294,9 +294,9 @@
     "tasks": {
       "cancelled": 302,
       "failed": 21,
-      "ready": 78,
-      "running": 5,
-      "succeeded": 1738
+      "ready": 213,
+      "running": 6,
+      "succeeded": 1751
     }
   },
   "keep": "v5",
@@ -307,9 +307,9 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 78,
-    "running": 5,
-    "succeeded": 406,
+    "ready": 213,
+    "running": 6,
+    "succeeded": 419,
     "failed": 7,
     "cancelled": 9
   },
@@ -327,20 +327,20 @@
     {
       "id": "p1_eval",
       "state": "run",
-      "ready": 65,
+      "ready": 63,
       "running": 1,
-      "done": 120,
+      "done": 122,
       "total": 186,
       "unit": "tâches",
       "rate": 4,
-      "eta": 1798824835000
+      "eta": 1798824854000
     },
     {
       "id": "versions",
-      "state": "idle",
-      "ready": 1,
+      "state": "done",
+      "ready": 0,
       "running": 0,
-      "done": 18,
+      "done": 19,
       "total": 26,
       "unit": "tâches",
       "rate": 0,
@@ -349,24 +349,24 @@
     {
       "id": "s5_eval",
       "state": "idle",
-      "ready": 6,
+      "ready": 144,
       "running": 0,
-      "done": 0,
-      "total": 6,
+      "done": 6,
+      "total": 150,
       "unit": "tâches",
-      "rate": 0,
-      "eta": null
+      "rate": 1,
+      "eta": 1799285654000
     },
     {
       "id": "dagger_it7",
       "state": "run",
       "ready": 4,
-      "running": 4,
-      "done": 2610000,
+      "running": 5,
+      "done": 2650000,
       "total": 3000000,
       "unit": "décisions",
-      "rate": 86667,
-      "eta": 1798768758000
+      "rate": 85000,
+      "eta": 1798771066000
     },
     {
       "id": "pc_rtx5060_ppo_20261130",
