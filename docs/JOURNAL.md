@@ -2604,3 +2604,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Identité entre l'ancien et le nouvel hôte du cloud : 12/12 parties identiques (4 graines techniques × V, P, R), `reports/p1/identite2/resultat.json`. L'entorse reste déclarée (contrôle fait après coup), mais rien n'indique que le changement de processeur ait modifié les parties.
 - Ré-étiquetage hors ligne, graine 1201, contre une vraie collecte avec la réserve 0,30 (`reports/it7r/relabel_1201.json`) : 10 162 décisions communes, états identiques, accord 93,08 % avant → **99,97 %** après ; 99,57 % sur les étiquettes réellement changées ; 0 étiquette abîmée à tort, 3 désaccords.
 - Pas encore de décision : la graine 1350 (ancienne collecte faite sur le MSI) est en cours. Les 2,7 M de décisions ne servent pas avant.
+
+## 2027-01-01 21:45 UTC — Ré-étiquetage it7 validé ; it7 pré-enregistré (I7)
+- Graine 1350 (ancienne collecte sur le MSI, vraie collecte sur le cloud) : 10 831 décisions, états identiques entre les deux machines, accord 91,94 % → **99,96 %**, 2 étiquettes abîmées à tort (`reports/it7r/relabel_1350.json`).
+- Décision : les 271 tâches `dagger_it7` sont gardées, ré-étiquetées à réserve 0,30 (`ops/it7r/relabel_all.py`, manifeste sha256).
+- Recette, évaluation et conséquences gelées avant tout entraînement : `docs/PREREGISTRATION_I7.md`. Entraînement sur le cloud dès que les données sont prêtes ; la collecte `dagger_it7r` continue en priorité basse et ne sert pas à it7.
