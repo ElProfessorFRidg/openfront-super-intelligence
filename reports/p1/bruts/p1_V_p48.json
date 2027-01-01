@@ -1,0 +1,4826 @@
+{
+ "agent": "teacher5",
+ "horizon": 2500,
+ "obs_profile": "v3",
+ "spawnfeat": "share",
+ "fracs": "fine",
+ "code": {
+  "git_head": null,
+  "git_dirty": null,
+  "engine_commit": null,
+  "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+ },
+ "profil": {
+  "obs": "v3",
+  "fracs": "fine",
+  "spawnfeat": "share",
+  "n_players": 64,
+  "agg": true,
+  "compact": false,
+  "env_ofsi": {
+   "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+   "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+   "OFSI_DEVICE": "cpu",
+   "OFSI_DIST_TASK": "p1_V_p48",
+   "OFSI_FRACS": "fine",
+   "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+   "OFSI_OBS": "v3",
+   "OFSI_SPAWNFEAT": "share",
+   "OFSI_TORCH_THREADS": "4",
+   "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+  },
+  "perf": {
+   "OFSI_FAST": "1",
+   "OFSI_FASTINF": "1",
+   "OFSI_PACKENC": "1",
+   "OFSI_NATIVE": "",
+   "OFSI_NATIVE_PATH": "",
+   "OFSI_MAPCACHE_LEGACY": "",
+   "OFSI_DAEMON": "",
+   "OFSI_INFER_THREADS": "",
+   "OFSI_RNG_LEGACY": "",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_PARAMMASK": "1",
+   "OFSI_NSTART_FIX": "1",
+   "OFSI_TICKS": "1"
+  }
+ },
+ "secondes": 884,
+ "resume": [
+  {
+   "carte": "NorthAmerica",
+   "bots_demandes": 100,
+   "difficulte": "Medium",
+   "parties": 15,
+   "joueurs_depart_moy": 172,
+   "vivants_fin_moy": 11.7,
+   "survie": 0.8,
+   "victoires": 0,
+   "part_territoire_moy": 0.167,
+   "rang_median": 2.0,
+   "decisions_moy": 1061,
+   "secondes_moy": 208
+  }
+ ],
+ "parties": [
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000724",
+    "_id": 4
+   },
+   "spawn": {
+    "x": 1000,
+    "y": 890,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "dead",
+   "win": false,
+   "steps": 883,
+   "tick": 17842,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 14,
+   "types": {
+    "NATION": 14
+   },
+   "vivants_fin": 14,
+   "tuiles_finales": 0,
+   "part_territoire": 0.0,
+   "rang": null,
+   "tuiles_max_observees": 345158,
+   "survit": false,
+   "tuiles_hist": [
+    7049,
+    11742,
+    14342,
+    14342,
+    14342,
+    14342,
+    21819,
+    36311,
+    55550,
+    70551,
+    87372,
+    99693,
+    104494,
+    125944,
+    188636,
+    205023,
+    285137,
+    345158,
+    250127,
+    253460,
+    242378,
+    243186,
+    245115,
+    247292,
+    248545,
+    234063,
+    231485,
+    232246,
+    230230,
+    116735,
+    90255,
+    63772,
+    62299,
+    62591,
+    2853
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 97,
+     "executees": 97,
+     "acceptees": 28,
+     "efficaces": 52,
+     "efficaces_acceptees": 21,
+     "rejetees_ou_sans_effet": 69,
+     "inefficaces": 44
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 123,
+     "executees": 123
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 129,
+     "executees": 129,
+     "acceptees": 51,
+     "rejetees_ou_sans_effet": 78,
+     "efficaces": 102,
+     "efficaces_acceptees": 43,
+     "inefficaces": 27
+    },
+    "BOAT": {
+     "selectionnees_ledger": 53,
+     "executees": 53,
+     "acceptees": 6,
+     "rejetees_ou_sans_effet": 46
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 8,
+     "executees": 8,
+     "acceptees": 8,
+     "efficaces": 6,
+     "efficaces_acceptees": 6,
+     "inefficaces": 2
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 88,
+     "executees": 88,
+     "acceptees": 87,
+     "efficaces": 75,
+     "efficaces_acceptees": 75,
+     "inefficaces": 12,
+     "rejetees_ou_sans_effet": 1
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 5,
+     "executees": 5,
+     "acceptees": 5
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 17,
+     "executees": 17,
+     "acceptees": 17,
+     "efficaces": 16,
+     "efficaces_acceptees": 16,
+     "inefficaces": 1
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 26,
+     "executees": 26,
+     "acceptees": 21,
+     "efficaces": 18,
+     "efficaces_acceptees": 18,
+     "rejetees_ou_sans_effet": 5,
+     "inefficaces": 3
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": [
+    {
+     "step": 869,
+     "tiles": 7520,
+     "troops": 310410,
+     "maxTroops": 523410,
+     "gold": 34149,
+     "units": {
+      "Trade Ship": 10,
+      "Defense Post": 2
+     },
+     "inc_troops": 1401498,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 1305545,
+       "type": "NATION",
+       "their_troops": 32620429
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 95953,
+       "type": "NATION",
+       "their_troops": 576954
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "ALLY_REQUEST"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 870,
+     "tiles": 3979,
+     "troops": 192789,
+     "maxTroops": 388998,
+     "gold": 36149,
+     "units": {
+      "Trade Ship": 10,
+      "Defense Post": 1
+     },
+     "inc_troops": 1319941,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 1240915,
+       "type": "NATION",
+       "their_troops": 32645541
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 79026,
+       "type": "NATION",
+       "their_troops": 603613
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 871,
+     "tiles": 3228,
+     "troops": 173952,
+     "maxTroops": 354912,
+     "gold": 38149,
+     "units": {
+      "Trade Ship": 10,
+      "Defense Post": 1
+     },
+     "inc_troops": 1284364,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 1226550,
+       "type": "NATION",
+       "their_troops": 11694371
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 57814,
+       "type": "NATION",
+       "their_troops": 628958
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 872,
+     "tiles": 3129,
+     "troops": 186381,
+     "maxTroops": 350192,
+     "gold": 40149,
+     "units": {
+      "Trade Ship": 9,
+      "Defense Post": 1
+     },
+     "inc_troops": 83867,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 46310,
+       "type": "NATION",
+       "their_troops": 218089
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 37557,
+       "type": "NATION",
+       "their_troops": 728187
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 873,
+     "tiles": 3079,
+     "troops": 199996,
+     "maxTroops": 347785,
+     "gold": 42149,
+     "units": {
+      "Trade Ship": 9,
+      "Defense Post": 1
+     },
+     "inc_troops": 70079,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 43824,
+       "type": "NATION",
+       "their_troops": 233061
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 26255,
+       "type": "NATION",
+       "their_troops": 745195
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 874,
+     "tiles": 2999,
+     "troops": 210351,
+     "maxTroops": 343902,
+     "gold": 44149,
+     "units": {
+      "Trade Ship": 9,
+      "Defense Post": 1
+     },
+     "inc_troops": 167605,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 152981,
+       "type": "NATION",
+       "their_troops": 132931
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 14624,
+       "type": "NATION",
+       "their_troops": 760907
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 875,
+     "tiles": 2853,
+     "troops": 214417,
+     "maxTroops": 336707,
+     "gold": 46149,
+     "units": {
+      "Trade Ship": 8,
+      "Defense Post": 1
+     },
+     "inc_troops": 144785,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 142110,
+       "type": "NATION",
+       "their_troops": 150037
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 2675,
+       "type": "NATION",
+       "their_troops": 775385
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 876,
+     "tiles": 2736,
+     "troops": 219847,
+     "maxTroops": 330834,
+     "gold": 48149,
+     "units": {
+      "Trade Ship": 8,
+      "Defense Post": 1
+     },
+     "inc_troops": 116706,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 116706,
+       "type": "NATION",
+       "their_troops": 167466
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 877,
+     "tiles": 2660,
+     "troops": 226630,
+     "maxTroops": 326965,
+     "gold": 50149,
+     "units": {
+      "Trade Ship": 8,
+      "Defense Post": 1
+     },
+     "inc_troops": 85417,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 85417,
+       "type": "NATION",
+       "their_troops": 184954
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 878,
+     "tiles": 2616,
+     "troops": 234876,
+     "maxTroops": 324705,
+     "gold": 52149,
+     "units": {
+      "Trade Ship": 8,
+      "Defense Post": 1
+     },
+     "inc_troops": 66397,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 66397,
+       "type": "NATION",
+       "their_troops": 202261
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 879,
+     "tiles": 2587,
+     "troops": 243333,
+     "maxTroops": 323207,
+     "gold": 54149,
+     "units": {
+      "Trade Ship": 7,
+      "Defense Post": 1
+     },
+     "inc_troops": 53240,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ujfmhiwq",
+       "troops": 53240,
+       "type": "NATION",
+       "their_troops": 219133
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "ATTACK_NEUTRAL",
+      "BOAT"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 880,
+     "tiles": 1800,
+     "troops": 162000,
+     "maxTroops": 279553,
+     "gold": 56149,
+     "units": {
+      "Trade Ship": 7,
+      "Defense Post": 1
+     },
+     "inc_troops": 16284800,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 16242774,
+       "type": "NATION",
+       "their_troops": 11635697
+      },
+      {
+       "id": "ujfmhiwq",
+       "troops": 42026,
+       "type": "NATION",
+       "their_troops": 235379
+      }
+     ],
+     "out_n": 1,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 881,
+     "tiles": 787,
+     "troops": 78788,
+     "maxTroops": 209299,
+     "gold": 58149,
+     "units": {
+      "Trade Ship": 7,
+      "Defense Post": 1
+     },
+     "inc_troops": 16686890,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 16199644,
+       "type": "NATION",
+       "their_troops": 12087064
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 487246,
+       "type": "NATION",
+       "their_troops": 363893
+      }
+     ],
+     "out_n": 1,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 882,
+     "tiles": 391,
+     "troops": 45238,
+     "maxTroops": 171835,
+     "gold": 60149,
+     "units": {
+      "Trade Ship": 7,
+      "Defense Post": 1
+     },
+     "inc_troops": 16628081,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "p5wkfucf",
+       "troops": 16169302,
+       "type": "NATION",
+       "their_troops": 12542834
+      },
+      {
+       "id": "p7gw91c2",
+       "troops": 458779,
+       "type": "NATION",
+       "their_troops": 397441
+      }
+     ],
+     "out_n": 1,
+     "acts": [],
+     "nalive": 14
+    }
+   ],
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 547,
+   "secondes": 155.2,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000724",
+    "spec_id": 4,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 2493000,
+     "x": 1000,
+     "y": 890
+    },
+    "spawn_acceptee": {
+     "tile": 2493000,
+     "x": 1000,
+     "y": 890
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "dead",
+    "tick_fin": 17842,
+    "decisions": 883
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000723",
+    "_id": 3
+   },
+   "spawn": {
+    "x": 1410,
+    "y": 910,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1130,
+   "tick": 22782,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 10,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 9
+   },
+   "vivants_fin": 10,
+   "tuiles_finales": 207241,
+   "part_territoire": 0.23416162542907956,
+   "rang": 2,
+   "tuiles_max_observees": 578241,
+   "survit": true,
+   "tuiles_hist": [
+    9068,
+    9361,
+    9361,
+    9361,
+    9363,
+    14001,
+    19764,
+    36481,
+    45917,
+    67504,
+    90194,
+    117488,
+    140789,
+    143788,
+    213237,
+    277801,
+    343519,
+    417687,
+    411011,
+    413228,
+    460046,
+    572078,
+    573022,
+    577482,
+    578241,
+    404166,
+    404299,
+    353619,
+    363467,
+    364953,
+    350852,
+    334520,
+    335882,
+    337253,
+    338260,
+    320987,
+    322465,
+    268322,
+    254099,
+    239843,
+    229996,
+    231143,
+    201220,
+    213421,
+    207443
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 204,
+     "executees": 204,
+     "acceptees": 60,
+     "efficaces": 149,
+     "efficaces_acceptees": 44,
+     "rejetees_ou_sans_effet": 144,
+     "inefficaces": 54
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 102,
+     "executees": 102
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 276,
+     "executees": 276,
+     "acceptees": 68,
+     "efficaces": 225,
+     "efficaces_acceptees": 53,
+     "rejetees_ou_sans_effet": 208,
+     "inefficaces": 51
+    },
+    "BOAT": {
+     "selectionnees_ledger": 126,
+     "executees": 126,
+     "acceptees": 20,
+     "rejetees_ou_sans_effet": 105
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1,
+     "efficaces": 1,
+     "efficaces_acceptees": 1
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 184,
+     "executees": 184,
+     "acceptees": 177,
+     "efficaces": 138,
+     "efficaces_acceptees": 138,
+     "inefficaces": 39,
+     "rejetees_ou_sans_effet": 7
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 3,
+     "efficaces": 3,
+     "efficaces_acceptees": 3
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 19,
+     "executees": 19,
+     "acceptees": 18,
+     "efficaces": 17,
+     "efficaces_acceptees": 17,
+     "rejetees_ou_sans_effet": 1
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 918,
+   "secondes": 251.7,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000723",
+    "spec_id": 3,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 2549410,
+     "x": 1410,
+     "y": 910
+    },
+    "spawn_acceptee": {
+     "tile": 2549410,
+     "x": 1410,
+     "y": 910
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 22782,
+    "decisions": 1130
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000721",
+    "_id": 1
+   },
+   "spawn": {
+    "x": 280,
+    "y": 320,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1158,
+   "tick": 23342,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 11,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 10
+   },
+   "vivants_fin": 11,
+   "tuiles_finales": 247829,
+   "part_territoire": 0.2252214918678019,
+   "rang": 2,
+   "tuiles_max_observees": 792328,
+   "survit": true,
+   "tuiles_hist": [
+    7835,
+    25853,
+    46836,
+    58205,
+    62763,
+    62762,
+    66237,
+    86595,
+    88115,
+    68929,
+    76418,
+    83744,
+    103961,
+    105477,
+    153726,
+    196955,
+    199031,
+    199032,
+    199032,
+    199032,
+    199032,
+    199032,
+    199032,
+    199032,
+    199032,
+    199033,
+    199254,
+    408158,
+    408160,
+    602377,
+    601707,
+    604249,
+    777353,
+    781274,
+    787767,
+    791379,
+    792328,
+    791204,
+    774731,
+    772354,
+    775359,
+    774373,
+    529534,
+    284867,
+    259285,
+    249596
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 239,
+     "executees": 239,
+     "acceptees": 46,
+     "rejetees_ou_sans_effet": 192,
+     "efficaces": 130,
+     "efficaces_acceptees": 31,
+     "inefficaces": 107
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 119,
+     "executees": 119
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 147,
+     "executees": 147,
+     "rejetees_ou_sans_effet": 98,
+     "acceptees": 49,
+     "efficaces": 129,
+     "efficaces_acceptees": 41,
+     "inefficaces": 16
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 10,
+     "executees": 10,
+     "acceptees": 10,
+     "efficaces": 10,
+     "efficaces_acceptees": 10
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 234,
+     "executees": 234,
+     "acceptees": 226,
+     "efficaces": 182,
+     "efficaces_acceptees": 182,
+     "inefficaces": 44,
+     "rejetees_ou_sans_effet": 8
+    },
+    "BOAT": {
+     "selectionnees_ledger": 117,
+     "executees": 117,
+     "acceptees": 44,
+     "rejetees_ou_sans_effet": 72
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 40,
+     "executees": 40,
+     "acceptees": 33,
+     "efficaces": 26,
+     "efficaces_acceptees": 26,
+     "rejetees_ou_sans_effet": 7,
+     "inefficaces": 7
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 11,
+     "executees": 11,
+     "acceptees": 11,
+     "efficaces": 11,
+     "efficaces_acceptees": 11
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 8,
+     "executees": 8,
+     "acceptees": 5,
+     "rejetees_ou_sans_effet": 3
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 926,
+   "secondes": 260.2,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000721",
+    "spec_id": 1,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 896280,
+     "x": 280,
+     "y": 320
+    },
+    "spawn_acceptee": {
+     "tile": 896280,
+     "x": 280,
+     "y": 320
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 23342,
+    "decisions": 1158
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000722",
+    "_id": 2
+   },
+   "spawn": {
+    "x": 1300,
+    "y": 530,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1292,
+   "tick": 26022,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 10,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 9
+   },
+   "vivants_fin": 10,
+   "tuiles_finales": 401378,
+   "part_territoire": 0.40089892578368846,
+   "rang": 2,
+   "tuiles_max_observees": 547237,
+   "survit": true,
+   "tuiles_hist": [
+    7286,
+    7580,
+    7580,
+    7580,
+    7581,
+    7583,
+    7583,
+    21332,
+    36655,
+    53449,
+    73353,
+    85036,
+    93087,
+    133490,
+    198027,
+    248144,
+    285665,
+    374050,
+    374865,
+    485395,
+    525209,
+    547237,
+    424453,
+    429629,
+    439999,
+    428235,
+    429938,
+    431881,
+    433384,
+    420255,
+    418519,
+    421486,
+    422686,
+    423564,
+    425188,
+    428324,
+    414892,
+    415909,
+    418096,
+    416391,
+    418497,
+    422139,
+    406999,
+    408095,
+    409765,
+    411432,
+    412746,
+    413918,
+    416294,
+    418246,
+    422526
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 235,
+     "executees": 235,
+     "acceptees": 79,
+     "rejetees_ou_sans_effet": 155,
+     "efficaces": 179,
+     "efficaces_acceptees": 74,
+     "inefficaces": 53
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 110,
+     "executees": 110
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 259,
+     "executees": 259,
+     "rejetees_ou_sans_effet": 198,
+     "efficaces": 234,
+     "acceptees": 61,
+     "efficaces_acceptees": 57,
+     "inefficaces": 25
+    },
+    "BOAT": {
+     "selectionnees_ledger": 159,
+     "executees": 159,
+     "acceptees": 22,
+     "rejetees_ou_sans_effet": 137
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 10,
+     "executees": 10,
+     "acceptees": 10,
+     "efficaces": 9,
+     "efficaces_acceptees": 9,
+     "inefficaces": 1
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 239,
+     "executees": 239,
+     "acceptees": 233,
+     "efficaces": 203,
+     "efficaces_acceptees": 203,
+     "rejetees_ou_sans_effet": 6,
+     "inefficaces": 26
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 1,
+     "rejetees_ou_sans_effet": 1
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 18,
+     "executees": 18,
+     "acceptees": 18,
+     "efficaces": 17,
+     "efficaces_acceptees": 17,
+     "inefficaces": 1
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 3,
+     "efficaces": 2,
+     "efficaces_acceptees": 2,
+     "inefficaces": 1
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 1036,
+   "secondes": 351.4,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000722",
+    "spec_id": 2,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1485300,
+     "x": 1300,
+     "y": 530
+    },
+    "spawn_acceptee": {
+     "tile": 1485300,
+     "x": 1300,
+     "y": 530
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 26022,
+    "decisions": 1292
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000725",
+    "_id": 5
+   },
+   "spawn": {
+    "x": 1190,
+    "y": 1180,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1337,
+   "tick": 26922,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 13,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 12
+   },
+   "vivants_fin": 13,
+   "tuiles_finales": 67477,
+   "part_territoire": 0.06624985395518805,
+   "rang": 4,
+   "tuiles_max_observees": 200270,
+   "survit": true,
+   "tuiles_hist": [
+    7108,
+    15135,
+    16951,
+    16951,
+    16951,
+    16952,
+    21032,
+    35224,
+    44491,
+    57548,
+    83803,
+    118373,
+    120659,
+    121181,
+    135598,
+    159555,
+    189871,
+    200109,
+    200109,
+    200270,
+    118595,
+    105280,
+    91335,
+    91446,
+    77991,
+    71657,
+    41032,
+    24105,
+    25404,
+    26155,
+    28576,
+    31080,
+    33609,
+    36941,
+    37992,
+    38826,
+    39801,
+    42826,
+    36589,
+    35600,
+    32868,
+    25410,
+    26151,
+    39849,
+    39999,
+    40911,
+    72883,
+    53775,
+    64464,
+    65325,
+    66118,
+    65408,
+    69738
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 303,
+     "executees": 303,
+     "acceptees": 52,
+     "rejetees_ou_sans_effet": 250,
+     "efficaces": 240,
+     "efficaces_acceptees": 43,
+     "inefficaces": 62
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 164,
+     "executees": 164
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 139,
+     "executees": 139,
+     "rejetees_ou_sans_effet": 109,
+     "acceptees": 30,
+     "efficaces": 118,
+     "efficaces_acceptees": 21,
+     "inefficaces": 18
+    },
+    "BOAT": {
+     "selectionnees_ledger": 115,
+     "executees": 115,
+     "rejetees_ou_sans_effet": 66,
+     "acceptees": 49
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 8,
+     "executees": 8,
+     "acceptees": 8,
+     "efficaces": 8,
+     "efficaces_acceptees": 8
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 67,
+     "executees": 67,
+     "acceptees": 67,
+     "efficaces": 62,
+     "efficaces_acceptees": 62,
+     "inefficaces": 5
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 18,
+     "executees": 18,
+     "acceptees": 18,
+     "efficaces": 18,
+     "efficaces_acceptees": 18
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 76,
+     "executees": 76,
+     "acceptees": 51,
+     "efficaces": 42,
+     "efficaces_acceptees": 42,
+     "rejetees_ou_sans_effet": 25,
+     "inefficaces": 9
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 24,
+     "executees": 24,
+     "acceptees": 23,
+     "rejetees_ou_sans_effet": 1
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 916,
+   "secondes": 216.7,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000725",
+    "spec_id": 5,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 3305190,
+     "x": 1190,
+     "y": 1180
+    },
+    "spawn_acceptee": {
+     "tile": 3305190,
+     "x": 1190,
+     "y": 1180
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 26922,
+    "decisions": 1337
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000729",
+    "_id": 9
+   },
+   "spawn": {
+    "x": 1570,
+    "y": 1370,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "dead",
+   "win": false,
+   "steps": 523,
+   "tick": 10642,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 14,
+   "types": {
+    "NATION": 14
+   },
+   "vivants_fin": 14,
+   "tuiles_finales": 0,
+   "part_territoire": 0.0,
+   "rang": null,
+   "tuiles_max_observees": 29955,
+   "survit": false,
+   "tuiles_hist": [
+    5366,
+    7553,
+    7553,
+    11198,
+    11199,
+    11200,
+    23985,
+    27159,
+    29955,
+    7961,
+    7908,
+    8557,
+    8557,
+    8557,
+    1961,
+    2527,
+    3848,
+    3848,
+    4562,
+    3115
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 148,
+     "executees": 148,
+     "acceptees": 11,
+     "rejetees_ou_sans_effet": 137,
+     "efficaces": 87,
+     "efficaces_acceptees": 11,
+     "inefficaces": 61
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 126,
+     "executees": 126
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 29,
+     "executees": 29,
+     "acceptees": 9,
+     "rejetees_ou_sans_effet": 20,
+     "efficaces": 22,
+     "efficaces_acceptees": 7,
+     "inefficaces": 7
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "efficaces": 2,
+     "efficaces_acceptees": 2
+    },
+    "BOAT": {
+     "selectionnees_ledger": 40,
+     "executees": 40,
+     "acceptees": 32,
+     "rejetees_ou_sans_effet": 8
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 9,
+     "executees": 9,
+     "acceptees": 9,
+     "efficaces": 8,
+     "efficaces_acceptees": 8,
+     "inefficaces": 1
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "efficaces": 2,
+     "efficaces_acceptees": 2
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 21,
+     "executees": 21,
+     "acceptees": 18,
+     "efficaces": 13,
+     "efficaces_acceptees": 13,
+     "rejetees_ou_sans_effet": 3,
+     "inefficaces": 5
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": [
+    {
+     "step": 509,
+     "tiles": 2868,
+     "troops": 956281,
+     "maxTroops": 1087453,
+     "gold": 263855,
+     "units": {
+      "Defense Post": 6,
+      "Port": 1,
+      "City": 3,
+      "Factory": 1,
+      "Trade Ship": 7
+     },
+     "inc_troops": 561661,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 460418,
+       "type": "NATION",
+       "their_troops": 2820928
+      },
+      {
+       "id": "khb6emjn",
+       "troops": 101243,
+       "type": "NATION",
+       "their_troops": 629267
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "BUILD_Defense Post"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 510,
+     "tiles": 2764,
+     "troops": 935714,
+     "maxTroops": 1082248,
+     "gold": 15855,
+     "units": {
+      "Defense Post": 7,
+      "Port": 1,
+      "City": 3,
+      "Factory": 1,
+      "Trade Ship": 7
+     },
+     "inc_troops": 848851,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "khb6emjn",
+       "troops": 433145,
+       "type": "NATION",
+       "their_troops": 305770
+      },
+      {
+       "id": "ktjoczo2",
+       "troops": 415706,
+       "type": "NATION",
+       "their_troops": 2344302
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 511,
+     "tiles": 2596,
+     "troops": 895220,
+     "maxTroops": 1073673,
+     "gold": 17855,
+     "units": {
+      "Defense Post": 6,
+      "Port": 1,
+      "City": 3,
+      "Factory": 1,
+      "Trade Ship": 7
+     },
+     "inc_troops": 747120,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "khb6emjn",
+       "troops": 394633,
+       "type": "NATION",
+       "their_troops": 333610
+      },
+      {
+       "id": "ktjoczo2",
+       "troops": 352487,
+       "type": "NATION",
+       "their_troops": 2438647
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 512,
+     "tiles": 2422,
+     "troops": 854447,
+     "maxTroops": 1064553,
+     "gold": 19855,
+     "units": {
+      "Defense Post": 6,
+      "Port": 1,
+      "City": 3,
+      "Factory": 1,
+      "Trade Ship": 7
+     },
+     "inc_troops": 640435,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "khb6emjn",
+       "troops": 353581,
+       "type": "NATION",
+       "their_troops": 365996
+      },
+      {
+       "id": "ktjoczo2",
+       "troops": 286854,
+       "type": "NATION",
+       "their_troops": 2530815
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 513,
+     "tiles": 2137,
+     "troops": 775749,
+     "maxTroops": 1049027,
+     "gold": 21855,
+     "units": {
+      "Defense Post": 6,
+      "Port": 1,
+      "City": 3,
+      "Factory": 1,
+      "Trade Ship": 6
+     },
+     "inc_troops": 1607489,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1293254,
+       "type": "NATION",
+       "their_troops": 1544761
+      },
+      {
+       "id": "khb6emjn",
+       "troops": 314235,
+       "type": "NATION",
+       "their_troops": 400312
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "ALLY_REQUEST"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 514,
+     "tiles": 1819,
+     "troops": 675883,
+     "maxTroops": 780688,
+     "gold": 23855,
+     "units": {
+      "Defense Post": 5,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 6
+     },
+     "inc_troops": 1473253,
+     "inc_n": 2,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1199751,
+       "type": "NATION",
+       "their_troops": 1646419
+      },
+      {
+       "id": "khb6emjn",
+       "troops": 273502,
+       "type": "NATION",
+       "their_troops": 397791
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 515,
+     "tiles": 1473,
+     "troops": 562404,
+     "maxTroops": 759203,
+     "gold": 25855,
+     "units": {
+      "Defense Post": 5,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 6
+     },
+     "inc_troops": 1076399,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1076399,
+       "type": "NATION",
+       "their_troops": 1404464
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "ALLY_REQUEST"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 516,
+     "tiles": 1221,
+     "troops": 486725,
+     "maxTroops": 742252,
+     "gold": 27855,
+     "units": {
+      "Defense Post": 5,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 6
+     },
+     "inc_troops": 944490,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 944490,
+       "type": "NATION",
+       "their_troops": 1756753
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 517,
+     "tiles": 1047,
+     "troops": 441369,
+     "maxTroops": 729717,
+     "gold": 29855,
+     "units": {
+      "Defense Post": 3,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 6
+     },
+     "inc_troops": 851514,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 851514,
+       "type": "NATION",
+       "their_troops": 1861075
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 518,
+     "tiles": 990,
+     "troops": 442654,
+     "maxTroops": 725433,
+     "gold": 31855,
+     "units": {
+      "Defense Post": 2,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 7
+     },
+     "inc_troops": 2076680,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 2076680,
+       "type": "NATION",
+       "their_troops": 1564342
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 519,
+     "tiles": 887,
+     "troops": 421114,
+     "maxTroops": 717431,
+     "gold": 33855,
+     "units": {
+      "Defense Post": 1,
+      "Port": 1,
+      "City": 2,
+      "Trade Ship": 7
+     },
+     "inc_troops": 2016166,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 2016166,
+       "type": "NATION",
+       "their_troops": 1667459
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 520,
+     "tiles": 784,
+     "troops": 397323,
+     "maxTroops": 709048,
+     "gold": 35855,
+     "units": {
+      "Defense Post": 1,
+      "City": 2,
+      "Trade Ship": 7
+     },
+     "inc_troops": 1954206,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1954206,
+       "type": "NATION",
+       "their_troops": 1771439
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 521,
+     "tiles": 631,
+     "troops": 343207,
+     "maxTroops": 695730,
+     "gold": 37855,
+     "units": {
+      "City": 2,
+      "Trade Ship": 7
+     },
+     "inc_troops": 1907617,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1907617,
+       "type": "NATION",
+       "their_troops": 1875863
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "ALLY_REQUEST"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 522,
+     "tiles": 397,
+     "troops": 166052,
+     "maxTroops": 172494,
+     "gold": 39855,
+     "units": {
+      "Trade Ship": 7
+     },
+     "inc_troops": 1874586,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "ktjoczo2",
+       "troops": 1874586,
+       "type": "NATION",
+       "their_troops": 1982764
+      }
+     ],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    }
+   ],
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 380,
+   "secondes": 62.4,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000729",
+    "spec_id": 9,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 3837570,
+     "x": 1570,
+     "y": 1370
+    },
+    "spawn_acceptee": {
+     "tile": 3837570,
+     "x": 1570,
+     "y": 1370
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "dead",
+    "tick_fin": 10642,
+    "decisions": 523
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000726",
+    "_id": 6
+   },
+   "spawn": {
+    "x": 910,
+    "y": 700,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1178,
+   "tick": 23742,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 9,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 8
+   },
+   "vivants_fin": 9,
+   "tuiles_finales": 333131,
+   "part_territoire": 0.3473943158188921,
+   "rang": 2,
+   "tuiles_max_observees": 470768,
+   "survit": true,
+   "tuiles_hist": [
+    8464,
+    18449,
+    24218,
+    24218,
+    24220,
+    24221,
+    26822,
+    46979,
+    63255,
+    91753,
+    139119,
+    139010,
+    133712,
+    151295,
+    154212,
+    186655,
+    188473,
+    167098,
+    196770,
+    232255,
+    337109,
+    359746,
+    361407,
+    371830,
+    372704,
+    311063,
+    316778,
+    381610,
+    457151,
+    470768,
+    460415,
+    309097,
+    319967,
+    314284,
+    315813,
+    317479,
+    318434,
+    325845,
+    328400,
+    342161,
+    343832,
+    349661,
+    351340,
+    353817,
+    355507,
+    358402,
+    346420
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 182,
+     "executees": 182,
+     "acceptees": 63,
+     "rejetees_ou_sans_effet": 118,
+     "efficaces": 138,
+     "efficaces_acceptees": 54,
+     "inefficaces": 41
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 111,
+     "executees": 111
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 250,
+     "executees": 250,
+     "acceptees": 74,
+     "rejetees_ou_sans_effet": 176,
+     "efficaces": 212,
+     "efficaces_acceptees": 67,
+     "inefficaces": 37
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 3,
+     "efficaces": 1,
+     "efficaces_acceptees": 1,
+     "inefficaces": 2
+    },
+    "BOAT": {
+     "selectionnees_ledger": 114,
+     "executees": 114,
+     "acceptees": 18,
+     "rejetees_ou_sans_effet": 95
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 221,
+     "executees": 221,
+     "acceptees": 214,
+     "efficaces": 187,
+     "efficaces_acceptees": 187,
+     "inefficaces": 26,
+     "rejetees_ou_sans_effet": 7
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 19,
+     "executees": 19,
+     "acceptees": 18,
+     "efficaces": 12,
+     "efficaces_acceptees": 12,
+     "inefficaces": 6,
+     "rejetees_ou_sans_effet": 1
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "rejetees_ou_sans_effet": 3
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "rejetees_ou_sans_effet": 1,
+     "acceptees": 2,
+     "efficaces": 2,
+     "efficaces_acceptees": 2
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 909,
+   "secondes": 242.8,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000726",
+    "spec_id": 6,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1960910,
+     "x": 910,
+     "y": 700
+    },
+    "spawn_acceptee": {
+     "tile": 1960910,
+     "x": 910,
+     "y": 700
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 23742,
+    "decisions": 1178
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000728",
+    "_id": 8
+   },
+   "spawn": {
+    "x": 680,
+    "y": 390,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1003,
+   "tick": 20242,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 12,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 11
+   },
+   "vivants_fin": 12,
+   "tuiles_finales": 45190,
+   "part_territoire": 0.03652145099829879,
+   "rang": 3,
+   "tuiles_max_observees": 283799,
+   "survit": true,
+   "tuiles_hist": [
+    7226,
+    29633,
+    44384,
+    59425,
+    59425,
+    59425,
+    81076,
+    96436,
+    121451,
+    134512,
+    134512,
+    134514,
+    134515,
+    152124,
+    237942,
+    276647,
+    283799,
+    263975,
+    267436,
+    246078,
+    265000,
+    106220,
+    95227,
+    89792,
+    90495,
+    91442,
+    93745,
+    94884,
+    110243,
+    111914,
+    88446,
+    91755,
+    92697,
+    93516,
+    142708,
+    148871,
+    148330,
+    149147,
+    151334,
+    71467
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 204,
+     "executees": 204,
+     "acceptees": 55,
+     "efficaces": 156,
+     "efficaces_acceptees": 50,
+     "rejetees_ou_sans_effet": 149,
+     "inefficaces": 47
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 126,
+     "executees": 126
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 145,
+     "executees": 145,
+     "rejetees_ou_sans_effet": 104,
+     "efficaces": 132,
+     "acceptees": 41,
+     "efficaces_acceptees": 38,
+     "inefficaces": 13
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 5,
+     "executees": 5,
+     "acceptees": 5,
+     "efficaces": 5,
+     "efficaces_acceptees": 5
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 88,
+     "executees": 88,
+     "acceptees": 87,
+     "efficaces": 73,
+     "efficaces_acceptees": 73,
+     "inefficaces": 13,
+     "rejetees_ou_sans_effet": 1
+    },
+    "BOAT": {
+     "selectionnees_ledger": 120,
+     "executees": 120,
+     "rejetees_ou_sans_effet": 94,
+     "acceptees": 26
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1,
+     "efficaces": 1,
+     "efficaces_acceptees": 1
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 32,
+     "executees": 32,
+     "acceptees": 20,
+     "rejetees_ou_sans_effet": 12,
+     "efficaces": 17,
+     "efficaces_acceptees": 17,
+     "inefficaces": 2
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 722,
+   "secondes": 165.3,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000728",
+    "spec_id": 8,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1092680,
+     "x": 680,
+     "y": 390
+    },
+    "spawn_acceptee": {
+     "tile": 1092680,
+     "x": 680,
+     "y": 390
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 20242,
+    "decisions": 1003
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000727",
+    "_id": 7
+   },
+   "spawn": {
+    "x": 220,
+    "y": 280,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1265,
+   "tick": 25482,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 12,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 11
+   },
+   "vivants_fin": 12,
+   "tuiles_finales": 393413,
+   "part_territoire": 0.3752079121046809,
+   "rang": 2,
+   "tuiles_max_observees": 410512,
+   "survit": true,
+   "tuiles_hist": [
+    8364,
+    32026,
+    50044,
+    57428,
+    57428,
+    57428,
+    79535,
+    86602,
+    108068,
+    132154,
+    166249,
+    167693,
+    183820,
+    205879,
+    247333,
+    286386,
+    334303,
+    371627,
+    410512,
+    307833,
+    308296,
+    322780,
+    340575,
+    330245,
+    321368,
+    333674,
+    331207,
+    333454,
+    332512,
+    391889,
+    390015,
+    395286,
+    388823,
+    388017,
+    394021,
+    391574,
+    375977,
+    378155,
+    379925,
+    381109,
+    382195,
+    371356,
+    371305,
+    377562,
+    385721,
+    389190,
+    392437,
+    399509,
+    389567,
+    390366
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 212,
+     "executees": 212,
+     "acceptees": 67,
+     "rejetees_ou_sans_effet": 144,
+     "efficaces": 158,
+     "efficaces_acceptees": 58,
+     "inefficaces": 51
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 102,
+     "executees": 102
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 347,
+     "executees": 347,
+     "rejetees_ou_sans_effet": 253,
+     "acceptees": 93,
+     "efficaces": 296,
+     "efficaces_acceptees": 76,
+     "inefficaces": 48
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "efficaces": 2,
+     "efficaces_acceptees": 2
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 258,
+     "executees": 258,
+     "acceptees": 255,
+     "efficaces": 202,
+     "efficaces_acceptees": 202,
+     "inefficaces": 52,
+     "rejetees_ou_sans_effet": 3
+    },
+    "BOAT": {
+     "selectionnees_ledger": 142,
+     "executees": 142,
+     "acceptees": 17,
+     "rejetees_ou_sans_effet": 124
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 21,
+     "executees": 21,
+     "acceptees": 21,
+     "efficaces": 20,
+     "efficaces_acceptees": 20,
+     "inefficaces": 1
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 31,
+     "executees": 31,
+     "acceptees": 21,
+     "rejetees_ou_sans_effet": 10,
+     "efficaces": 21,
+     "efficaces_acceptees": 21
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 23,
+     "executees": 23,
+     "acceptees": 23
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 1143,
+   "secondes": 309.7,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000727",
+    "spec_id": 7,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 784220,
+     "x": 220,
+     "y": 280
+    },
+    "spawn_acceptee": {
+     "tile": 784220,
+     "x": 220,
+     "y": 280
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 25482,
+    "decisions": 1265
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000732",
+    "_id": 12
+   },
+   "spawn": {
+    "x": 1250,
+    "y": 700,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 962,
+   "tick": 19422,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 12,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 11
+   },
+   "vivants_fin": 12,
+   "tuiles_finales": 185462,
+   "part_territoire": 0.15682736238433198,
+   "rang": 2,
+   "tuiles_max_observees": 470827,
+   "survit": true,
+   "tuiles_hist": [
+    5801,
+    16423,
+    17978,
+    17978,
+    17978,
+    17978,
+    18930,
+    24544,
+    29804,
+    29906,
+    68511,
+    81745,
+    100331,
+    132163,
+    165954,
+    190467,
+    152471,
+    166968,
+    182485,
+    205896,
+    141904,
+    162475,
+    219495,
+    209562,
+    215796,
+    216612,
+    284205,
+    470827,
+    268247,
+    150432,
+    150874,
+    152151,
+    153330,
+    154413,
+    155659,
+    182451,
+    184107,
+    184965
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 147,
+     "executees": 147,
+     "acceptees": 39,
+     "rejetees_ou_sans_effet": 107,
+     "efficaces": 108,
+     "efficaces_acceptees": 39,
+     "inefficaces": 37
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 109,
+     "executees": 109
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 168,
+     "executees": 168,
+     "rejetees_ou_sans_effet": 123,
+     "acceptees": 45,
+     "efficaces": 145,
+     "efficaces_acceptees": 43,
+     "inefficaces": 21
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 10,
+     "executees": 10,
+     "acceptees": 8,
+     "efficaces": 6,
+     "efficaces_acceptees": 6,
+     "rejetees_ou_sans_effet": 2,
+     "inefficaces": 2
+    },
+    "BOAT": {
+     "selectionnees_ledger": 67,
+     "executees": 67,
+     "acceptees": 10,
+     "rejetees_ou_sans_effet": 56
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 170,
+     "executees": 170,
+     "acceptees": 162,
+     "efficaces": 142,
+     "efficaces_acceptees": 142,
+     "inefficaces": 18,
+     "rejetees_ou_sans_effet": 8
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 15,
+     "executees": 15,
+     "acceptees": 15,
+     "efficaces": 10,
+     "efficaces_acceptees": 10,
+     "inefficaces": 3
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 30,
+     "executees": 30,
+     "acceptees": 23,
+     "efficaces": 19,
+     "efficaces_acceptees": 19,
+     "inefficaces": 4,
+     "rejetees_ou_sans_effet": 7
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 35,
+     "executees": 35,
+     "acceptees": 35
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 756,
+   "secondes": 161.7,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000732",
+    "spec_id": 12,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1961250,
+     "x": 1250,
+     "y": 700
+    },
+    "spawn_acceptee": {
+     "tile": 1961250,
+     "x": 1250,
+     "y": 700
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 19422,
+    "decisions": 962
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000730",
+    "_id": 10
+   },
+   "spawn": {
+    "x": 680,
+    "y": 330,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1196,
+   "tick": 24102,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 12,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 11
+   },
+   "vivants_fin": 12,
+   "tuiles_finales": 336416,
+   "part_territoire": 0.3284767177324077,
+   "rang": 2,
+   "tuiles_max_observees": 499884,
+   "survit": true,
+   "tuiles_hist": [
+    7922,
+    27545,
+    51101,
+    59467,
+    59467,
+    59467,
+    80328,
+    83510,
+    97326,
+    111416,
+    126299,
+    128905,
+    80305,
+    83364,
+    87944,
+    90972,
+    91946,
+    93067,
+    94026,
+    97540,
+    167364,
+    172616,
+    209894,
+    239249,
+    240046,
+    240781,
+    271668,
+    363925,
+    264695,
+    286904,
+    332076,
+    399120,
+    499884,
+    459664,
+    459287,
+    463000,
+    428441,
+    409147,
+    410976,
+    411591,
+    411684,
+    415022,
+    416378,
+    421046,
+    349865,
+    344286,
+    375899
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 188,
+     "executees": 188,
+     "acceptees": 72,
+     "efficaces": 143,
+     "efficaces_acceptees": 58,
+     "rejetees_ou_sans_effet": 116,
+     "inefficaces": 45
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 127,
+     "executees": 127
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 289,
+     "executees": 289,
+     "acceptees": 74,
+     "rejetees_ou_sans_effet": 215,
+     "efficaces": 248,
+     "efficaces_acceptees": 64,
+     "inefficaces": 40
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "efficaces": 2,
+     "efficaces_acceptees": 2
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 209,
+     "executees": 209,
+     "acceptees": 197,
+     "efficaces": 149,
+     "efficaces_acceptees": 149,
+     "inefficaces": 45,
+     "rejetees_ou_sans_effet": 12
+    },
+    "BOAT": {
+     "selectionnees_ledger": 129,
+     "executees": 129,
+     "acceptees": 21,
+     "rejetees_ou_sans_effet": 108
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 36,
+     "executees": 36,
+     "acceptees": 34,
+     "efficaces": 31,
+     "efficaces_acceptees": 31,
+     "inefficaces": 3,
+     "rejetees_ou_sans_effet": 2
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 21,
+     "executees": 21,
+     "acceptees": 20,
+     "inefficaces": 4,
+     "efficaces": 16,
+     "efficaces_acceptees": 16,
+     "rejetees_ou_sans_effet": 1
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 13,
+     "executees": 13,
+     "acceptees": 12,
+     "rejetees_ou_sans_effet": 1
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 63,
+     "executees": 63,
+     "acceptees": 63
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 1078,
+   "secondes": 253.5,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000730",
+    "spec_id": 10,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 924680,
+     "x": 680,
+     "y": 330
+    },
+    "spawn_acceptee": {
+     "tile": 924680,
+     "x": 680,
+     "y": 330
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 24102,
+    "decisions": 1196
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000731",
+    "_id": 11
+   },
+   "spawn": {
+    "x": 1230,
+    "y": 920,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1037,
+   "tick": 20922,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 12,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 11
+   },
+   "vivants_fin": 12,
+   "tuiles_finales": 233175,
+   "part_territoire": 0.19454822760244497,
+   "rang": 2,
+   "tuiles_max_observees": 596435,
+   "survit": true,
+   "tuiles_hist": [
+    4715,
+    14854,
+    16116,
+    16116,
+    16116,
+    16116,
+    31449,
+    36195,
+    46311,
+    65073,
+    84759,
+    90535,
+    93222,
+    131892,
+    101539,
+    129912,
+    212958,
+    255554,
+    300327,
+    303655,
+    369590,
+    510474,
+    596435,
+    553744,
+    378048,
+    301808,
+    272091,
+    237402,
+    237427,
+    221142,
+    302188,
+    302056,
+    484442,
+    486792,
+    487774,
+    493608,
+    494762,
+    240368,
+    229070,
+    230444,
+    232216
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 140,
+     "executees": 140,
+     "acceptees": 40,
+     "efficaces": 91,
+     "efficaces_acceptees": 32,
+     "rejetees_ou_sans_effet": 99,
+     "inefficaces": 46
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 110,
+     "executees": 110
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 257,
+     "executees": 257,
+     "acceptees": 67,
+     "rejetees_ou_sans_effet": 190,
+     "efficaces": 217,
+     "efficaces_acceptees": 56,
+     "inefficaces": 38
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 3,
+     "executees": 3,
+     "acceptees": 3,
+     "efficaces": 3,
+     "efficaces_acceptees": 3
+    },
+    "BOAT": {
+     "selectionnees_ledger": 92,
+     "executees": 92,
+     "rejetees_ou_sans_effet": 74,
+     "acceptees": 18
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 134,
+     "executees": 134,
+     "acceptees": 132,
+     "efficaces": 116,
+     "efficaces_acceptees": 116,
+     "inefficaces": 15,
+     "rejetees_ou_sans_effet": 2
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 11,
+     "executees": 11,
+     "acceptees": 11,
+     "efficaces": 9,
+     "efficaces_acceptees": 9,
+     "inefficaces": 2
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 48,
+     "executees": 48,
+     "acceptees": 35,
+     "efficaces": 32,
+     "efficaces_acceptees": 32,
+     "rejetees_ou_sans_effet": 13,
+     "inefficaces": 3
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 26,
+     "executees": 26,
+     "acceptees": 26
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 826,
+   "secondes": 216.0,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000731",
+    "spec_id": 11,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 2577230,
+     "x": 1230,
+     "y": 920
+    },
+    "spawn_acceptee": {
+     "tile": 2577230,
+     "x": 1230,
+     "y": 920
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 20922,
+    "decisions": 1037
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000733",
+    "_id": 13
+   },
+   "spawn": {
+    "x": 1490,
+    "y": 1210,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 992,
+   "tick": 20022,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 14,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 13
+   },
+   "vivants_fin": 14,
+   "tuiles_finales": 15854,
+   "part_territoire": 0.012747447133553108,
+   "rang": 5,
+   "tuiles_max_observees": 256605,
+   "survit": true,
+   "tuiles_hist": [
+    5882,
+    17622,
+    17619,
+    17620,
+    17620,
+    17620,
+    17624,
+    30852,
+    45115,
+    55089,
+    55091,
+    61295,
+    84961,
+    111764,
+    129944,
+    144523,
+    164056,
+    164662,
+    165247,
+    165950,
+    193878,
+    210409,
+    149206,
+    175270,
+    111348,
+    169027,
+    108304,
+    144536,
+    149602,
+    193691,
+    254158,
+    256605,
+    18157,
+    12929,
+    15080,
+    14644,
+    14644,
+    14644,
+    15375
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 182,
+     "executees": 182,
+     "acceptees": 21,
+     "rejetees_ou_sans_effet": 158,
+     "efficaces": 125,
+     "efficaces_acceptees": 18,
+     "inefficaces": 52
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 133,
+     "executees": 133
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 141,
+     "executees": 141,
+     "acceptees": 41,
+     "rejetees_ou_sans_effet": 100,
+     "efficaces": 128,
+     "efficaces_acceptees": 36,
+     "inefficaces": 13
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4,
+     "efficaces": 4,
+     "efficaces_acceptees": 4
+    },
+    "BOAT": {
+     "selectionnees_ledger": 47,
+     "executees": 47,
+     "acceptees": 29,
+     "rejetees_ou_sans_effet": 18
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 97,
+     "executees": 97,
+     "acceptees": 95,
+     "efficaces": 73,
+     "efficaces_acceptees": 73,
+     "inefficaces": 21,
+     "rejetees_ou_sans_effet": 2
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 9,
+     "executees": 9,
+     "acceptees": 9,
+     "efficaces": 9,
+     "efficaces_acceptees": 9
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 33,
+     "executees": 33,
+     "acceptees": 33
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 63,
+     "executees": 63,
+     "acceptees": 39,
+     "efficaces": 37,
+     "efficaces_acceptees": 37,
+     "rejetees_ou_sans_effet": 24,
+     "inefficaces": 2
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 712,
+   "secondes": 151.4,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000733",
+    "spec_id": 13,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 3389490,
+     "x": 1490,
+     "y": 1210
+    },
+    "spawn_acceptee": {
+     "tile": 3389490,
+     "x": 1490,
+     "y": 1210
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 20022,
+    "decisions": 992
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000734",
+    "_id": 14
+   },
+   "spawn": {
+    "x": 750,
+    "y": 450,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "dead",
+   "win": false,
+   "steps": 807,
+   "tick": 16322,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 13,
+   "types": {
+    "NATION": 13
+   },
+   "vivants_fin": 13,
+   "tuiles_finales": 0,
+   "part_territoire": 0.0,
+   "rang": null,
+   "tuiles_max_observees": 400390,
+   "survit": false,
+   "tuiles_hist": [
+    7689,
+    32184,
+    51569,
+    65436,
+    65436,
+    65436,
+    80187,
+    98633,
+    133707,
+    138125,
+    138125,
+    138126,
+    138184,
+    143928,
+    275281,
+    321682,
+    395896,
+    396870,
+    399809,
+    400390,
+    270383,
+    246833,
+    132806,
+    111024,
+    71238,
+    67803,
+    58777,
+    52125,
+    27499,
+    20759,
+    3086,
+    3362
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 136,
+     "executees": 136,
+     "acceptees": 20,
+     "efficaces": 68,
+     "efficaces_acceptees": 13,
+     "rejetees_ou_sans_effet": 115,
+     "inefficaces": 65
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 105,
+     "executees": 105
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 155,
+     "executees": 155,
+     "acceptees": 44,
+     "efficaces": 126,
+     "efficaces_acceptees": 36,
+     "rejetees_ou_sans_effet": 111,
+     "inefficaces": 29
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4,
+     "efficaces": 4,
+     "efficaces_acceptees": 4
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 87,
+     "executees": 87,
+     "acceptees": 84,
+     "efficaces": 71,
+     "efficaces_acceptees": 71,
+     "inefficaces": 13,
+     "rejetees_ou_sans_effet": 3
+    },
+    "BOAT": {
+     "selectionnees_ledger": 65,
+     "executees": 65,
+     "acceptees": 30,
+     "rejetees_ou_sans_effet": 35
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 2,
+     "executees": 2,
+     "acceptees": 2,
+     "efficaces": 1,
+     "efficaces_acceptees": 1,
+     "inefficaces": 1
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 50,
+     "executees": 50,
+     "acceptees": 32,
+     "rejetees_ou_sans_effet": 17,
+     "efficaces": 16,
+     "efficaces_acceptees": 16,
+     "inefficaces": 16
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": [
+    {
+     "step": 793,
+     "tiles": 3636,
+     "troops": 303418,
+     "maxTroops": 373782,
+     "gold": 84283,
+     "units": {
+      "Trade Ship": 7
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 1,
+     "acts": [
+      "ATTACK_NEUTRAL"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 794,
+     "tiles": 3455,
+     "troops": 306448,
+     "maxTroops": 365521,
+     "gold": 86283,
+     "units": {
+      "Trade Ship": 7
+     },
+     "inc_troops": 11544969,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "pjr5po9h",
+       "troops": 11544969,
+       "type": "NATION",
+       "their_troops": 8054952
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "BUILD_Defense Post"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 795,
+     "tiles": 3365,
+     "troops": 306603,
+     "maxTroops": 361349,
+     "gold": 88283,
+     "units": {
+      "Trade Ship": 7
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [
+      "ATTACK_NEUTRAL"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 796,
+     "tiles": 3365,
+     "troops": 313853,
+     "maxTroops": 361349,
+     "gold": 90283,
+     "units": {
+      "Trade Ship": 7
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 797,
+     "tiles": 3365,
+     "troops": 320238,
+     "maxTroops": 361349,
+     "gold": 92283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 798,
+     "tiles": 3365,
+     "troops": 325832,
+     "maxTroops": 361349,
+     "gold": 94283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 799,
+     "tiles": 3362,
+     "troops": 330425,
+     "maxTroops": 361209,
+     "gold": 96283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [
+      "ALLY_REQUEST",
+      "ATTACK_NEUTRAL"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 800,
+     "tiles": 3362,
+     "troops": 334697,
+     "maxTroops": 361209,
+     "gold": 98283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 801,
+     "tiles": 3362,
+     "troops": 338405,
+     "maxTroops": 361209,
+     "gold": 100283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 802,
+     "tiles": 3362,
+     "troops": 341616,
+     "maxTroops": 361209,
+     "gold": 102283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 803,
+     "tiles": 3362,
+     "troops": 344387,
+     "maxTroops": 361209,
+     "gold": 104283,
+     "units": {
+      "Trade Ship": 6
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [
+      "ATTACK_NEUTRAL",
+      "BOAT"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 804,
+     "tiles": 3362,
+     "troops": 339383,
+     "maxTroops": 361209,
+     "gold": 106283,
+     "units": {
+      "Trade Ship": 6,
+      "Transport": 1
+     },
+     "inc_troops": 0,
+     "inc_n": 0,
+     "inc_from": [],
+     "out_n": 0,
+     "acts": [],
+     "nalive": 14
+    },
+    {
+     "step": 805,
+     "tiles": 2277,
+     "troops": 233992,
+     "maxTroops": 306751,
+     "gold": 108283,
+     "units": {
+      "Trade Ship": 6,
+      "Transport": 1
+     },
+     "inc_troops": 1012789,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "pjr5po9h",
+       "troops": 1012789,
+       "type": "NATION",
+       "their_troops": 9637772
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "BUILD_Defense Post"
+     ],
+     "nalive": 14
+    },
+    {
+     "step": 806,
+     "tiles": 547,
+     "troops": 61932,
+     "maxTroops": 187866,
+     "gold": 110283,
+     "units": {
+      "Trade Ship": 6,
+      "Transport": 1
+     },
+     "inc_troops": 952920,
+     "inc_n": 1,
+     "inc_from": [
+      {
+       "id": "pjr5po9h",
+       "troops": 952920,
+       "type": "NATION",
+       "their_troops": 9972637
+      }
+     ],
+     "out_n": 0,
+     "acts": [
+      "BUILD_Defense Post"
+     ],
+     "nalive": 13
+    }
+   ],
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 606,
+   "secondes": 133.0,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000734",
+    "spec_id": 14,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1260750,
+     "x": 750,
+     "y": 450
+    },
+    "spawn_acceptee": {
+     "tile": 1260750,
+     "x": 750,
+     "y": 450
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "dead",
+    "tick_fin": 16322,
+    "decisions": 807
+   }
+  },
+  {
+   "spec": {
+    "map": "NorthAmerica",
+    "bots": 100,
+    "difficulty": "Medium",
+    "overtime": true,
+    "_seed": "bg202000735",
+    "_id": 15
+   },
+   "spawn": {
+    "x": 990,
+    "y": 610,
+    "masse": 0.4929541798607477,
+    "masse_max": 0.4929541798607477,
+    "n_cand": 64
+   },
+   "end": "loss_winner_other",
+   "win": false,
+   "steps": 1157,
+   "tick": 23322,
+   "joueurs_depart": 172,
+   "types_depart": {
+    "HUMAN": 1,
+    "NATION": 71,
+    "BOT": 100
+   },
+   "joueurs_vivants_fin": 8,
+   "types": {
+    "HUMAN": 1,
+    "NATION": 7
+   },
+   "vivants_fin": 8,
+   "tuiles_finales": 145788,
+   "part_territoire": 0.12669208248350824,
+   "rang": 3,
+   "tuiles_max_observees": 404248,
+   "survit": true,
+   "tuiles_hist": [
+    8963,
+    22078,
+    23039,
+    23039,
+    23041,
+    23041,
+    28108,
+    44174,
+    52127,
+    64217,
+    61952,
+    65077,
+    70659,
+    109655,
+    124997,
+    141182,
+    169343,
+    134326,
+    160127,
+    234664,
+    320980,
+    318944,
+    393147,
+    403371,
+    404248,
+    381385,
+    383387,
+    384165,
+    384953,
+    386652,
+    387460,
+    388365,
+    336410,
+    311971,
+    132011,
+    129774,
+    130776,
+    119118,
+    123166,
+    123197,
+    124107,
+    124666,
+    126087,
+    132870,
+    144603,
+    145549
+   ],
+   "tuiles_hist_pas": 25,
+   "ledger": {
+    "ATTACK_NEUTRAL": {
+     "selectionnees_ledger": 222,
+     "executees": 222,
+     "acceptees": 70,
+     "rejetees_ou_sans_effet": 152,
+     "efficaces": 170,
+     "efficaces_acceptees": 59,
+     "inefficaces": 49
+    },
+    "ALLY_REQUEST": {
+     "selectionnees_ledger": 113,
+     "executees": 113
+    },
+    "ATTACK_PLAYER": {
+     "selectionnees_ledger": 139,
+     "executees": 139,
+     "rejetees_ou_sans_effet": 96,
+     "acceptees": 43,
+     "efficaces": 135,
+     "efficaces_acceptees": 40,
+     "inefficaces": 4
+    },
+    "BUILD_Port": {
+     "selectionnees_ledger": 10,
+     "executees": 10,
+     "acceptees": 10,
+     "efficaces": 10,
+     "efficaces_acceptees": 10
+    },
+    "BOAT": {
+     "selectionnees_ledger": 137,
+     "executees": 137,
+     "acceptees": 28,
+     "rejetees_ou_sans_effet": 108
+    },
+    "BUILD_City": {
+     "selectionnees_ledger": 126,
+     "executees": 126,
+     "acceptees": 122,
+     "efficaces": 109,
+     "efficaces_acceptees": 109,
+     "inefficaces": 13,
+     "rejetees_ou_sans_effet": 4
+    },
+    "BUILD_Defense Post": {
+     "selectionnees_ledger": 63,
+     "executees": 63,
+     "acceptees": 39,
+     "efficaces": 28,
+     "efficaces_acceptees": 28,
+     "rejetees_ou_sans_effet": 24,
+     "inefficaces": 11
+    },
+    "BUILD_Factory": {
+     "selectionnees_ledger": 27,
+     "executees": 27,
+     "acceptees": 27,
+     "efficaces": 26,
+     "efficaces_acceptees": 26,
+     "inefficaces": 1
+    },
+    "UPGRADE": {
+     "selectionnees_ledger": 72,
+     "executees": 72,
+     "acceptees": 72
+    },
+    "NUKE_Atom Bomb": {
+     "selectionnees_ledger": 4,
+     "executees": 4,
+     "acceptees": 4
+    },
+    "BUILD_Missile Silo": {
+     "selectionnees_ledger": 1,
+     "executees": 1,
+     "acceptees": 1,
+     "efficaces": 1,
+     "efficaces_acceptees": 1
+    }
+   },
+   "planner": null,
+   "proposees": {},
+   "selectionnees_v4": {},
+   "ecartees": {},
+   "fin_trace": null,
+   "types_emis": {},
+   "invalid_exec": 0,
+   "mask_viol_param": 0,
+   "exec_n": 915,
+   "secondes": 196.3,
+   "obs_profile": "v3",
+   "calcul": {
+    "device": "cpu",
+    "dtype": null,
+    "generateur": "python:random"
+   },
+   "integrite": {
+    "schema": 1,
+    "graine_moteur": "bg202000735",
+    "spec_id": 15,
+    "agent": "teacher5",
+    "horizon": 2500,
+    "cfg_moteur": {
+     "map": "NorthAmerica",
+     "bots": 100,
+     "difficulty": "Medium",
+     "overtime": true,
+     "agents": 1,
+     "nations": "default"
+    },
+    "session": {
+     "decide_every": 20,
+     "max_steps": 2550
+    },
+    "code": {
+     "git_head": null,
+     "git_dirty": null,
+     "engine_commit": null,
+     "adapter_sha256": "17bafa654593a6c81ef923ba38cd9e320e9cf917a687e0531cfb733b9d046e35"
+    },
+    "profil": {
+     "obs": "v3",
+     "fracs": "fine",
+     "spawnfeat": "share",
+     "n_players": 64,
+     "agg": true,
+     "compact": false,
+     "env_ofsi": {
+      "OFSI_AGENT_DIR": "/home/user/ofsi-worker/repo",
+      "OFSI_AGENT_RESTART_BY_COMMAND": "1",
+      "OFSI_DEVICE": "cpu",
+      "OFSI_DIST_TASK": "p1_V_p48",
+      "OFSI_FRACS": "fine",
+      "OFSI_NODE": "/home/user/ofsi-worker/repo/tools/node24/node_modules/node/bin/node",
+      "OFSI_OBS": "v3",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_TORCH_THREADS": "4",
+      "OFSI_WORKER_PYTHON": "/home/user/ofsi-worker/repo/.venv/bin/python"
+     },
+     "perf": {
+      "OFSI_FAST": "1",
+      "OFSI_FASTINF": "1",
+      "OFSI_PACKENC": "1",
+      "OFSI_NATIVE": "",
+      "OFSI_NATIVE_PATH": "",
+      "OFSI_MAPCACHE_LEGACY": "",
+      "OFSI_DAEMON": "",
+      "OFSI_INFER_THREADS": "",
+      "OFSI_RNG_LEGACY": "",
+      "OFSI_MASKSTOP": "1",
+      "OFSI_DECODE_SEED": "hash",
+      "OFSI_PARAMMASK": "1",
+      "OFSI_NSTART_FIX": "1",
+      "OFSI_TICKS": "1"
+     }
+    },
+    "spawn_choisie": {
+     "tile": 1708990,
+     "x": 990,
+     "y": 610
+    },
+    "spawn_acceptee": {
+     "tile": 1708990,
+     "x": 990,
+     "y": 610
+    },
+    "spawn_acceptee_source": "moteur:player.spawnTile()",
+    "spawn_identique": true,
+    "fin": "loss_winner_other",
+    "tick_fin": 23322,
+    "decisions": 1157
+   }
+  }
+ ]
+}
