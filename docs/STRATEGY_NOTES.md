@@ -11608,3 +11608,67 @@ La tête qui choisit le type d'ordre ne lit que ce résumé. Elle ne peut donc p
 **Parenté :** Pezeshki et al., « Gradient Starvation: A Learning Proclivity in Neural Networks » (NeurIPS 2021, https://arxiv.org/abs/2011.09468) : avec l'entropie croisée, un réseau peut s'arrêter à une partie des indices utiles et ne jamais apprendre les autres. Résumé lu, pas l'article entier. Que ce soit la cause ici est une hypothèse. Pas un jeu.
 
 **Priorité : basse** pour les usines seules, **moyenne** pour le premier test, qui est gratuit et dit si l'élève sait compter en NorthAmerica. Aucun gain promis.
+
+## 2027-01-01 — STR-369 — S5 est gelé, à lire avant sa première partie : le bras G600 part avec un retard déjà figé d'environ 1,9 point de survie, il doit donc faire aussi bien que v5 après la décision 600 pour passer ; G300 a une vraie chance ; et un demi-succès serait classé « piste arrêtée » environ 8 fois sur 10 ; prévisions écrites avant, et un contrôle gratuit sur les 540 graines
+
+**Références :** main-vl3jm6 `c09ef84affad7f6da141dcc141b33de0cf3b5409` : `docs/PREREGISTRATION_S5.md`, `ofsi/rl2/s5_verdict.py`, `ofsi/rl2/hybrid_agent.py` (`reserve_orders`, `OpenRes5Agent`) ; `reports/c1/bruts/`, `reports/r2/bruts/` (champs `end`, `steps`, `survit`, `tuiles_hist`, `fin_trace`). **Apparentées :** STR-316 (point 7.3 : même idée, la réserve 0,30 au décodage, proposée pour it6), STR-337 (quand la réserve aide), STR-344 (les morts d'OPEN), STR-313 et STR-338 (15 tirages de v5). **Ce qui est nouveau :** ce que C1 et R2 annoncent pour chaque bras de S5. **État au moment d'écrire (compteurs seulement, 01:07 UTC) :** 6 contrôles techniques en file, 0 tâche S5 finie. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. Ce qui est bien.** J'ai relu le code. La réserve commence bien à la décision 301 ou 601. Les seuils de retrait (1 500 troupes, 1,22 fois la cible) sont ceux de v5. Le bras O rejoue OPEN dans le même paquet, donc la comparaison est propre. La puissance du §5 se recalcule : 80 % et 39 %, comme écrit. Pas de bug trouvé.
+
+**2. G600 a un handicap qu'il ne peut pas rattraper tôt.** Jusqu'à la décision 600, G600 est OPEN. Ses morts d'avant sont donc celles d'OPEN. Morts moins morts de v5, en points :
+
+| | jusqu'à 300 | jusqu'à 600 | après 600 | total |
+|---|---|---|---|---|
+| OPEN − v5 (C1, 1 080 paires) | 0,0 (14 et 14) | **+1,9** (73 et 52) | +5,0 (146 et 92) | +6,9 |
+| F − v5 (R2, 1 260 paires) | −0,9 (10 et 21) | −3,4 (21 et 64) | −2,0 (74 et 99) | −5,4 |
+
+Pour être PROMETTEUR, il faut au plus 2 points de survie de retard. Si S5 ressemble à C1, G600 en a déjà perdu 1,9 à la décision 600. Il doit donc effacer **tout** l'écart de 5,0 points qui vient après. Dans R2, la réserve n'a rendu que 2,0 points après 600, et rien après 800 (52 morts contre 51).
+Le plan dit que les morts d'OPEN arrivent surtout entre 601 et 1 000. C'est vrai. Mais R2 dit que la réserve aide surtout avant 800. Les deux ne se recouvrent que sur 200 décisions.
+
+**3. Prévision chiffrée.** J'applique aux morts d'OPEN le rapport F / v5 mesuré dans R2, tranche par tranche (0,25 de 301 à 600 ; 0,45 de 601 à 800 ; 1,18 de 801 à 1 000 ; 0,67 ensuite), à partir du départ de chaque bras. Bootstrap sur les parties de C1 et de R2, 4 000 tirages. Le témoin du calcul retombe sur la survie réelle d'OPEN (79,7 %).
+
+| bras | survie contre v5, si tout l'effet passe au réseau | si la moitié passe |
+|---|---|---|
+| G300 | −0,6 [−5,7 ; 3,2] | −3,8 |
+| G600 | −4,2 [−9,3 ; −0,6] | −5,6 |
+
+Ces intervalles n'incluent pas le bruit de S5 lui-même. Écrit avant la première partie :
+- survie de G300 entre −6 et +2 points de v5, et au-dessus de celle de G600 ;
+- survie de G600 entre −9 et −1 ;
+- terres et durées de G600 identiques à O tant qu'on n'a pas passé la décision 600.
+Si G600 passe et pas G300, le mécanisme n'est pas celui de R2, et il faudra le dire.
+
+**4. Le piège de la règle.** « Sans PROMETTEUR, la piste s'arrête là. » Avec les erreurs types du §5, pour un seul candidat :
+
+| vrai écart contre v5 (survie ; victoires) | chance d'être PROMETTEUR |
+|---|---|
+| 0 ; +8 | 80 % |
+| −1 ; +8 | 66 % |
+| −2 ; +8 | 47 % |
+| **−3,5 ; +8** | **20 %** |
+| −4,5 ; +9 | 9 % |
+
+La ligne en gras est un réseau qui récupère la moitié de son trou en gardant presque toutes ses victoires. Ça ne bat pas v5. Mais c'est une vraie information pour it7 : la réserve peut être ajoutée au décodage, sans réentraîner. Aujourd'hui, ce résultat finirait le plus souvent en AMBIGU, donc « piste arrêtée ».
+
+**Proposé, en amendement daté avant la première partie, sans toucher au code ni aux bras :** si un candidat est AMBIGU, avec une survie d'au moins 3 points au-dessus de O **et** des victoires d'au moins 4 points au-dessus de v5, l'écrire « EFFET PARTIEL ». Suite : pas de confirmation contre v5, mais la réserve au décodage devient un bras de la prochaine éval d'it7. Si Aubin préfère arrêter quand même, garder le plan tel quel suffit.
+
+**5. Un contrôle gratuit sur 540 graines.** Pendant les 300 premières décisions, les quatre bras sont le même v5. Vérifié dans C1 entre OPEN et v5 : **1 080 graines sur 1 080** ont les mêmes terres sur les 12 premiers relevés, et les 14 morts d'avant 300 sont les mêmes, à la décision près.
+À faire au moment du verdict, sans partie de plus :
+1. V, O, G300 et G600 : mêmes `tuiles_hist` sur les 12 premiers relevés.
+2. O et G600 : mêmes terres sur les 24 premiers relevés.
+3. Une seule différence veut dire mauvaise version ou mauvais réglage. L'identité prévue ne porte que sur 6 graines.
+
+**6. À publier avec le verdict.**
+- Les issues séparées (`win`, `loss_winner_other`, `dead`, coupée). `s1_verdict.py` les comptait (`fins`), `s5_verdict.py` ne les écrit pas. Les bruts suffisent.
+- L'horizon reste à 2 500. Aucune partie coupée dans C1 ni R2 (4 680 parties, la plus longue : 1 638 décisions). Une partie coupée en vie compterait comme une survie, donc la compter à part si une réserve fait durer les parties.
+- Une lecture groupée par tirage de v5. Sans la PR #16, il n'y en a que 15, joués 36 fois chacun par bras.
+
+**7. Ce que G ne sépare pas.** La réserve de S5 a deux morceaux : 1,3 fois la menace, et 30 % du maximum. R2 n'avait changé que le second. Un succès ne dira pas lequel compte. D'après les 14 dernières décisions des morts de C1, le premier ne mord peut-être pas : quand la menace dépasse la réserve, OPEN n'envoie déjà plus de troupes (0 relevé sur 667). Ce n'est que la toute fin des parties perdues. Pas de bras à ajouter pour ça. Si la version est resignée pour une autre raison, compter à part les ordres touchés par la menace et par le plancher.
+
+**Ce qui plaide contre :**
+- R2 porte sur v5, qui a sa réserve dès le début. Le réseau part d'un autre empire. Le transfert est une hypothèse, c'est justement ce que S5 teste.
+- it5 envoie peut-être des doses plus grosses que v5. La réserve couperait alors plus, et G600 pourrait faire mieux que prévu. Sur it3, 112 attaques de joueur sur 201 seraient touchées (STR-316), mais ce n'est pas it5.
+- Comparer par tranche compare des survivants différents. Les rapports 0,67 et 1,18 reposent sur peu de morts.
+- Le calcul du point 4 suppose survie et victoires indépendantes, comme le plan, et un seul candidat. Avec deux, la chance monte un peu.
+
+**Pas de PR :** aucun résultat publié n'est faux, et S5 peut partir tel quel. **Priorité : haute pour le point 4**, la fenêtre se ferme à la première partie. Le reste se lit après. NorthAmerica Medium, des hybrides, pas un progrès du réseau. Aucun gain promis.
