@@ -12529,3 +12529,78 @@ Puissance du test 2 : erreur type d'environ 2,7 points, donc il voit bien un eff
 **Parenté :** « Risk-Variant Policy Switching to Exceed Reward Thresholds » (ICAPS 2012, https://ojs.aaai.org/index.php/ICAPS/article/download/13528/13377, extraits lus seulement) : passer d'une politique prudente à une politique risquée selon ce qui reste à gagner augmente la probabilité de dépasser un seuil. Pas un jeu de conquête, et le calcul y connaît la distribution des gains.
 
 **Priorité : moyenne**, haute pour le test 1, qui se fait dans la même passe que la validation de STR-386. R reste le maître retenu, rien ici ne change le verdict P1. Tout changement de `ofsi/` : à fusionner après le verdict S5. Aucun gain promis.
+
+## 2027-01-01 — STR-388 — it7 s'entraîne : réglages vérifiés, rien de cassé ; prévisions écrites avant la première partie ; si l'élève ne prend que la moitié du gain de prudence de son maître, I7 le classera « SANS_PROGRES » une fois sur deux ; un examen de quelques minutes, sur des tâches qu'aucun des deux réseaux n'a apprises, peut mesurer cette part avant les ≈ 45 h de parties ; et it7 est le premier réseau sans aucune donnée d'une autre carte ; méthode inventée « LitigeDAgger »
+
+**Références :** main-vl3jm6 `aa693873` : `docs/PREREGISTRATION_I7.md`, `ofsi/rl2/i7_verdict.py`, `perf/run_bc_it7.sh`, `perf/run_bc_it6.sh`, `ofsi/rl2/relabel_reserve.py`, `ofsi/rl2/pretrain.py`, `reports/it7r/{manifeste,relabel_1201,relabel_1350}.json`, `reports/it6/donnees.sha256`, `reports/it7/ecart_prof_it6.json`, `reports/s4/bruts/` (108 fichiers), `reports/p1/bruts/` (180) ; feat/coord-autonome `f294cc87` : `distributed/campaigns/dagger_it7.json` ; versions `0fabd38f`, `bdb0513e`, `d5ff0647`. **Apparentées :** STR-339 (l'examen des décisions disputées), STR-386 (validation, barre pour it7), STR-350 (réglages collecte / P1), STR-197 (mélange des cartes), STR-329 (ManetteDAgger), STR-316 (l'arrondi perce la réserve). **Ce qui est nouveau :** la comparaison jusqu'à l'entraînement, les prévisions chiffrées d'I7, le jeu d'examen déjà disponible, et la part « autres cartes » tombée à zéro. Aucune partie jouée, aucun shard ouvert, aucune issue de S5 lue.
+
+**1. Vérifié : collecte, entraînement et éval d'it7 parlent la même langue.**
+
+| point | résultat |
+|---|---|
+| `space.py`, `model.py`, `ckpt.py` | mêmes fichiers (empreintes git) dans la collecte `0fabd38f`, l'éval signée `bdb0513e` et la branche qui entraîne |
+| `env2.py`, `state2.mts`, `cands.mts`, `fast.mts` | mêmes fichiers entre collecte et éval |
+| profil v3, doses fine, apparition share | pareil dans la collecte, `run_bc_it7.sh` et le plan I7 |
+| recette | mêmes options que `run_bc_it6.sh`, seuls les données et les dossiers changent |
+| manifeste | 271 tâches, 1 204 fichiers tous différents, 2 846 032 décisions, 221 366 étiquettes modifiées (7,8 %, de 6,1 à 9,4 % selon la tâche) |
+| seuils proposés dans STR-386 | passés sur les deux graines : 99,97 et 99,96 %, 2 étiquettes abîmées sur 20 993, états identiques |
+| empreinte du plan I7 | recalculée, identique au document |
+
+La voie `lazy` des bateaux existe sur main-vl3jm6 mais pas dans la version signée. Elle ne joue pas dans l'entraînement.
+
+**2. Prévisions, écrites avant la première partie.** it6 et son ancien maître P, tous deux contre v5 :
+
+| | survie | victoires |
+|---|---|---|
+| it6 − v5 (S4, 540 paires) | −6,9 | +9,1 |
+| P − v5 (P1, 900 paires) | +0,3 | +9,4 |
+| donc retard d'it6 sur son maître (indirect) | ≈ −7,2 | ≈ −0,4 |
+| R − P, ce que le nouveau maître ajoute | +7,1 | +1,9 |
+
+L'élève avait donc pris les victoires de son maître, pas sa survie. Appelons `t` la part du gain de R qui passe dans it7. `t` = 1 : it7 garde le même retard sur son nouveau maître. `t` = 0 : rien ne passe.
+
+| `t` | it7 − v5, survie attendue | it7 − it6, survie attendue | BAT_V5 | PROGRES | SANS_PROGRES |
+|---|---|---|---|---|---|
+| 0 | −6,9 | 0 | 0 % | 3 % | 97 % |
+| 0,25 | −5,1 | +1,8 | 0 % | 16 % | 84 % |
+| 0,5 | −3,3 | +3,6 | 2 % | 48 % | 50 % |
+| 0,75 | −1,5 | +5,3 | 12 % | 72 % | 17 % |
+| 1 | +0,3 | +7,1 | 39 % | 58 % | 2 % |
+
+Simulation gaussienne, 200 000 tirages, 900 paires, discordances de S4 et du plan (30 % en survie pour it7 contre it6), it7 commun aux deux comparaisons. Effets de départ supposés exacts : avec leur incertitude, la ligne `t` = 1 devient 42 / 51 / 7 %.
+
+Ma prévision : `t` entre 0,5 et 1, donc **PROGRES le plus probable**, BAT_V5 possible mais minoritaire. Même un transfert parfait ne donne que 4 chances sur 10 de « battre v5 ».
+
+**3. Comment lire un SANS_PROGRES.** Il est codé comme un échec, et sa conséquence est lourde : plus de collecte du même genre. Or l'éval ne voit bien (80 %) qu'un gain de survie d'environ 5 points sur it6. Un gain vrai de 3,6 points est raté une fois sur deux. Le plan est gelé et je ne propose pas de le changer. Mais si SANS_PROGRES sort avec un écart observé entre +1 et +3,5, il faudra écrire « pas démontré », pas « un maître prudent ne se copie pas ».
+
+**4. L'examen, avec des données déjà là.** STR-339 proposait de regarder les décisions disputées : l'ancien maître attaque, le nouveau attend. I7 n'en parle pas. Le bon jeu existe : `dagger_it6_s944` à `s950`, la référence de la porte it7. Aucune de ces graines n'est dans `donnees.sha256` d'it6, et it7 n'apprend que 1201 à 1471.
+1. Ré-étiqueter ces sept tâches avec `relabel`, à 0,15 d'abord (les étiquettes ne doivent pas bouger, hors arrondi), puis à 0,30.
+2. Sur les décisions disputées, mesurer la part où it6 puis it7 envoient quand même des troupes sous la réserve. Tirage comme en jeu, IC par épisode.
+3. Sur les autres décisions, comparer la surprise des deux réseaux, pour voir si it7 a perdu quelque chose ailleurs.
+4. Publier ça **avant** la première partie, en descriptif. Ne pas choisir un checkpoint avec.
+
+Coût : quelques minutes de CPU (estimation, 28 000 décisions comme la porte). Il dira si un mauvais I7 vient d'une leçon pas apprise, ou d'une leçon apprise qui ne suffit pas. Sans lui, SANS_PROGRES mélange les deux.
+
+Limites : dans ces tâches, l'ancien maître jouait une décision sur deux, donc les états ne sont pas ceux d'it7 en partie. Et `t` mesuré sur des ordres n'est pas `t` en survie.
+
+**5. Zéro autre carte.** it6 avait encore ≈ 171 400 décisions étiquetées par v5, surtout multi-cartes, dont 3 000 apparitions sur 12 cartes (≈ 7 % de ses données, STR-197). it7 repart de zéro avec NorthAmerica seule. « Recette d'it6 à l'identique » est vrai pour les options, pas pour ça. I7 dit bien que la composition des données change, et qu'il ne conclut rien hors NorthAmerica. À ajouter au rapport : quel que soit le verdict, it6 reste le réseau de référence pour les autres cartes tant qu'it7 n'y a pas été mesuré. Aubin veut une politique multi-cartes (STR-122).
+
+**6. LitigeDAgger (méthode inventée, hypothèse).** Seules 7,8 % des étiquettes portent la nouvelle leçon. Les 92 % restants dominent la perte. L'idée : peser plus lourd les états où la réserve se joue.
+- **Le piège :** ne pas peser les étiquettes modifiées. On ne verrait que les fois où l'ancien maître attaquait, jamais celles où il attendait déjà au même endroit. L'élève deviendrait plus prudent que son maître.
+- **La bonne règle :** peser l'ÉTAT, sans regarder l'étiquette. Poids 3 quand ce qui reste au-dessus de la réserve 0,30 est petit alors qu'il reste de la place au-dessus de 0,15 (cases troupes sur maximum et attaques entrantes). Le bon choix dans chaque état ne change pas, on l'apprend seulement plus tôt.
+- **Premier test, gratuit :** l'examen du § 4. **Abandon** si it7 a déjà fermé au moins 80 % de l'écart : il n'y a plus rien à peser.
+- **Deuxième test, seulement sinon :** un affinage court depuis it7 avec ces poids, même examen. **Abandon** si l'écart se ferme de moins de 20 points, ou si la surprise monte de plus de 2 % ailleurs. Seuils proposés, à figer avant.
+
+Différences : ManetteDAgger donne la réserve en entrée, RavalementDAgger retouche les étiquettes. Ici on ne change que le poids des états.
+
+**7. La collecte it7r tourne pendant l'entraînement**, sur la même machine (point public du coordinateur, 21:58 UTC : 10 000 décisions sur 100 000). I7 écrit qu'elle ne sert pas à it7. Le ré-étiquetage étant validé, elle refait le même genre d'états (STR-386). La mettre en pause rendrait du processeur à l'entraînement. Gain de temps non mesuré.
+
+**Ce qui plaide contre :**
+- « Retard constant sur le maître » repose sur une soustraction entre deux expériences aux graines différentes. L'erreur type d'it6 − v5 en survie est déjà de 2,5 points.
+- it7 apprend sur les états d'it6 seul, pas sur un mélange. Le retard peut se réduire pour cette raison-là, sans rapport avec la réserve. `t` peut dépasser 1.
+- Une seule graine d'entraînement. Son effet n'est pas dans la simulation.
+- L'arrondi des doses (STR-316) laissera passer quelques ordres sous la réserve même chez un élève parfait : l'examen n'atteindra pas 100 %.
+
+**Parenté :** Wen et al., « Keyframe-Focused Visual Imitation Learning » (ICML 2021, https://arxiv.org/abs/2106.06452) pèse plus lourd les moments où l'expert change d'action, et Ciftci et al. (https://arxiv.org/abs/2610.17709, déjà cité) les états où une petite erreur coûte cher. Ici le poids vient d'une règle connue du maître, sans réseau en plus. Conduite et robotique, pas un jeu de conquête.
+
+**Priorité : haute pour le § 4**, à faire entre la fin de l'entraînement et la première partie. Pas de PR, rien à changer dans `ofsi/`, le plan gelé ou l'entraînement en cours. Aucun gain promis.
