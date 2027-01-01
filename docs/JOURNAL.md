@@ -2587,3 +2587,10 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - À 09:00 UTC, à la demande de l'utilisateur, le MSI passe en veille prolongée (dernier signal à 09:01:49). Les 75 tâches S5 restantes sont suspendues ; les 69 résultats terminés sont conservés. 4 tâches étaient en cours : elles seront rejouées en entier, mêmes graines.
 - Les 144 tâches restent épinglées au MSI (vérifié à 09:28) : aucun mélange de machines. Aucune issue lue, plan et critères inchangés. Motif extérieur aux résultats.
 - P1 continue sur le cloud : 146/180. La pleine puissance de 12:05 UTC et l'essai GPU attendent le rallumage du PC.
+
+## 2027-01-01 20:00 UTC — P1 terminé (180/180) : verdict gelé RESERVE_RETENUE, contradiction en cours
+- 900 graines × 3 bras, 180 tâches sur cloud-principal, version bdb0513eedae, aucune absente. R (réserve 0,30) contre v5 : victoires +11,33 pts [7,05 ; 15,56], survie +7,44 pts [4,45 ; 10,46]. R contre P : survie +7,11 pts [4,15 ; 10,09], victoires +1,89 pt [−2,52 ; 6,28] (non conclusif). P contre v5 (descriptif) : victoires +9,44, survie +0,33 [−1,00 ; 1,67].
+- Ce sont trois **bots à règles**. Ce n'est pas un réseau qui bat v5.
+- `p1_descriptif.py` a été écrit APRÈS le calcul du verdict.
+- Conséquence gelée préparée, pas encore appliquée (contradicteur attendu) : version signée `d5ff06474160` (préréglage `sam_pression_reserve30`, rien d'autre) ; `ops/it7r/it7r_coord.py` ; `ofsi/rl2/relabel_reserve.py`.
+- Ré-étiquetage des 2,7 M de décisions it7 : sur les graines 1201 et 1350, la réserve 0,30 changerait environ 7 à 8 % des étiquettes selon le calcul hors ligne. À valider contre deux vraies collectes (`it7r_valid_s1201`, `s1350`) avant tout usage. Aucune donnée mélangée, aucun entraînement lancé.
