@@ -12275,3 +12275,40 @@ L'entrée seule ne servirait à rien : aucune règle actuelle ne la lit (STR-382
 **Parenté :** Critch et Churchill, « Sneak-Attacks in StarCraft using Influence Maps with Heuristic Search » (2021, https://www.cs.mun.ca/~dchurchill/publications/pdf/cog2021sneak.pdf) : leurs navettes évitent les zones vues ou battues par l'ennemi, et meurent moins que par le chemin direct, contre l'IA intégrée. Lu par résumé automatique. Ce sont des trajets d'unités, pas un choix de voisin à attaquer.
 
 **Ce que ça change :** aucun verdict publié n'est faussé, tous les bras jouaient avec le même angle mort. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** **Priorité : moyenne pour le test 1, qui peut se greffer sur celui de STR-379 (mêmes 6 graines).** Aucun gain promis.
+
+## 2027-01-01 — STR-384 — Vérifié : la carte du réseau ne dit pas où sont les montagnes, même dans le profil v4 ; v5 grandit bien moins vite quand il naît en relief (environ 13 % de terres en moins à la décision 50, retrouvé dans cinq lots de parties), mais aucun effet stable sur ses morts, et les élèves montrent même l'inverse ; rien à corriger ; méthode inventée « AltimètreDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/fast.mts` (`grid2Fast`), `adapter/views4.mts` et `ofsi/rl2/space.py` (`V4_CH`), `adapter/state2.mts` (`mag`), `adapter/ticks.mts` (`terrainAttackBase`), `ofsi/rl2/teacher_v5.py` (`NEUTRAL_SAT`), `docs/PLAN_VISION_ET_INVASION.md` l. 79, `ofsi/rl2/diag_na_geo.py` (`cout_moy`) ; `reports/e1e3/*.rows.jsonl`, `reports/diag_northamerica/graines_na.csv` ; bruts de C1, R1, R2, S1 à S4, et `benchmarks/d2_*`, `d2bis_*`. **Apparentées :** STR-219 (carte des berceaux), STR-366 (relief d'une case à bâtir), STR-383 (postes adverses). **Ce qui est nouveau :** le relief n'avait jamais été mesuré comme entrée manquante, ni relié aux parties publiées. **Aucune issue de P1 ni de S5 lue, aucune partie jouée.**
+
+**1. L'entrée.** Un humain voit les montagnes. La carte du réseau a quatre couches : terre, à moi, allié, autre. Pas de relief. Le profil v4 en ajoute 19, toujours sans relief, alors que son plan le prévoyait. Le réseau ne le reçoit que sur les cases à bâtir, et il ne s'en sert pas (STR-366). Aucun professeur ne le lit non plus : v5 envoie 8 500 troupes au plus sur le neutre partout, alors que la vitesse plafonne dès 6 600 en plaine et seulement à 10 000 en montagne.
+
+**2. La règle du moteur.** Par rapport à la plaine, une case de hautes terres coûte 25 % de troupes et 21 % de temps en plus. Une case de montagne, 50 % et 52 %.
+
+**3. Est-ce que ça joue sur nos parties ?** Le dépôt publie le coût moyen du terrain autour de 10 192 points de départ de NorthAmerica. Chaque partie publiée tombe à 10 cases au plus d'un de ces points. Effet d'un départ plus dur de 3,5 points de coût (plaine contre hautes terres), à nombre de nations proches, place libre, côte et densité de bots égaux. IC95 groupés par zone de 200 cases :
+
+| lot | parties | terres à la décision 50 (milliers) | survie (points) |
+|---|---|---|---|
+| v5, D2 | 1 080 | −3,1 [−5,1 ; −1,1] | +0,8 [−5,6 ; 7,1] |
+| v5, D2bis | 1 080 | −3,8 [−6,2 ; −1,4] | −6,2 [−10,9 ; −1,6] |
+| v5, C1 | 1 080 | −3,4 [−5,5 ; −1,3] | −9,2 [−14,3 ; −4,2] |
+| v5, R2 | 1 260 | −2,6 [−4,3 ; −0,8] | −0,6 [−10,3 ; 9,1] |
+| v5, S1, S2, S4, R1 | 1 350 | −4,2 [−7,2 ; −1,3] | −8,2 [−14,6 ; −1,8] |
+| v5 à réserve, R1 et R2 | 1 800 | −2,9 [−5,0 ; −0,9] | −1,0 [−4,3 ; 2,4] |
+| it4, D2 | 1 080 | +3,4 [1,0 ; 5,9] | +3,4 [−6,5 ; 13,2] |
+| it5, D2bis | 1 080 | +3,1 [0,2 ; 6,0] | +10,6 [2,9 ; 18,4] |
+
+v5 tient en moyenne environ 26 500 cases à la décision 50 : il en perd donc à peu près 13 %. Ce retard se retrouve partout. La survie, non : trois lots de v5 sur cinq disent oui, deux ne disent rien, v5 à réserve ne dit rien.
+
+**4. Les élèves disent l'inverse, et il ne faut pas y croire.** it4 et it5 choisissent toujours à peu près les mêmes cases de départ. Leur « relief » est donc surtout un nom de région. v5, lui, tire sa case au hasard parmi les ex æquo : c'est son résultat qui se lit.
+
+**5. AltimètreDAgger (méthode inventée, hypothèse).** L'idée : un maître qui, entre deux voisins attaquables, prend celui au terrain le moins cher, et un élève qui reçoit ce coût dans la fiche du rival.
+
+Premier test, sans partie : le terrain change-t-il assez d'un voisin à l'autre ? Entre deux zones de départ distantes de 150 à 300 cases, le coût ne diffère que de 6 % en médiane, et de 17 % ou plus dans un cas sur dix. Un poste de défense multiplie les pertes par 5 (STR-383). **Abandonnée** : si on refait le choix de cible, commencer par les postes. Seuil non écrit avant la mesure, c'est un jugement.
+
+**6. Ce qui plaide contre ces chiffres.**
+- Le coût est une moyenne sur la zone qu'on atteint avant les nations, à résolution 1/4. Ce n'est pas le terrain vraiment attaqué.
+- NorthAmerica seulement. Une carte à grosses chaînes de montagnes peut se comporter autrement.
+- Le relief va avec d'autres traits de la région. Les contrôles n'en couvrent que quatre.
+- R1, R2 et S1 à S4 partagent des graines entre bras : la ligne « à réserve » n'est pas indépendante des lignes de v5.
+
+**Ce que ça change :** rien dans les verdicts, tous les bras ont le même angle mort. Pas de PR. Pour choisir la case de départ, la carte des berceaux (STR-219) reste le bon outil, parce qu'elle mesure les morts directement. Si les entrées sont refaites un jour, le relief coûte peu à ajouter, mais aucun maître ne le lit, donc l'imitation n'aurait pas de raison de l'apprendre. **Priorité : basse.** Aucun gain promis.
