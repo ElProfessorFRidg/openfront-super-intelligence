@@ -301,3 +301,11 @@ OPEN prend environ 31 % de ses décisions dans v5 (règles) : même confirmé, c
 | F gagne plus que v5 | idem | idem | **NON DÉMONTRÉ** |
 
 F est un bot à règles : ce n'est pas une progression neuronale. **« Un réseau bat v5 » reste NON ATTEINT.**
+
+## Mise à jour 2027-01-01 (20:10 UTC) — P1, professeur à réserve 0,30 (bloc 202 M, plan 5f592e51)
+| Élément | Statut | Preuve | Réserve |
+|---|---|---|---|
+| Bot à règles R (réserve 0,30) > v5, NorthAmerica Medium | **CONFIRMÉE** : victoires +11,33 pts [7,05 ; 15,56], survie +7,44 pts [4,45 ; 10,46] | `reports/p1/verdict.json`, `reports/p1/bruts` | bot à règles, **pas un réseau** ; une carte, une difficulté |
+| R survit plus que le professeur actuel P | **CONFIRMÉE** : +7,11 pts [4,15 ; 10,09] | idem | condition la plus fragile (35 parties) |
+| R gagne plus que P | NON DÉMONTRÉ : +1,89 pt [−2,52 ; 6,28] | idem | — |
+| Identité de machine pendant P1 | ENTORSE : hôte changé au paquet 44, contrôle refait après coup | `reports/p1/sensibilite.json`, `reports/p1/identite2` (en attente) | même décision sans le paquet 44 et sur les paquets 0–43 |

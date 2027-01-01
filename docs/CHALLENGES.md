@@ -252,3 +252,18 @@ proposé (classé) :
 1) **P1** (gelé) : une réserve plus grande a réduit les morts de v5 (R2) ; la mettre dans le professeur d'it7 vise ce défaut.
 2) OPEN avec garde-fou tardif (réserve de R2 appliquée aux ordres du réseau après 600) : criblage séparé, à pré-enregistrer.
 3) Entraînement it7 avec le professeur retenu par P1.
+
+## 2027-01-01 — reports/p1/verdict.json (P1, professeur d'it7 : réserve 0,30 contre actuelle et contre v5, 900 graines × 3 bras, bloc 202 M)
+verdict : **RESERVE_RETENUE** selon la règle gelée. R contre v5 : victoires +11,33 pts [7,05 ; 15,56] (248/146, p = 3,1e-7), survie +7,44 pts [4,45 ; 10,46] (130/63, p = 1,6e-6). R contre P : survie +7,11 pts [4,15 ; 10,09] (126/62, p = 3,5e-6), victoires +1,89 pt [−2,52 ; 6,28] (p = 0,43).
+contradicteur neuf sur les bruts : recalcul identique sans importer le script, aucune objection bloquante. Wald, Tango, bootstrap par paires et par paquets, retrait d'un paquet (60/60), moitiés de graines : même décision. Condition la plus fragile : survie R − P, renversée si 35 parties de R se dégradent.
+objections retenues :
+1. **Entorse au protocole** : l'hôte du conteneur cloud a changé le 01/01 à 05:48 UTC (paquet 44 à cheval, 45 à 59 sur un autre processeur) et l'identité n'a pas été refaite comme prévu. Le verdict compare l'identifiant du worker, qui survit au redémarrage : il ne pouvait pas le voir. Sans le paquet 44 et sur les paquets 0 à 43 : même décision. Paquets 45 à 59 seuls (225 paires) : même sens, survie R − P non tranchée (+5,3 [−0,7 ; 11,4]). Identité relancée (`ops/p1/p1_ident2.py`), sensibilité dans `reports/p1/sensibilite.json`.
+2. R ne gagne pas démontrablement plus que P ; le gain de victoires sur v5 vient surtout des règles de P (P − V : +9,44). La réserve apporte la survie.
+3. La survie gagnée se convertit peu : sur 126 morts de P évitées, 44 victoires et 82 défaites en vie ; 30 victoires de P perdues par une mort de R.
+4. L'effet se crée surtout avant la décision 600 (16 morts contre 58 et 58).
+ce que le résultat NE dit PAS : « un réseau bat v5 », « R gagne plus que P », « R est non inférieur à P en victoires », « 0,30 est la meilleure réserve », qu'un élève de R héritera de sa survie ; rien sur une autre carte, une autre difficulté ou des humains.
+proposé (classé) :
+1) **it7r** : collecte avec R, puis BC selon une recette et une évaluation pré-enregistrées. Les anciennes étiquettes ne servent que si le ré-étiquetage est validé contre deux vraies collectes.
+2) Réserve 0,30 dans l'agent hybride (ordres du réseau rabotés par la même règle) : criblage séparé, peu coûteux, sans entraînement.
+3) Réserve qui baisse quand l'agent mène : seulement si la conversion en victoires reste le défaut.
+lancé : validation du ré-étiquetage et collecte `dagger_it7r` ; campagne `dagger_it7` arrêtée (ancien professeur).

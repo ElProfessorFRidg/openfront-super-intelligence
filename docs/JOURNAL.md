@@ -2594,3 +2594,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - `p1_descriptif.py` a été écrit APRÈS le calcul du verdict.
 - Conséquence gelée préparée, pas encore appliquée (contradicteur attendu) : version signée `d5ff06474160` (préréglage `sam_pression_reserve30`, rien d'autre) ; `ops/it7r/it7r_coord.py` ; `ofsi/rl2/relabel_reserve.py`.
 - Ré-étiquetage des 2,7 M de décisions it7 : sur les graines 1201 et 1350, la réserve 0,30 changerait environ 7 à 8 % des étiquettes selon le calcul hors ligne. À valider contre deux vraies collectes (`it7r_valid_s1201`, `s1350`) avant tout usage. Aucune donnée mélangée, aucun entraînement lancé.
+
+## 2027-01-01 20:10 UTC — P1 contredit, aucune objection bloquante ; conséquence appliquée
+- **Oubli à déclarer** : le conteneur cloud a redémarré le 01/01 à 05:48 UTC sur un autre processeur pendant P1. Le protocole demandait de refaire l'identité ; je ne l'ai pas fait. Le contradicteur l'a trouvé. Identité refaite après coup (6 tâches `p1j_*`), comparée à celle de l'ancien hôte ; analyse de sensibilité : même décision sans le paquet 44 et sur les paquets 0 à 43.
+- À corriger dans les prochains verdicts : comparer l'hôte (processeur, heure de démarrage), pas seulement l'identifiant du worker.
+- R devient le professeur d'it7. Campagne `dagger_it7` désactivée (270 tâches faites, 1 finit, 3 suspendues) ; collecte `dagger_it7r` lancée, graines 1501 et suivantes, version `d5ff06474160`.
