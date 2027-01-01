@@ -12458,3 +12458,74 @@ Petits écarts : it6 passe déjà par les mêmes tailles. **Rangée**, pas besoi
 **Parenté :** « Learn to Drive, Then Drive to Learn » (https://arxiv.org/html/2612.11204v1, extraits lus seulement) : ré-interroger les experts sur les états que l'élève visite lui-même fait passer de 76,8 à 90,4 % de réussite, alors que réapprendre plus longtemps les mêmes données descend à 68,5 %. De la conduite simulée, avec des experts appris, pas un jeu de conquête.
 
 **Priorité : haute**, avant de lire `it7r_valid`. Pas de PR. Rien ici ne touche P1, qui est clos. Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict S5. Aucun gain promis.
+
+## 2027-01-01 — STR-387 — Le prix de la réserve doublée est au sommet : à terres égales, le maître prudent gagne 5 à 7 points de moins (prévision de STR-312 tenue sur R2, retrouvée sur P1) ; une fois la moitié de la carte prise, il perd 117 parties sur 432, et aucun maître n'y meurt jamais, donc la réserve n'y protège plus rien ; méthode inventée « SommetDAgger », testable sur les étiquettes it7 avant l'entraînement
+
+**Références :** main-vl3jm6 `3c0a7d5918dab7f1354fd59f990ded3fe49ffe64` : `reports/p1/bruts/` (180 fichiers), `reports/r2/bruts/` (168), champs `end`, `win`, `survit`, `steps`, `tuiles_hist` ; `docs/PREREGISTRATION_P1.md` § 5 ; `docs/CHALLENGES.md` (entrée P1, proposition 3) ; `docs/E2_MOTEUR_ET_INSTRUMENTATION.md` § 1.4 ; `ofsi/rl2/relabel_reserve.py`. **Apparentées :** STR-312 (prévision écrite avant R2), STR-337 et STR-386 (bilans R2 et P1), STR-211 (GardienDAgger), STR-324 (SaisonDAgger), STR-338. **Ce qui est nouveau :** la réponse à la prévision de STR-312, jamais relue depuis ; sa réplication sur P1 ; et l'endroit où les victoires se perdent. Aucune partie jouée, aucun shard ouvert, aucune issue de S5 lue.
+
+R et F ont la réserve 0,30. P et V ont 0,15. P1 compare R à P (900 paires), R2 compare F à V (1 260 paires). NorthAmerica Medium, aucune partie coupée par l'horizon.
+
+**1. La prévision de STR-312.** Écrite avant R2 : « à terres égales à la décision 700, F gagne entre 2 et 9 points de moins ». Parties encore en cours à cette décision, rangées par tranche de terres, IC95 par bootstrap sur les graines.
+
+| décision | R2, F − V | P1, R − P |
+|---|---|---|
+| 600 | −5,6 [−9,6 ; −2,0] | −6,2 [−10,4 ; −2,2] |
+| **700** | **−5,3 [−8,8 ; −2,2]** | **−6,6 [−10,2 ; −2,1]** |
+| 800 | −5,2 [−8,2 ; −1,7] | −6,2 [−9,8 ; −2,0] |
+
+Elle tient. Et elle revient sur d'autres graines, avec un autre maître.
+
+**2. Où ça se perd.** Parties où le maître a tenu au moins 50 % des terres (1 243 929 cases, retombées non retirées) à un relevé, un tous les 25.
+
+| | y arrivent | gagnées | perdues en vie | mortes |
+|---|---|---|---|---|
+| R (P1) | 432 sur 900 | 315 (72,9 %) | 117 | 0 |
+| P (P1) | 347 sur 900 | 282 (81,3 %) | 65 | 0 |
+| F (R2) | 399 sur 1 260 | 269 (67,4 %) | 130 | 0 |
+| V (R2) | 337 sur 1 260 | 256 (76,0 %) | 81 | 0 |
+
+- Écart : −8,4 points [−14,2 ; −2,5] dans P1, −8,5 [−15,0 ; −2,0] dans R2. Groupé par tirage du maître (15 tirages, jackknife) : P1 [−14,6 ; −2,1], R2 [−18,3 ; 1,2]. R2 seul ne suffit donc pas.
+- Même signe à tous les seuils essayés, de 30 à 60 %, dans les deux expériences.
+- Seulement les graines où les DEUX bras passent 50 % : 18 contre 36 en P1 (p = 0,02), 22 contre 29 en R2 (p = 0,40).
+- À heure d'arrivée égale : −7,5 et −5,1. R arrive plus tôt, mais ça n'explique pas tout.
+
+La réserve doublée amène donc plus souvent au sommet (+85 parties dans P1), puis en gâche une partie. C'est pour ça que R − P ne fait que +1,9 point de victoires.
+
+**3. Ce qui se passe là-haut.** Les 117 parties perdues de R montent à 59 % en médiane, puis finissent à 26 %. Un « gros choc » est une perte d'au moins 25 % des terres entre deux relevés, au-dessus de 50 %.
+
+| | chocs pour 100 décisions au-dessus de 50 % | gagnées après un choc | gagnées sans choc |
+|---|---|---|---|
+| R / P | 0,12 / 0,10 | 49 sur 109 / 41 sur 75 | 266 sur 323 / 241 sur 272 |
+| F / V | 0,29 / 0,29 | 110 sur 198 / 111 sur 166 | 159 sur 201 / 145 sur 171 |
+
+La réserve n'attire pas nettement plus de chocs. Elle fait moins bien après, et aussi sans choc. La cause des chocs n'est pas dans ces fichiers. Le moteur donne un suspect : en Medium, les nations visent le meneur à la bombe au-dessus de 50 %, et à la MIRV à 65 % ou avec trop de villes.
+
+**4. SommetDAgger (méthode inventée, hypothèse).** Le maître change de réserve selon la hauteur, pas selon l'heure :
+1. réserve 0,30 tant qu'on a moins de 50 % des terres ;
+2. réserve 0,15 au-dessus, et retour à 0,30 si on repasse sous 40 %, pour ne pas clignoter ;
+3. la menace garde la priorité : `max(1,3 × attaques entrantes, plancher)` ne change pas ;
+4. l'élève voit déjà sa part de terres (case 3 de `self`), donc la règle est copiable. Le retour à 40 % demande une mémoire que l'élève n'a pas : pour les étiquettes, prendre un seul seuil à 50 %.
+
+Différences : SaisonDAgger coupait selon la décision, et elle est abandonnée. GardienDAgger baisse la réserve quand on est DEUXIÈME. STR-312 montrait que ce bouton est presque muet contre un meneur. Ici on est premier.
+
+Dans `relabel_reserve.py`, le plancher devient un tableau par état au lieu d'un nombre. Aucune collecte à refaire.
+
+**5. Tests, du moins cher au plus cher.**
+1. **Sans partie, sur les étiquettes it7.** Parmi les décisions où it6 tient au moins 50 % des terres, compter les ordres de troupes que 0,30 change par rapport à 0,15. **Abandon** sous 5 %.
+2. **Fourche, ≈ 8 h de cloud au débit de P1 (estimation).** Rejouer les 432 parties de R qui passent 50 %, avec le nouveau maître. Jusqu'à 50 %, elles doivent être identiques au brut, c'est le contrôle gratuit. Garder la place de chaque partie dans son paquet, sinon le tirage du maître change. **Abandon** si le gain observé est sous +3 points de ces parties, ou si plus de 4 meurent.
+3. **Confirmation** sur graines neuves seulement si 2 passe, plan figé avant.
+
+Puissance du test 2 : erreur type d'environ 2,7 points, donc il voit bien un effet de 7 à 8 points et mal un effet de 4. Un résultat entre +3 et +5 ne prouvera rien seul.
+
+**6. Plafond du gain.** Si R convertissait comme P, il gagnerait environ 36 parties de plus sur 900, soit 4 points. C'est un maximum, pas une prévision.
+
+**Ce qui plaide contre :**
+- **Le tri se fait après coup.** R amène au sommet des empires qui n'y seraient pas arrivés avec P. S'ils sont plus fragiles, ils perdent plus, sans que la réserve y soit pour rien. Les graines où les deux arrivent réduisent ce biais sans l'enlever. Seule la fourche du test 2 tranche.
+- STR-338 : dans E5, la pression envoyait surtout des bateaux, que la réserve bloque peu. Si c'est pareil au sommet, le test 1 tuera l'idée.
+- Le seuil de 50 % a été choisi en regardant les données. Seule la ligne « 700 » du tableau 1 était écrite avant.
+- « Aucune mort » vaut pour des maîtres. Un élève qui prend 50 % puis dépense tout peut mourir.
+- Ça vise les victoires. Le retard principal d'it6 est la survie, et il arrive moins souvent au sommet.
+
+**Parenté :** « Risk-Variant Policy Switching to Exceed Reward Thresholds » (ICAPS 2012, https://ojs.aaai.org/index.php/ICAPS/article/download/13528/13377, extraits lus seulement) : passer d'une politique prudente à une politique risquée selon ce qui reste à gagner augmente la probabilité de dépasser un seuil. Pas un jeu de conquête, et le calcul y connaît la distribution des gains.
+
+**Priorité : moyenne**, haute pour le test 1, qui se fait dans la même passe que la validation de STR-386. R reste le maître retenu, rien ici ne change le verdict P1. Tout changement de `ofsi/` : à fusionner après le verdict S5. Aucun gain promis.
