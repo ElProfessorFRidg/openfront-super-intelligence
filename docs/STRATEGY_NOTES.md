@@ -12312,3 +12312,61 @@ Premier test, sans partie : le terrain change-t-il assez d'un voisin à l'autre 
 - R1, R2 et S1 à S4 partagent des graines entre bras : la ligne « à réserve » n'est pas indépendante des lignes de v5.
 
 **Ce que ça change :** rien dans les verdicts, tous les bras ont le même angle mort. Pas de PR. Pour choisir la case de départ, la carte des berceaux (STR-219) reste le bon outil, parce qu'elle mesure les morts directement. Si les entrées sont refaites un jour, le relief coûte peu à ajouter, mais aucun maître ne le lit, donc l'imitation n'aurait pas de raison de l'apprendre. **Priorité : basse.** Aucun gain promis.
+
+## 2027-01-01 — STR-385 — Vérifié : le résumé des joueurs qui ne tiennent pas dans la liste de 64 est bien rempli, et il ne sert qu'au début (terminé avant la décision 160 en NorthAmerica) ; à la décision 200 il ne reste presque plus de bots, même quand la partie en avait 100, alors que 68 des 73 morts en trop des élèves à 100 bots arrivent après : FigurantsDAgger (STR-292) est à abandonner ; et un piège à connaître avant d'aller sur une carte de plus de 64 nations
+
+**Références :** main-vl3jm6 `c2cc6504` : `adapter/state2.mts` (`othersSummary`, tri `prio`), `ofsi/rl2/space.py` (cases 48 à 55 de l'état propre), `ofsi/rl2/teacher_e2.py` (`trigger`), `ofsi/rl2/model.py` ; `reports/diag_revenus/runs/rev_*.json` (`nOthers`, `nations_alive`, `emb`) ; `reports/diag_northamerica/replay/suivi_*.json` (`vivants_autres`) ; `benchmarks/d2_*_n1080.json`, `d2bis_*_n1080.json`, `reports/s4/bruts/` (bras E et V, champs `steps` et `survit`) ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt`, `spawn_it6_last.pt` (SHA-256 vérifiés). **Apparentées :** STR-292, STR-203 (densité), STR-354 (partenaires), STR-382 (usage des cases). **Ce qui est nouveau :** ces 8 cases n'avaient jamais été mesurées, STR-382 et d'autres les mettaient à zéro ; et STR-292 notait « je n'ai pas mesuré combien il reste de bots ». **Aucune issue de P1 ni de S5 lue, aucune partie jouée, aucun entraînement.**
+
+**1. L'entrée.** Le réseau voit 64 joueurs. Les autres sont résumés en 8 cases : nombre, terres, troupes, plus gros, part de nations. L'ordre de la liste met d'abord les voisins, puis les ennemis en cours, les alliés et les nations. Les cachés sont donc surtout des bots lointains. Les échelles vont bien. Côté maîtres, seul `teacher_e2` lit une de ces cases, la plus grosse terre cachée, pour savoir s'il mène.
+
+**2. Combien de temps ça sert.** NorthAmerica Medium, médianes des parties publiées de `diag_revenus` : 10 parties à 20 bots (2 graines), 19 à 100 bots (4 graines).
+
+| décision | vivants, 20 bots | dont bots | vivants, 100 bots | dont bots |
+|---|---|---|---|---|
+| 50 | 79,5 | 12 | 136 | 68 |
+| 100 | 62,5 | 6 | 88 | 30 |
+| 150 | 50,5 | 1 | 58 | 6 |
+| 200 | 45 | 0 | 47 | 3 |
+| 300 | 34 | 0 | 34 | 0 |
+
+Dernière décision avec un joueur caché : 109 à 20 bots, 158 à 100 bots. Les 24 rejeux de `diag_northamerica` (6 autres graines) disent pareil : au plus tard 130 et 145.
+
+**3. Ce que ça change pour STR-292.** Elle proposait deux causes au recul des élèves à 100 bots : un défaut hérité du maître (A), ou une liste encombrée par des bots qui ne comptent pas (B). Morts des élèves moins morts de v5, mêmes graines, trois blocs ensemble (D2 it4, D2bis it5, S4 it6 tirage ; 1 350 paires par densité) :
+
+| mort entre les décisions | 20 bots | 100 bots | différence |
+|---|---|---|---|
+| 0 et 159 | +32 | +36 | 4 |
+| 160 et 199 | +10 | +11 | 1 |
+| 200 et plus | +169 | +237 | **68** |
+| total | +211 | +284 | 73 |
+
+Le surplus propre aux 100 bots arrive donc à 93 % quand les bots ont presque tous disparu et que le nombre de joueurs est le même dans les deux densités. Une liste encombrée à ce moment-là n'existe pas. **FigurantsDAgger est à abandonner** : son premier test visait les décisions 100 à 800, où il n'y a presque rien à retirer. L'explication A tient toujours. Une troisième devient possible : à 100 bots, l'ouverture laisse un autre monde derrière elle (qui a mangé les bots, et où). À la décision 200, l'empire tient en médiane 34 500 cases à 100 bots contre 43 300 à 20 bots, mais c'est sur des graines différentes.
+
+**4. Est-ce que le réseau lit ce résumé ?** Oui. 6 132 états de démos d'avant la décision 100 (208 parties, 6 à 23 autres joueurs), format 64 joueurs. On remplace le résumé vide par celui de NorthAmerica au même moment. Taille des joueurs cachés inconnue, donc trois valeurs essayées (500, 2 000 et 6 000 cases). IC95 par parties, premier ordre le plus probable :
+
+| résumé mis à la place de zéro | it6, premier ordre changé | it5 |
+|---|---|---|
+| NorthAmerica, 20 bots | 2,1 à 2,8 % | 4,6 à 4,9 % |
+| NorthAmerica, 100 bots | 5,2 à 7,4 % | 2,5 à 4,5 % |
+| un seul bot caché | 2,0 % [1,6 ; 2,3] | 4,9 % [4,3 ; 5,6] |
+| **une seule nation cachée** | **14,6 %** [13,4 ; 15,9] | **19,9 %** [18,3 ; 21,7] |
+| la même, case « part de nations » écrite 1/64 au lieu de 1 | 2,1 % [1,7 ; 2,5] | 5,1 % [4,4 ; 5,8] |
+
+**5. Le piège.** La case « part de nations » divise par le nombre de cachés. Une seule nation au 65e rang, et elle passe de 0 à 1 d'un coup. L'élève se met alors à attaquer ou à demander des alliances au lieu d'attendre, et l'accord avec le maître v2 baisse de 6,2 points [4,8 ; 7,6] chez it6, de 15,5 [13,8 ; 17,1] chez it5. Le maître, lui, n'a aucune raison de changer d'avis.
+
+**Ça n'arrive pas dans nos évals.** Sur les 54 parties de `diag_revenus` (NorthAmerica et Europe, 6 035 décisions avec des cachés), la part n'atteint jamais 0,5 : les nations passent avant les bots dans la liste, et elles tombent sous 64 pendant qu'il reste des bots. Ça arriverait sur une carte de plus de 64 nations avec peu ou pas de bots, ou avec beaucoup d'alliés et de voisins bots.
+
+**6. À faire.**
+- Rien maintenant. Aucun verdict faussé : tous les élèves ont la même entrée, et les évals ne passent jamais par le cas à problème.
+- Avant toute partie avec plus de 64 nations et peu de bots : regarder cette case d'abord. Si les entrées sont refaites pour it7, écrire « nations cachées / 64 » au lieu du rapport.
+- Pour la densité : ne pas dépenser de calcul sur la liste. Le test qui reste utile est celui du maître (`sam_pression` sur les graines de S4, STR-284).
+
+**7. Ce qui plaide contre.**
+- Les états testés au point 4 viennent de petites cartes et du professeur v2. Un résumé de NorthAmerica y est un peu impossible. it5 et it6 ont vu de vrais résumés à l'entraînement : en vraie partie, l'effet peut être plus petit, ou utile.
+- Les comptes de bots viennent de 6 graines, jouées par v5 et un ancien élève. Le nombre de bots dans D2, D2bis et S4 n'est pas enregistré, je suppose qu'il baisse pareil.
+- La différence 68 contre 73 est une découpe faite après coup, et l'écart de densité lui-même vient de STR-292 : je ne l'ai pas retesté ici. S1 et S2 ne sont pas dans le tableau.
+- Une gêne au début peut tuer plus tard. Le tableau dit quand on meurt, pas quand l'erreur a été faite. Mais à la décision 300, STR-292 trouvait les mêmes terres pour l'élève et v5 dans S4 à 100 bots.
+
+**Parenté :** Hüttenrauch, Šošić et Neumann, « Deep Reinforcement Learning for Swarm Systems » (JMLR 2019, http://jmlr.org/papers/volume20/18-476/18-476.pdf) : résumer un nombre variable de voisins par une moyenne apprise plutôt que par des cases écrites à la main. Extraits lus seulement. Des essaims de robots qui coopèrent, pas une guerre de territoire.
+
+**Priorité : basse pour le piège, moyenne pour la fermeture de FigurantsDAgger (elle évite un test inutile).** Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
