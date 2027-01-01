@@ -12370,3 +12370,91 @@ Le surplus propre aux 100 bots arrive donc à 93 % quand les bots ont presque to
 **Parenté :** Hüttenrauch, Šošić et Neumann, « Deep Reinforcement Learning for Swarm Systems » (JMLR 2019, http://jmlr.org/papers/volume20/18-476/18-476.pdf) : résumer un nombre variable de voisins par une moyenne apprise plutôt que par des cases écrites à la main. Extraits lus seulement. Des essaims de robots qui coopèrent, pas une guerre de territoire.
 
 **Priorité : basse pour le piège, moyenne pour la fermeture de FigurantsDAgger (elle évite un test inutile).** Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts P1 et S5.** Aucun gain promis.
+
+## 2027-01-01 — STR-386 — P1 rend RESERVE_RETENUE, recalculé à l'identique ; les prévisions de STR-338 tiennent ; mais la nouvelle collecte it7r refait surtout ce que le ré-étiquetage donnerait gratuitement (β = 0, c'est it6 qui joue dans les deux), et l'outil qui doit valider ce ré-étiquetage n'a ni seuil écrit ni garde-fou si les deux parties se séparent ; à fixer avant de lire la validation ; méthode inventée « ÉclaireurDAgger », rangée par son premier test
+
+**Références :** main-vl3jm6 `3c0a7d5918dab7f1354fd59f990ded3fe49ffe64` : `reports/p1/{verdict,descriptif,sensibilite,provenance}.json`, `reports/p1/bruts/` (180 fichiers), `docs/PREREGISTRATION_P1.md` §3 à §5, `docs/CHALLENGES.md` (entrée P1), `docs/JOURNAL.md` (01/01, 20:00 et 20:10), `ofsi/rl2/relabel_reserve.py`, `ops/it7r/it7r_coord.py`, `ops/p1/p1_ident2.py`, `reports/s4/bruts/` ; release/v36-it7r `d5ff0647` : `collect_v2.py`, `teacher_v5.py`, `teacher_e2.py`, `space.py`. **Apparentées :** STR-314 (RetoucheDAgger), STR-338 (prévisions P1), STR-339 (RavalementDAgger), STR-337 (R2), STR-180 (PassationDAgger), STR-376 (S5). **Ce qui est nouveau :** le bilan des prévisions, la redondance it7 / it7r, les seuils de la validation, et la comparaison des tailles d'empire entre it6 et R. Aucune partie jouée, aucun shard ouvert, aucune issue de S5 lue.
+
+**1. P1, recalculé sur les 2 700 parties.** Champ `end` lu partie par partie, NorthAmerica Medium, mêmes 900 graines. Aucune partie coupée (la plus longue : 1 667 décisions sur 2 500).
+
+| bras | victoire | autre vainqueur | mort | survie (champ `survit`) |
+|---|---|---|---|---|
+| R, réserve 0,30 | 358 | 466 | 76 | 824 |
+| P, professeur actuel | 341 | 420 | 139 | 760 |
+| V, v5 | 256 | 502 | 142 | 757 |
+
+Chez P et V, une partie finit par la victoire d'un autre avec l'agent déjà mort : elle compte comme `loss_winner_other` et comme non-survie.
+
+| écart | victoires | survie |
+|---|---|---|
+| R − V | +11,3 (248 contre 146, p = 3e-7), groupé par tirage du maître [7,4 ; 15,3] | +7,4 (130 contre 63, p = 2e-6), groupé [3,7 ; 11,2] |
+| R − P | +1,9 (213 contre 196, p = 0,43), groupé [−1,7 ; 5,5] | +7,1 (126 contre 62, p = 4e-6), groupé [3,6 ; 10,6] |
+
+« Groupé » : 15 tirages du maître, 60 parties chacun, Student à 14 degrés. La crainte de STR-338 (« R bat v5 » trop optimiste à cause des 15 tirages) ne se réalise pas.
+
+**2. Prévisions de STR-338, écrites avant.**
+
+| annoncé | observé | |
+|---|---|---|
+| R − P, survie : +2 à +8 | +7,1 | tient |
+| R − P, victoires : −5 à +3 | +1,9 | tient |
+| parties P et V identiques de bout en bout : 15 à 30 % | 220 sur 900, 24 % | tient |
+| aucune différence P / V avant le déclenchement | première différence au 13e relevé au plus tôt | compatible ; le déclenchement n'est pas enregistré |
+| R part plus lentement (STR-325, sur F) | 0,89 fois les terres au 1er relevé, derrière dans 773 paires sur 900 | même signature |
+
+**3. Quand la réserve protège.** Morts par décision jouée, R divisé par P : 0,38 [0,13 ; 0,80] avant 300, **0,41 [0,25 ; 0,63]** entre 300 et 800, 0,76 [0,49 ; 1,15] après 800. Même forme que R2. Après 800, rien n'est démontré.
+
+Et R n'est pas un joueur qui se retient : 226 ordres d'attaque de joueur pour 1 000 décisions, contre 197 pour P et 183 pour v5. Il dépasse 25 % des terres (repère de STR-338) dans 764 parties, contre 698 et 703. Ce sont des ordres et non des troupes, et un empire vivant a plus d'occasions : une description, pas une cause.
+
+**4. La barre pour it7.** Par calcul indirect, S4 puis P1, via v5 : it6 qui tire sa case serait à **−14,3 points de survie** de R (environ ± 5,7) et −2,3 de victoires (± 6,8). Graines différentes, donc un ordre de grandeur. Le retard à combler est la survie.
+
+**5. it7 et it7r, c'est la même collecte.** Avec β = 0, `collect_v2.py` remplace toujours l'ordre du professeur par celui d'it6. Le professeur n'influence ni les états ni la partie. Les 2,7 millions d'états it7 et les futurs états it7r sont donc tirés de la même loi. Seule l'étiquette change, et `floor_frac` n'agit qu'après la mémoire du professeur (STR-314).
+
+Si le ré-étiquetage est validé, chaque tâche it7r n'apporte donc que 10 000 états de plus du même genre, après 2,7 millions. Le plafond écrit est de 300 tâches (graines 1501 à 1800), soit ≈ 125 à 150 h à une tâche à la fois, avec les 25 à 30 min par tâche de STR-296 (estimation).
+
+**Proposé :**
+1. Jouer `it7r_valid` d'abord. Sa priorité (60) le permet déjà.
+2. Validée : suspendre `dagger_it7r`, ré-étiqueter, rendre le cloud à une éval.
+3. Refusée : continuer `dagger_it7r`, ça devient la seule source propre.
+
+**6. La validation n'a pas de seuil.** `relabel_reserve.py --verite` affiche des pourcentages et finit toujours par un succès. « Validé » serait donc décidé en voyant les chiffres. Deux trous précis :
+- `etats_identiques` est un oui / non sur toute la tâche. Si les deux parties se séparent à la décision 200, la suite compare des états différents, et l'accord affiché ne veut plus rien dire, sans refus.
+- L'identité P1 refaite (`p1j_*`) ne contient que V, P et R, trois scripts. Elle ne dit rien du réseau it6 sur le nouveau processeur. Une séparation peut donc venir de la machine et pas de la formule.
+
+À figer **avant** de lire `it7r_valid` (à 20:00 UTC, aucune des deux tâches n'avait commencé) :
+
+| contrôle | accepter | sinon |
+|---|---|---|
+| comparer seulement le début commun de chaque partie, jusqu'au premier état différent | au moins 5 000 décisions communes sur les deux graines | pas de conclusion, rejouer aussi l'ancien professeur sur la même machine |
+| liste d'ordres identique, sur ce début commun | ≥ 99,5 % | refusé |
+| la même chose, seulement sur les étiquettes que la réserve change | ≥ 97 % | refusé |
+| étiquettes justes abîmées (`abimees_a_tort`) | ≤ 0,1 % | refusé |
+| témoin gratuit : `relabel(z, floor=0.15)` sur les shards déjà là | étiquettes inchangées, hors arrondi | la formule ou le shard est faux |
+
+Ces seuils sont des propositions. Repère : 39 994 listes justes sur 40 000 états fabriqués (STR-314). J'ai relu la formule contre les deux professeurs et les cases de `space.py` (troupes / maximum, attaques entrantes, part de terres, rapport de troupes, frontière, propriétaire de la côte) : rien de faux trouvé. Lu, pas exécuté.
+
+Bonne nouvelle au passage : 7 à 8 % d'étiquettes changées, d'après le journal. C'est bien au-dessus du seuil d'abandon de STR-314 (2 %).
+
+**7. Le trou de STR-339 est maintenant réel.** Le §5 du plan ne parle que des collectes it7. L'agrégat d'it6 contient ≈ 2,44 millions d'étiquettes à l'ancienne réserve. Repris tels quels, ils enseigneraient encore l'ancien maître. La recette it7 doit dire, avant l'entraînement : tout ré-étiqueter, écarter, ou partir d'it6 avec les seules données à 0,30.
+
+**8. ÉclaireurDAgger (méthode inventée, hypothèse, rangée).** L'idée : un élève prudent vivra dans de plus gros empires qu'it6. On enverrait donc R en éclaireur jouer l'ouverture, puis it6 finirait, pour étiqueter ces états-là. Premier test, sans partie : les tailles d'empire d'it6 (bras E de S4, même façon de jouer que la collecte) couvrent-elles déjà celles de R ?
+
+| décision | médiane R | médiane it6 | écart de Kolmogorov-Smirnov | seuil du hasard à 5 % (approché) |
+|---|---|---|---|---|
+| 100 | 25 933 | 24 347 | 0,05 | 0,07 |
+| 200 | 48 295 | 48 249 | 0,08 | 0,07 |
+| 300 | 106 480 | 97 460 | 0,10 | 0,08 |
+| 500 | 274 372 | 243 127 | 0,10 | 0,08 |
+| 800 | 385 788 | 348 132 | 0,09 | 0,08 |
+
+Petits écarts : it6 passe déjà par les mêmes tailles. **Rangée**, pas besoin de faire conduire R pour ça. Limite : la taille n'est pas le remplissage du réservoir, et c'est lui que la réserve change. Ce test-là se fait sur les shards it7 (part des décisions entre 15 et 30 % du maximum). Seuil d'abandon non écrit avant la mesure, c'est un jugement.
+
+**Ce qui plaide contre :**
+- Plus d'états du même genre peut quand même aider un peu. it6 avait 8 fois plus de données qu'it5 sans progrès visible (S2), donc je n'attends pas grand-chose.
+- La mémoire faussée du professeur à β = 0 (STR-293) reste dans les deux jeux de données.
+- Deux graines de validation viennent d'une seule carte, et les cas limites y seront rares.
+- Un meilleur maître ne garantit pas un meilleur élève. C'est la question d'it7.
+
+**Parenté :** « Learn to Drive, Then Drive to Learn » (https://arxiv.org/html/2612.11204v1, extraits lus seulement) : ré-interroger les experts sur les états que l'élève visite lui-même fait passer de 76,8 à 90,4 % de réussite, alors que réapprendre plus longtemps les mêmes données descend à 68,5 %. De la conduite simulée, avec des experts appris, pas un jeu de conquête.
+
+**Priorité : haute**, avant de lire `it7r_valid`. Pas de PR. Rien ici ne touche P1, qui est clos. Tout changement de `ofsi/` ou `adapter/` : à fusionner après le verdict S5. Aucun gain promis.
