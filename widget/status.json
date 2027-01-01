@@ -1,19 +1,19 @@
 {
-  "at": "2027-01-01T05:14:39+00:00",
+  "at": "2027-01-01T09:29:09+00:00",
   "state": "run",
-  "phase": "Vitesse : voie lazy de la liste",
-  "now": "p1_eval · 136/186 tâches",
+  "phase": "S5 interrompu à 69/144 (veille prolongée du MSI)",
+  "now": "p1_eval · 152/186 tâches",
   "next": [],
   "errors": [],
   "run": {
     "name": "p1_eval",
-    "done": 136,
+    "done": 152,
     "total": 186,
     "rate": 4,
     "unit": "tâches",
     "per": "/h",
-    "eta": 1798825479000,
-    "end": 1798825479000
+    "eta": 1798826349000,
+    "end": 1798826349000
   },
   "wins": [
     {
@@ -97,6 +97,10 @@
   ],
   "log": [
     {
+      "d": "01/01 09:30",
+      "t": "S5 interrompu à 69/144"
+    },
+    {
       "d": "01/01 04:10",
       "t": "Vitesse : voie lazy de la liste"
     },
@@ -107,26 +111,22 @@
     {
       "d": "22/12",
       "t": "Nuit de collecte it6, MSI au maximum"
-    },
-    {
-      "d": "21/12 15:45",
-      "t": "D2bis terminé : it5 ne bat pas v5"
     }
   ],
   "notes": [
     {
-      "id": "STR-370",
-      "t": "Avant de déployer la voie lazy",
+      "id": "STR-374",
+      "t": "Vérifié : une côte proposée à un",
       "s": ""
     },
     {
-      "id": "STR-369",
-      "t": "S5 est gelé, à lire avant sa",
+      "id": "STR-373",
+      "t": "Vérifié : le réseau ne voit ni",
       "s": ""
     },
     {
-      "id": "STR-368",
-      "t": "Vérifié : le réseau reçoit bien",
+      "id": "STR-372",
+      "t": "Vérifié : le réseau ne voit",
       "s": ""
     }
   ],
@@ -261,14 +261,14 @@
     "up": true,
     "workers": [
       {
-        "m": "MSI",
-        "on": true,
-        "t": "s5_G300_p07"
-      },
-      {
         "m": "cloud-principal",
         "on": true,
-        "t": "p1_P_p43"
+        "t": "p1_R_p48"
+      },
+      {
+        "m": "MSI",
+        "on": false,
+        "t": ""
       },
       {
         "m": "cloud-principal",
@@ -294,9 +294,10 @@
     "tasks": {
       "cancelled": 302,
       "failed": 21,
-      "ready": 165,
-      "running": 5,
-      "succeeded": 1800
+      "ready": 39,
+      "running": 1,
+      "succeeded": 1855,
+      "suspended": 75
     }
   },
   "keep": "v5",
@@ -307,18 +308,18 @@
     "stale": false
   },
   "co_tasks": {
-    "ready": 165,
-    "running": 5,
-    "succeeded": 449,
+    "ready": 39,
+    "running": 1,
+    "succeeded": 504,
     "failed": 0,
     "cancelled": 8
   },
   "co_machines": {
-    "online": 2,
-    "busy": 2,
+    "online": 1,
+    "busy": 1,
     "idle": 0
   },
-  "co_interruptions_24h": 0,
+  "co_interruptions_24h": 5,
   "co_autonomy": {
     "mode": "auto",
     "paused": 0
@@ -327,24 +328,24 @@
     {
       "id": "p1_eval",
       "state": "run",
-      "ready": 49,
+      "ready": 33,
       "running": 1,
-      "done": 136,
+      "done": 152,
       "total": 186,
       "unit": "tâches",
       "rate": 4,
-      "eta": 1798825479000
+      "eta": 1798827707000
     },
     {
       "id": "s5_eval",
-      "state": "run",
-      "ready": 110,
-      "running": 4,
-      "done": 36,
+      "state": "done",
+      "ready": 0,
+      "running": 0,
+      "done": 75,
       "total": 150,
       "unit": "tâches",
-      "rate": 6,
-      "eta": 1798848879000
+      "rate": 9,
+      "eta": null
     },
     {
       "id": "dagger_it7",
@@ -354,8 +355,8 @@
       "done": 2700000,
       "total": 3000000,
       "unit": "décisions",
-      "rate": 40000,
-      "eta": 1798784079000
+      "rate": 0,
+      "eta": null
     },
     {
       "id": "pc_rtx5060_ppo_20261130",
