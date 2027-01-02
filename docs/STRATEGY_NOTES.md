@@ -13188,3 +13188,5 @@ Cinq des neuf cases sont dans les 24 premières, celles que le choix de cible li
 **Parenté :** Raiman, Zhang et Dennison, « Neural Network Surgery with Sets » (https://arxiv.org/abs/1912.06719, résumé lu, déjà cité dans STR-347) : reprendre un réseau entraîné après un changement d'entrées, sur Dota 2. Leur méthode trouve quels poids garder. Ici on n'a rien à réapprendre, parce que les cases vidées étaient des copies exactes.
 
 **Ce que ça change :** aucun verdict faussé, tous les élèves ont les mêmes doublons. Rien à changer pour it7 ni I7. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse aujourd'hui**, à relire avant de figer les entrées de la prochaine collecte. Aucun gain promis.
+
+**Précision sur STR-401, § 2 :** les 4 320 états viennent des 54 fichiers de démos (80 par fichier), pas de « 57 sur 59 ». Les résultats ne changent pas.
