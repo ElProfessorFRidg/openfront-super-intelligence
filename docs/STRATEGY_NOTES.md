@@ -12801,3 +12801,40 @@ Coût : une lecture des fragments, sans partie. À faire après l'entraînement 
 **Parenté :** Narita et Yata, « Algorithm as Experiment » (https://cowles.yale.edu/sites/default/files/2024-05/d2391.pdf) : quand un algorithme décide en partie au hasard, sa probabilité connue suffit pour mesurer un effet causal. Extrait lu seulement. De l'économie, pas un jeu.
 
 **Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. Ne pas coder de règle « construire sur un rail ». **Priorité : basse.** Aucun gain promis.
+
+## 2027-01-02 — STR-393 — Vérifié : le réseau peut commander deux achats dans la même décision avec le même or, mais il ne le fait presque jamais (4 fois sur 2 376 décisions d'achat) et un seul cas dépassait la caisse, dans une partie déjà perdue ; volet or de « CaisseCommuneDAgger » abandonné, et le budget restant de STR-020 et STR-057 peut être rangé
+
+**Références :** main-vl3jm6 `640ab24c` : `ofsi/rl2/space.py` (masques `BUILD_*`, `UPGRADE`, `NUKE_*`), `ofsi/rl2/model.py` (`act`, variable `prev`), `ofsi/rl2/teacher_v2.py` (règles 4 et 5), `ofsi/rl2/teacher_e2.py` (`_sam`, variable `spent`) ; `reports/{s1,s2,s3,s4,r1,r2,p1,c1}/bruts/` (champ `fin_trace`, verdicts publiés) ; `reports/diag_northamerica/replay/trace_*` (24 rejeux) ; `data/demos_v3` et `data/demos_v4`. Moteur amont `c69d9954` : `EngineConfig.ts` (prix). **Apparentées :** STR-318 (même question pour les troupes, CaisseCommuneDAgger), STR-020 et STR-057 (l'avaient écrit sans le mesurer). **Ce qui est nouveau :** la mesure pour l'or. Aucune issue de S5 lue, aucune partie ni entraînement lancé.
+
+**1. Le doute.** Une décision contient jusqu'à trois ordres. Le masque dit « tu peux payer » pour chacun, avec l'or du début. Après le premier achat, rien n'est recalculé. Et le réseau choisit le deuxième ordre en sachant seulement le TYPE du premier, pas son prix. Il pourrait donc dépenser deux fois la même somme. Le moteur refuserait le deuxième achat, sans le dire.
+
+**2. La mesure.** « Achat » = bâtiment, amélioration ou bombe. Les fins de partie sont les 14 dernières décisions enregistrées des parties qui ont une trace de fin.
+
+| joueur | source | décisions d'achat | avec deux achats |
+|---|---|---|---|
+| réseau seul ou après ouverture (it5, it6, 7 bras) | fins de partie | 2 376 | 4 (0,2 %) |
+| it5 avec garde scriptée (S1) | fins de partie | 177 | 6 (3,4 %) |
+| v5 | fins de partie | 1 583 | 19 (1,2 %) |
+| professeur à réserve 0,15 et 0,30 (P1) | fins de partie | 556 | 12 (2,2 %) |
+| it3, parties natives | décisions 0 à 499 | 399 | 2 (0,5 %) |
+| v5, parties natives | décisions 0 à 499 | 358 | 3 (0,8 %) |
+| professeur v2 | démos, parties entières | 11 088 | 262 (2,4 %) |
+
+**3. Et la caisse suffit presque toujours.**
+- *Démos :* l'or et les prix sont dans l'entrée. Sur les 262 doubles achats, le total dépasse l'or 0 fois. Normal : la règle du maître n'ajoute une bombe ou un silo qu'au-dessus de 2,5 millions d'or.
+- *Professeurs de v5 à P1, fins de partie :* 31 doubles achats (certains comptés deux fois, parties rejouées dans deux bras), toujours avec au moins 2,53 millions en caisse. Plusieurs n'ont quand même rien donné, l'or ne baisse pas. Ce n'est donc pas un manque d'or, plutôt des cases périmées (STR-266) ; non prouvé cas par cas.
+- *Réseau :* les 4 cas ne font que 3 situations différentes, car une même partie figure dans deux bras de S4. Deux avaient largement de quoi payer (4,6 et 17,1 millions).
+- *Le seul vrai dépassement :* graine bg89000375, décision 840. it6 a 1 589 280 or et commande un poste puis un SAM. Le SAM vaut 1 500 000, le poste 150 000 avec deux postes debout. Après : 116 280 or, soit le prix du SAM seul, plus 27 000 de revenu. Le poste n'a pas été payé. L'empire n'avait plus que 1 757 cases face à 6,4 millions de troupes : ça n'a rien changé.
+
+**4. CaisseCommuneDAgger, volet or (méthode inventée, hypothèse, abandonnée).** STR-318 l'a rangée pour les troupes. Le volet or aurait montré au réseau l'or restant après chaque ordre et recalculé le masque. Avec une poignée de cas sur plus de 2 000, il n'y a rien à gagner aujourd'hui. **À rouvrir** seulement si un futur maître, ou du RL, se met à enchaîner les achats : seuil proposé, plus de 5 % des décisions d'achat avec deux achats ET un total au-dessus de l'or dans au moins un cas sur dix.
+
+**5. Un détail, à garder en tête.** `_sam` retire de l'or ce que coûtent les bâtiments déjà commandés, mais pas une amélioration ni une bombe commandées dans la même décision. Je n'en ai vu aucun cas dans les fins de partie ci-dessus. Pas de correctif.
+
+**Ce qui plaide contre :**
+- Pour it5 et it6, je n'ai que les fins de partie. Un empire qui s'effondre n'achète pas comme un empire riche. Le seul réseau vu du début à la décision 499 est it3, un plus vieux. Et dans les bras à ouverture, une mort précoce peut encore être jouée par v5.
+- Les bras partagent parfois des graines, donc les décisions ne sont pas toutes indépendantes.
+- it7 a un autre maître. À recompter sur ses bruts après le verdict I7, c'est gratuit.
+
+**Parenté :** Flavin et Sen, « Revisiting Action Factorization for Complex Action Spaces » (https://arxiv.org/abs/2606.26574) : dans leurs essais, choisir les sous-actions l'une après l'autre en tenant compte des précédentes donne les meilleurs scores. Résumé lu seulement, petits environnements, pas un jeu de conquête. Ici, le lien manquant (le prix) ne sert presque jamais.
+
+**Ce que ça change :** aucun verdict faussé, pas de PR. **Priorité : aucune**, c'est une question fermée.
