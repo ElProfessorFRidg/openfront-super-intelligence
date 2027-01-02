@@ -2626,3 +2626,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - Essai en cours : priorité 10 (mesuré sur 7 min : 0,49 cœur pour la collecte, 3,44 pour l'entraînement). Critères au prochain contrôle : des shards écrits et une époque proche de 50 min. Sinon la collecte cède la place à l'entraînement, car ses données ne servent pas à it7.
 - Coordinateur injoignable de 04:30 à 04:33 UTC (503), revenu seul, cause non établie. Le bail de s1503 a expiré pendant la coupure : tâche abandonnée puis remise en file (priorité remontée à 60, comme s1502).
 - it7 : époque 8 finie, val 1,697 ; 9 époques sur 24.
+
+## 2027-01-02 06:40 UTC — Priorité 10 retenue pour la collecte pendant l'entraînement
+- it7 : époque 9 finie à 05:51 UTC, val 1,6745 (10 époques sur 24). Durée 50,6 min avec la collecte en priorité de groupe 10, contre 63 min avec une partie de l'époque 8 en priorité 0 et 45 à 49 min avec la priorité 19.
+- Collecte : s1504 terminée (4 shards). s1502 rejouée depuis 05:16 : 2 shards en 81 min, contre 5 en 41 min pour s1501 sans entraînement à côté. Lente, et aucun shard depuis 06:00 : à surveiller.
+- Réglage gardé jusqu'à la fin de l'entraînement : il coûte environ 2 à 5 min par époque.
