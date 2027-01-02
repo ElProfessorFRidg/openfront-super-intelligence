@@ -13248,3 +13248,73 @@ Une AUC de 0,87 a l'air bonne. Mais l'événement est rare, donc quatre alertes 
 **Parenté :** « Reimagination with Test-time Observation Interventions » (https://arxiv.org/abs/2506.16565, extraits lus) retouche aussi l'observation au moment de jouer, sans réentraîner. Mais c'est pour retirer des distractions devant un robot, pas pour annoncer un danger.
 
 **Ce que ça change :** aucun verdict faussé, rien à changer pour it7 ni I7. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse à terre, moyenne pour le comptage des bateaux.** Aucun gain promis.
+
+## 2027-01-02 — STR-403 — Vérifié : le réseau n'a pas de case « difficulté », mais il la lit dès la première décision (284 parties sur 284), car chaque nation démarre avec un nombre de troupes fixé par la difficulté ; donc mélanger du Hard dans la collecte n'apprend pas forcément quelque chose qui sert en Medium ; méthode inventée « CalqueDAgger » (ne garder du Hard que ce qui ressemble à du Medium), abandonnée par son premier test
+
+**Références :** main-vl3jm6 `e15955b5` : `ofsi/rl2/space.py` (`build_obs`, `player_feat`), `ofsi/rl2/model.py` (`encode`), `ofsi/rl2/collect_v2.py` (`--difficulties`), `docs/JOURNAL.md` (collecte `demos_v3`) ; `data/demos_v3` et `data/demos_v4` (284 parties de professeurs v2 et variantes, 121 933 décisions, 8 petites cartes, 6 à 14 bots : 90 Easy, 74 Medium, 84 Hard, 36 Impossible) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` ; feat/coord-autonome : `distributed/campaigns/dagger_it7.json`. **Apparentées :** STR-282 (AltitudeDAgger, collecter en Hard), STR-343 (ArbitreDAgger et les bonus d'Impossible), STR-203 (CranDAgger, nombre de bots), STR-356 (prévoir une attaque), STR-388 (it7 ne voit que NorthAmerica). **Ce qui est nouveau :** la difficulté comme information d'entrée, sa lisibilité, et ce que ça change pour un mélange de difficultés. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. Le doute.** Un humain sait s'il joue en Medium ou en Impossible. Le réseau n'a aucune case pour ça.
+
+**2. Il n'en a pas besoin.** Troupes de chaque nation listée, à la première décision de jeu (valeurs arrondies par float16) :
+
+| difficulté | nations relevées | troupes au départ | une décision plus tard (médiane) |
+|---|---|---|---|
+| Easy | 1 193 | ≈ 6 270, toutes pareilles | ≈ 9 130 |
+| Medium | 956 | ≈ 9 380 | ≈ 13 390 |
+| Hard | 1 157 | 12 500 | ≈ 17 720 |
+| Impossible | 444 | ≈ 15 660 | ≈ 21 900 |
+| nous | | ≈ 25 070 | ≈ 31 920 |
+
+Une règle apprise sur l'observation retrouve la difficulté (4 choix, parties mises de côté) :
+
+| décision | parties justes | sur des cartes jamais vues | toujours dire la plus fréquente |
+|---|---|---|---|
+| 1 | 284 / 284 | 284 / 284 | 32 % |
+| 10 | 271 / 284 | 265 / 284 | 32 % |
+| 50 | 283 / 284 | 260 / 284 | 32 % |
+| 100 | 259 / 274 | 226 / 274 | 33 % |
+| 200 | 193 / 246 | 179 / 246 | 37 % |
+
+**3. it5 et it6 la gardent en tête au début.** Lecture linéaire du résumé interne du réseau (`ctx`), 5 plis par partie :
+
+| décision | it5 | it6 | même réseau, poids au hasard |
+|---|---|---|---|
+| 1 | 281 / 284 | 269 / 284 | 124 / 284 |
+| 25 | 228 / 284 | 241 / 284 | 190 / 284 |
+| 100 | 197 / 274 | 191 / 274 | 173 / 274 |
+| 200 | 159 / 246 | 163 / 246 | 160 / 246 |
+
+À la décision 200, ils ne font pas mieux que des poids au hasard. Lire n'est pas s'en servir : je n'ai pas mesuré si leurs ordres en dépendent.
+
+**4. Est-ce qu'elle changerait quelque chose ?** Prévoir une attaque d'au moins 10 % de notre plafond dans 1 à 6 décisions, depuis un état calme. Entrées : notre état et les trois voisins non alliés les plus forts.
+- Ajouter la difficulté : AUC 0,881 → 0,888 (écart 0,003 à 0,011, IC95 par partie). Une difficulté mélangée entre parties n'apporte rien (0,881).
+- Sans Easy : 0,830 → 0,833 (−0,000 à 0,007). Donc le gain vient surtout d'Easy, où les nations attaquent bien moins à état égal.
+- **Mais Medium ne remplace pas Hard.** Sur les états Hard, une règle apprise en Medium fait 0,719, une règle apprise en Hard 0,763 (écart 0,016 à 0,070). Elle annonce 12,2 % d'attaques, il y en a 9,5 %.
+
+Une case « difficulté » n'est donc pas à ajouter.
+
+**5. Ce que ça change pour AltitudeDAgger (STR-282).** L'idée était de collecter 30 % de Hard pour voir plus de vagues, en jetant ce qui donnerait « un style Hard ». Or l'élève peut reconnaître Hard dès le premier tour. Il peut donc apprendre une défense pour Hard et garder sa vieille défense en Medium. La perte baisserait sans rien changer à l'examen. À mesurer toujours en Medium, jamais sur la perte du mélange.
+
+**6. CalqueDAgger (méthode inventée, hypothèse).** La parade évidente : ne garder d'une partie Hard que les états qu'un petit classeur prend encore pour du Medium (chance d'au moins 20 %). L'élève ne pourrait plus séparer les deux leçons.
+
+**Premier test, gratuit, fait ici.** Critère : Hard trié doit donner plus de décisions sous attaque que Medium, à nombre de décisions égal.
+
+| décisions sous attaque | Medium | Hard brut | Hard trié |
+|---|---|---|---|
+| ≥ 10 % du plafond | 2 099 / 36 331 (5,8 %) | 4 047 / 34 897 (11,6 %) | 731 / 34 897 (2,1 %) |
+| ≥ 30 % du plafond | 986 / 36 331 (2,7 %) | 2 098 / 34 897 (6,0 %) | 405 / 34 897 (1,2 %) |
+
+Hard donne bien deux fois plus d'attaques. Mais après le tri il en reste moins que dans Medium tout court. **Abandon.** Avant la décision 100, le tri ne garde que 3 décisions sous attaque sur 627. Mieux vaut collecter plus de Medium.
+
+**7. Pour ArbitreDAgger (STR-343).** Cette note demandait de vérifier les bonus d'Impossible. Un morceau de réponse : une nation Impossible démarre avec 1,67 fois les troupes d'une nation Medium et en gagne ≈ 1,6 fois plus au premier tour. Le premier test de STR-343, mettre ce cerveau sur notre siège sans ses bonus, reste donc le bon. En revanche, comparer directement ses coups aux nôtres dans une vraie partie Impossible mélangerait le coup et le bonus.
+
+**Ce qui plaide contre :**
+- Petites cartes et professeurs v2. En NorthAmerica, 64 joueurs sont listés au lieu de 24 : la lecture devrait être au moins aussi facile au départ, je ne l'ai pas mesuré.
+- Le seuil de 20 % et le critère du § 6 ont été choisis par moi pendant ce travail, pas avant. Un seuil plus bas garderait plus d'états, mais plus reconnaissables.
+- « Sous attaque » n'est pas « fenêtre tenable », le mot de STR-282. Ce tri-là reste à faire.
+- it5 et it6 lisent ici des observations à 24 joueurs complétées par des zéros.
+- Ce que l'élève PEUT séparer, il ne le sépare pas forcément. Seul un entraînement mélangé le dirait.
+
+**Parenté :** Swamy et al., « Sequence Model Imitation Learning with Unobserved Contexts » (NeurIPS 2022, https://proceedings.neurips.cc/paper_files/paper/2022/file/708e58b0b99e3e62d42022b4564bad7a-Paper-Conference.pdf, résumé et extraits lus) : quand le contexte caché se découvre en cours de partie, apprendre sur ses propres états (comme DAgger) rattrape l'expert avec le temps, hors de ses états beaucoup moins. Chez nous le contexte n'est même pas caché : il est lisible au premier tour. Pas un jeu de conquête.
+
+**Ce que ça change :** aucun verdict faussé. it7 et I7 sont en Medium des deux côtés. Rien à changer, pas de PR. **Priorité : basse aujourd'hui**, à relire avant toute collecte qui mélange les difficultés. Aucun gain promis.
