@@ -13490,3 +13490,52 @@ Le décodeur ignore donc bien la première cible, comme le code le dit : on reto
 **Parenté :** Wang et al., SCC (ICML 2021, https://arxiv.org/abs/2012.13169, extraits lus seulement). Sur StarCraft II, ils disent que toutes les têtes doivent connaître l'action choisie, et que pour les deux têtes qui choisissent la cible, connaître aussi les unités choisies aide. Ça parle des morceaux d'un même ordre, pas de plusieurs ordres à la suite.
 
 **Ce que ça change :** aucun verdict faussé, pas de PR. Priorité : basse. Aucun gain promis.
+
+## 2027-01-02 — STR-407 — Vérifié : la liste de ses 48 unités ne sert presque pas au réseau ; lui donner celle d'une autre partie ne change que 2,6 % des premiers ordres d'it6, et mélanger leurs positions 0,1 % ; il ne sait donc pas vraiment où sont ses villes, ce qui corrige une phrase de STR-351 et rend STR-230 moins pressée ; méthode inventée « LestDAgger »
+
+**Références :** main-vl3jm6 `b529afb9` : `ofsi/rl2/space.py` (`build_obs`, jetons `units` : type, niveau, x, y, améliorable), `ofsi/rl2/model.py` (`encode`, `act`), `ofsi/rl2/teacher_v2.py`, `ofsi/rl2/teacher_e2.py` (`_sam`) ; `data/demos_v3` et `data/demos_v4` (professeur v2, 8 petites cartes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). **Apparentées :** STR-230 (coupure à 48), STR-351 (même échange, sur la carte), STR-382 (même échange, dans l'état propre ; elle disait que les unités restaient à faire), STR-366 (case du SAM), STR-368 (ports et usines). **Ce qui est nouveau :** les unités et les attaques n'avaient jamais été échangées, et les cinq blocs d'entrée sont classés avec la même mesure. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. La mesure.** 4 140 états (276 parties, 15 par partie au plus), hors apparition, moins de 24 rivaux. On remplace un bloc entier par celui d'une autre partie : même carte, empire entre la moitié et le double, moins de 100 décisions d'écart. 4 031 états ont trouvé un tel double (275 parties). On regarde si le type du premier ordre le plus probable change. Candidats et masques ne bougent pas. IC95 par bootstrap sur les parties.
+
+| bloc échangé | it6 | it5 | surprise en plus devant l'ordre du maître, it6 (nats) |
+|---|---|---|---|
+| état propre (troupes, or, compteurs) | 33,8 % [31,9 ; 35,8] | 36,3 % [34,4 ; 38,2] | 1,725 |
+| fiches des rivaux | 21,8 % [20,3 ; 23,5] | 22,6 % [21,1 ; 24,1] | 0,741 |
+| attaques en cours | 10,5 % [9,5 ; 11,6] | 12,3 % [11,1 ; 13,6] | 0,084 |
+| carte 32 × 32 | 5,7 % [4,6 ; 6,7] | 3,6 % [3,0 ; 4,3] | 0,013 [−0,001 ; 0,027] |
+| **liste des unités** | **2,6 % [2,1 ; 3,2]** | **4,9 % [4,1 ; 5,8]** | **0,005 [0,000 ; 0,009]** |
+| positions des unités mélangées, rien d'autre | 0,1 % [0,0 ; 0,2] | 0,2 % [0,1 ; 0,3] | 0,000 |
+| navires marchands et trains retirés | 1,5 % [1,1 ; 2,0] | 2,3 % [1,8 ; 2,8] | 0,005 |
+
+Contrôle : la carte donne 5,7 et 3,6 %, STR-351 trouvait 1 à 5 % avec un tri un peu différent. Ça colle. Avec un double pris sur n'importe quelle carte, tout monte (unités 4,4 % pour it6, carte 12,9 %), mais ce sont des mélanges impossibles.
+
+Quand la liste est pleine (48 unités), l'échange change 1,8 % [0,8 ; 2,9] des premiers ordres d'it6.
+
+**2. Ce que ça corrige.**
+- STR-351 disait que le réseau « a la position de ses bâtiments ». Il la reçoit, oui. Il ne la lit pas.
+- Le SAM posé vers le milieu de la carte (STR-366) a maintenant une explication simple : la règle du maître demande le centre des villes, et l'élève n'utilise pas la position des unités.
+- STR-230 (bateaux et derniers SAM cachés par la coupure à 48) : trier la liste avant de couper ne changera rien pour un élève de ce type. Garder la liste complète dans les données reste utile, pour un futur maître qui s'en sert.
+
+**3. Pourquoi.** Le compte par type est déjà dans l'état propre. Le professeur v2 ne regarde jamais où sont ses unités. `sam_pression` ne le fait que pour placer un SAM. Et un candidat (une case, une cible) n'est noté que sur ses propres colonnes, il ne voit pas la liste. C'est la même leçon que STR-366 : une raison se copie quand elle est écrite dans la case, pas quand il faut la calculer.
+
+**4. LestDAgger (méthode inventée, hypothèse).** Jeter du lest avant d'entraîner : on échange chaque bloc sur l'élève précédent, et l'élève suivant apprend sans les blocs qui ne lui coûtent rien. Chaque bloc revient le jour où un maître le lit. Ici, 48 jetons sur 193.
+
+Premier test, gratuit, fait ici. Deux conditions. La première est écrite après avoir vu les chiffres de l'échange, la seconde avant la mesure de temps :
+- surprise en plus sous 0,02 nat : 0,005 pour it6, 0,018 [0,008 ; 0,032] pour it5. Passe pour it6, tout juste pour it5 ;
+- pas d'entraînement au moins 15 % plus court : 22 % de moins en médiane (0,58 s contre 0,45 s, 15 mesures, lot de 64, 2 fils, données au hasard). Mesures bruitées : de 36 % de moins à 4 % de plus.
+
+**Ouverte.** Si ça se confirme, c'est du temps de calcul, pas de la force.
+
+**Deuxième test, après I7 :** deux élèves neufs de 3 époques sur les mêmes lots, avec et sans les jetons d'unités. **Abandon** si la perte de validation sans unités est plus haute de plus de 0,01, ou si le temps par pas baisse de moins de 15 % sur la vraie machine. Seuils proposés, à figer avant.
+
+**Ne surtout pas retirer la liste d'un élève déjà entraîné.** it6 change alors 8,4 % [7,3 ; 9,6] de ses premiers ordres et it5 18,6 % [16,9 ; 20,3], sans doute parce qu'une liste vide est une entrée qu'il n'a presque jamais vue en milieu de partie.
+
+**5. Ce qui plaide contre.**
+- Petites cartes et états du professeur v2. it6 a surtout appris sur NorthAmerica avec `sam_pression`, il y lit peut-être un peu plus ses unités. À refaire sur les données it7, non publiées.
+- Seul le type du premier ordre est mesuré en détail. Le choix de la case bouge plus : 5,8 % des villes (275 états), 4,0 % des ports (299). Mais le maître les tire au sort, donc un rien fait basculer la préférée. Pour les SAM, 41 états seulement, trop peu.
+- Un double de taille proche a souvent une liste semblable. Ça baisse un peu tous les chiffres, les positions mélangées ne sont pas concernées.
+- Ne pas lire une entrée ne prouve pas qu'elle est inutile pour gagner. Un maître qui défend ses villes ou escorte ses bateaux en aurait besoin.
+
+**Parenté :** Chaudhury et al., CREST (EMNLP 2020, https://aclanthology.org/2020.emnlp-main.241.pdf, résumé lu seulement) : entraîner un premier agent, retirer de l'observation les mots inutiles d'après lui, puis en réentraîner un second. Ce sont des jeux en texte et du Q-learning, avec un but de généralisation, pas de vitesse.
+
+**Ce que ça change :** aucun verdict faussé, tous les élèves ont la même liste. Rien à changer pour it7, I7 ni S5. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse pour la force, moyenne pour le temps de calcul.** Aucun gain promis.
