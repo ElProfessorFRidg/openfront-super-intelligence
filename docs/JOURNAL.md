@@ -2641,3 +2641,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 ## 2027-01-02 09:38 UTC — Priorité 15 : époque normale et collecte encore active
 - it7 : époque 13 finie à 09:27 UTC, val 1,5987 (14 sur 24), 46,8 min : première époque entière en priorité 15, dans la plage normale (45 à 49 min).
 - Collecte en priorité 15 : s1503 terminée (5 shards), s1505 a écrit 1 shard en 58 min. Très lente, mais pas bloquée. Réglage gardé (une seule époque mesurée, à suivre).
+
+## 2027-01-02 11:08 UTC — it7 aux deux tiers
+- Époque 15 finie à 11:05 UTC, val 1,578 (16 sur 24) ; époques 14 et 15 : 49,3 et 48,0 min en priorité 15. La baisse de val ralentit (−0,015 puis −0,006).
+- Collecte : s1505, 3 shards en 2 h 27. File : 7 prêtes. Hôte inchangé.
