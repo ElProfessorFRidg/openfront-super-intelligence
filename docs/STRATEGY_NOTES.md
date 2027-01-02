@@ -12881,3 +12881,55 @@ Trois choses :
 **Parenté :** manuel de libgomp, `GOMP_SPINCOUNT` (https://gcc.gnu.org/onlinedocs/libgomp/GOMP_005fSPINCOUNT.html) : sans réglage, un fil tourne 300 000 fois avant de dormir, 0 avec PASSIVE, et seulement 100 s'il y a plus de fils que de cœurs. « Autant de fils que de cœurs » est donc le pire cas quand la machine est déjà prise. Lu via un résumé automatique.
 
 **Ce que ça change :** aucun verdict faussé, aucune donnée abîmée, it7 pas touché. Perdu : ≈ 6 h de collecte en priorité basse. Pas de PR. **Priorité : basse pour le code, moyenne pour l'alerte du point 5.** Aucun gain promis.
+
+## 2027-01-02 — STR-395 — Vérifié : ni le réseau ni ses maîtres ne voient les navires de guerre ennemis, et nos gros bateaux coulent : dans 24 rejeux, 19 bateaux d'au moins 50 000 troupes sur 32 (17 sur 20 après la décision 200), et 11 sur 11 quand un navire ennemi était déjà à portée ; les troupes en mer ne sont écrites nulle part non plus ; méthode inventée « TêteDePontDAgger » : petit bateau d'abord, la grosse armée ensuite par la terre
+
+**Références :** main-vl3jm6 `235dbd40` : `reports/diag_northamerica/replay/trace_*.jsonl` (champ `transports`) et `suivi_*.json` (24 rejeux it3 et v5, 6 graines, décisions 0 à 499), `adapter/state2.mts`, `adapter/views4.mts` (`boatTrack`), `ofsi/rl2/space.py` (`build_obs`, `boat_extra`), `ofsi/rl2/teacher_v2.py` (étape 3), `ofsi/rl2/teacher_e2.py` (`_pression_bateau`), `docs/ACADEMIE_PROFESSEURS.md` (règles E2 et E3). **Apparentées :** STR-169 (une seule partie, 14 transports coulés sur 19), STR-214 et STR-355 (bateaux), STR-267 (bateaux en double), STR-338 (la pression d'E5 passe par les bateaux), STR-343 (ArbitreDAgger). **Ce qui est nouveau :** le sort des bateaux selon leur taille, l'heure et la présence d'un navire ennemi. Aucune issue de S5 lue, aucune partie ni entraînement lancé.
+
+**1. Ce que le réseau ne reçoit pas (profil v3, celui d'it5, it6 et it7).**
+- *Les navires de guerre des autres.* Un humain les voit sur la carte. Les vues v4 les donnent, le v3 non. `teacher_v2.py` et `teacher_e2.py` ne les lisent pas non plus.
+- *Les troupes déjà en mer.* L'état propre donne le nombre de bateaux, pas ce qu'ils portent. Une fois le bateau parti, ces troupes disparaissent des entrées.
+
+**2. Les troupes en mer, c'est rarement gros.** Sur 2 358 relevés (un toutes les 5 décisions), elles dépassent 10 % du plafond de troupes dans 81, presque tous entre les décisions 60 et 300 : 14 sur 576 chez v5, 63 sur 574 chez it3. Maximum 71,5 %. Ajouter cette case seule ne vaut pas un réentraînement : aucun maître ne la lirait.
+
+**3. Le vrai trou : le danger en mer.** 379 bateaux suivis jusqu'au bout. « Coulé » = détruit par un ennemi, selon le moteur.
+
+| bateaux | v5 | it3 | ensemble |
+|---|---|---|---|
+| vers une côte neutre | 44 sur 163 | 56 sur 126 | 100 sur 289 |
+| vers un joueur, moins de 20 000 troupes | 4 sur 29 | 3 sur 22 | 7 sur 51 |
+| vers un joueur, 50 000 troupes et plus | **12 sur 18** | **7 sur 14** | **19 sur 32** (59 %, IC95 groupé par graine 49 à 77) |
+
+En troupes : 6,25 millions perdues sur 9,62 millions embarquées dans ces gros bateaux.
+
+- *L'heure compte beaucoup.* Gros bateaux partis avant la décision 200 : 2 coulés sur 12. Après : 17 sur 20, dans les 6 graines. Petits bateaux après 200 : 102 sur 238.
+- *Le navire ennemi était souvent visible.* Un navire de guerre non allié à 130 cases ou moins du départ ou de la cible, au moment du départ : 11 gros bateaux coulés sur 11. Sinon 8 sur 21. Sur tous les bateaux : 43 sur 48 contre 86 sur 331.
+- *On y retourne quand même.* v5, graine bg78000095, décisions 458, 468 et 473 : trois bateaux, 1,25 million de troupes, coulés tous les trois par la nation visée, avec à chaque fois un de ses navires à portée dès le départ.
+
+**4. Combien ça coûte.** Un gros bateau coulé vaut 6 % du plafond de troupes en médiane, mais 17 % ou plus dans un cas sur quatre, et jusqu'à 59 %. Ça touche 9 rejeux sur 24. Je ne montre aucun lien avec les morts.
+
+**5. Pourquoi ça compte pour it7.** Dans E5, 41 577 envois de la règle « pression » sur 43 184 sont des bateaux (STR-338), et leur dose va jusqu'à 1,67 fois les troupes de la cible. Le maître d'it7 garde cette règle. Personne ne sait combien de ces bateaux arrivent : le suivi était éteint. E5 reste un succès, donc la règle paie quand même. La question est ce qu'elle gaspille.
+
+**6. TêteDePontDAgger (méthode inventée, hypothèse).** Un bateau sert à toucher la côte, pas à porter l'armée.
+1. *Étiquette :* vers un joueur, le bateau est plafonné à une petite dose (8 500, celle que v5 envoie déjà vers le neutre).
+2. *Suite :* dès que ce joueur devient un voisin, l'étiquette devient « attaque ce joueur », avec la dose que le maître aurait mise dans le bateau. Une attaque par la terre part tout de suite et ne peut pas être coulée.
+3. *Variante plus simple :* pas de gros bateau si un navire ennemi est à portée du départ ou de la cible. Les colonnes « navires adverses » existent déjà dans la banque `boat` du v4, et sont vides en v3 : même taille de réseau, mais réentraînement.
+
+**L'idée rejoint celle d'Aubin (STR-343).** D'après un guide du jeu, les nations Difficile et Impossible font exactement ça depuis la version 0.35 : un bateau de 1 % de leurs troupes, puis l'attaque par la terre dès qu'il a touché. Les nations Medium ne le font pas. Je n'ai pas vérifié si notre moteur épinglé contient cette règle : à lire avant tout test.
+
+**Premiers tests, du moins cher au plus cher :**
+1. *Sans partie :* dans les étiquettes it7, compter les bateaux vers un joueur avec une dose d'au moins 10 % des troupes. **Abandon** s'il y en a moins d'un par partie en moyenne.
+2. *6 graines de P1 rejouées avec `OFSI_NAVAL_TRACK=1`* (lecture seule, même partie) : part des bateaux de pression coulés. **Abandon** sous 30 %.
+3. *Reprise de 15 départs de gros bateaux :* gros bateau contre petit bateau suivi de l'attaque. Mesurer les terres et les troupes 30 décisions plus tard. **Abandon** si la petite tête de pont a disparu avant la décision suivante dans plus de la moitié des cas.
+
+Rien avant le verdict I7. Aucun changement au maître d'it7 maintenant.
+
+**Ce qui plaide contre :**
+- Dans ces rejeux, sur 44 petits bateaux arrivés chez un joueur, 2 seulement sont suivis d'une nouvelle attaque par la terre contre lui dans les 10 décisions. Personne ne le demande à v5, mais ça peut aussi vouloir dire que la tête de pont ne tient pas.
+- Le suivi ne voit pas les traversées de moins d'une décision. Sur 42 ordres d'au moins 50 000 troupes, 10 n'ont pas été vus partir. S'ils sont tous arrivés, la part coulée tombe à 19 sur 42.
+- « Navire à portée » et « tard dans la partie » vont ensemble. Après la décision 200, le navire visible fait 11 sur 11, le reste 6 sur 9 : l'écart est petit et les nombres aussi.
+- Les mêmes graines reviennent dans quatre rejeux chacune : 6 graines, pas 24 parties indépendantes. Graines choisies pour un diagnostic. it3, pas it6.
+
+**Parenté :** règle « un navire de guerre vise d'abord les transports, portée 130 » : E3 de l'académie, et le wiki du jeu (https://wiki.openfront.io/Warship). « Envoyer le moins de troupes possible par bateau, tout est perdu s'il coule » : https://wiki.openfront.io/Combat. Nations et têtes de pont : https://openfront.fyi/guides/nation-beachhead-doctrine, un guide non officiel qui cite la version 0.35.2. Boidot et al., éviter les embuscades (https://arxiv.org/abs/1408.6127) : choisir la route d'un convoi comme un jeu contre celui qui l'attend. Extraits lus seulement, des véhicules au sol, pas un jeu de conquête.
+
+**Ce que ça change :** aucun verdict faussé, tous les bras ont le même trou. Pas de PR. **Priorité : moyenne**, derrière I7. Aucun gain promis.
