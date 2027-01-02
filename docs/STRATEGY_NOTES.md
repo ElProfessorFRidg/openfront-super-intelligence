@@ -12638,3 +12638,62 @@ Soit au moins 1,5 fois plus lent. Ce calcul suppose une seule tâche à la fois 
 **Parenté :** Kaddour, « Latest Weight Averaging » (https://arxiv.org/abs/2209.14981) : moyenne des derniers points de fin d'époque, bonne valeur vers 6, moins bon au-delà de 16. « Practical Guidelines for Model Merging in LLMs Pre-Training » (ACL 2026, https://aclanthology.org/2026.acl-industry.105.pdf) : ces moyennes aident tant que le taux d'apprentissage est stable, et presque plus pendant sa descente. C'est le cas d'it7, à 3e-4 constant. Extraits lus seulement. De la vision et du texte, pas un jeu.
 
 **Priorité : haute pour la pause et la copie des fichiers**, parce que les deux perdent leur intérêt demain soir. Basse pour TourDAgger. Aucun verdict faussé, pas de PR. Aucun gain promis.
+
+## 2027-01-02 — STR-390 — Correction de STR-389 : la collecte it7r ne freine pas visiblement l'entraînement it7 (50 min pour la première époque, 51,75 en moyenne pour it6) ; sa lenteur ressemble au réglage voulu de `cloud_priorite.sh`, donc la pause n'est plus prioritaire ; ce réglage est à retirer avant I7 ; et vérifié : au bout d'une époque, le réseau sauvegardé contient encore 33 % de ses poids de départ, ce qui fausserait un affinage court
+
+**Références :** main-vl3jm6 `deb7c12f` : `docs/JOURNAL.md` (23/12 05:03 et 17:50, 24/12 00:08, 01/01 23:15), `reports/it7r/epoques.txt`, `reports/it6/epoques.txt`, `ops/cloud_priorite.sh`, `ops/i7/i7_coord.py`, `ofsi/rl2/pretrain.py` (`run`), `perf/run_bc_it7.sh`, `reports/p1/identite/`, `reports/s4/identite/` ; point public du coordinateur (00:02 UTC le 2 janvier). **Apparentées :** STR-389 (corrigée ici), STR-222 (priorité du worker), STR-200 (fenêtre de l'EMA), STR-328 (BoutureDAgger), STR-388 (LitigeDAgger). **Ce qui est nouveau :** la première durée d'époque d'it7, la cause déjà écrite au journal, la part des poids de départ, et la relecture du lanceur I7. Aucune issue lue, aucune partie ni entraînement lancé.
+
+**1. Ce que STR-389 disait de trop.** J'y écrivais que les deux calculs « se gênent ». Seul un sens était mesuré : la collecte ralentit. L'autre sens était une supposition. La première époque d'it7 est maintenant publiée.
+
+| | pas dans l'époque 0 | durée d'une époque |
+|---|---|---|
+| it6 (moyenne de 24 époques, 20,7 h) | 1 102 | 51,75 min |
+| it7 (époque 0, 21:44 → 22:34 UTC) | 1 102 | 50 min |
+
+it7 avance donc au rythme d'it6. Et j'avais raté deux lignes du journal :
+- 23/12 05:03 : sans réglage de priorité, la collecte faisait passer l'entraînement de 1,6 à 9 s par pas. Une époque de 1 102 pas aurait pris ≈ 2 h 45. Ce n'est pas le cas ici.
+- 23/12 17:50 : avec `cloud_priorite.sh`, la collecte ne garde que ≈ 28 % d'un cœur, contre ≈ 345 % pour l'entraînement. Une tâche a pris 6,7 h. C'était « l'effet voulu ».
+
+`dagger_it7r_s1502` tourne depuis plus de 2 h (déjà en cours à 21:58, toujours pas finie à 00:02). Ça colle avec ce réglage. Le journal ne dit pas qu'il a été relancé depuis le redémarrage du 1er janvier : c'est une déduction.
+
+**Conséquence.** La pause demandée dans STR-389 passe de haute à basse priorité. Si l'entraînement récupérait tout ce que la collecte consommait le 23/12, il irait au plus ≈ 8 % plus vite (28 / 345), soit moins d'une heure et demie sur ce qui reste (estimation). La copie des 24 points de sauvegarde, elle, reste prioritaire.
+
+**Fin estimée de l'entraînement :** entre 17:45 et 18:30 UTC le 2 janvier. À 6,7 h par tâche, la collecte n'aura fini que 2 ou 3 tâches d'ici là. L'heure affichée par le coordinateur pour les 100 000 décisions (4 janvier, vers 04:00) ne tient donc pas, d'autant qu'I7 passera devant.
+
+**2. À faire avant I7.** `cloud_priorite.sh` pose le réglage et ne le retire jamais. Les parties lancées par le worker en héritent (STR-222). Si le script tourne encore, I7 jouerait ses 2 700 parties avec les miettes du processeur dès qu'autre chose tourne. Aucun effet sur les coups, seulement sur la durée. Entre « BC it7 TERMINE » et `submit-ident` : arrêter le script, remettre le worker en priorité normale (commandes dans STR-222), noter le résultat au journal.
+
+**3. Lanceur I7 relu : rien de faux trouvé.** Les quatre fichiers de référence de l'identité (v5 dans P1, it6 dans S4) portent les bons agents, l'horizon 2 500, les mêmes quatre graines bg99990001 à 04, tous les champs comparés, la case d'apparition acceptée et le même adaptateur. La comparaison est donc faisable telle quelle. L'empreinte d'it6 est la même dans le lanceur et dans le plan. Le lanceur n'a pas été exécuté ici.
+
+**4. Vérifié : ce que mesure vraiment la validation au début.** `pretrain.py` démarre la moyenne des poids (EMA, 0,999 par pas) sur les poids de départ, sans correction. La validation et les sauvegardes utilisent cette moyenne. La part des poids de départ après n pas est 0,999^n.
+
+| époque (pas d'it6) | part des poids de départ | validation moins entraînement, it6 |
+|---|---|---|
+| 0 (1 102) | 33,2 % | +0,743 |
+| 1 (2 161) | 11,5 % | +0,640 |
+| 2 (3 288) | 3,7 % | +0,195 |
+| 3 (4 365) | 1,3 % | +0,047 |
+| 4 (5 452) | 0,4 % | −0,030 |
+
+Le 3,666 d'it7 à l'époque 0 mesure donc pour un tiers un réseau au hasard. L'écart vient aussi du retard normal de la moyenne quand le réseau change vite ; je ne sépare pas les deux. À l'époque 23 il ne reste rien : it5, it6 et it7 ne sont pas touchés.
+
+**Là où ça compte : les affinages courts.** Plusieurs notes proposent de partir d'un réseau existant et d'abandonner s'il bouge trop peu. Avec la même EMA, le réseau jugé reste en partie l'ancien :
+
+| longueur de l'affinage | part de l'ancien réseau |
+|---|---|
+| 300 pas | 74 % |
+| 550 pas (demi-époque) | 58 % |
+| 1 102 pas (une époque) | 33 % |
+| 3 306 pas (trois époques, STR-328) | 4 % |
+
+Un test court pourrait donc enterrer une bonne idée. **Règle proposée**, à écrire dans le plan avec l'option `--init` qui reste à coder : soit au moins 3 époques, soit une moyenne qui démarre vite, `min(0,999 ; (t+1)/(t+10))`. Publier aussi la perte des poids bruts.
+
+**Contrôle qui peut tuer ce point :** sur le premier affinage lancé, comparer poids bruts et poids moyennés au même examen. Si l'écart est sous 0,5 % de la perte, la règle ne sert à rien.
+
+**Ce qui plaide contre :**
+- Une seule époque d'it7 mesurée, avec une heure arrondie à la minute et le chargement compris.
+- it6 a aussi tourné avec une collecte derrière. Je compare donc deux entraînements gênés de la même façon, pas un gêné et un libre. Le coût exact de la collecte reste non mesuré.
+- Les deux entraînements n'ont pas eu forcément le même processeur.
+
+**Parenté :** Morales-Brotons et al., « Exponential Moving Average of Weights in Deep Learning » (https://arxiv.org/abs/2411.18704) utilisent cette montée rapide, `min(α, (t+1)/(t+10))`. Block et al., « EMA Without the Lag » (https://arxiv.org/abs/2508.00180) décrivent le retard dû aux vieux poids et le corrigent pour l'affinage de modèles de langue. Extraits lus seulement. Des images et du texte, pas un jeu.
+
+**Priorité : haute pour le point 2**, à faire avant I7. Basse pour le reste. Aucun verdict faussé, pas de PR, rien à changer dans l'entraînement en cours. Aucun gain promis.
