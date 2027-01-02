@@ -2618,3 +2618,11 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - `dagger_it7r_s1502` : 5 h 50 et 102 min de CPU sans aucun shard, alors que s1501 avait écrit le premier en 7 min sans entraînement à côté. Cause probable : 4 fils OpenMP en priorité minimale qui s'attendent en boucle active. Les contrôles précédents (« collecte au ralenti ») ne l'avaient pas vu : ils regardaient le statut, pas les shards écrits.
 - Worker arrêté proprement puis relancé avec `OMP_WAIT_POLICY=PASSIVE`, même nombre de fils. Gain à vérifier sur s1503. Entraînement it7 non interrompu (époque 7 sur 24 finie, val 1,760).
 - Avant I7 : relancer le worker sans cette variable, puis faire l'identité.
+
+## 2027-01-02 05:10 UTC — Collecte : l'explication « attente active » ne suffit pas ; priorité intermédiaire
+- Correction de l'entrée de 03:55 : `dagger_it7r_s1503` avait `OMP_WAIT_POLICY=PASSIVE` **et** la priorité de groupe 19 ; aucun shard en 40 min. Le réglage PASSIVE seul n'a donc pas débloqué la collecte.
+- `dagger_it7r_s1504` (PASSIVE, priorité de groupe 0, car une nouvelle session ne reprend pas la priorité du worker) : 3 shards en 28 min. La priorité 19 est donc la cause la plus probable du blocage (une seule tâche par réglage, graines différentes : pas une preuve).
+- Coût : l'époque 8 de it7 a duré 63 min au lieu de 45 à 49, avec s1504 en priorité 0 pendant 29 min.
+- Essai en cours : priorité 10 (mesuré sur 7 min : 0,49 cœur pour la collecte, 3,44 pour l'entraînement). Critères au prochain contrôle : des shards écrits et une époque proche de 50 min. Sinon la collecte cède la place à l'entraînement, car ses données ne servent pas à it7.
+- Coordinateur injoignable de 04:30 à 04:33 UTC (503), revenu seul, cause non établie. Le bail de s1503 a expiré pendant la coupure : tâche abandonnée puis remise en file (priorité remontée à 60, comme s1502).
+- it7 : époque 8 finie, val 1,697 ; 9 époques sur 24.
