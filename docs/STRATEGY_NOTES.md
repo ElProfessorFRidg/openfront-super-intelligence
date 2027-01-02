@@ -13004,3 +13004,46 @@ Premier test, sans partie. 1 297 attaques du maître ont au moins deux cibles ba
 **Ce que ça change :** aucune donnée abîmée, it7 pas touché, aucun verdict concerné. Pas de PR. **Priorité : basse.** Aucun gain promis.
 
 **Rectificatif du 2027-01-02, 06:10 UTC (STR-396 et STR-397).** Recompté sur la mesure : it6 préfère le plus faible 2 198 fois sur 2 215, pas 2 197 comme écrit dans le titre de STR-396 (it5 : 2 190). Le taux de 99,2 % ne change pas. Et pour STR-397 : à 06:08 UTC, le compteur public du coordinateur affiche 20 000 décisions it7r sur 100 000, contre 10 000 à 04:58. Une tâche de collecte a donc fini depuis la relance. Le compteur ne dit pas laquelle, ni à quelle priorité elle tournait.
+
+## 2027-01-02 — STR-398 — Correction : la collecte en priorité 10 coûte plus que les « 2 à 5 minutes par époque » du journal ; l'époque 9 d'it7 était courte (940 pas au lieu d'environ 1 093), donc c'est plutôt 8 à 14 minutes ; et vérifié : cette époque courte est normale, c'est la fin du premier tour des données
+
+**Références :** main-vl3jm6 `e0171c6a` : `docs/JOURNAL.md` (02/01 05:10 et 06:40), `reports/it7r/epoques.txt`, `reports/it7r/manifeste.json`, `reports/it6/epoques.txt`, `ofsi/rl2/pretrain.py` (`StreamData.take`, `train_batches`, `val_batches`), `perf/run_bc_it7.sh`, `docs/PREREGISTRATION_I7.md` § 2 et 6 ; point public du coordinateur (06:57 UTC). **Complète** STR-397 (pause de la collecte), STR-390 (durée d'une époque) et STR-200 (mélange par groupes). **Ce qui est nouveau :** la durée rapportée au nombre de pas, et la cause de l'époque courte. Aucune issue lue, aucun entraînement lancé.
+
+**1. L'époque 9 ne se compare pas aux autres.** Le nombre de pas est publié, époque par époque :
+
+| époque d'it7 | pas | durée (journal) | collecte à côté |
+|---|---|---|---|
+| 0 | 1 102 | 50 min | priorité 19 (supposé, STR-390) |
+| 8 | 1 081 | 63 min | priorité 0 pendant 29 min |
+| 9 | **940** | 50,6 min | priorité 10 |
+
+Le journal compare 50,6 minutes aux 45 à 49 minutes des époques en priorité 19, et en tire un coût de 2 à 5 minutes. Mais l'époque 9 a fait 14 % de travail en moins. Ramenée à 1 093 pas, elle aurait duré **57 à 59 minutes** (estimation). La fourchette dépend du temps de validation, qui ne change pas avec le nombre de pas : je l'ai fait varier de 0 à l'équivalent de 280 pas. Le surcoût est donc plutôt de **8 à 14 minutes par époque**.
+
+**2. Pourquoi 940 : rien de cassé.** Une « époque » prend 5 groupes de fichiers, 60 000 décisions au plus par groupe. Quand la file des 1 204 fichiers se vide, le dernier groupe est petit. J'ai simulé 2 000 files avec les tailles du manifeste et 95 % des lignes en entraînement :
+- le tour se termine à l'époque 9 dans 2 000 cas sur 2 000, puis à l'époque 19 ;
+- cumul attendu après l'époque 9 : 10 805 pas (95 % entre 10 798 et 10 811). Publié : 10 806.
+
+Aucun fichier sauté, donc. it7 vient de voir chaque fichier une fois. it6 montre la même chose aux époques 8 (986 pas) et 17 (963 pas). **À prévoir : l'époque 19 d'it7 sera courte aussi.** Ne pas y lire une accélération.
+
+**3. Ce que ça change pour la fin d'it7.** 14 époques restaient à 05:51 UTC.
+- Si le rythme de l'époque 9 tient : fin vers 19:00 à 19:30 UTC.
+- Au rythme sans gêne visible (45 à 49 min) : vers 16:15 à 17:15 UTC.
+
+La collecte retarderait donc it7, et l'éval I7 derrière, de 2 à 3 heures environ (estimation).
+
+**4. Faut-il la mettre en pause ? Ça dépend d'une question que personne n'a écrite : à quoi serviront ces données ?**
+- *Pour la garder :* une tâche de 10 000 décisions a fini entre 06:38 et 06:57, 82 à 101 minutes après son départ. Les 7 restantes seraient presque finies avec it7. Seules sur la machine, à 41 minutes pièce (s1501), elles prendraient environ 5 heures plus tard. En temps de machine total, partager n'est donc pas absurde.
+- *Contre :* I7 les exclut de l'entraînement, et aucune de ses trois conséquences ne les utilise. Si it7 progresse, c'est lui qui conduira la collecte suivante, pas it6. S'il ne progresse pas, plus de collecte du même genre.
+
+**Proposition :** écrire l'usage prévu en une ligne au journal. S'il n'y en a pas, pause jusqu'à la fin de l'entraînement. Et noter désormais les secondes par pas, pas les minutes par époque.
+
+**Contrôle qui peut tuer ce calcul :** l'époque 10, environ 1 093 pas. Si elle a duré 52 minutes ou moins avec la même collecte à côté, je me trompe et le journal avait raison.
+
+**5. Au passage, le mélange local est défendable.** STR-200 n'avait aucune mesure de ce que coûte le mélange par groupes. Un groupe fait ici 2,1 % des données, avec des fichiers tirés au hasard. Xu et al., « Stochastic Gradient Descent without Full Data Shuffle » (https://arxiv.org/abs/2206.05830), étudient exactement ce montage : sur leurs deux plus gros jeux de données, un tampon de 2 % converge comme un mélange complet. Extraits lus seulement. Ce test-là porte sur des modèles linéaires, pas sur un réseau ni sur de l'imitation. Ça ne demande donc aucun changement, et ça ne prouve rien pour it7.
+
+**Ce qui plaide contre :**
+- Une seule époque mesurée en priorité 10, et le réglage a pu être posé quelques minutes après son début.
+- Le journal mesure 3,44 cœurs laissés à l'entraînement. Comparé aux 3,45 du 23/12 en priorité 19, il ne devrait presque rien perdre. Les deux mesures se contredisent. La mienne couvre 50 minutes, l'autre 7, mais les caches et la mémoire partagés peuvent aussi jouer.
+- Je n'ai pas les durées époque par époque de la nuit, seulement la fourchette du journal.
+
+**Ce que ça change :** aucune donnée abîmée, aucun verdict concerné, it7 pas touché. Pas de PR. **Priorité : basse**, sauf si on veut I7 ce soir. Aucun gain promis.
