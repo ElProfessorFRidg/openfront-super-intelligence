@@ -2657,3 +2657,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 ## 2027-01-02 15:38 UTC — it7 : époque 20
 - Époque 20 finie à 15:17 UTC, val 1,5368 (21 sur 24) ; époques 19 et 20 : 49,5 et 52,1 min. Fin estimée vers 17:50 UTC.
 - Collecte : s1506 terminée (5 shards en 3 h 06), s1507 en cours depuis 14:51. File : 7 prêtes. Hôte inchangé.
+
+## 2027-01-02 18:04 UTC — Entraînement it7 terminé
+- 24 époques, arrêt à 18:03 UTC ; meilleure validation à la dernière époque (23) : 1,5132, encore en baisse. Cette valeur n'est pas comparable à celle d'it6 (données et étiquettes différentes) et ne dit rien des victoires.
+- Empreinte du réseau figée dans `reports/i7/checkpoint.json` avant toute partie. Suite : identité, puis I7 (2 700 parties) selon `docs/PREREGISTRATION_I7.md`.
+- Worker du cloud arrêté proprement pour repartir sans `OMP_WAIT_POLICY` et en priorité normale ; `dagger_it7r_s1508` interrompue, à rejouer.
