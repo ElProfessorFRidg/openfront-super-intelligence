@@ -13318,3 +13318,5 @@ Hard donne bien deux fois plus d'attaques. Mais après le tri il en reste moins 
 **Parenté :** Swamy et al., « Sequence Model Imitation Learning with Unobserved Contexts » (NeurIPS 2022, https://proceedings.neurips.cc/paper_files/paper/2022/file/708e58b0b99e3e62d42022b4564bad7a-Paper-Conference.pdf, résumé et extraits lus) : quand le contexte caché se découvre en cours de partie, apprendre sur ses propres états (comme DAgger) rattrape l'expert avec le temps, hors de ses états beaucoup moins. Chez nous le contexte n'est même pas caché : il est lisible au premier tour. Pas un jeu de conquête.
 
 **Ce que ça change :** aucun verdict faussé. it7 et I7 sont en Medium des deux côtés. Rien à changer, pas de PR. **Priorité : basse aujourd'hui**, à relire avant toute collecte qui mélange les difficultés. Aucun gain promis.
+
+**Correction de STR-403 (nom) :** « CalqueDAgger » était déjà pris par STR-363 (poser les bâtiments sur la carte), qui n'a rien à voir. La méthode de STR-403, trier les états Hard qui ressemblent à du Medium, s'appelle désormais **DouaneDAgger**. Le contenu et l'abandon ne changent pas ; CalqueDAgger (STR-363) n'est pas concernée.
