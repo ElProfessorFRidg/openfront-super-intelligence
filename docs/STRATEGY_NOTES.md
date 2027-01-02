@@ -13002,3 +13002,5 @@ Premier test, sans partie. 1 297 attaques du maître ont au moins deux cibles ba
 **Ce qui plaide contre :** je suppose que s1503 a reçu autant de processeur que s1502, personne ne l'a publié. PASSIVE peut aussi changer cette part. Et 28 minutes est un plafond, pas une mesure.
 
 **Ce que ça change :** aucune donnée abîmée, it7 pas touché, aucun verdict concerné. Pas de PR. **Priorité : basse.** Aucun gain promis.
+
+**Rectificatif du 2027-01-02, 06:10 UTC (STR-396 et STR-397).** Recompté sur la mesure : it6 préfère le plus faible 2 198 fois sur 2 215, pas 2 197 comme écrit dans le titre de STR-396 (it5 : 2 190). Le taux de 99,2 % ne change pas. Et pour STR-397 : à 06:08 UTC, le compteur public du coordinateur affiche 20 000 décisions it7r sur 100 000, contre 10 000 à 04:58. Une tâche de collecte a donc fini depuis la relance. Le compteur ne dit pas laquelle, ni à quelle priorité elle tournait.
