@@ -12697,3 +12697,50 @@ Un test court pourrait donc enterrer une bonne idée. **Règle proposée**, à �
 **Parenté :** Morales-Brotons et al., « Exponential Moving Average of Weights in Deep Learning » (https://arxiv.org/abs/2411.18704) utilisent cette montée rapide, `min(α, (t+1)/(t+10))`. Block et al., « EMA Without the Lag » (https://arxiv.org/abs/2508.00180) décrivent le retard dû aux vieux poids et le corrigent pour l'affinage de modèles de langue. Extraits lus seulement. Des images et du texte, pas un jeu.
 
 **Priorité : haute pour le point 2**, à faire avant I7. Basse pour le reste. Aucun verdict faussé, pas de PR, rien à changer dans l'entraînement en cours. Aucun gain promis.
+
+## 2027-01-02 — STR-391 — Vérifié : la liste des bâtiments à améliorer vieillit jusqu'à 3 décisions, mais ça ne fait perdre que 1 à 3 % des ordres d'amélioration, donc rien à corriger ; attention, le registre sous-compte ces refus quand le même bâtiment est redemandé ; et méthode inventée « PréavisDAgger » : apprendre des ordres de l'élève qui précèdent ses chutes, avec un test gratuit qui peut la tuer
+
+**Références :** main-vl3jm6 `e63f25fe` : `ofsi/rl2/env2.py` (`TTL["upgrade"] = 4`, `_cands`), `ofsi/rl2/space.py` (masque `UPGRADE`), `adapter/state2.mts` (`upgradeCands`), `ofsi/rl2/action_ledger.py` (`WINDOW = 3`, `_accepted`), `ofsi/rl2/collect_v2.py` (champs `x_types`, `ep`, `win`), `ofsi/rl2/eval_big.py` (`fin_trace`) ; bruts `reports/{p1,s4,c1,r1,r2}/bruts/`. **Apparentées :** STR-266 (cases à bâtir, 4 décisions), STR-355 (côtes, 8), STR-289 (bombes, 3), STR-353 (16 places), STR-160 (RewindDAgger), STR-388 (LitigeDAgger). **Ce qui est nouveau :** cette liste-là n'avait pas été mesurée, et personne n'avait proposé de tester si l'ordre de l'élève dit quelque chose de plus que son état. Aucune issue de S5 lue, aucune partie ni entraînement lancé.
+
+**1. Le doute.** `env2.py` garde cinq listes en mémoire. Trois ont déjà montré des ordres perdus. Celle des améliorations est gardée 4 décisions. Le masque compare notre or d'aujourd'hui au prix d'hier, et un bâtiment perdu entre-temps reste proposé.
+
+**2. La mesure, sur toutes les parties publiées.**
+
+| joueur | ordres d'amélioration | refusés ou sans effet | part de tous ses ordres |
+|---|---|---|---|
+| v5 (P1, 900 parties) | 36 267 | 386 (1,1 %) | 4,6 % |
+| professeur à réserve 0,15 (P1, 900) | 13 668 | 225 (1,6 %) | 1,9 % |
+| professeur à réserve 0,30 (P1, 900) | 14 910 | 256 (1,7 %) | 2,0 % |
+| it6 (S4, bras E, 540) | 4 291 | 90 (2,1 %) | 1,1 % |
+| OPEN (C1, 1 080) | 8 556 | 262 (3,1 %) | 1,0 % |
+
+Pour comparer, chez le professeur à 0,15, 26 % des postes de défense sont refusés ou sans effet (11 169 sur 42 908).
+
+**3. Le registre est trop gentil, mais pas de beaucoup.** Il dit « accepté » si le niveau du bâtiment monte dans les 3 décisions. Si on redemande le même bâtiment, l'ordre suivant peut valider celui d'avant. Contrôle indépendant par l'or, sur les 14 dernières décisions publiées de chaque partie (P1, S4, C1, R1, R2, doublons entre bras retirés) : 104 ordres dans 50 parties.
+- 5 n'ont sûrement rien payé : l'or monte pile du revenu de base (+2 000).
+- 7 sont ambigus : l'or monte, mais un gros gain peut cacher le paiement.
+- Donc 5 à 12 refus sur 104, soit 5 à 12 %. C'est la fin de partie, le pire moment : on y perd ses bâtiments.
+- Dans 2 des 5 cas sûrs, il ne restait plus aucun bâtiment améliorable. La liste en montrait encore un. Dans 2 autres, une ville disparaît pendant cette décision.
+
+**Conclusion :** le défaut existe, l'enjeu est minuscule. Un ordre refusé ne coûte pas d'or, seulement une place. Ne pas ajouter les améliorations à ListeFraîcheDAgger (STR-266) : elle doit rester sur les cases à bâtir. Reste non mesurée la liste des navires de guerre (6 décisions).
+
+**4. PréavisDAgger (méthode inventée, hypothèse).** Toutes nos variantes demandent au maître « que faut-il faire ici ? ». Aucune ne se sert de ce que l'élève a fait juste avant de s'effondrer. Or it6 conduit seul dans les données it7, et chaque fragment garde ses ordres (`x_*`) à côté des étiquettes du maître.
+- On découpe des morceaux de 25 décisions. Les morceaux qui précèdent une chute (moitié des terres perdue en 50 décisions) sont comparés à des morceaux sans chute, même tranche de décisions, mêmes terres, même rapport de force avec le plus gros voisin.
+- Un petit modèle apprend à dire lequel des deux coûte le plus cher.
+- L'élève garde l'imitation, avec en plus une pénalité sur les ordres jugés coûteux.
+
+**Premier test, sans partie, quelques minutes de CPU (estimation).** Deux modèles, coupés par partie : l'un voit l'état seul, l'autre l'état et l'ordre de l'élève. **Abandon si l'ordre ajoute moins de 0,02 d'AUC**, ou si l'intervalle groupé par partie touche zéro. Dans ce cas la chute se lit dans la situation, pas dans le coup, et aucune pénalité sur les ordres ne peut l'éviter. Seuils proposés, à figer avant. Ce résultat serait utile même négatif : il dirait de chercher plus tôt dans la partie.
+
+**Deuxième test, seulement si le premier passe :** sur les ordres jugés les plus coûteux, regarder si le maître à réserve 0,30 aurait fait autre chose. S'il fait pareil dans plus de 8 cas sur 10, le modèle contredit le maître, et il faut des parties avant d'y croire.
+
+Différences : RewindDAgger rejoue des parties depuis un état sauvegardé, ici on ne rejoue rien. LitigeDAgger pèse des états à partir d'une règle connue, ici on apprend quels ordres coûtent.
+
+**Ce qui plaide contre :**
+- C'est une corrélation. Un ordre désespéré arrive souvent parce que ça va déjà mal. L'appariement réduit ce biais, il ne l'enlève pas.
+- it6 tire ses ordres au sort, ce qui aide à séparer l'ordre de l'état. Mais un seul ordre pèse peu dans une partie de 1 500 décisions. L'abandon au premier test est le plus probable.
+- STR-336 a déjà calculé que les collectes it6 peuvent montrer un effet rapide, pas un effet lent.
+- Les fragments it7 ne sont pas publiés. Je n'ai pas vérifié leurs champs, seulement le code qui les écrit.
+
+**Parenté :** Zhu, Meger et Dudek, « Improving Policy Learning from Delayed Interventions » (https://arxiv.org/abs/2610.17298) : quand l'expert reprend la main trop tard, copier ses corrections n'apprend pas à éviter l'erreur ; ils apprennent un coût en comparant des morceaux de trajectoire, puis l'ajoutent à l'imitation. Résumé automatique de l'article lu, pas l'article entier. Conduite simulée et humanoïde. Chez eux un expert dit à quel point il est intervenu en retard. Nous n'avons que la chute elle-même, c'est plus flou.
+
+**Ce que ça change :** aucun verdict publié n'est faussé, tous les bras passent par le même code. Pas de PR. **Priorité : basse pour la liste, moyenne pour le premier test de PréavisDAgger**, à faire après l'entraînement it7, pas pendant. Aucun gain promis.
