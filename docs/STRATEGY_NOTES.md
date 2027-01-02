@@ -13130,3 +13130,61 @@ Aucun navire non plus dans les fins de partie enregistrées. Rien à corriger da
 **Parenté :** Espinosa-Dice et al., « Efficient Imitation Under Misspecification » (https://arxiv.org/abs/2503.13162) : ils étudient l'élève qui ne peut pas copier son expert partout. Chez nous c'est l'inverse, l'élève pourrait mais le maître ne montre pas. Leur cas ne se transpose donc pas directement. Résumé automatique lu, robots simulés. Portée, prix et cibles du navire : https://openfrontpro.pages.dev/buildings/warship, guide non officiel, d'accord avec `MECHANICS_MATRIX.md` sur le prix et la portée de 130.
 
 **Ce que ça change :** aucun verdict faussé, tous les bras ont le même trou. Pas de PR. **Priorité : basse**, derrière I7 et TêteDePontDAgger. Aucun gain promis.
+
+## 2027-01-02 — STR-401 — Vérifié : sur les 28 cases de la fiche d'un joueur, 9 ne disent rien de plus que les autres (« allié » y est écrit 5 fois) ; on peut les vider sans changer un seul ordre d'it5 ni d'it6 (0 sur 4 320 états), donc ajouter plus tard de vraies infos sans agrandir le réseau ; STR-374 refaite en changeant toutes les copies : sa conclusion tient ; méthode inventée « JachèreDAgger »
+
+**Références :** main-vl3jm6 `e9491336` : `ofsi/rl2/space.py` (`player_feat`, `FP` = 28, `FC` = 24), `ofsi/rl2/model.py` (`e_pl`, `bank_emb`, `act`), `ofsi/rl2/collect_v2.py` (`pack`) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes, 284 parties, 121 649 décisions hors apparition) ; `runs/_snap/spawn_it5_last.pt` (SHA-256 `d0533cf1…`) et `spawn_it6_last.pt` (`5fa7af59…`) ; `reports/diag_northamerica/replay/trace_*` (24 rejeux). **Apparentées :** STR-345 (cases toujours à zéro), STR-352 (« 28 cases, toutes occupées » : précisé ici), STR-374 (refaite au § 3), STR-329 et STR-226 (4 cases libres, mais dans la fiche de l'agent), STR-342, STR-379, STR-168 (infos manquantes), STR-309 (CarnetDAgger). **Ce qui est nouveau :** les doublons, l'opération qui les vide sans rien changer, et la reprise de STR-374. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. Les doublons.** 1 348 062 fiches de joueur lues, colonne par colonne :
+
+| case | ce qu'elle vaut | exceptions |
+|---|---|---|
+| peut donner de l'or, peut donner des troupes, peut rompre | « allié » | 0 |
+| peut être désigné comme cible | 1 − « allié » | 0 |
+| peut recevoir un embargo | 1 − « embargo de ma part » | 0 |
+| nation | 1 − « bot » (− « humain », jamais allumé) | 0 |
+| peut recevoir un emoji, présent | toujours 1 | 0 |
+| relation « neutre » | 1 − les trois autres relations | 0, par construction |
+
+Il reste donc 19 cases utiles sur 28. Ce n'est pas une erreur de code : ce sont de vraies règles du jeu, qui coïncident ici.
+
+**2. Les vider sans rien changer.** La première couche du réseau fait une simple somme pondérée. On peut donc reporter le poids d'une copie sur l'original (et sur la constante pour les « 1 − »), puis mettre la copie à zéro. Testé sur 4 320 états, 57 des 59 fichiers, jusqu'à trois ordres par décision, choix le plus probable :
+
+| réseau modifié | it6, lots d'ordres changés | it5 |
+|---|---|---|
+| poids reportés, copies vidées | 0 / 4 320 | 0 / 4 320 |
+| pareil, et n'importe quoi écrit dans les 9 cases | 0 / 4 320 | 0 / 4 320 |
+| témoin : copies vidées SANS report | 1 423 / 4 320 | 1 093 / 4 320 |
+
+Écart maximal sur les chances du premier type d'ordre : 0,000002. Le témoin montre que le réseau se sert bien de ces copies. Il ne faut donc jamais les remplacer à la main sans le report.
+
+**3. STR-374 devait être refaite.** Elle inversait la seule case « allié » d'un joueur, pas ses copies. Le réseau recevait donc « allié » et « pas allié » à la fois. Refait sur 1 010 états (234 parties) où le maître lance un bateau, même principe, tirage différent :
+
+| retouche | chances des côtes de ce joueur, écart moyen, it6 | côte préférée changée, it6 | premier type d'ordre changé, it6 | it5 (mêmes colonnes) |
+|---|---|---|---|---|
+| « allié » seul | 0,01 point | 2 | 4 | 0,03 point, 2, 15 |
+| toutes les copies, plus « attaquable » et « alliance possible » | 0,04 point | 17 | 42 | 0,05 point, 7, 56 |
+
+**La conclusion de STR-374 tient** : le réseau ne relie pas la côte à la fiche. Mais l'effet de la retouche sur le premier ordre est dix fois plus grand avec toutes les copies chez it6. **Règle pour la suite :** dans un test « je change une case », changer aussi ses copies, sinon on sous-estime.
+
+**4. JachèreDAgger (méthode inventée, hypothèse).** Des cases en jachère, qu'on remet en culture une par une.
+1. Vider les 9 cases d'un élève déjà entraîné avec le report du § 2. Contrôle : zéro ordre changé.
+2. Y écrire une info qu'un humain voit et pas le réseau : ce que la nation pense de nous (STR-342), nos troupes déjà en route vers elle (STR-379), la fin de l'alliance (STR-168). Le poids de départ est nul, donc l'élève joue pareil au premier jour.
+3. Affiner seulement quand un maître se sert vraiment de cette info.
+
+Cinq des neuf cases sont dans les 24 premières, celles que le choix de cible lit aussi (STR-352) : relation neutre, nation, don d'or, don de troupes, cible. Les quatre autres ne parlent qu'à l'encodeur.
+
+**Premier test, pas cher, après I7 :** une seule tâche de collecte qui enregistre « nos troupes déjà en route vers ce joueur », avec un maître qui les déduit de sa dose (AppointDAgger, STR-379). it7 gelé, on n'apprend que les poids de cette case. **Abandon** si, sur des parties mises de côté, l'erreur sur la dose des attaques ne baisse pas d'au moins 5 %. Seuil proposé, à figer avant. Et rien de tout ça si AppointDAgger échoue d'abord chez le maître.
+
+**5. Ce qui plaide contre.**
+- Une case de plus ne sert à rien si aucun maître ne la lit. Nos maîtres actuels ne lisent aucune des trois infos ci-dessus. L'imitation n'y gagnerait donc rien aujourd'hui.
+- Agrandir la couche avec des poids nuls marcherait aussi. L'avantage ici est seulement de garder la même taille partout (fichiers, versions signées, chargement).
+- Les anciennes données ne contiennent pas ces infos : `pack` ne garde que les entrées calculées. Il faut une collecte neuve, et le même report partout.
+- Petites cartes et maître v2. En NorthAmerica, je n'ai pu vérifier qu'en gros : prolonger, rompre, donner de l'or et donner des troupes sont permis ou interdits ensemble dans 11 763 décisions sur 11 763. Le contrôle joueur par joueur reste à faire sur une donnée it7.
+- Ces égalités peuvent casser : parties en équipe (un coéquipier n'est pas un « allié »), joueurs humains, règles de don changées, ou l'ordre « désigner une cible » s'il a un délai. Nos joueurs ne donnent presque jamais cet ordre, donc un délai ne se verrait pas ici.
+
+**6. Contrôle de suivi, it7.** L'époque 13 a duré 46,8 min pour 1 125 pas, soit 2,50 s par pas, contre 3,23 s à l'époque 9 (collecte en priorité 10). La priorité 15 règle donc le ralentissement, sur une seule époque mesurée.
+
+**Parenté :** Raiman, Zhang et Dennison, « Neural Network Surgery with Sets » (https://arxiv.org/abs/1912.06719, résumé lu, déjà cité dans STR-347) : reprendre un réseau entraîné après un changement d'entrées, sur Dota 2. Leur méthode trouve quels poids garder. Ici on n'a rien à réapprendre, parce que les cases vidées étaient des copies exactes.
+
+**Ce que ça change :** aucun verdict faussé, tous les élèves ont les mêmes doublons. Rien à changer pour it7 ni I7. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse aujourd'hui**, à relire avant de figer les entrées de la prochaine collecte. Aucun gain promis.
