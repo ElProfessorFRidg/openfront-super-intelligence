@@ -13190,3 +13190,61 @@ Cinq des neuf cases sont dans les 24 premières, celles que le choix de cible li
 **Ce que ça change :** aucun verdict faussé, tous les élèves ont les mêmes doublons. Rien à changer pour it7 ni I7. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse aujourd'hui**, à relire avant de figer les entrées de la prochaine collecte. Aucun gain promis.
 
 **Précision sur STR-401, § 2 :** les 4 320 états viennent des 54 fichiers de démos (80 par fichier), pas de « 57 sur 59 ». Les résultats ne changent pas.
+
+## 2027-01-02 — STR-402 — Vérifié : une attaque qui bat en retraite est bien comprise par le réseau, même s'il n'en a jamais vu dans les démos ; raison : sa défense tient surtout à un seul chiffre, la menace totale ; on peut donc l'alerter sans le réentraîner, mais une attaque terrestre n'est pas assez prévisible pour que ça serve (test 2 de STR-167 fait : 19 % de bonnes alertes, il en fallait 30) ; méthode inventée « SirèneDAgger », abandonnée à terre, ouverte pour les bateaux
+
+**Références :** main-vl3jm6 `e15955b5` : `adapter/state2.mts` (`incomingAttacks.retreating`), `ofsi/rl2/space.py` (`build_obs` : case 17 de l'état propre = attaques entrantes hors retraites / plafond, case 18 = sortantes ; jetons `atts`, colonne 2 = en retraite), `ofsi/rl2/teacher_v2.py` et `teacher_v5.py` (`threat`, qui ignore les retraites), `ofsi/rl2/pretrain.py` et `oppmodel.py` (`SELF_IDX`) ; `data/demos_v3` et `data/demos_v4` (professeur v2, petites cartes, 284 parties, 121 933 décisions) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt`. **Apparentées :** STR-167 (DélaiDAgger, dont le test 2 est fait ici), STR-345 (cases toujours à zéro), STR-347 (fenêtre d'attaques), STR-350 (bateaux invisibles, VigieDAgger), STR-356 (prévoir une attaque), STR-382 (poids des cases), STR-401 (changer aussi les copies). **Ce qui est nouveau :** la retraite, la mesure « un seul chiffre commande la défense », l'alerte écrite à la main, et le chiffre de prévisibilité. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. Le doute.** Le réseau reçoit une case « en retraite » pour chaque attaque. Dans les démos elle n'est jamais allumée : 0 sur 21 660 attaques entrantes, 0 sur 40 640 sortantes. Une vraie retraite pouvait donc l'embrouiller.
+
+**2. La retraite passe bien.** 2 052 états, 197 parties, une seule attaque entrante d'au moins 10 % de notre plafond. La bonne réponse à une attaque en retraite est celle qu'on donnerait sans attaque, puisque le maître l'ignore. Chances du premier type d'ordre, état retouché :
+
+| état montré | poste de défense, it6 | neutre, it6 | premier ordre différent de « sans attaque », it6 | it5 |
+|---|---|---|---|---|
+| attaque réelle | 19,6 % | 5,9 % | 40,3 % | 44,5 % |
+| attaque en retraite (case allumée, total à zéro) | 1,2 % | 20,6 % | 8,0 % (IC95 6,3 à 9,8) | 13,6 % (11,3 à 16,0) |
+| total à zéro seulement | 1,6 % | 17,7 % | 13,8 % | 22,3 % |
+| case « retraite » seulement | 15,6 % | 6,9 % | 35,4 % | 37,5 % |
+| aucune attaque | 0,1 % | 23,9 % | 0 | 0 |
+
+**Rien à corriger.** C'est le total qui fait presque tout le travail, pas la case. IC95 par tirage des parties.
+
+**3. L'inverse : une alerte écrite à la main.** 2 160 états calmes où un poste est payable, 268 parties. On écrit une fausse menace, sans toucher aux poids :
+
+| fausse menace, en part du plafond | poste, it6 | poste, it5 | neutre, it6 |
+|---|---|---|---|
+| rien | 0,0 % | 0,0 % | 24,1 % |
+| total seul, 30 % | 36,9 % (34,1 à 39,7) | 11,6 % (10,1 à 12,9) | 10,1 % |
+| total seul, 50 % | 59,3 % (56,3 à 62,3) | 36,4 % (33,6 à 39,0) | 6,4 % |
+| total et jeton, 50 % | 78,5 % (76,6 à 80,4) | 81,9 % (80,3 à 83,5) | 6,7 % |
+
+L'élève ne demande jamais de poste avant l'attaque (STR-167), mais il sait le faire dès qu'on lui dit « menace ». Donc pour l'anticipation, il manque un signal, pas une compétence. Le prix est visible : il arrête presque de s'étendre.
+
+**4. SirèneDAgger (méthode inventée, hypothèse).** Un petit détecteur écrit la menace attendue dans cette case avant le premier coup. L'élève fait le reste, sans réentraînement. Ensuite seulement, on garde comme étiquettes DAgger les alertes qui ont évité une perte.
+
+**5. Son premier test la tue à terre.** C'est le test 2 de STR-167 : abandon sous 30 % de bonnes alertes à 50 % de rappel. Modèle à arbres, 5 plis par partie, 76 980 états sans attaque où un poste est payable. Entrées : notre état, les trois voisins non alliés les plus forts, la menace des 20 décisions d'avant.
+
+| à prévoir | fréquence | AUC | bonnes alertes à 20 % de rappel | à 50 % de rappel |
+|---|---|---|---|---|
+| attaque ≥ 10 % du plafond, dans 1 à 3 décisions | 2,1 % | 0,889 | 19,4 % | 13,3 % (826 / 6 192 ; IC95 11,6 à 15,4) |
+| la même, dans 3 à 6 décisions | 3,6 % | 0,871 | 30,2 % | **19,2 %** (1 403 / 7 293 ; IC95 16,5 à 22,3) |
+| attaque ≥ 30 % du plafond, dans 1 à 6 décisions | 2,0 % | 0,893 | 21,5 % | 12,9 % (760 / 5 878) |
+
+Une AUC de 0,87 a l'air bonne. Mais l'événement est rare, donc quatre alertes sur cinq seraient fausses, et chacune freine l'expansion. **Abandon à terre**, pour SirèneDAgger. Pour DélaiDAgger, même signal : ses étiquettes avancées seraient noyées. À confirmer en NorthAmerica avant de fermer.
+
+**6. Ce qui reste ouvert : les bateaux.** Un transport ennemi en route n'est pas une prévision, c'est une attaque déjà partie. Le réseau ne la voit pas (STR-350), et VigieDAgger demandait de nouvelles entrées, donc un réentraînement. Ici, écrire ses troupes dans la case menace suffit pour essayer.
+**Premier test :** le même que STR-350, qui n'est pas encore fait (4 graines techniques, délai entre le bateau visible et l'attaque), avec les mêmes seuils d'abandon. Ce qui change, c'est la suite : si ce test passe, le deuxième essai ne coûte plus un entraînement, seulement des parties. À vérifier aussi : un humain voit-il le nombre de troupes du bateau ? Sinon, c'est de la triche.
+
+**7. En passant, un petit défaut ailleurs.** `SELF_IDX` prend les cases 16, 17 et 18 en annonçant « attaque entrante, sortante, joueurs restants ». Ce sont en fait l'or de piraterie, l'entrante et la sortante ; les joueurs restants sont en 19. Ça ne touche que le modèle du monde (`--method ssl` ou `both`) et `oppmodel.py`. it5, it6 et it7 sont en `bc`, donc pas concernés. À corriger le jour où on reprend ces méthodes, pas avant.
+
+**8. it7, lecture de la courbe.** Le journal note que la baisse ralentit (−0,015 puis −0,006). Ce n'est pas un plafond : it6 a fait −0,002 à l'époque 17, puis −0,013 à la suivante, et a fini à sa meilleure valeur. Une seule époque ne dit rien.
+
+**Ce qui plaide contre :**
+- Petites cartes et maître v2. En NorthAmerica, les voisins et les attaques sont plus gros ; la prévisibilité peut changer dans les deux sens.
+- États retouchés : une menace sans attaquant n'existe pas en jeu. Et on ne lit que le premier ordre, pas l'endroit du poste. Sans attaquant réel, il peut être mal placé.
+- Seuls les états sans aucune attaque en cours sont notés au § 5. Un détecteur avec plus d'entrées ferait peut-être mieux ; il lui faudrait gagner 11 points.
+- Un poste à temps sauve-t-il une partie ? Toujours pas mesuré (test 1 de STR-167).
+
+**Parenté :** « Reimagination with Test-time Observation Interventions » (https://arxiv.org/abs/2506.16565, extraits lus) retouche aussi l'observation au moment de jouer, sans réentraîner. Mais c'est pour retirer des distractions devant un robot, pas pour annoncer un danger.
+
+**Ce que ça change :** aucun verdict faussé, rien à changer pour it7 ni I7. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : basse à terre, moyenne pour le comptage des bateaux.** Aucun gain promis.
