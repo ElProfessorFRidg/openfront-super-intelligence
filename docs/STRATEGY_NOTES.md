@@ -13443,3 +13443,50 @@ Le problème d'it6 est donc déjà là avant 25 minutes : 78 de ses 121 morts so
 **Sources :** https://github.com/openfrontio/OpenFrontIO/pull/7061 ; https://github.com/openfrontio/OpenFrontIO/pull/6647 ; https://github.com/openfrontio/OpenFrontIO/releases ; https://github.com/openfrontio/OpenFrontIO/blob/main/src/server/MapPlaylist.ts.
 
 **Ce que ça change :** aucun verdict faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : moyenne, après I7.** Aucun gain promis.
+
+## 2027-01-02 — STR-406 — Vérifié : quand le réseau donne deux ordres dans la même décision, le second ne sait pas quel joueur le premier a visé ; il pourrait donc demander la paix à celui qu'il attaque, mais en NorthAmerica ça n'arrive jamais (0 fois sur 157 chez it3, 0 sur 160 chez v5) ; rien à corriger avant I7 ; méthode inventée « ParoleDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `3147bfbb` : `ofsi/rl2/model.py` (`act`, ligne `prev = prev + temb`), `ofsi/rl2/teacher_v2.py` (règles 0 à 2), `ofsi/rl2/teacher_v5.py` ; `reports/diag_northamerica/replay/trace_*.jsonl` (24 rejeux, 6 graines, NorthAmerica Medium, v5 et it3) ; `data/demos_v3`, `data/demos_v4` (284 parties, petites cartes, professeur v2 et variantes) ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). Moteur épinglé `db8bf7c4`, `AttackExecution.ts`, relu par extraits. **Apparentées :** STR-377 (rangement des ordres d'un lot), STR-318 et STR-393 (deux ordres qui puisent dans la même caisse), STR-191 (paix avec une nation hostile), STR-309 (redemandes). **Ce qui est nouveau :** la mémoire du décodeur entre deux ordres, et la contradiction « paix + attaque » sur le même joueur. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. Le doute.** Une décision contient jusqu'à trois ordres, choisis l'un après l'autre. Entre deux, le réseau ne garde que le TYPE du précédent (« j'ai demandé une alliance »). Ni la cible, ni la dose. Le masque ne bouge pas non plus. Rien ne l'empêche donc d'attaquer le joueur à qui il vient de demander la paix.
+
+Ce serait un coup idiot : en Medium, une attaque enlève 70 points à la relation que la cible a avec nous et pose un embargo (sauf riposte, quand elle nous est déjà hostile pour la relation). Et si l'alliance est signée ensuite, l'attaque fait demi-tour.
+
+**2. En NorthAmerica, ça n'arrive pas.**
+
+| 12 rejeux chacun | v5 | it3 |
+|---|---|---|
+| demandes d'alliance | 1 254 | 1 202 |
+| décisions avec demande ET attaque de joueur | 160 | 157 |
+| dont même joueur | 0 | 0 |
+| demande, puis attaque du même joueur 1 à 10 décisions après | 24 (1,9 %) | 25 (2,1 %) |
+| attaque, puis demande au même joueur 1 à 10 décisions après | 40 (3,2 %) | 33 (2,7 %) |
+
+Dix décisions, c'est la durée de validité d'une demande. 0 sur 157 laisse au plus 2,3 % (borne exacte à 95 %, décisions supposées indépendantes). L'élève fait comme son maître sur les trois lignes.
+
+**3. Sur petites cartes, ça existe, mais c'est rare.** Le professeur v2 des démos le fait 35 fois sur 408 doubles ordres, dans 26 parties sur 284. Pour it5 et it6, 2 160 états tirés dans 267 parties, où au moins un joueur peut être à la fois attaqué et sollicité, 8 tirages par état :
+
+| | it6 | it5 |
+|---|---|---|
+| tirages avec les deux ordres | 59 sur 17 280 | 45 sur 17 280 |
+| dont même joueur | 7 (12 % [4 ; 24]) | 5 (11 % [3 ; 23]) |
+| attendu si les deux choix s'ignorent | 6,0 | 4,9 |
+
+Le décodeur ignore donc bien la première cible, comme le code le dit : on retombe sur le hasard des deux choix. Mais il faut 2 500 tirages environ pour voir un cas.
+
+**4. ParoleDAgger (méthode inventée, hypothèse).** L'idée : tenir un carnet des demandes en attente et réétiqueter toute attaque sur un joueur sollicité depuis moins de 10 décisions (attaquer un autre voisin, ou attendre la réponse). **Premier test, gratuit, fait ici :** il fallait au moins 5 % de demandes gâchées par nos propres attaques. On en a 2 %, chez le maître comme chez l'élève. Ce seuil n'était pas écrit avant de regarder. **Abandon.**
+
+**5. Quoi faire.**
+- Rien pour it7, I7 ni S5.
+- Si un réseau neuf est construit un jour pour une autre raison : ajouter à la mémoire du décodeur la cible choisie (`sel` existe déjà dans la boucle, c'est une ligne et une petite couche). Ça deviendra utile avec un maître qui combine deux ordres sur la même cible, par exemple bombe puis attaque, ou TêteDePontDAgger (STR-395). Aujourd'hui aucun maître ne le demande.
+- Cette ligne change l'architecture : les anciens checkpoints ne se chargeraient plus. Donc jamais seule.
+
+**Ce qui plaide contre :**
+- NorthAmerica n'est mesurée que sur v5 et it3, 6 graines. it5 et it6 ne le sont que sur petites cartes.
+- Les réseaux ont été testés sur des états du professeur v2, pas sur les leurs.
+- « 2 % de demandes gâchées » est un maximum : la cible avait peut-être déjà refusé.
+- Seule la paire paix + attaque est mesurée. Attaque + bateau vers le même joueur ne l'est pas.
+
+**Parenté :** Wang et al., SCC (ICML 2021, https://arxiv.org/abs/2012.13169, extraits lus seulement). Sur StarCraft II, ils disent que toutes les têtes doivent connaître l'action choisie, et que pour les deux têtes qui choisissent la cible, connaître aussi les unités choisies aide. Ça parle des morceaux d'un même ordre, pas de plusieurs ordres à la suite.
+
+**Ce que ça change :** aucun verdict faussé, pas de PR. Priorité : basse. Aucun gain promis.
