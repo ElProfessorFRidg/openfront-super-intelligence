@@ -13047,3 +13047,46 @@ La collecte retarderait donc it7, et l'éval I7 derrière, de 2 à 3 heures envi
 - Je n'ai pas les durées époque par époque de la nuit, seulement la fourchette du journal.
 
 **Ce que ça change :** aucune donnée abîmée, aucun verdict concerné, it7 pas touché. Pas de PR. **Priorité : basse**, sauf si on veut I7 ce soir. Aucun gain promis.
+
+## 2027-01-02 — STR-399 — À lire avant le verdict I7 : sur 4 590 parties publiées, v5 ne joue pas tout à fait au même niveau selon son tirage au sort (survie, p = 0,010), et toutes nos évals récentes reprennent les 15 mêmes tirages ; pour I7 l'effet est petit (risque de faux « v5 est battu » de 3,0 % au lieu de 2,5 sur la survie, 4,5 au pire) ; mais si I7 dit « à confirmer », la confirmation doit prendre des tirages neufs, donc la PR #16
+
+**Références :** main-vl3jm6 `e0171c6a` : `reports/{s1,s2,s4,r1,r2,c1,p1}/bruts/` (champs `win`, `survit`, `spec._id`, `spec.bots`, expériences toutes jugées), `docs/PREREGISTRATION_I7.md` § 4 à 6, `ofsi/rl2/i7_verdict.py`, `ops/i7/i7_coord.py`, `ofsi/rl2/collect_v2.py` ; version signée `bdb0513e` : `ofsi/rl2/eval_big.py` ; PR #16 (`4ef3aa28`). **Apparentées :** STR-181 (le défaut), STR-313 (1 350 parties de v5, rien de visible sur les victoires), STR-337 (F contre v5 dans R2), STR-388 (prévisions I7). **Ce qui est nouveau :** trois fois plus de parties regroupées, un témoin avec les réseaux, et le calcul pour I7. Aucune issue de S5 lue, aucune partie jouée.
+
+**1. Le fait.** v5 reçoit `spec._id` comme graine, et `_id` repart à 1 à chaque paquet de 15. S1, S2, S4, R1, R2, C1 et P1 utilisent donc les 15 mêmes tirages. I7 aussi : 60 paquets, même version. Le plan I7 dit « bloc neuf » : c'est vrai pour les parties, pas pour v5. Les réseaux, eux, ont une graine par partie.
+
+**2. Mesure.** Écart de chaque tirage à la moyenne, centré par expérience, bras et densité. Effet de plan : 1 = aucun effet du tirage. p par permutation (5 000).
+
+| parties | victoires | survie |
+|---|---|---|
+| v5, 7 expériences, 4 590 | 1,69 (p = 0,051) | **2,11 (p = 0,010)** |
+| v5 à réserve 0,30, R1 et R2, 1 530 | 1,69 (p = 0,055) | 1,30 (p = 0,20) |
+| `sam_pression`, deux réserves, P1, 1 800 | 1,59 (p = 0,076) | 1,58 (p = 0,076) |
+| témoin : it5 et it6, 1 890 | 1,12 (p = 0,35) | 0,67 (p = 0,82) |
+
+D'un tirage à l'autre, le niveau de v5 bougerait d'environ 2 points d'écart type (survie 2,1, IC95 0,7 à 4,1 ; victoires 2,1, IC95 0 à 4,6). Donc son niveau moyen sur ces 15 tirages est connu à environ ± 1 point, 2 au pire. **Jouer plus de parties n'y change rien**, il faut plus de tirages.
+
+**3. Pour I7.** Écart réseau moins v5 déjà publié (S1, S2, S4, 1 890 paires) : effet de plan 0,54 en victoires et 0,79 en survie, donc rien de visible. Simulation pour I7, 900 paires, 30 % de discordances en survie et 41 % en victoires :
+
+| cas | sans effet du tirage | effet estimé | borne haute |
+|---|---|---|---|
+| it7 survit vraiment 3 points de moins que v5, la porte survie passe quand même | 2,5 % | 3,0 % | 4,5 % |
+| it7 gagne autant que v5, déclaré supérieur | 2,5 % | 2,9 % | 4,4 % |
+
+Il faut les deux portes à la fois pour « BAT_V5 ». Rien à changer au plan gelé. À ajouter au rapport, en descriptif : l'intervalle groupé par tirage de v5. La comparaison it7 contre it6 n'est pas concernée, aucun des deux n'utilise `_id`.
+
+**4. Ce qu'il faut décider avant le verdict.** I7 prévoit, si v5 est battu, « la même comparaison sur un bloc neuf ». Avec la même version, ce bloc garderait les 15 mêmes tirages : la confirmation répéterait l'erreur au lieu de la corriger. Proposition : écrire maintenant que la confirmation utilisera une version signée avec la PR #16, identité refaite. Ne pas changer la version d'I7 elle-même : son contrôle d'identité exige le v5 de P1.
+
+**5. Vérifié au passage.**
+- Le lanceur et le verdict I7, relus : agents, graines, version, empreintes des deux réseaux, machine par paquet et références d'identité (fichiers P1 et S4 présents) collent au plan. Rien de faux trouvé. Lu, pas exécuté.
+- Le réseau copié à la fin par `run_bc_it7.sh` est bien la meilleure validation, comme écrit au plan, pas la dernière époque.
+- La collecte n'a pas ce défaut : la graine du professeur y change à chaque partie et à chaque tâche.
+
+**Ce qui plaide contre :**
+- Huit tests dans le premier tableau. Corrigé pour ça, p = 0,010 devient 0,08. L'effet est probable, pas prouvé.
+- Le classement des tirages ne se retrouve pas nettement d'une grosse expérience à l'autre (corrélations en survie entre R2, C1 et P1 : −0,01 à 0,18). La survie de P1 pèse beaucoup dans le résultat (2,10, p = 0,008 à elle seule).
+- Dans P1, les deux réserves jouent les mêmes graines : leurs 1 800 parties ne sont pas indépendantes.
+- NorthAmerica Medium seulement.
+
+**Parenté :** Judd, Westfall et Kenny, « Treating stimuli as a random factor in social psychology » (2012, https://pubmed.ncbi.nlm.nih.gov/22612667/) : même piège en psychologie, des expériences qui réutilisent quelques images et concluent sur toutes. Ils signalent des biais importants quand on l'ignore. Résumé lu seulement, pas un jeu.
+
+**Ce que ça change :** aucun verdict publié ne change. Pas de nouvelle PR, la #16 existe. **Priorité : moyenne**, à trancher avant le verdict I7. Aucun gain promis.
