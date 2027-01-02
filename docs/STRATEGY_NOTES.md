@@ -13090,3 +13090,43 @@ Il faut les deux portes à la fois pour « BAT_V5 ». Rien à changer au plan ge
 **Parenté :** Judd, Westfall et Kenny, « Treating stimuli as a random factor in social psychology » (2012, https://pubmed.ncbi.nlm.nih.gov/22612667/) : même piège en psychologie, des expériences qui réutilisent quelques images et concluent sur toutes. Ils signalent des biais importants quand on l'ignore. Résumé lu seulement, pas un jeu.
 
 **Ce que ça change :** aucun verdict publié ne change. Pas de nouvelle PR, la #16 existe. **Priorité : moyenne**, à trancher avant le verdict I7. Aucun gain promis.
+
+## 2027-01-02 — STR-400 — Vérifié : sur 13 050 parties publiées, aucun de nos joueurs n'a commandé un seul navire de guerre, alors que c'est permis dans 79 % des décisions après la 200e dans 24 rejeux ; 14 des 19 gros bateaux coulés sont partis avec un port et l'or pour en acheter un ; méthode inventée « CorvetteDAgger », à tester seulement après TêteDePontDAgger
+
+**Références :** main-vl3jm6 `3abb076d` : `ofsi/rl2/env2.py` (`TTL["warship"] = 6`, `_cands`), `ofsi/rl2/space.py` (masque `BUILD_Warship`, `MOVE_WARSHIPS`), `ofsi/rl2/teacher_v3.py` et `teacher_v4.py` (les deux seuls maîtres qui en achètent), `reports/{s1,s2,s3,s4,r1,r2,c1,p1}/bruts/` (champs `ledger` et `fin_trace`, verdicts tous publiés), `reports/diag_northamerica/replay/trace_*` et `suivi_*` (24 rejeux it3 et v5, 6 graines), `docs/JOURNAL.md` (30/11, suite 4 : profil naval), `docs/MECHANICS_MATRIX.md` (l. 21, 40 à 42). **Apparentées :** STR-395 (gros bateaux coulés), STR-391 (laissait cette liste non mesurée), STR-002 et STR-075 (escorte proposée sans mesure), STR-398 (contrôle relu au § 5). **Ce qui est nouveau :** le compte sur toutes les parties, et le croisement « bateau coulé » avec « navire achetable ». Aucune issue de S5 lue, aucune partie ni entraînement lancé.
+
+**1. La liste en cache ne gêne personne.** C'était la dernière des cinq listes gardées en mémoire à vérifier. Elle vieillit jusqu'à 5 décisions, mais personne ne s'en sert :
+
+| joueur | parties | achats de navire | déplacements de navire |
+|---|---|---|---|
+| it6, tous bras | 2 700 | 0 | 0 |
+| it5, tous bras | 2 160 | 0 | 0 |
+| v5 et professeurs à règles | 8 190 | 0 | 0 |
+
+Aucun navire non plus dans les fins de partie enregistrées. Rien à corriger dans le cache.
+
+**2. Ce n'est pas un problème d'argent.** Dans les 24 rejeux, l'achat est permis (un port, 250 000 or) dans 5 517 décisions sur 6 987 après la 200e. v5 et ses dérivés n'ont pas la règle, donc l'élève n'a jamais vu l'exemple. Plus de données du même maître n'y changeront rien.
+
+**3. Le croisement avec STR-395.** Je retrouve ses chiffres : 19 gros bateaux coulés sur 32 (50 000 troupes et plus, vers un joueur).
+- Dans 14 des 19, l'achat d'un navire était permis au départ. Dans 13 de ces 14, il l'était déjà dans au moins 8 des 10 décisions d'avant.
+- Or en caisse, relevé au plus 4 décisions avant : 832 000 en médiane. Troupes à bord : 346 000 en médiane, 5,09 millions en tout.
+- Quand un navire ennemi était déjà à portée au départ (11 cas), on pouvait en acheter un dans 7.
+
+**4. CorvetteDAgger (méthode inventée, hypothèse).** Quand le maître veut envoyer au moins 50 000 troupes par la mer vers un joueur et qu'un navire est achetable, l'étiquette devient « achète le navire et garde-le près de cette côte ». Le gros bateau n'est réétiqueté qu'une fois le navire en place.
+
+**Ce qui plaide contre, et c'est lourd :**
+- *Un essai existe déjà.* Le profil naval de v4 a acheté 92 navires en 18 parties. Terres : −0,125 (IC95 −0,256 à −0,004), survie 14 puis 11. Petit essai, six comparaisons sans correction, et navires achetés sans but précis. Mais le signe est mauvais.
+- *Souvent trop tard.* 6 des 14 bateaux sont coulés en 3 décisions ou moins. Le navire doit être là avant.
+- *Un navire ne bat pas une flotte.* Au moment de ces départs, il y a jusqu'à 18 navires de guerre sur la carte, tous joueurs confondus (31 au plus dans les 24 rejeux). Le deuxième coûte 500 000.
+- « Achetable » ne veut pas dire « aurait sauvé le bateau ». Je ne l'ai pas mesuré.
+- 6 graines choisies pour un diagnostic, it3 et v5, parfois la même graine dans plusieurs rejeux. Pas it6.
+
+**Ordre conseillé.** TêteDePontDAgger d'abord : elle ne coûte pas d'or et vise le même trou. CorvetteDAgger seulement si les petites têtes de pont coulent aussi.
+
+**Premier test, sans entraînement, après I7 :** reprendre les 14 départs depuis une sauvegarde, acheter le navire 10 décisions plus tôt, puis laisser partir le même bateau. **Abandon si 10 bateaux ou plus sur 14 coulent encore**, ou si les terres 50 décisions plus tard sont plus basses en médiane. Seuils proposés, à figer avant. Et pour it7, c'est gratuit : vérifier que ses bruts montrent toujours 0 achat.
+
+**5. Contrôle de STR-398, relu.** J'avais écrit : si l'époque 10 dure 52 minutes ou moins avec la même collecte à côté, je me trompe. Elle a duré 59,6 minutes pour 1 106 pas, et l'époque 11, 56,0 minutes pour 1 099. Soit 3,23 et 3,06 secondes par pas, contre 3,23 pour l'époque 9. Le calcul tient, et le journal de 08:10 a corrigé son chiffre. La collecte est passée en priorité 15 à 08:08, et elle avance encore : 40 000 décisions au compteur public à 09:01, contre 30 000 une heure avant.
+
+**Parenté :** Espinosa-Dice et al., « Efficient Imitation Under Misspecification » (https://arxiv.org/abs/2503.13162) : ils étudient l'élève qui ne peut pas copier son expert partout. Chez nous c'est l'inverse, l'élève pourrait mais le maître ne montre pas. Leur cas ne se transpose donc pas directement. Résumé automatique lu, robots simulés. Portée, prix et cibles du navire : https://openfrontpro.pages.dev/buildings/warship, guide non officiel, d'accord avec `MECHANICS_MATRIX.md` sur le prix et la portée de 130.
+
+**Ce que ça change :** aucun verdict faussé, tous les bras ont le même trou. Pas de PR. **Priorité : basse**, derrière I7 et TêteDePontDAgger. Aucun gain promis.
