@@ -2613,3 +2613,8 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 ## 2027-01-01 23:15 UTC — Entraînement it7 : époque 0 finie ; lanceur de l'évaluation I7 prêt
 - Départ 21:44 UTC, époque 0 finie à 22:34 (50 min par époque, soit environ 20 h au total) : val 3,666. Les validations d'it6 et d'it7 portent sur des données et des étiquettes différentes : pas de comparaison entre elles.
 - `ops/i7/i7_coord.py` écrit et vérifié à blanc (180 tâches, graines 204000001 à 204000900, provenance acceptée par `i7_verdict.py`, empreinte du plan inchangée). Il refuse de lancer sans réseau commité, sans identité réussie, ou si l'hôte a changé depuis. Rien n'est soumis.
+
+## 2027-01-02 03:55 UTC — Collecte it7r bloquée par l'attente active des fils ; worker du cloud relancé
+- `dagger_it7r_s1502` : 5 h 50 et 102 min de CPU sans aucun shard, alors que s1501 avait écrit le premier en 7 min sans entraînement à côté. Cause probable : 4 fils OpenMP en priorité minimale qui s'attendent en boucle active. Les contrôles précédents (« collecte au ralenti ») ne l'avaient pas vu : ils regardaient le statut, pas les shards écrits.
+- Worker arrêté proprement puis relancé avec `OMP_WAIT_POLICY=PASSIVE`, même nombre de fils. Gain à vérifier sur s1503. Entraînement it7 non interrompu (époque 7 sur 24 finie, val 1,760).
+- Avant I7 : relancer le worker sans cette variable, puis faire l'identité.
