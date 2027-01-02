@@ -12838,3 +12838,46 @@ Coût : une lecture des fragments, sans partie. À faire après l'entraînement 
 **Parenté :** Flavin et Sen, « Revisiting Action Factorization for Complex Action Spaces » (https://arxiv.org/abs/2606.26574) : dans leurs essais, choisir les sous-actions l'une après l'autre en tenant compte des précédentes donne les meilleurs scores. Résumé lu seulement, petits environnements, pas un jeu de conquête. Ici, le lien manquant (le prix) ne sert presque jamais.
 
 **Ce que ça change :** aucun verdict faussé, pas de PR. **Priorité : aucune**, c'est une question fermée.
+
+## 2027-01-02 — STR-394 — Correction de STR-390 : la collecte it7r n'était pas « au ralenti », elle était presque bloquée ; le diagnostic du journal (fils qui s'attendent en boucle) est reproduit sur un petit banc ; un seul fil y fait mieux que le réglage posé à 03:52 ; I7 n'est pas exposée à ce défaut, et l'éval et la collecte donnent les mêmes ordres malgré un nombre de fils différent ; et le widget a affiché 1 667 décisions/h pendant ce temps
+
+**Références :** main-vl3jm6 `235dbd40` : `docs/JOURNAL.md` (23/12 17:50, 02/01 03:55), `ops/cloud_priorite.sh`, `docs/AUDIT_PERF_INDEPENDANT.md` (P1bis), `ofsi/rl2/ppo2.py` (ligne 18), `ofsi/rl2/test_fastinf.py` (`test_infer_threads`) ; version de collecte `d5ff0647` : `ofsi/rl2/collect_v2.py`, `distributed/worker/worker.py` (`task_env`), `distributed/common/protocol.py` (`TASK_ENV`) ; version d'I7 `bdb0513e` : `ofsi/rl2/eval_big.py` (ligne 89) ; `widget/status.json` sur main (`05e92e7f` à `16bfe243`). **Apparentées :** STR-390 (corrigée ici), STR-389, STR-222. **Ce qui est nouveau :** la reproduction du blocage, la comparaison avec un seul fil, et la réponse pour I7. Aucune issue lue, aucune partie ni entraînement lancé.
+
+**1. Ce que STR-390 disait de faux.** J'avais écrit que la lenteur de `dagger_it7r_s1502` « colle » avec le réglage voulu de `cloud_priorite.sh`. La durée collait, oui. Mais je ne regardais que le statut. Le journal a regardé les fichiers : 5 h 50, 102 minutes de processeur, aucun fragment écrit. Or s1501 avait écrit le sien en 7 minutes sur 4 cœurs, donc avec 28 minutes de processeur au plus. s1502 a donc brûlé au moins 3,6 fois le prix d'un fragment pour rien. Ce n'est pas un manque de processeur, c'est du processeur gaspillé.
+
+**2. Le blocage, reproduit.** Le worker lance la collecte avec autant de fils que de cœurs (4 sur 4), en priorité minimale, pendant que l'entraînement occupe presque tout. Quand un fil a fini sa part, il attend les autres en tournant à vide. Comme l'autre est coupé par l'entraînement, il tourne longtemps, et mange le peu de temps accordé.
+
+Petit banc à moi, en C, sans rien du dépôt : 200 petites boucles partagées entre les fils, puis un bloc seul, en SCHED_IDLE, avec une charge normale de 86 % sur chaque cœur (345 % sur 4 cœurs au journal). Machine à 2 cœurs, donc 2 fils pour garder « autant de fils que de cœurs ». Cinq essais de 6 secondes par réglage.
+
+| réglage | appels par seconde, les 5 essais | processeur par appel |
+|---|---|---|
+| 2 fils, réglage par défaut | 0,8 ; 1,1 ; 1,1 ; 8,9 ; 12,7 | 23 à 366 ms |
+| 2 fils, `OMP_WAIT_POLICY=PASSIVE` | 10,7 ; 12,7 ; 13,0 ; 14,3 ; 15,2 | 16 ms |
+| 1 fil | 16,1 ; 20,1 ; 20,2 ; 22,3 ; 24,1 | 15 ms |
+
+Trois choses :
+- Le blocage existe, et il va dans le sens du journal : jusqu'à ≈ 20 fois plus de processeur par appel.
+- Il est capricieux : 3 essais sur 5. Ça peut expliquer pourquoi la même recette de fils avançait pendant it6 (6,7 h par tâche) et pas cette nuit. Non prouvé : β et le processeur ont aussi changé.
+- Un seul fil fait mieux que PASSIVE dans ce banc, ≈ 1,6 fois en moyenne.
+
+**3. Proposition.** Garder PASSIVE pour l'instant : la variable arrive bien jusqu'à la tâche, `task_env` recopie l'environnement du worker. Mais pour la prochaine version de collecte, ajouter `torch.set_num_threads(1)` dans `collect_v2.py`. L'audit de perf le demandait déjà (P1bis), pour une autre raison. Il faut passer par le code : le worker écrase `OMP_NUM_THREADS`, et `TASK_ENV` refuse cette variable dans une tâche. Rien à signer en urgence, it7 n'utilise pas ces données.
+
+**Contrôle qui peut tuer le diagnostic :** s1503. S'il n'écrit aucun fragment après 102 minutes de processeur lui aussi, les fils ne sont pas la cause et il faut regarder le moteur.
+
+**4. Vérifié : le nombre de fils diffère entre la collecte (4) et l'éval (1), et ça ne fausse rien.**
+- *Les ordres.* `test_infer_threads` compare 1, 2 et 4 fils, sorties identiques au bit près, et le journal du 02/12 le note réussi. Le « non identique » écrit à côté de `OFSI_INFER_THREADS` parle des gradients du PPO, pas des ordres joués (`ppo2.py`, ligne 18). Je n'ai pas relancé ce test.
+- *I7.* `eval_big.py` impose 1 fil par processus. Pas d'attente entre fils, donc pas ce blocage. Retirer PASSIVE avant l'identité, comme le prévoit le journal, est propre mais ne devrait changer ni les coups ni la vitesse. Le vrai point à régler avant I7 reste celui de STR-390 : arrêter `cloud_priorite.sh` et remettre le worker en priorité normale.
+
+**5. Le widget n'aidait pas.** De 22:56 à 03:38, six relevés de suite donnent 10 000 décisions faites, 1 667 décisions/h, et une fin qui recule en même temps que l'heure (du 4 janvier 04:55 au 4 janvier 09:37). Le débit affiché date de la tâche d'avant. Deux règles simples :
+- une fin estimée qui recule d'une heure par heure = compteur figé, l'écrire ;
+- alerte si une tâche dépasse 2 fois son `est_cost` (3 600 s ici) sans nouvelle ligne `[n/10000]` dans son journal. `collect_v2.py` en écrit une à chaque partie finie. Ne lire que le compteur, la même ligne contient l'issue.
+
+**Ce qui plaide contre :**
+- Mon banc n'est ni PyTorch ni OpenFront : 2 cœurs au lieu de 4, un autre processeur, la libgomp de GCC 13. Les rapports ne se transposent pas tels quels. Seul le mécanisme est montré.
+- Je suppose que PyTorch utilise ici libgomp. Pas vérifié sur le cloud.
+- Le moteur prend la plus grosse part du temps d'une collecte normale. Un seul fil ne rendra donc pas la tâche 1,6 fois plus rapide.
+- Les 28 minutes de s1501 sont un plafond calculé, pas une mesure.
+
+**Parenté :** manuel de libgomp, `GOMP_SPINCOUNT` (https://gcc.gnu.org/onlinedocs/libgomp/GOMP_005fSPINCOUNT.html) : sans réglage, un fil tourne 300 000 fois avant de dormir, 0 avec PASSIVE, et seulement 100 s'il y a plus de fils que de cœurs. « Autant de fils que de cœurs » est donc le pire cas quand la machine est déjà prise. Lu via un résumé automatique.
+
+**Ce que ça change :** aucun verdict faussé, aucune donnée abîmée, it7 pas touché. Perdu : ≈ 6 h de collecte en priorité basse. Pas de PR. **Priorité : basse pour le code, moyenne pour l'alerte du point 5.** Aucun gain promis.
