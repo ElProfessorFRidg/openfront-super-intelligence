@@ -13320,3 +13320,57 @@ Hard donne bien deux fois plus d'attaques. Mais après le tri il en reste moins 
 **Ce que ça change :** aucun verdict faussé. it7 et I7 sont en Medium des deux côtés. Rien à changer, pas de PR. **Priorité : basse aujourd'hui**, à relire avant toute collecte qui mélange les difficultés. Aucun gain promis.
 
 **Correction de STR-403 (nom) :** « CalqueDAgger » était déjà pris par STR-363 (poser les bâtiments sur la carte), qui n'a rien à voir. La méthode de STR-403, trier les états Hard qui ressemblent à du Medium, s'appelle désormais **DouaneDAgger**. Le contenu et l'abandon ne changent pas ; CalqueDAgger (STR-363) n'est pas concernée.
+
+## 2027-01-02 — STR-404 — Vérifié : un empire étiré s'effondre plus souvent qu'un empire ramassé, mais seulement parce qu'il touche plus de rivaux ; à voisins égaux l'écart disparaît, voire s'inverse, donc pas de case « forme » à ajouter ; méthode inventée « RondeurDAgger » abandonnée par son premier test ; et l'immunité du départ ne dure que 3 décisions, sans ordre de joueur perdu
+
+**Références :** main-vl3jm6 `7501a2c8` : `ofsi/rl2/space.py` (`build_obs`, case 5 de l'état propre = cases de frontière / cases ; `player_feat`, cases 13 à 15 = immunisé, frontière, attaquable), `adapter/state2.mts` ; `data/demos_v3` et `data/demos_v4` (284 parties de professeurs v2 et variantes, 121 933 décisions, 8 petites cartes, 6 à 14 bots). **Apparentées :** STR-216 (« trop étiré donc fragile », testé par la vitesse de croissance, pas par la forme), STR-382 (le réseau n'utilise presque pas la case frontière), STR-207 (encerclement), STR-348 (place des bâtiments). **Ce qui est nouveau :** la forme elle-même, mesurée. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. Le doute.** Le réseau reçoit « cases de frontière / cases ». Ce rapport baisse tout seul quand on grandit (corrélation −0,66 entre les logs). Il mélange donc taille et forme. La vraie forme, c'est frontière / racine des cases : ramassé = petit, étiré = grand. Médiane 9,1, de 4,2 à 22,4 (5e et 95e centiles). Le réseau ne la reçoit pas toute faite, un humain la voit d'un coup d'œil.
+
+**2. Vu de loin, la forme a l'air de compter.** Un état toutes les 5 décisions à partir de la 10e, empire d'au moins 2 000 cases. « Chute » = perdre au moins 20 % de ses terres, ou mourir, dans les 30 décisions. Tiers de forme, à carte et tranche de taille égales :
+
+| tiers | chutes | voisins non alliés (moyenne) |
+|---|---|---|
+| ramassé | 553 / 6 950 (8,0 %) | 0,74 |
+| moyen | 810 / 6 968 (11,6 %) | 1,04 |
+| étiré | 1 096 / 7 100 (15,4 %) | 1,37 |
+
+Écart étiré moins ramassé : +7,4 points (IC95 4,4 à 10,8, rééchantillonné par partie).
+
+**3. Mais c'est le nombre de voisins.** Même calcul, à carte, moment, tranche de taille ET nombre de voisins non alliés égaux :
+
+| tiers | chutes à 30 décisions | chutes à 60 décisions |
+|---|---|---|
+| ramassé | 838 / 6 415 (13,1 %) | 1 225 / 6 075 (20,2 %) |
+| moyen | 718 / 6 594 (10,9 %) | 1 124 / 6 226 (18,1 %) |
+| étiré | 718 / 7 255 (9,9 %) | 1 114 / 6 813 (16,4 %) |
+| étiré − ramassé | −3,1 points (−5,9 à −0,6) | −3,8 (−8,1 à 0,3) |
+
+Le signe se retourne. Je ne conclus pas que s'étirer protège : dans chaque tranche, les étirés restent un peu plus gros (médiane 91 591 cases contre 70 626).
+
+**4. Et la forme n'apprend rien de plus.** Une règle apprise prévoit la chute avec 12 entrées (taille, troupes, attaques en cours, voisins, leurs troupes, alliés, heure). On ajoute le rapport actuel et la vraie forme :
+
+| | AUC sans | écart avec la forme (IC95) |
+|---|---|---|
+| tous, 30 décisions | 0,917 | +0,000 (−0,002 à 0,002) |
+| tous, 60 décisions | 0,895 | +0,001 (−0,002 à 0,003) |
+| Medium seul, 30 décisions | 0,876 | +0,003 (−0,001 à 0,008) |
+| Medium seul, 60 décisions | 0,838 | +0,006 (−0,002 à 0,016) |
+
+Donc pas de case « forme » à ajouter, et rien à corriger sur la case actuelle.
+
+**5. RondeurDAgger (méthode inventée, hypothèse).** L'idée : quand deux cibles se valent, préférer celle qui raccourcit notre frontière, et donner plus de poids à ces étiquettes-là. **Premier test, gratuit, fait ici :** la forme doit annoncer les chutes au-delà de ce que le réseau sait déjà. Elle ne le fait pas. **Abandon.** Ce qui reste utile dans l'idée : compter les voisins qu'une conquête ajoute ou enlève, pas la longueur de la frontière. Ça, je ne l'ai pas testé.
+
+**6. Vérifié au passage : l'immunité du départ.** Case « immunisé » allumée aux décisions 1, 2 et 3 dans 284 parties sur 284, pour nous comme pour les rivaux, et jamais après. Un rival voisin, non allié et non attaquable n'apparaît que 5 fois sur 308 708 relevés de voisins, toujours pour cette raison. Le masque d'attaque est donc propre : après la 3e décision, « voisin et pas allié » veut toujours dire « attaquable ». Rien à corriger.
+
+**Ce qui plaide contre :**
+- Petites cartes, professeurs v2, pas NorthAmerica ni v5. Les rejeux NorthAmerica publiés ne gardent pas la longueur de la frontière.
+- Le nombre de cases est recalculé (part de terre × terre de la carte, estimée sur les états où un rival est le plus gros ; erreur de 0,3 à 5 % selon la carte).
+- C'est une observation, pas une intervention : personne n'a forcé un empire à se ramasser.
+- Une frontière longue le long de l'eau compte comme une frontière contre un rival. Séparer les deux demanderait la carte en clair.
+- Seuils (20 %, 30 et 60 décisions) choisis par moi pendant ce travail.
+- En Medium seul, la borne haute (+0,016) laisse la place à un petit effet.
+
+**Parenté :** pour Risk, un article d'AIIDE 2010 (https://ojs.aaai.org/index.php/AIIDE/article/download/12388/12247/15916, extrait lu, pas l'article entier) apprend la valeur d'un territoire de départ avec deux comptes séparés : voisins ennemis (poids négatif) et paires de territoires à soi qui se touchent (poids positif). Là-bas le regroupement compte. Ici il ne se voit plus une fois les voisins comptés. Plateau de 42 pays, pas notre moteur.
+
+**Ce que ça change :** aucun verdict faussé, rien à changer pour it7 ni I7, pas de PR. **Priorité : basse**, à relire seulement si quelqu'un propose une entrée ou une récompense « frontière courte ». Aucun gain promis.
