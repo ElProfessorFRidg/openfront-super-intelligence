@@ -2645,3 +2645,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 ## 2027-01-02 11:08 UTC — it7 aux deux tiers
 - Époque 15 finie à 11:05 UTC, val 1,578 (16 sur 24) ; époques 14 et 15 : 49,3 et 48,0 min en priorité 15. La baisse de val ralentit (−0,015 puis −0,006).
 - Collecte : s1505, 3 shards en 2 h 27. File : 7 prêtes. Hôte inchangé.
+
+## 2027-01-02 12:38 UTC — it7 : époque 16
+- Époque 16 finie à 11:51 UTC, val 1,5667 (17 sur 24), 46,1 min.
+- Collecte : s1505 terminée (5 shards en 3 h 05), s1506 en cours depuis 11:45, rien encore écrit. File remontée à 8. Hôte inchangé.
