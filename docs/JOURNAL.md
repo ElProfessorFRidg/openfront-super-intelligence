@@ -2662,3 +2662,7 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - 24 époques, arrêt à 18:03 UTC ; meilleure validation à la dernière époque (23) : 1,5132, encore en baisse. Cette valeur n'est pas comparable à celle d'it6 (données et étiquettes différentes) et ne dit rien des victoires.
 - Empreinte du réseau figée dans `reports/i7/checkpoint.json` avant toute partie. Suite : identité, puis I7 (2 700 parties) selon `docs/PREREGISTRATION_I7.md`.
 - Worker du cloud arrêté proprement pour repartir sans `OMP_WAIT_POLICY` et en priorité normale ; `dagger_it7r_s1508` interrompue, à rejouer.
+
+## 2027-01-02 18:25 UTC — I7 : contrôle d'identité lancé
+- Worker relancé à 18:07 UTC sans `OMP_WAIT_POLICY`, priorité normale. Réseau it7 envoyé au coordinateur (empreinte 77bba4fb…).
+- 8 tâches d'identité soumises, la première démarre à 18:20 UTC (collecte s1509 suspendue puis remise en file pour leur laisser la place). Si tout est conforme, les 180 paquets d'I7 partent automatiquement ; sinon rien ne part.
