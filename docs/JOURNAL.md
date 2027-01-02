@@ -2631,3 +2631,9 @@ NorthAmerica Medium, ordres exécutés pour 100 décisions (`ledger`) :
 - it7 : époque 9 finie à 05:51 UTC, val 1,6745 (10 époques sur 24). Durée 50,6 min avec la collecte en priorité de groupe 10, contre 63 min avec une partie de l'époque 8 en priorité 0 et 45 à 49 min avec la priorité 19.
 - Collecte : s1504 terminée (4 shards). s1502 rejouée depuis 05:16 : 2 shards en 81 min, contre 5 en 41 min pour s1501 sans entraînement à côté. Lente, et aucun shard depuis 06:00 : à surveiller.
 - Réglage gardé jusqu'à la fin de l'entraînement : il coûte environ 2 à 5 min par époque.
+
+## 2027-01-02 08:10 UTC — La priorité 10 coûte plus que prévu ; collecte passée en priorité 15
+- Correction de l'entrée de 06:40 (« 2 à 5 min par époque ») : avec la collecte en priorité 10, les époques 9, 10 et 11 ont duré 50,6, 59,6 et 56,0 min, contre 45 à 49 min avec la priorité 19. Le surcoût est plutôt de 4 à 13 min.
+- it7 : époque 11 finie à 07:47 UTC, val 1,630 (12 sur 24).
+- Collecte : s1502 terminée (5 shards en 97 min), s1503 en cours (3 shards en 73 min). Elle produit, à moins de la moitié du débit de s1501.
+- Règle annoncée appliquée (époque nettement au-dessus de 50 min = entraînement d'abord) : priorité 15 à partir de 08:08 UTC. Si la collecte s'arrête d'écrire, c'est accepté jusqu'à la fin de l'entraînement.
