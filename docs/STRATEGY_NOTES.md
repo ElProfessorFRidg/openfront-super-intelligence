@@ -13374,3 +13374,72 @@ Donc pas de case « forme » à ajouter, et rien à corriger sur la case actuell
 **Parenté :** pour Risk, un article d'AIIDE 2010 (https://ojs.aaai.org/index.php/AIIDE/article/download/12388/12247/15916, extrait lu, pas l'article entier) apprend la valeur d'un territoire de départ avec deux comptes séparés : voisins ennemis (poids négatif) et paires de territoires à soi qui se touchent (poids positif). Là-bas le regroupement compte. Ici il ne se voit plus une fois les voisins comptés. Plateau de 42 pays, pas notre moteur.
 
 **Ce que ça change :** aucun verdict faussé, rien à changer pour it7 ni I7, pas de PR. **Priorité : basse**, à relire seulement si quelqu'un propose une entrée ou une récompense « frontière courte ». Aucun gain promis.
+
+## 2027-01-02 — STR-405 — Vérifié : la règle de fin des parties publiques a changé, pas la nôtre ; chez nous le seuil de victoire baisse à partir de 30 min, de 2 points par minute ; en public c'est 25 min depuis la v0.37, et 4 points par minute dans la prochaine version ; recalculé sur S4 et P1, nos parties finiraient 5 à 10 min plus tôt, mais le classement entre nos joueurs ne bouge pas ; méthode inventée « SablierDAgger », abandonnée par son premier test
+
+**Références :** main-vl3jm6 `7501a2c8` : `adapter/env.mts` (`overtime: { enabled }`, sans heure de départ), `ofsi/rl2/eval_big.py` l. 149 et 217, `ofsi/rl2/space.py` (case 4 de l'état propre : nos terres / seuil), `ofsi/rl2/teacher_e2.py`, `registry/engine_audit.json` (moteur `db8bf7c4`) ; `reports/{s2,s4,p1,r2}/bruts/` (verdicts publiés) ; `data/demos_v3` et `demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 vérifiés). Dépôt officiel : `Config.ts`, `WinCheckExecution.ts` et `MapPlaylist.ts` à `db8bf7c4`, `MapPlaylist.ts` sur `main`, PR #6647 et #7061. **Apparentées :** STR-360 (le seuil arrive bien au réseau), STR-211 (seuil lu sur l'heure), STR-217 (qui gagne après 1 200), STR-169 (FinaleDAgger), STR-203 (400 bots en public), STR-380 (humains). **Ce qui est nouveau :** la comparaison avec la règle publique actuelle et son effet sur nos parties. Aucune issue de S5 lue, aucune partie jouée, aucun entraînement.
+
+**1. L'écart.**
+
+| réglage d'une partie publique chacun pour soi | nos évals | moteur épinglé, liste publique | public depuis la v0.37 (3 décembre) | `main` officiel, fusionné le 30 décembre |
+|---|---|---|---|---|
+| début de la baisse | 30 min | 30 min | 25 min | 25 min |
+| vitesse | 2 points/min | 2 points/min | 2 points/min | 4 points/min |
+| bots (carte normale) | 20 ou 100 | 400 | 400 (lu sur `main`) | 400 |
+| difficulté | Medium | Medium | Medium (lu sur `main`) | Medium |
+| dons vers un humain | permis | interdits | interdits (lu sur `main`) | interdits |
+
+La PR #7061 est rangée dans le jalon v39. Je n'ai pas vérifié si elle est déjà en ligne. Son auteur dit qu'il regardera les durées réelles pendant 1 à 2 semaines avant de retoucher le début : ça peut donc encore bouger. Les dons vers les nations restent permis partout, donc rien ne change dans nos parties sans humain.
+
+**2. Ce que ça ferait à nos parties.** Les bruts donnent nos terres toutes les 25 décisions. Je cherche quand notre part aurait croisé la nouvelle barre. Contrôle : avec la règle actuelle, le calcul doit retrouver la vraie fin. Ma première version se trompait de 2 à 6 minutes sur la médiane, parce que la terre irradiée n'est connue qu'à la fin. Corrigée de deux façons (terre irradiée étalée, ou comptée seulement à la fin), elle retombe à 1 minute au plus de la vraie médiane. Je donne les deux.
+
+| médiane de la fin des parties gagnées | vraie fin (30 min, 2 pts) | 25 min, 2 pts | 25 min, 4 pts |
+|---|---|---|---|
+| it6, S4 (193 victoires) | 34,0 min | 30,0 à 32,0 | 28,2 à 29,3 |
+| v5, S4 (144) | 41,9 | 37,0 à 41,2 | 31,8 à 33,5 |
+| professeur d'it7, P1 (358) | 35,0 | 30,4 à 33,1 | 28,2 à 29,8 |
+| v5, P1 (256) | 42,0 | 37,2 à 41,3 | 31,5 à 33,8 |
+
+**3. Le classement tient, en estimation.** Une défaite devient une victoire si notre part croise la barre avant celle du vainqueur, supposé déjà à sa taille finale. Une mort aussi, si on croise avant de mourir.
+
+| écart de victoires | publié | 25 min, 4 pts (estimation, deux versions) |
+|---|---|---|
+| it6 − v5, S4, 540 graines | +9,1 [3,7 ; 14,4] | +8,5 [3,1 ; 14,1] et +9,3 [3,7 ; 14,8] |
+| professeur d'it7 − v5, P1, 900 graines | +11,3 [7,1 ; 15,6] | +10,8 [6,4 ; 14,9] et +11,0 [6,7 ; 15,1] |
+
+Pour la survie, je coupe toutes les parties au même moment (parties finies avant = issue réelle) :
+
+| survie | coupée à 25 min | à 33 min | sans coupe |
+|---|---|---|---|
+| it6 − v5, S4 | −5,4 [−9,4 ; −1,5] | −5,9 [−10,7 ; −1,3] | −7,0 [−11,9 ; −2,0] |
+| professeur d'it7 − v5, P1 | +5,6 [3,3 ; 7,8] | +6,2 [3,3 ; 9,1] | +7,3 [4,3 ; 10,4] |
+
+Le problème d'it6 est donc déjà là avant 25 minutes : 78 de ses 121 morts sont avant, contre 49 sur 83 pour v5. Une règle plus courte ne le réparera pas.
+
+**4. Les joueurs s'en rendraient-ils compte ?** Le maître, non : ni v5 ni `sam_pression` ne lisent le seuil (seuls les modes `cap`, non utilisés, le lisent). Le réseau, à peine. 1 858 états après 25 minutes environ (18 parties de démos seulement), même état, seule la case du seuil change de la règle actuelle à la nouvelle :
+
+| premier type d'ordre changé | it6 | it5 |
+|---|---|---|
+| 25 min, 2 pts | 1,1 % [0,2 ; 2,1] | 0,5 % [0,2 ; 0,8] |
+| 25 min, 4 pts | 2,3 % [0,9 ; 3,8] | 0,9 % [0,3 ; 1,5] |
+
+**5. SablierDAgger (méthode inventée, hypothèse).** L'idée : tirer au hasard, à chaque partie de collecte, le début (20 à 30 min) et la vitesse (2 à 4 points) de la baisse, pour que l'élève joue la barre et pas l'heure. **Premier test, gratuit, fait ici :** l'étiquette du maître doit dépendre de la barre. Elle n'en dépend jamais, à la lecture du code. L'élève ne pourrait apprendre qu'à l'ignorer. **Abandon.** À rouvrir seulement avec un maître qui lit la barre (FinaleDAgger, STR-169). Ce maître serait plus utile sous la nouvelle règle, puisque la fin arrive plus vite ; pas mesuré.
+
+**6. Quoi faire.**
+1. **Ne rien changer à it7, I7 ni S5.** Leurs bras partagent la même règle, les comparaisons restent justes.
+2. Après I7, et avant de dire « il bat v5 dans les conditions publiques » : un contrôle séparé avec `overtime: { enabled: true, startMinutes: 25 }`. Le moteur épinglé accepte ce champ. `eval_big.py` ne le transmet pas encore, il manque une petite option. Les 4 points par minute demandent un moteur plus récent, donc une nouvelle identité : seulement quand la règle sera stable.
+3. Écrire dans chaque protocole la règle exacte (début, vitesse), pas juste « overtime ».
+
+**Ce qui plaide contre :**
+- C'est une relecture de parties jouées avec l'ancienne règle. Personne n'a joué avec la nouvelle.
+- Sous la règle à 4 points, beaucoup de nos victoires croiseraient avec moins de 50 % des terres : 43 à 49 sur 193 pour it6, 53 à 91 sur 144 pour v5. Un rival plus gros aurait pu gagner avant. Je ne peux pas l'exclure, les bruts ne donnent pas ses terres. L'écart de victoires est donc une estimation, son intervalle ne compte pas cette incertitude.
+- Une partie où l'on meurt aurait peut-être fini avant la mort. Ces cas ne sont pas comptés dans les victoires des autres, d'où la coupe au même moment pour la survie.
+- « Sans coupe » compte les morts (champ `end`), le verdict S4 compte le champ `survit` : −6,9 là-bas, −7,0 ici.
+- NorthAmerica Medium, 20 et 100 bots, aucun humain. L'écart avec le public est bien plus large que cette règle.
+- La colonne « public depuis la v0.37 » vient des notes de version et de la PR, pas d'une partie observée.
+
+**Vu aussi, sans suite :** la case « en déclin », toujours à zéro (STR-345, STR-380), s'allume seulement avec l'option « Doomsday Clock », qui ronge les petits empires. Elle n'est pas dans les parties publiques ordinaires, seulement dans une partie des parties spéciales. Nos évals ne l'activent pas. Rien à faire.
+
+**Sources :** https://github.com/openfrontio/OpenFrontIO/pull/7061 ; https://github.com/openfrontio/OpenFrontIO/pull/6647 ; https://github.com/openfrontio/OpenFrontIO/releases ; https://github.com/openfrontio/OpenFrontIO/blob/main/src/server/MapPlaylist.ts.
+
+**Ce que ça change :** aucun verdict faussé. Pas de PR. **Tout changement de `ofsi/` ou `adapter/` : à fusionner après les verdicts I7 et S5.** **Priorité : moyenne, après I7.** Aucun gain promis.
