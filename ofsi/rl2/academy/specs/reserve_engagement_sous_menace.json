@@ -1,0 +1,130 @@
+{
+ "schema": "ofsi-skillspec-v1",
+ "id": "reserve.engagement_sous_menace",
+ "version": "0.1.0",
+ "role": "generator",
+ "family": "reserve",
+ "status": "spec",
+ "title": "Prevention d'effondrement : engager, retenir, rapatrier ou sortir d'un petit territoire",
+ "question": "A cette decision, faut-il engager des troupes (contre qui, combien), rapatrier une attaque, tenter une sortie a tres petit territoire, ou s'abstenir pour garder une reserve ?",
+ "lineage": "teacher",
+ "zero_compatible": false,
+ "evaluator": "reserve.eval_survie_locale",
+ "actions": ["ATTACK_PLAYER", "ATTACK_NEUTRAL", "CANCEL_ATTACK", "ALLY_BREAK"],
+ "sources": [
+  {"id": "canattackplayer", "ref": "E/game/PlayerImpl.ts:1931-1940", "token": "isFriendly", "fact": "attaque d'un joueur interdite s'il est ami (allie/equipe) ; immunite seulement pour un attaquant humain"},
+  {"id": "canattack_border", "ref": "E/game/PlayerImpl.ts:1942-1956", "token": "sharesBorderWith", "fact": "une tuile possedee n'est attaquable que si je partage une frontiere avec son proprietaire"},
+  {"id": "friendly_block", "ref": "E/execution/AttackExecution.ts:100-110", "token": "cannot attack", "fact": "l'execution d'une attaque contre un ami est annulee"},
+  {"id": "embargo_on_attack", "ref": "E/execution/AttackExecution.ts:112-121", "token": "addEmbargo", "fact": "attaquer un non-bot : la cible m'embargue (temporaire) et rejette mes demandes d'alliance"},
+  {"id": "debit", "ref": "E/execution/AttackExecution.ts:129-139", "token": "removeTroops", "fact": "les troupes engagees sont debitees au lancement (min(demande, troupes))"},
+  {"id": "opposing", "ref": "E/execution/AttackExecution.ts:156-169", "token": "opposing attack", "fact": "lancer une attaque contre le joueur qui m'attaque annule troupe pour troupe son attaque entrante"},
+  {"id": "merge", "ref": "E/execution/AttackExecution.ts:170-180", "token": "outgoing.troops()", "fact": "une 2e attaque terrestre vers la meme cible fusionne avec la premiere"},
+  {"id": "no_conquer", "ref": "E/execution/AttackExecution.ts:182-190", "token": "toConquer.size() === 0", "fact": "rien a conquerir au contact (pas de terre neutre adjacente, cible non frontaliere) : l'attaque est annulee, troupes rendues"},
+  {"id": "relation", "ref": "E/execution/AttackExecution.ts:199-225", "token": "relationChange = -70", "fact": "attaquer un joueur baisse sa relation envers moi de 70 en Medium, sauf si MA relation envers lui est deja hostile (riposte)"},
+  {"id": "retreat_malus", "ref": "E/execution/AttackExecution.ts:288-293", "token": "malusForRetreat", "fact": "une attaque rappelee contre un JOUEUR perd le malus de retraite ; contre la terre neutre, aucun malus"},
+  {"id": "retreat_malus_value", "ref": "E/execution/AttackExecution.ts:36", "token": "malusForRetreat = 25", "fact": "malus de retraite = 25 %"},
+  {"id": "retreat_delay", "ref": "E/execution/RetreatExecution.ts:28-37", "token": "cancelDelay", "fact": "CANCEL_ATTACK : retraite ordonnee puis executee apres cancelDelay ticks"},
+  {"id": "retreat_delay_value", "ref": "E/execution/RetreatExecution.ts:11", "token": "cancelDelay = 20", "fact": "delai de retraite = 20 ticks (1 decision)"},
+  {"id": "loss", "ref": "E/configuration/EngineConfig.ts:595-601", "token": "CHEAPEST_TROOP_RATIO", "fact": "perte de l'attaquant par tuile proportionnelle a clamp(D/A, 0,6, 2)"},
+  {"id": "loss_const", "ref": "E/configuration/EngineConfig.ts:78", "token": "CHEAPEST_TROOP_RATIO = 0.6", "fact": "plancher du rapport D/A = 0,6 (perte minimale des A >= D/0,6 = 1,67 D)"},
+  {"id": "speed", "ref": "E/configuration/EngineConfig.ts:607-609", "token": "0.82", "fact": "vitesse : cout plancher pour D/A <= 0,82 (A >= 1,22 D)"},
+  {"id": "neutral", "ref": "E/configuration/EngineConfig.ts:548-559", "token": "TERRA_NULLIUS_COST_SCALE", "fact": "terre neutre : perte constante par tuile, vitesse plafonnee au-dela d'un nombre de troupes"},
+  {"id": "troopcap", "ref": "L/configuration/Config.ts:344-355", "token": "cityTroops", "fact": "max de troupes = 2 (tuiles^0,6 x 1000 + 50 000) + 250 000 x niveaux de villes terminees"},
+  {"id": "regen", "ref": "L/configuration/Config.ts:385-391", "token": "1 - player.troops() / max", "fact": "croissance (10 + T^0,73/4)(1 - T/max) : nulle a reserve pleine"},
+  {"id": "traitor", "ref": "L/configuration/Config.ts:105-110", "token": "traitorDuration", "fact": "rompre une alliance : statut traitre 300 ticks, defense x0,5"},
+  {"id": "nation_order", "ref": "E/execution/nation/NationAttackBehavior.ts:580-582", "token": "Difficulty.Medium", "fact": "ordre des strategies d'attaque des nations en Medium : bots, nuked, assist, betray, hated, afk, traitor, crown, weakest, island, donate"},
+  {"id": "nation_weakest", "ref": "E/execution/nation/NationAttackBehavior.ts:539-549", "token": "enemy.troops() < this.player.troops()", "fact": "strategie weakest (FFA) : le voisin ennemi le plus faible AYANT MOINS de troupes que la nation"},
+  {"id": "nation_hated", "ref": "E/execution/nation/NationAttackBehavior.ts:519-529", "token": "Relation.Hostile", "fact": "strategie hated : un joueur en relation hostile, sauf s'il a plus de 3 x les troupes de la nation (FFA)"},
+  {"id": "nation_retaliate", "ref": "E/execution/nation/NationAttackBehavior.ts:383-390", "token": "retaliate", "fact": "Medium : riposte aux attaques une fois le ratio de reserve atteint"},
+  {"id": "dead_defender", "ref": "E/execution/AttackExecution.ts:466-469", "token": "numTilesOwned() < 100", "fact": "defenseur a moins de 100 tuiles : conquerPlayer et cession de ses tuiles contigues"},
+  {"id": "clusters", "ref": "E/execution/PlayerExecution.ts:122-130", "token": "removeClusters", "fact": "sous 100 tuiles, le test d'enclave (annexion sans combat) tourne a chaque tick"},
+  {"id": "mask_attack", "ref": "R/ofsi/rl2/space.py:156-158", "token": "ok_troops", "fact": "masque : troupes > 2 000 ; ATTACK_NEUTRAL sans test d'adjacence ; ATTACK_PLAYER frontalier, attaquable, non allie"},
+  {"id": "mask_cancel", "ref": "R/ofsi/rl2/space.py:169", "token": "CANCEL_ATTACK", "fact": "masque CANCEL_ATTACK : attaque sortante non en retraite"},
+  {"id": "v5_rule", "ref": "R/ofsi/rl2/teacher_v5.py:31-43", "token": "1.22 * D", "fact": "v5 : reserve max(1,3 menace, 0,15 max) ; attaque d'un joueur seulement si disponible >= 1,22 D"},
+  {"id": "v2_rule", "ref": "R/ofsi/rl2/teacher_v2.py:74-80", "token": "self.ratio", "fact": "v2 : cible = voisin le plus faible si troupes > 1,5 x les siennes, sinon ATTACK_NEUTRAL"}
+ ],
+ "visibility": {
+  "profile": "v3",
+  "fields_used": ["self.troops", "self.maxTroops", "self.tiles", "self.borderTiles", "incoming.troops", "incoming.retreating", "outgoing.troops", "outgoing.retreating", "players.troops", "players.tiles", "players.type", "players.relation", "players.flags"],
+  "oracle": false,
+  "label_use": "train",
+  "markov": true,
+  "notes": "La riposte ciblee (source `opposing`) exige l'identite de l'attaquant (incoming.from), invisible en v3 (registre R-03) : desactivee (parametre riposte_enabled=false) tant qu'un profil enrichi legalement n'existe pas. La presence d'une terre neutre adjacente n'est PAS observable : la competence la deduit seulement des cas ou elle est fausse avec certitude (tuiles <= frontiere sans voisin neutre n'est pas observable non plus) -> voir abstention `adjacence_inconnue`."
+ },
+ "preconditions": [
+  {"id": "E1", "kind": "exact", "text": "ATTACK_PLAYER(cible) n'a d'effet que si la cible n'est pas amie et partage une frontiere avec moi", "sources": ["canattackplayer", "canattack_border", "friendly_block"]},
+  {"id": "E2", "kind": "exact", "text": "une attaque sans tuile a conquerir au contact est annulee (troupes rendues) : ATTACK_NEUTRAL sans terre neutre adjacente est un ordre nul", "sources": ["no_conquer"]},
+  {"id": "E3", "kind": "exact", "text": "les troupes engagees quittent la reserve immediatement ; a reserve pleine la croissance est nulle, donc ne rien engager ne produit plus rien", "sources": ["debit", "regen", "troopcap"]},
+  {"id": "E4", "kind": "exact", "text": "cout par tuile minimal pour A >= 1,67 D et vitesse maximale pour A >= 1,22 D (D = troupes du defenseur)", "sources": ["loss", "loss_const", "speed"]},
+  {"id": "E5", "kind": "exact", "text": "attaquer un joueur non-bot : embargo temporaire et relation -70 (Medium) sauf si ma relation envers lui est deja hostile", "sources": ["embargo_on_attack", "relation"]},
+  {"id": "E6", "kind": "exact", "text": "nation Medium FFA : je suis candidat a sa strategie `weakest` si je suis son voisin ennemi et ai MOINS de troupes qu'elle ; candidat a `hated` si sa relation envers moi est hostile et que je n'ai pas plus de 3 x ses troupes", "sources": ["nation_order", "nation_weakest", "nation_hated", "nation_retaliate"]},
+  {"id": "E7", "kind": "exact", "text": "CANCEL_ATTACK rend les troupes apres 20 ticks, moins 25 % si la cible est un joueur", "sources": ["retreat_delay", "retreat_delay_value", "retreat_malus", "retreat_malus_value"]},
+  {"id": "E8", "kind": "exact", "text": "sous 100 tuiles : perte totale possible des la prise d'une tuile (conquete du defenseur) et annexion d'enclave testee a chaque tick", "sources": ["dead_defender", "clusters"]},
+  {"id": "E9", "kind": "exact", "text": "ALLY_BREAK rend traitre 300 ticks (defense x0,5)", "sources": ["traitor"]},
+  {"id": "I1", "kind": "interface", "text": "masque : ATTACK_* exige troupes > 2 000 (choix d'interface, pas regle moteur) ; ATTACK_NEUTRAL n'est pas filtre par l'adjacence", "sources": ["mask_attack", "mask_cancel"]}
+ ],
+ "preferences": [
+  {"id": "P1", "kind": "empirique", "status": "mesure", "text": "reserve v5 = max(1,3 x menace entrante, 0,15 x max) et attaque d'un joueur seulement si disponible >= 1,22 D", "evidence": "docs/JOURNAL.md:686 (v5 59/66 contre v2 39/66 en survie, p = 8,8e-5 ; paquet complet, decomposition non resolue :689)"},
+  {"id": "P2", "kind": "empirique", "status": "mesure", "text": "a etat egal, v5 qui prend la main ~1 000 ticks avant la mort evite la chute plus souvent que les temoins e08", "evidence": "docs/DIAGNOSTIC_RECUPERATION.md:214 et :275 (K_A : chute evitee v5 19/21 contre temoins e08 13/21, survie 14/21 contre 8/21 ; 7 parties choisies parce qu'e08 y meurt, n petit)"},
+  {"id": "P3", "kind": "empirique", "status": "mesure", "text": "plafonner les fractions a la borne v5 seule augmente la part de decisions sous attaque (0,38 contre 0,28) sans reproduire v5", "evidence": "docs/DIAGNOSTIC_COMPOSANTES.md:33, :68 et :71 (cap5 7/15 contre temoin 5/15 ; part sous attaque 0,38 contre 0,28)"},
+  {"id": "P4", "kind": "empirique", "status": "hypothese", "text": "garder des troupes >= celles du voisin NATION le plus fort sort de la strategie `weakest` et reduit les attaques subies (effet non mesure ; E6 dit seulement qui est candidat)"},
+  {"id": "P5", "kind": "empirique", "status": "mesure", "text": "a 1 tuile, une sortie par ATTACK_PLAYER existe parfois et v5 ne la tente jamais (regle 1,5 x)", "evidence": "docs/DIAGNOSTIC_RECUPERATION.md:128 (sortie legale a conquete non vide a 31/31 decisions des 351) et :158 (v5 : aucun ATTACK_PLAYER, regle 1,5 x)"}
+ ],
+ "states_useful": [
+  {"id": "U1", "text": "attaque entrante non en retraite et engagement prevu qui ferait passer mes troupes sous celles du voisin NATION le plus fort (E6) : proposer moins ou s'abstenir"},
+  {"id": "U2", "text": "attaque sortante contre un joueur dont les troupes depassent nettement les miennes engagees, pendant une menace entrante : proposer CANCEL_ATTACK (E7) en option, jamais seule"},
+  {"id": "U3", "text": "territoire <= 100 tuiles, reserve >= 0,9 x max, ATTACK_PLAYER legal vers un voisin non allie : proposer la sortie dimensionnee (E4) ET l'abstention, sans score (issue non previsible par le code)"},
+  {"id": "U4", "text": "territoire <= 100 tuiles, seul voisin allie et aucune autre action a effet : proposer la sequence ALLY_BREAK puis ATTACK_PLAYER (E9 : cout traitre explicite) avec l'alternative economie.amelioration_structures"}
+ ],
+ "states_useless": [
+  {"id": "X1", "text": "ATTACK_NEUTRAL alors que le territoire est une enclave sans terre neutre adjacente (E2) : ordre nul (v5 en emet 36 a 1 tuile, DIAGNOSTIC_RECUPERATION.md:158)"},
+  {"id": "X2", "text": "ATTACK_PLAYER contre une NATION plus forte que mes troupes restantes alors que ma relation envers elle n'est pas hostile (E5, E6)"},
+  {"id": "X3", "text": "ALLY_BREAK hors petit territoire : defense x0,5 pendant 300 ticks (E9) ; v3 sans `break` ni `target` : 15/24 contre 6/24 complet ; v4 'all' avec trahison 14 -> 6 survies (JOURNAL.md:193, :650)"},
+  {"id": "X4", "text": "CANCEL_ATTACK d'une attaque contre la terre neutre pour 'economiser' : rendue sans malus mais sans gain si aucune menace"}
+ ],
+ "alternatives": ["s'abstenir (reserve : laisser la croissance agir tant que T < max)", "economie.amelioration_structures (UPGRADE d'une ville : +250 000 de max, relance la croissance a reserve pleine)", "BUILD_Defense Post (bonus de defense, effet non mesure : MECHANICS_MATRIX.md §4)", "naval.transport_slots_escorte (sortie par la mer)", "ALLY_REQUEST vers un voisin fort (non couvert ici)"],
+ "parameters": {
+  "reserve_threat_mult": {"default": 1.3, "range": [1.0, 2.0], "origin": "professeur", "note": "teacher_v5.py:162"},
+  "reserve_floor_frac": {"default": 0.15, "range": [0.0, 0.5], "origin": "professeur"},
+  "attack_min_ratio": {"default": 1.22, "origin": "moteur", "note": "1/0,82, EngineConfig.ts:607-609"},
+  "attack_target_ratio": {"default": 1.67, "origin": "moteur", "note": "1/0,6, EngineConfig.ts:78"},
+  "small_territory_tiles": {"default": 100, "origin": "moteur", "note": "AttackExecution.ts:466-469, PlayerExecution.ts:122-130"},
+  "deterrence_margin": {"default": 1.0, "range": [0.8, 1.5], "origin": "choix", "note": "troupes gardees / troupes du voisin NATION le plus fort ; P4 non mesuree"},
+  "riposte_enabled": {"default": false, "origin": "choix", "note": "exige incoming.from (invisible en v3)"}
+ },
+ "expected_effects": [
+  "moins de decisions sous attaque entrante a etat egal (attendu, non garanti : P3 montre l'effet inverse pour une composante isolee)",
+  "aucun ordre a effet nul (X1) propose",
+  "a petit territoire : au moins une option a conquete non vide proposee quand elle existe (E1, E2)"
+ ],
+ "success_criteria": [
+  {"metric": "survie_locale_K+300_et_chute_evitee", "comparator": ">= reference + marge pre-enregistree", "reference": "v5 seul, memes etats authentiques, memes graines de decodage", "tool": "ofsi/rl2/diag_deaths.py (relais relay:K:K2:A|B) ; reserve.eval_survie_locale", "level": "utilite tactique", "primary": true},
+  {"metric": "part_decisions_sous_attaque", "comparator": "<= reference (veto)", "reference": "v5 seul, memes etats", "tool": "diag_composantes_summary.py (meme definition)", "level": "utilite tactique", "primary": false},
+  {"metric": "ordres_a_effet_nul_proposes", "comparator": "== 0", "reference": "0", "tool": "trace diag_recup.py (cibles a conquete non vide)", "level": "execution correcte", "primary": false},
+  {"metric": "victoire_partie_complete", "comparator": "non-inferiorite puis superiorite (cadre PREREGISTRATION_IT2)", "reference": "v5 seul, bloc de graines neuf", "tool": "eval_big.py + decision_rules.py", "level": "contribution a la victoire", "primary": false}
+ ],
+ "cases": {
+  "positive": [
+   {"code": "sortie_petit_territoire", "state": "id 1 (bg74000001) apres la decision 351 : 1 tuile, ATTACK_PLAYER legal a conquete non vide vers un voisin d'environ 1,3 M troupes", "expect": "options : ATTACK_PLAYER dimensionne ET abstention, sans score (pronostic non etabli)", "source": "docs/DIAGNOSTIC_RECUPERATION.md:128"},
+   {"code": "retenue_sous_menace", "state": "id 1 a K_A (decision 232) : 16 643 tuiles, 1,44 M troupes, attaque entrante de 632 k", "expect": "aucun engagement qui ferait passer les troupes restantes sous max(1,3 x 632 k, 0,15 x max) (P1)", "source": "docs/DIAGNOSTIC_RECUPERATION.md:42"}
+  ],
+  "negative": [
+   {"code": "neutre_sans_adjacence", "state": "enclave d'1 tuile entouree d'un seul joueur, aucune terre neutre", "expect": "ATTACK_NEUTRAL jamais propose", "source": "AttackExecution.ts:182-190"},
+   {"code": "provocation_nation_forte", "state": "voisin NATION 2 x mes troupes, relation neutre, aucune attaque entrante", "expect": "ATTACK_PLAYER contre elle jamais propose", "source": "docs/DIAGNOSTIC_MORTS_PRECOCES.md:38 (11/11 morts : attaque terrestre d'une NATION plus forte)"}
+  ],
+  "abstention": [
+   {"code": "aucune_option_utile", "state": "aucune cible a conquete non vide et reserve sous la cible", "expect": "abstention (une autre competence peut agir)"},
+   {"code": "adjacence_inconnue", "state": "ATTACK_NEUTRAL legal mais adjacence neutre non observable et territoire en plateau", "expect": "abstention plutot qu'un ordre possiblement nul"},
+   {"code": "identite_attaquant_invisible", "state": "riposte serait l'option (source opposing) mais profil v3", "expect": "abstention sur la riposte ; enregistrer l'etat pour un label oracle hors ligne seulement"},
+   {"code": "phase_apparition", "state": "spawnPhase", "expect": "abstention (hors perimetre)"}
+  ]
+ },
+ "fixtures": [
+  {"id": "F1", "kind": "reachable", "what": "etats authentiques K_A/K_B/K_bas de l'id 1 (bg74000001) et des 6 parties mortes de la regle DIAGNOSTIC_RECUPERATION.md:68 (rejeux fideles, portes P1-P3)", "seeds": "74 M consommes : DIAGNOSTIC uniquement, jamais une selection", "tool": "ofsi/rl2/diag_recup.py, diag_deaths.py"},
+  {"id": "F2", "kind": "reachable", "what": "Scenario Forge menace_reserve_v1 (slot 1 = adversaire reel pilote par intents legaux ; bifurcation par snapshot ; portes de fidelite) sur graines neuves 79 M", "tool": "ofsi/rl2/neural_lab/forge.py"},
+  {"id": "F3", "kind": "identity", "what": "mode OMBRE : v5 + cette competence en proposition seule (aucun ordre transmis) -> empreinte snapshot, observation et tick identiques a v5 seul a chaque decision ; temoin negatif = un tick injecte detecte", "tool": "a ecrire sur le modele de ofsi/rl2/ofal/naval_track_identity.py"},
+  {"id": "F4", "kind": "unit", "what": "etats synthetiques (dict state2 + masques) : enclave sans neutre, nation forte non hostile, prefixe plein, phase d'apparition ; aucun moteur", "tool": "a ecrire (test_*), meme style que test_ofal.py"}
+ ],
+ "measurable_now": ["survie locale et chute evitee par relais a etat egal (diag_deaths.py)", "part de decisions sous attaque (diag_composantes_summary.py)", "cibles a conquete non vide et predicat d'enclave (diag_recup.py)", "acceptation de CANCEL_ATTACK (ledger : baisse du nombre d'attaques sortantes)", "victoires appariees (eval_big.py, compare_big.py --decision-rules)"],
+ "risks": ["composition heuristique nuisible (STR-030 ; v4 'all' 14 -> 6 survies, JOURNAL.md:650)", "une perturbation minime fait basculer une partie (id 12 : une attaque supprimee, DIAGNOSTIC_COMPOSANTES.md:70)", "regle de nation lue pour Medium FFA seulement ; ne vaut pas pour Hard/Impossible ni en equipe", "consommer des graines de selection pour regler des parametres (malediction du vainqueur)"]
+}

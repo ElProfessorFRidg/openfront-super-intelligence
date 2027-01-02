@@ -1,0 +1,28 @@
+PASS contrat : 72 caracteristiques nommees, uniques ; ligne brute 67 entiers
+PASS inconnu != zero : part inconnue 1 (personne n'est apparu) / 0 (tout est visible) ; humains : effectif non annonce -> inconnu
+PASS global : indicateur « rien de visible » distinct des comptes
+PASS oracle tick 0 : 26 lignes candidates identiques a l'oracle independant (ecarts : [])
+PASS oracle tick 0 : trame 32x32x12 identique
+PASS fuite : tick 0 aucun joueur visible ([0, 0, 0]) alors que [3, 20, None] sont annonces -> part inconnue 1
+PASS fuite : canal manifeste (prior) absent et nul sans opt-in
+PASS oracle tick 4 : 26 lignes candidates identiques a l'oracle independant (ecarts : [])
+PASS oracle tick 4 : trame 32x32x12 identique
+PASS tick 4 : bots visibles [3, 20, 0]
+PASS oracle non trivial au tick 4 : 24 lignes avec territoires visibles en fenetre et distance terrestre finie, 24 avec aire disputee (non disputee < accessible)
+PASS colonne `occupied` lue au bon indice
+PASS fuite : tick 0 (avant toute apparition), deux graines differentes -> vues identiques (aucune information des tirages)
+PASS permutation des candidats : lignes permutees a l'identique, trame identique
+PASS permutation : caracteristiques normalisees equivariantes
+PASS prior opt-in : seul le canal `prior` change (3 cellules de nations du manifeste)
+INFO cout Onion 512x512 64 candidats : adaptateur {'static': 0.05, 'owners_bfs': 31.92, 'cands': 189.36, 'raster': 2.84, 'total': 224.16} ms, aller-retour 235.4 ms, construction Python 1.0 ms, JSON 64665 o
+PASS non-regression OFSI_OBS=v2, sv5 OFF : 3 observations (apparition, apres apparition, decision) et snapshots moteur IDENTIQUES a env2 de base 70763ea
+PASS non-regression OFSI_OBS=v2, sv5 ON : cles existantes et snapshots identiques ; cles ajoutees a l'apparition seulement : ['sv5_cand', 'sv5_cmask', 'sv5_glob', 'sv5_map']
+PASS non-regression OFSI_OBS=v3, sv5 OFF : 3 observations (apparition, apres apparition, decision) et snapshots moteur IDENTIQUES a env2 de base 70763ea
+PASS non-regression OFSI_OBS=v3, sv5 ON : cles existantes et snapshots identiques ; cles ajoutees a l'apparition seulement : ['sv5_cand', 'sv5_cmask', 'sv5_glob', 'sv5_map']
+PASS non-regression OFSI_OBS=v4, sv5 OFF : 3 observations (apparition, apres apparition, decision) et snapshots moteur IDENTIQUES a env2 de base 70763ea
+PASS non-regression OFSI_OBS=v4, sv5 ON : cles existantes et snapshots identiques ; cles ajoutees a l'apparition seulement : ['sv5_cand', 'sv5_cmask', 'sv5_glob', 'sv5_map']
+PASS fuite : Session reutilisee (Pangaea joue puis Onion) -> cles sv5 identiques a une Session neuve (analogue STR-046)
+PASS WAIT=4 : joueurs visibles a la decision [3, 20, 0] ; candidats retenus 64
+PASS WAIT=4 : tuile choisie 5220 acceptee par le moteur (5220)
+
+OK : 0 echec(s) ; 24 s ; dossier temporaire /tmp/sv5_u792hbn_

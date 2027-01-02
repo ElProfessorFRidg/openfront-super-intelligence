@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/Britannia_100_ref/CPU.20261202.123842.342.0.001.cpuprofile
+# CPU echantillonne (hors idle) 55.7 s ; idle (attente du client Python) 0.7 s
+phase                        fen1     fen2     fen3    total
+ticks                       68.8%    69.0%    35.4%    57.7%
+vue(presentation)            5.3%     4.1%     2.6%     4.0%
+state2                       7.9%     9.5%    15.6%    11.0%
+cands(boat)                  9.8%     8.1%     9.8%     9.2%
+cands(autres)                2.3%     8.2%    35.4%    15.3%
+costs                        0.0%     0.0%     0.1%     0.0%
+grid2                        0.0%     0.0%     0.0%     0.0%
+canBuildTransportShip        9.2%     9.0%    10.7%     9.6%
+closestShoreByWater          8.5%     8.0%    10.4%     9.0%
+closestReachableShore        0.9%     1.2%     0.4%     0.8%
+ipc_json                     0.2%     0.1%     0.1%     0.2%
+gc                           2.2%     1.9%     1.7%     1.9%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   8.5%    4.7   6.8  13.9  sharesBorderWith [PlayerImpl.ts:1]
+   5.8%    3.3   5.2   8.8  values [TileSet.ts:1]
+   5.0%    4.8   7.1   3.0  floodComponent [PlayerExecution.ts:1]
+   4.9%    0.0   0.3  14.4  findPath [AStar.ts:1]
+   3.7%    7.0   3.5   0.8  add [TileSet.ts:1]
+   3.4%    0.4   2.8   7.0  buildCandsAll [state2.mts:1]
+   2.7%    2.5   4.1   1.5  seedSpan [PlayerExecution.ts:1]
+   2.5%    4.3   2.1   1.2  (anon) [daemon.mts:1]
+   2.3%    3.9   2.1   1.0  addNeighbors [AttackExecution.ts:1]
+   2.2%    4.3   1.8   0.5  tick [AttackExecution.ts:1]
+   2.2%    0.0   3.7   2.8  checkAndAssignTerritory [PlayerExecution.ts:1]
+   2.1%    2.2   2.4   1.7  (anon) [PlayerImpl.ts:1]
+   1.9%    2.2   1.9   1.7  (garbage collector) [(native):0]
+   1.9%    3.0   2.2   0.5  delete [TileSet.ts:1]
+   1.8%    2.3   2.3   0.8  floodFillWithGen [PlayerExecution.ts:1]

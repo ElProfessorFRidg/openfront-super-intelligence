@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/Britannia_100_str060/CPU.20261202.123939.371.0.001.cpuprofile
+# CPU echantillonne (hors idle) 43.4 s ; idle (attente du client Python) 0.7 s
+phase                        fen1     fen2     fen3    total
+ticks                       79.6%    82.0%    52.7%    71.4%
+vue(presentation)            6.0%     5.3%     3.5%     4.9%
+state2                       0.7%     1.0%     1.6%     1.1%
+cands(boat)                  9.4%     9.5%    14.5%    11.1%
+cands(autres)                1.9%     4.1%    28.4%    11.5%
+costs                        0.1%     0.0%     0.0%     0.0%
+grid2                        0.6%     0.3%     0.3%     0.4%
+canBuildTransportShip       10.1%    10.6%    15.7%    12.1%
+closestShoreByWater          9.3%     9.4%    15.2%    11.3%
+closestReachableShore        1.0%     1.5%     0.8%     1.1%
+ipc_json                     0.3%     0.2%     0.1%     0.2%
+gc                           1.7%     1.8%     1.4%     1.7%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   6.2%    0.1   0.3  18.3  findPath [AStar.ts:1]
+   5.8%    5.4   8.0   4.1  floodComponent [PlayerExecution.ts:1]
+   4.4%    7.5   4.1   1.5  add [TileSet.ts:1]
+   3.6%    3.1   5.1   2.5  seedSpan [PlayerExecution.ts:1]
+   2.8%    4.4   2.5   1.6  addNeighbors [AttackExecution.ts:1]
+   2.6%    0.0   4.0   3.9  checkAndAssignTerritory [PlayerExecution.ts:1]
+   2.6%    4.9   2.1   0.8  tick [AttackExecution.ts:1]
+   2.5%    2.7   2.7   2.2  (anon) [PlayerImpl.ts:1]
+   2.2%    2.7   2.7   1.2  floodFillWithGen [PlayerExecution.ts:1]
+   2.2%    3.1   2.6   0.7  delete [TileSet.ts:1]
+   2.1%    3.2   2.5   0.6  (anon) [PlayerExecution.ts:1]
+   2.0%    2.9   2.0   0.9  largeTerritoryBonus [EngineConfig.ts:1]
+   1.9%    0.4   1.7   3.6  findPath [ShoreCoercingTransformer.ts:1]
+   1.8%    0.9   1.8   2.7  (anon) [SpatialQuery.ts:1]
+   1.7%    1.7   1.8   1.4  (garbage collector) [(native):0]

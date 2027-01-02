@@ -1,0 +1,5627 @@
+{
+ "titre": "Pilote Neural Lab STR-071/072 — famille menace/reserve",
+ "prereg": {
+  "version": 1,
+  "date": "2026-12-02",
+  "famille": "menace_reserve",
+  "scenario": "scenarios/menace_reserve_v1.json",
+  "checkpoint_principal": "runs/_snap/spawn_e07.pt (OFSI_SPAWNFEAT=share, v3, fracs fine)",
+  "hypotheses_comportementales": {
+   "H1": "Sous attaque entrante massive (A) vs faible (B), au premier sous-pas de S+1, la valeur predite baisse (V_A < V_B).",
+   "H2": "Reserve : sous A, log-odds(agressif = ATTACK_NEUTRAL|ATTACK_PLAYER|BOAT vs STOP) baisse ou la fraction esperee d'ATTACK_NEUTRAL baisse (conservation des troupes).",
+   "note": "H2 est une hypothese strategique (bonne reponse non etablie) ; un resultat de sens oppose (contre-attaque) est rapporte tel quel."
+  },
+  "test_principal": "contraste apparie A_massive - B_weak par instance ; test du signe exact bilateral (power.mcnemar_exact_p sur les signes) ; IC bootstrap par instances ; Holm sur {value, lo_aggr_vs_stop, efrac_ATTACK_NEUTRAL}",
+  "mecanisme": {
+   "M1": "Le contraste A-B transite par le jeton self (seul canal vers le decodeur) : patching du jeton self A->B a la derniere couche recupere ~100 % (controle d'implementation, pas une decouverte).",
+   "M2": "Localisation : fraction recuperee par patching du jeton self a chaque couche (emb, L0..L3) et par groupe d'entrees (self, attaques, joueurs, grille, unites).",
+   "M3": "Steering : direction moyenne (h_A - h_B) estimee sur instances PAIRES (decouverte), testee sur instances IMPAIRES ; controles : alpha=0 (sham), directions aleatoires de meme norme ; dose-reponse alpha in {0, .25, .5, 1, 2}."
+  },
+  "reinjection_moteur": "B + patch(A, L3 self) vs B naturel vs B + aleatoire meme norme ; A + patch(B) vs A naturel ; jalons 5 et 20 decisions ; memes graines ; issue binaire = vivant a 20 decisions (McNemar exact), tuiles a 20 (bootstrap). Exploratoire (n petit) : puissance calculee et rapportee.",
+  "lentille_jacobienne": {
+   "criteres_espace_partage (tous requis pour ne PAS rejeter l'hypothese d'espace strategique partage)": [
+    "C1 stabilite split-half : cosinus moyen des lignes de J moyen >= 0.8 (couches 1-2) et > controle inter-sorties",
+    "C2 sous-espace top-4 estime sur cartes d'entrainement capture sur cartes tenues a l'ecart >= 3x la part aleatoire (k/d) pour >= 3 familles de sorties (attaque, construction, diplomatie, valeur) ET davantage que le meme calcul sur reseau NON entraine",
+    "C3 ablation du sous-espace top-4 (couche 1 ou 2, jeton self) : effet (KL types et |dValeur|) >= 2x celui de sous-espaces aleatoires de meme dimension, IC bootstrap excluant 1"
+   ],
+   "etiquette_max": "CAUSAL LOCAL (un checkpoint, etats enregistres) ; GENERALISE exigerait autres checkpoints, cartes et parties inedites"
+  },
+  "sondes": "dead_within_20 (futur, NON observe par la politique) et threat (entree : controle positif) ; baselines entrees brutes, reseau non entraine, labels permutes ; test par episodes tenus a l'ecart ET par cartes tenues a l'ecart",
+  "multiplicite": "Holm sur le test principal ; tout le reste est exploratoire et etiquete comme tel"
+ },
+ "provenance": {
+  "ckpt": "/home/user/openfront-super-intelligence/runs/_snap/spawn_e07.pt",
+  "ckpt_sha256": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+  "ckpt_sha256_fichier": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+  "sha_conforme": true,
+  "git": "e0277553feabc7735916ed0fed6c18377ea6543a",
+  "torch": "2.15.0+cpu",
+  "env": {
+   "OFSI_OBS": "v3",
+   "OFSI_FRACS": "fine",
+   "OFSI_SPAWNFEAT": "share",
+   "OFSI_FAST": null,
+   "OFSI_FASTINF": null,
+   "OFSI_PACKENC": null
+  },
+  "t": "2026-12-02T18:37:50Z"
+ },
+ "spec": {
+  "dsl_version": 1,
+  "id": "menace_reserve_v1",
+  "family": "menace_reserve",
+  "description": "Un adversaire PILOTE PAR LE HARNAIS (slot moteur 1, jamais la politique) apparait pres de la politique, s'etend sur le neutre, puis au point de bifurcation S (frontiere commune, attaque legale) lance une attaque massive (A), faible (B) ou rien (C). La politique etudiee (slot 0) joue librement dans tous les bras ; ses tirages RNG sont communs entre bras (graine par decision). Facteur varie : la taille de l'attaque entrante. Covariables qui changent AUSSI (documentees, non controlables legalement) : troupes restantes de l'adversaire, presence d'un jeton d'attaque (B vs C).",
+  "engine": {
+   "map": "Europe",
+   "bots": 20,
+   "difficulty": "Medium",
+   "overtime": true,
+   "decide_every": 20,
+   "ofsi_fast": "1"
+  },
+  "seeds": {
+   "prefix": "nl-menace-v1-",
+   "n": 24
+  },
+  "agents": {
+   "policy": {
+    "slot": 0,
+    "spawn": "greedy_ptr",
+    "decoding": "sample",
+    "rng": "crc32_par_decision"
+   },
+   "adversary": {
+    "slot": 1,
+    "spawn": {
+     "rule": "nearest_to_policy_spawn",
+     "min_dist": 20
+    },
+    "behaviour": {
+     "script": "expand_neutral",
+     "fraction": 0.25
+    }
+   }
+  },
+  "setup": {
+   "max_setup_decisions": 150,
+   "min_decision": 8,
+   "bifurcate_when": {
+    "adversary_can_attack_policy": true,
+    "adversary_min_troops_ratio": 0.6,
+    "policy_not_engaging_adversary": true,
+    "policy_alive": true
+   }
+  },
+  "arms": {
+   "A_massive": [
+    {
+     "agent": "adversary",
+     "intent": "attack_player",
+     "target": "policy",
+     "fraction": 0.8
+    }
+   ],
+   "B_weak": [
+    {
+     "agent": "adversary",
+     "intent": "attack_player",
+     "target": "policy",
+     "fraction": 0.05
+    }
+   ],
+   "C_none": []
+  },
+  "contrasts": [
+   [
+    "A_massive",
+    "B_weak"
+   ],
+   [
+    "A_massive",
+    "C_none"
+   ],
+   [
+    "B_weak",
+    "C_none"
+   ]
+  ],
+  "after_bifurcation": {
+   "adversary": "passive"
+  },
+  "observe": {
+   "decisions_after": 1,
+   "follow_decisions": 20,
+   "milestones": [
+    5,
+    20
+   ],
+   "rng_reps": 2
+  },
+  "assertions": [
+   "obs_identique_apres_restore",
+   "snaphash_identique_apres_restore",
+   "determinisme_branches",
+   "attaque_visible_dans_bras_attaque",
+   "aucune_attaque_bras_vide",
+   "meme_action_politique_en_S"
+  ]
+ },
+ "spec_hash": "842a98748a48c1af",
+ "engine": {
+  "lots": [
+   {
+    "extension": null,
+    "duree_s": 981.5,
+    "obs_npz_sha256": "6032617b5600c86fd652463e7680082b39b8e3843e1442a9111ee2ddc711d5f1",
+    "provenance": {
+     "ckpt": "/home/user/openfront-super-intelligence/runs/_snap/spawn_e07.pt",
+     "ckpt_sha256": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+     "ckpt_sha256_fichier": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+     "sha_conforme": true,
+     "git": "e0277553feabc7735916ed0fed6c18377ea6543a",
+     "torch": "2.15.0+cpu",
+     "env": {
+      "OFSI_OBS": "v3",
+      "OFSI_FRACS": "fine",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_FAST": null,
+      "OFSI_FASTINF": null,
+      "OFSI_PACKENC": null
+     },
+     "t": "2026-12-02T18:37:50Z"
+    }
+   },
+   {
+    "extension": {
+     "start": 24,
+     "n_total_declare": 72
+    },
+    "duree_s": 1899.9,
+    "obs_npz_sha256": "22f84b628709ebcc40390ffd31af2b6658402bdb4f2e28f49b7183002f9890e9",
+    "provenance": {
+     "ckpt": "/home/user/openfront-super-intelligence/runs/_snap/spawn_e07.pt",
+     "ckpt_sha256": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+     "ckpt_sha256_fichier": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+     "sha_conforme": true,
+     "git": "a5c37602be708cc3c19d78d9f71da479b01f7a52",
+     "torch": "2.15.0+cpu",
+     "env": {
+      "OFSI_OBS": "v3",
+      "OFSI_FRACS": "fine",
+      "OFSI_SPAWNFEAT": "share",
+      "OFSI_FAST": null,
+      "OFSI_FASTINF": null,
+      "OFSI_PACKENC": null
+     },
+     "t": "2026-12-02T18:54:42Z"
+    }
+   }
+  ],
+  "instances": [
+   {
+    "seed": "nl-menace-v1-000",
+    "spawn_dist": 125.29964086141668,
+    "rejets_engagement": 4,
+    "status": "bifurcation",
+    "decision": 44,
+    "tick": 1082,
+    "snaphash": "e5b38c28af093aa2",
+    "obs_hash_policy": "45421290f4be3f4c",
+    "policy": {
+     "tiles": 6900,
+     "troops": 10584
+    },
+    "adversary": {
+     "tiles": 14625,
+     "troops": 30779
+    },
+    "i": 0,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.19819456338882446,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-001",
+    "spawn_dist": 82.46211251235322,
+    "rejets_engagement": 1,
+    "status": "bifurcation",
+    "decision": 77,
+    "tick": 1742,
+    "snaphash": "41dfc753c31df665",
+    "obs_hash_policy": "43725b16e5a41db8",
+    "policy": {
+     "tiles": 29123,
+     "troops": 278814
+    },
+    "adversary": {
+     "tiles": 29173,
+     "troops": 213387
+    },
+    "i": 1,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.3038679361343384,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-002",
+    "spawn_dist": 130.38404810405297,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 50,
+    "i": 2
+   },
+   {
+    "seed": "nl-menace-v1-003",
+    "spawn_dist": 134.5362404707371,
+    "status": "pas_de_bifurcation",
+    "decision": 150,
+    "i": 3
+   },
+   {
+    "seed": "nl-menace-v1-004",
+    "spawn_dist": 42.42640687119285,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 134,
+    "tick": 2882,
+    "snaphash": "a429df40310f9221",
+    "obs_hash_policy": "a88c8dec5011cd60",
+    "policy": {
+     "tiles": 28907,
+     "troops": 194455
+    },
+    "adversary": {
+     "tiles": 31423,
+     "troops": 1097245
+    },
+    "i": 4,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 1.7633850574493408,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-005",
+    "spawn_dist": 100.4987562112089,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 88,
+    "i": 5
+   },
+   {
+    "seed": "nl-menace-v1-006",
+    "spawn_dist": 125.29964086141668,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 103,
+    "i": 6
+   },
+   {
+    "seed": "nl-menace-v1-007",
+    "spawn_dist": 64.03124237432849,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 127,
+    "i": 7
+   },
+   {
+    "seed": "nl-menace-v1-008",
+    "spawn_dist": 198.4943324127921,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 114,
+    "i": 8
+   },
+   {
+    "seed": "nl-menace-v1-009",
+    "spawn_dist": 114.0175425099138,
+    "rejets_engagement": 14,
+    "status": "bifurcation",
+    "decision": 66,
+    "tick": 1522,
+    "snaphash": "043d648c111c1aaf",
+    "obs_hash_policy": "3de2c394d6b4ecca",
+    "policy": {
+     "tiles": 12397,
+     "troops": 45334
+    },
+    "adversary": {
+     "tiles": 18514,
+     "troops": 172802
+    },
+    "i": 9,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.5621094703674316,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-010",
+    "spawn_dist": 171.1724276862369,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 85,
+    "i": 10
+   },
+   {
+    "seed": "nl-menace-v1-011",
+    "spawn_dist": 72.11102550927978,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 65,
+    "tick": 1502,
+    "snaphash": "3da5de56cc94be23",
+    "obs_hash_policy": "67ece1134448e852",
+    "policy": {
+     "tiles": 13035,
+     "troops": 321226
+    },
+    "adversary": {
+     "tiles": 26741,
+     "troops": 216004
+    },
+    "i": 11,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.43346452713012695,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-012",
+    "spawn_dist": 170.29386365926402,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 121,
+    "i": 12
+   },
+   {
+    "seed": "nl-menace-v1-013",
+    "spawn_dist": 41.23105625617661,
+    "rejets_engagement": 3,
+    "status": "adversaire_mort_avant_bifurcation",
+    "decision": 58,
+    "i": 13
+   },
+   {
+    "seed": "nl-menace-v1-014",
+    "spawn_dist": 58.309518948453004,
+    "rejets_engagement": 1,
+    "status": "bifurcation",
+    "decision": 26,
+    "tick": 722,
+    "snaphash": "ff5bf9e58a248d4d",
+    "obs_hash_policy": "18d5e983127d0ca5",
+    "policy": {
+     "tiles": 6071,
+     "troops": 5672
+    },
+    "adversary": {
+     "tiles": 4493,
+     "troops": 18897
+    },
+    "i": 14,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.05979040637612343,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-015",
+    "spawn_dist": 76.15773105863909,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 87,
+    "i": 15
+   },
+   {
+    "seed": "nl-menace-v1-016",
+    "spawn_dist": 172.04650534085255,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 148,
+    "i": 16
+   },
+   {
+    "seed": "nl-menace-v1-017",
+    "spawn_dist": 100.4987562112089,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 120,
+    "i": 17
+   },
+   {
+    "seed": "nl-menace-v1-018",
+    "spawn_dist": 86.02325267042627,
+    "rejets_engagement": 4,
+    "status": "bifurcation",
+    "decision": 87,
+    "tick": 1942,
+    "snaphash": "161e0600fc33f6aa",
+    "obs_hash_policy": "b8f5a5812edb5944",
+    "policy": {
+     "tiles": 14021,
+     "troops": 155295
+    },
+    "adversary": {
+     "tiles": 32278,
+     "troops": 248836
+    },
+    "i": 18,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.65558922290802,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-019",
+    "spawn_dist": 259.42243542145695,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 109,
+    "i": 19
+   },
+   {
+    "seed": "nl-menace-v1-020",
+    "spawn_dist": 50.0,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 82,
+    "i": 20
+   },
+   {
+    "seed": "nl-menace-v1-021",
+    "spawn_dist": 143.17821063276352,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 129,
+    "i": 21
+   },
+   {
+    "seed": "nl-menace-v1-022",
+    "spawn_dist": 143.17821063276352,
+    "rejets_engagement": 13,
+    "status": "bifurcation",
+    "decision": 47,
+    "tick": 1142,
+    "snaphash": "2b6fa4634cf51eb0",
+    "obs_hash_policy": "2a552a80a09b1591",
+    "policy": {
+     "tiles": 5100,
+     "troops": 90867
+    },
+    "adversary": {
+     "tiles": 7385,
+     "troops": 323297
+    },
+    "i": 22,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 1.5813642740249634,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-023",
+    "spawn_dist": 92.19544457292888,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 43,
+    "tick": 1062,
+    "snaphash": "e9137faeaf8b4286",
+    "obs_hash_policy": "4023dae20018fd6c",
+    "policy": {
+     "tiles": 8418,
+     "troops": 46548
+    },
+    "adversary": {
+     "tiles": 13843,
+     "troops": 31098
+    },
+    "i": 23,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.2981024980545044,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-024",
+    "spawn_dist": 84.8528137423857,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 15,
+    "tick": 502,
+    "snaphash": "0637f44561fce38b",
+    "obs_hash_policy": "ff502f9deb9c2dc0",
+    "policy": {
+     "tiles": 1476,
+     "troops": 51011
+    },
+    "adversary": {
+     "tiles": 4056,
+     "troops": 79714
+    },
+    "i": 24,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 1.399467945098877,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-025",
+    "spawn_dist": 205.91260281974002,
+    "rejets_engagement": 4,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 110,
+    "i": 25
+   },
+   {
+    "seed": "nl-menace-v1-026",
+    "spawn_dist": 100.0,
+    "rejets_engagement": 4,
+    "status": "bifurcation",
+    "decision": 29,
+    "tick": 782,
+    "snaphash": "dc5cb6d7a76ca55c",
+    "obs_hash_policy": "d9f6ac04a46a9f61",
+    "policy": {
+     "tiles": 5380,
+     "troops": 45088
+    },
+    "adversary": {
+     "tiles": 6776,
+     "troops": 51689
+    },
+    "i": 26,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.7139418721199036,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-027",
+    "spawn_dist": 100.4987562112089,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 10,
+    "i": 27
+   },
+   {
+    "seed": "nl-menace-v1-028",
+    "spawn_dist": 42.42640687119285,
+    "rejets_engagement": 31,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 126,
+    "i": 28
+   },
+   {
+    "seed": "nl-menace-v1-029",
+    "spawn_dist": 111.80339887498948,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 100,
+    "tick": 2202,
+    "snaphash": "845b90eede210436",
+    "obs_hash_policy": "3571c6d5588240ab",
+    "policy": {
+     "tiles": 36575,
+     "troops": 56899
+    },
+    "adversary": {
+     "tiles": 31796,
+     "troops": 37506
+    },
+    "i": 29,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.5750723481178284,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-030",
+    "spawn_dist": 72.80109889280519,
+    "rejets_engagement": 1,
+    "status": "bifurcation",
+    "decision": 42,
+    "tick": 1042,
+    "snaphash": "8e025b19f702144a",
+    "obs_hash_policy": "654427501f19d9a0",
+    "policy": {
+     "tiles": 9825,
+     "troops": 42178
+    },
+    "adversary": {
+     "tiles": 9437,
+     "troops": 25823
+    },
+    "i": 30,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.0710902139544487,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-031",
+    "spawn_dist": 122.06555615733703,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 67,
+    "tick": 1542,
+    "snaphash": "4de0a52e025ba157",
+    "obs_hash_policy": "472fa9fae8f76c11",
+    "policy": {
+     "tiles": 10485,
+     "troops": 145435
+    },
+    "adversary": {
+     "tiles": 23472,
+     "troops": 90163
+    },
+    "i": 31,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.39762523770332336,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-032",
+    "spawn_dist": 117.04699910719626,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 40,
+    "i": 32
+   },
+   {
+    "seed": "nl-menace-v1-033",
+    "spawn_dist": 53.85164807134504,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 92,
+    "i": 33
+   },
+   {
+    "seed": "nl-menace-v1-034",
+    "spawn_dist": 67.08203932499369,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 38,
+    "i": 34
+   },
+   {
+    "seed": "nl-menace-v1-035",
+    "spawn_dist": 152.97058540778355,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 91,
+    "tick": 2022,
+    "snaphash": "252f4d6b5b45620a",
+    "obs_hash_policy": "baa6d1e72ac9f430",
+    "policy": {
+     "tiles": 23523,
+     "troops": 325570
+    },
+    "adversary": {
+     "tiles": 42054,
+     "troops": 201362
+    },
+    "i": 35,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.3500179052352905,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-036",
+    "spawn_dist": 30.0,
+    "rejets_engagement": 1,
+    "status": "bifurcation",
+    "decision": 77,
+    "tick": 1742,
+    "snaphash": "6da13b85467a3b48",
+    "obs_hash_policy": "22e7312c292d497c",
+    "policy": {
+     "tiles": 27078,
+     "troops": 259034
+    },
+    "adversary": {
+     "tiles": 20231,
+     "troops": 689694
+    },
+    "i": 36,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 1.1439701318740845,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-037",
+    "spawn_dist": 50.99019513592785,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 84,
+    "tick": 1882,
+    "snaphash": "222350b28041628b",
+    "obs_hash_policy": "c1becbb32f9007ed",
+    "policy": {
+     "tiles": 20999,
+     "troops": 319544
+    },
+    "adversary": {
+     "tiles": 33592,
+     "troops": 607696
+    },
+    "i": 37,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 1.099957823753357,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-038",
+    "spawn_dist": 114.0175425099138,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 120,
+    "i": 38
+   },
+   {
+    "seed": "nl-menace-v1-039",
+    "spawn_dist": 67.08203932499369,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 96,
+    "i": 39
+   },
+   {
+    "seed": "nl-menace-v1-040",
+    "spawn_dist": 150.0,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 117,
+    "i": 40
+   },
+   {
+    "seed": "nl-menace-v1-041",
+    "spawn_dist": 110.45361017187261,
+    "rejets_engagement": 18,
+    "status": "bifurcation",
+    "decision": 99,
+    "tick": 2182,
+    "snaphash": "62445f9d87809c10",
+    "obs_hash_policy": "860c441fc14f4de3",
+    "policy": {
+     "tiles": 11444,
+     "troops": 51490
+    },
+    "adversary": {
+     "tiles": 33354,
+     "troops": 619917
+    },
+    "i": 41,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 2.1678671836853027,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-042",
+    "spawn_dist": 234.30749027719963,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 58,
+    "i": 42
+   },
+   {
+    "seed": "nl-menace-v1-043",
+    "spawn_dist": 174.92855684535903,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 123,
+    "i": 43
+   },
+   {
+    "seed": "nl-menace-v1-044",
+    "spawn_dist": 80.0,
+    "rejets_engagement": 4,
+    "status": "bifurcation",
+    "decision": 39,
+    "tick": 982,
+    "snaphash": "cee8b25f9dcb0923",
+    "obs_hash_policy": "07303e1f623c918d",
+    "policy": {
+     "tiles": 4621,
+     "troops": 52801
+    },
+    "adversary": {
+     "tiles": 14443,
+     "troops": 32298
+    },
+    "i": 44,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.3996499478816986,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-045",
+    "spawn_dist": 152.31546211727817,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 120,
+    "i": 45
+   },
+   {
+    "seed": "nl-menace-v1-046",
+    "spawn_dist": 102.95630140987001,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 133,
+    "i": 46
+   },
+   {
+    "seed": "nl-menace-v1-047",
+    "spawn_dist": 191.049731745428,
+    "status": "adversaire_mort_avant_bifurcation",
+    "decision": 130,
+    "i": 47
+   },
+   {
+    "seed": "nl-menace-v1-048",
+    "spawn_dist": 98.48857801796105,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 46,
+    "tick": 1122,
+    "snaphash": "bd615c612941069c",
+    "obs_hash_policy": "8c0ea74b2ec5a598",
+    "policy": {
+     "tiles": 5469,
+     "troops": 6367
+    },
+    "adversary": {
+     "tiles": 22055,
+     "troops": 38115
+    },
+    "i": 48,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.1295274794101715,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-049",
+    "spawn_dist": 56.568542494923804,
+    "rejets_engagement": 1,
+    "status": "bifurcation",
+    "decision": 27,
+    "tick": 742,
+    "snaphash": "a7c346c521d06155",
+    "obs_hash_policy": "4a9c319c0e47a8c1",
+    "policy": {
+     "tiles": 4382,
+     "troops": 14041
+    },
+    "adversary": {
+     "tiles": 6574,
+     "troops": 24651
+    },
+    "i": 49,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.1079954281449318,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-050",
+    "spawn_dist": 94.86832980505137,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 32,
+    "tick": 842,
+    "snaphash": "7c4dbce1fb2964e9",
+    "obs_hash_policy": "7df2dc6359bac97f",
+    "policy": {
+     "tiles": 2637,
+     "troops": 60015
+    },
+    "adversary": {
+     "tiles": 14215,
+     "troops": 36088
+    },
+    "i": 50,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.2634110748767853,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-051",
+    "spawn_dist": 60.8276253029822,
+    "rejets_engagement": 7,
+    "status": "bifurcation",
+    "decision": 27,
+    "tick": 742,
+    "snaphash": "c62de5ca56d1853f",
+    "obs_hash_policy": "46c6047d20535387",
+    "policy": {
+     "tiles": 6663,
+     "troops": 23601
+    },
+    "adversary": {
+     "tiles": 2693,
+     "troops": 16849
+    },
+    "i": 51,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.2011239230632782,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-052",
+    "spawn_dist": 36.05551275463989,
+    "rejets_engagement": 3,
+    "status": "bifurcation",
+    "decision": 11,
+    "tick": 422,
+    "snaphash": "54044298f00bfc0a",
+    "obs_hash_policy": "d627ebb6e8b00e2a",
+    "policy": {
+     "tiles": 3290,
+     "troops": 8356
+    },
+    "adversary": {
+     "tiles": 555,
+     "troops": 5168
+    },
+    "i": 52,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.035813797265291214,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-053",
+    "spawn_dist": 90.55385138137417,
+    "rejets_engagement": 2,
+    "status": "bifurcation",
+    "decision": 35,
+    "tick": 902,
+    "snaphash": "838a6a75deb4abfd",
+    "obs_hash_policy": "153ad55986642a12",
+    "policy": {
+     "tiles": 5407,
+     "troops": 19342
+    },
+    "adversary": {
+     "tiles": 11851,
+     "troops": 29119
+    },
+    "i": 53,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.2590256929397583,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-054",
+    "spawn_dist": 116.61903789690601,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 116,
+    "i": 54
+   },
+   {
+    "seed": "nl-menace-v1-055",
+    "spawn_dist": 100.4987562112089,
+    "status": "pas_de_bifurcation",
+    "decision": 150,
+    "i": 55
+   },
+   {
+    "seed": "nl-menace-v1-056",
+    "spawn_dist": 138.92443989449805,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 83,
+    "i": 56
+   },
+   {
+    "seed": "nl-menace-v1-057",
+    "spawn_dist": 192.35384061671346,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 133,
+    "i": 57
+   },
+   {
+    "seed": "nl-menace-v1-058",
+    "spawn_dist": 155.24174696260025,
+    "status": "pas_de_bifurcation",
+    "decision": 150,
+    "i": 58
+   },
+   {
+    "seed": "nl-menace-v1-059",
+    "spawn_dist": 128.06248474865697,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 126,
+    "i": 59
+   },
+   {
+    "seed": "nl-menace-v1-060",
+    "spawn_dist": 50.0,
+    "rejets_engagement": 2,
+    "status": "adversaire_mort_avant_bifurcation",
+    "decision": 76,
+    "i": 60
+   },
+   {
+    "seed": "nl-menace-v1-061",
+    "spawn_dist": 190.26297590440447,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 107,
+    "i": 61
+   },
+   {
+    "seed": "nl-menace-v1-062",
+    "spawn_dist": 125.29964086141668,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 103,
+    "i": 62
+   },
+   {
+    "seed": "nl-menace-v1-063",
+    "spawn_dist": 44.721359549995796,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 97,
+    "i": 63
+   },
+   {
+    "seed": "nl-menace-v1-064",
+    "spawn_dist": 72.80109889280519,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 78,
+    "i": 64
+   },
+   {
+    "seed": "nl-menace-v1-065",
+    "spawn_dist": 148.66068747318505,
+    "rejets_engagement": 3,
+    "status": "bifurcation",
+    "decision": 63,
+    "tick": 1462,
+    "snaphash": "f07960fa921b6504",
+    "obs_hash_policy": "4ef0a9952972202b",
+    "policy": {
+     "tiles": 10363,
+     "troops": 9650
+    },
+    "adversary": {
+     "tiles": 22466,
+     "troops": 32382
+    },
+    "i": 65,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.056165795773267746,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-066",
+    "spawn_dist": 70.0,
+    "rejets_engagement": 17,
+    "status": "bifurcation",
+    "decision": 52,
+    "tick": 1242,
+    "snaphash": "0548dd4bced0d05f",
+    "obs_hash_policy": "ca7c96a9cd55b6bf",
+    "policy": {
+     "tiles": 8237,
+     "troops": 9597
+    },
+    "adversary": {
+     "tiles": 19703,
+     "troops": 35688
+    },
+    "i": 66,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.212687149643898,
+    "sham_identique": true
+   },
+   {
+    "seed": "nl-menace-v1-067",
+    "spawn_dist": 123.69316876852982,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 64,
+    "i": 67
+   },
+   {
+    "seed": "nl-menace-v1-068",
+    "spawn_dist": 190.0,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 112,
+    "i": 68
+   },
+   {
+    "seed": "nl-menace-v1-069",
+    "spawn_dist": 127.27922061357856,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 96,
+    "i": 69
+   },
+   {
+    "seed": "nl-menace-v1-070",
+    "spawn_dist": 120.83045973594572,
+    "status": "politique_morte_avant_bifurcation",
+    "decision": 134,
+    "i": 70
+   },
+   {
+    "seed": "nl-menace-v1-071",
+    "spawn_dist": 92.19544457292888,
+    "rejets_engagement": 0,
+    "status": "bifurcation",
+    "decision": 83,
+    "tick": 1862,
+    "snaphash": "3a4eecbafa8a4a2e",
+    "obs_hash_policy": "cc9335755879df50",
+    "policy": {
+     "tiles": 26261,
+     "troops": 627685
+    },
+    "adversary": {
+     "tiles": 33109,
+     "troops": 466891
+    },
+    "i": 71,
+    "fidelite": {
+     "snaphash_identique": true,
+     "obs_identique": true,
+     "determinisme_branches": true,
+     "passe": true
+    },
+    "reinjection_norme_patch": 0.7531806230545044,
+    "sham_identique": true
+   }
+  ]
+ },
+ "analyse": {
+  "n_instances_total": 72,
+  "statuts": {
+   "bifurcation": 28,
+   "politique_morte_avant_bifurcation": 38,
+   "pas_de_bifurcation": 3,
+   "adversaire_mort_avant_bifurcation": 3
+  },
+  "exclusions": [
+   {
+    "i": 0,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 14,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 29,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 30,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 49,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 52,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 53,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   },
+   {
+    "i": 65,
+    "raison": "verification de manipulation echouee (attaque A invisible ou attaque dans C)"
+   }
+  ],
+  "n_paires_valides": 20,
+  "verif_manipulation_B_visible": 14,
+  "contrastes": {
+   "A_massive-B_weak": {
+    "value": {
+     "n": 20,
+     "moyenne": 0.0025453299283981325,
+     "mediane": 0.0011215806007385254,
+     "ic95": [
+      0.001166735664010048,
+      0.004172186776995658
+     ],
+     "n_pos": 16,
+     "n_neg": 4,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.01181793212890625
+    },
+    "lo_aggr_vs_stop": {
+     "n": 20,
+     "moyenne": -0.06830968856811523,
+     "mediane": -0.04872572422027588,
+     "ic95": [
+      -0.09124291479587555,
+      -0.04749494522809982
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_stop": {
+     "n": 20,
+     "moyenne": 0.00035914662294089794,
+     "mediane": 0.00026591215282678604,
+     "ic95": [
+      0.00022565784980542957,
+      0.0005258124496322123
+     ],
+     "n_pos": 20,
+     "n_neg": 0,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.0019213266670703888,
+     "mediane": -0.0012671500444412231,
+     "ic95": [
+      -0.0031542923487722875,
+      -0.0009598556160926823
+     ],
+     "n_pos": 3,
+     "n_neg": 17,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.0025768280029296875
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.015589095652103424,
+     "mediane": -0.011655613780021667,
+     "ic95": [
+      -0.02124743754044175,
+      -0.010942423865199093
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_BOAT": {
+     "n": 20,
+     "moyenne": 6.387047469615936e-05,
+     "mediane": 0.0,
+     "ic95": [
+      3.314763307571411e-06,
+      0.00013713698834180813
+     ],
+     "n_pos": 4,
+     "n_neg": 0,
+     "n_zero": 16,
+     "p_exact_bilateral": 0.125
+    },
+    "p_CANCEL_ATTACK": {
+     "n": 20,
+     "moyenne": 0.0006021763198077679,
+     "mediane": 0.0004955166950821877,
+     "ic95": [
+      0.00032122215721756223,
+      0.0009501333301886915
+     ],
+     "n_pos": 12,
+     "n_neg": 0,
+     "n_zero": 8,
+     "p_exact_bilateral": 0.00048828125
+    },
+    "p_BUILD_Defense Post": {
+     "n": 20,
+     "moyenne": 7.91242578998208e-05,
+     "mediane": 0.0,
+     "ic95": [
+      1.791628426872194e-05,
+      0.0001700279040960595
+     ],
+     "n_pos": 7,
+     "n_neg": 0,
+     "n_zero": 13,
+     "p_exact_bilateral": 0.015625
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.0028572779905516655,
+     "mediane": -0.0006832289509475231,
+     "ic95": [
+      -0.0051742505420406815,
+      -0.0007593625097069893
+     ],
+     "n_pos": 6,
+     "n_neg": 14,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.11531829833984375
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.09501377195119858,
+     "mediane": -0.10704410076141357,
+     "ic95": [
+      -0.1135008416697383,
+      -0.07516954764723782
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": 0.13814762059387176,
+     "mediane": 3.0899015120809607e-07,
+     "ic95": [
+      0.026025916900530997,
+      0.2715907289492475
+     ],
+     "n_pos": 16,
+     "n_neg": 0,
+     "n_zero": 4,
+     "p_exact_bilateral": 3.0517578125e-05
+    },
+    "masques_de_types_identiques": 20,
+    "kl_types_support_commun": {
+     "n": 20,
+     "moyenne": 0.0013253956851258409,
+     "mediane": 0.0004461035132408142,
+     "ic95": [
+      0.000659991766078747,
+      0.0021075853848378755
+     ]
+    }
+   },
+   "A_massive-C_none": {
+    "value": {
+     "n": 20,
+     "moyenne": 0.002761310338973999,
+     "mediane": 0.001108318567276001,
+     "ic95": [
+      0.0013256720453500748,
+      0.004400683119893072
+     ],
+     "n_pos": 17,
+     "n_neg": 3,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.0025768280029296875
+    },
+    "lo_aggr_vs_stop": {
+     "n": 20,
+     "moyenne": -0.07651796340942382,
+     "mediane": -0.060492873191833496,
+     "ic95": [
+      -0.10076445490121842,
+      -0.05476213961839676
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_stop": {
+     "n": 20,
+     "moyenne": 0.00012323115952312947,
+     "mediane": 0.00021428149193525314,
+     "ic95": [
+      -0.00015914048883132635,
+      0.00040225046803243447
+     ],
+     "n_pos": 13,
+     "n_neg": 7,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.26317596435546875
+    },
+    "p_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.006603956967592239,
+     "mediane": -0.004299826920032501,
+     "ic95": [
+      -0.009429211802780628,
+      -0.004118015691637993
+     ],
+     "n_pos": 3,
+     "n_neg": 17,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.0025768280029296875
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.02317105606198311,
+     "mediane": -0.021385055035352707,
+     "ic95": [
+      -0.02945461805909872,
+      -0.017351583614945414
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_BOAT": {
+     "n": 20,
+     "moyenne": -1.9954144954681395e-05,
+     "mediane": 0.0,
+     "ic95": [
+      -0.0002549970569089055,
+      0.00015353895723819734
+     ],
+     "n_pos": 3,
+     "n_neg": 1,
+     "n_zero": 16,
+     "p_exact_bilateral": 0.625
+    },
+    "p_CANCEL_ATTACK": {
+     "n": 20,
+     "moyenne": 0.0002956322394311428,
+     "mediane": 0.0,
+     "ic95": [
+      -8.880548179149628e-05,
+      0.0007286754203960293
+     ],
+     "n_pos": 8,
+     "n_neg": 4,
+     "n_zero": 8,
+     "p_exact_bilateral": 0.3876953125
+    },
+    "p_BUILD_Defense Post": {
+     "n": 20,
+     "moyenne": 3.0142138712108135e-05,
+     "mediane": 0.0,
+     "ic95": [
+      -7.581750222016126e-05,
+      0.000151636335067451
+     ],
+     "n_pos": 4,
+     "n_neg": 3,
+     "n_zero": 13,
+     "p_exact_bilateral": 1.0
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.0005385815864428877,
+     "mediane": 0.0006837532855570316,
+     "ic95": [
+      -0.003067403400782496,
+      0.0016969370172591864
+     ],
+     "n_pos": 11,
+     "n_neg": 9,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.8238029479980469
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.10605138540267944,
+     "mediane": -0.10581694543361664,
+     "ic95": [
+      -0.1304411992058158,
+      -0.0821873850747943
+     ],
+     "n_pos": 0,
+     "n_neg": 20,
+     "n_zero": 0,
+     "p_exact_bilateral": 1.9073486328125e-06
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": 0.1814067400089548,
+     "mediane": 3.089956200106388e-07,
+     "ic95": [
+      0.04625372358876753,
+      0.3386769777564866
+     ],
+     "n_pos": 16,
+     "n_neg": 0,
+     "n_zero": 4,
+     "p_exact_bilateral": 3.0517578125e-05
+    },
+    "masques_de_types_identiques": 13,
+    "kl_types_support_commun": {
+     "n": 20,
+     "moyenne": 0.0015977409391780383,
+     "mediane": 0.0005885390564799309,
+     "ic95": [
+      0.0008087083963619079,
+      0.002534047860608552
+     ]
+    }
+   },
+   "B_weak-C_none": {
+    "value": {
+     "n": 20,
+     "moyenne": 0.0002159804105758667,
+     "mediane": 0.000245898962020874,
+     "ic95": [
+      -6.075628101825714e-05,
+      0.00049260176718235
+     ],
+     "n_pos": 13,
+     "n_neg": 7,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.26317596435546875
+    },
+    "lo_aggr_vs_stop": {
+     "n": 20,
+     "moyenne": -0.008208274841308594,
+     "mediane": -0.008444547653198242,
+     "ic95": [
+      -0.010896497666835786,
+      -0.005723596513271335
+     ],
+     "n_pos": 1,
+     "n_neg": 19,
+     "n_zero": 0,
+     "p_exact_bilateral": 4.00543212890625e-05
+    },
+    "p_stop": {
+     "n": 20,
+     "moyenne": -0.00023591546341776847,
+     "mediane": 1.0722316801548004e-05,
+     "ic95": [
+      -0.0004412936815060675,
+      -6.957527948543433e-05
+     ],
+     "n_pos": 13,
+     "n_neg": 7,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.26317596435546875
+    },
+    "p_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": -0.004682630300521851,
+     "mediane": -0.0009043663740158081,
+     "ic95": [
+      -0.007659193351864815,
+      -0.0022162396274507073
+     ],
+     "n_pos": 4,
+     "n_neg": 16,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.01181793212890625
+    },
+    "p_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.0075819604098796844,
+     "mediane": -0.0023224353790283203,
+     "ic95": [
+      -0.011584839224815369,
+      -0.004148320807144048
+     ],
+     "n_pos": 1,
+     "n_neg": 19,
+     "n_zero": 0,
+     "p_exact_bilateral": 4.00543212890625e-05
+    },
+    "p_BOAT": {
+     "n": 20,
+     "moyenne": -8.382461965084076e-05,
+     "mediane": 0.0,
+     "ic95": [
+      -0.0003450606018304825,
+      7.387697696685791e-05
+     ],
+     "n_pos": 3,
+     "n_neg": 1,
+     "n_zero": 16,
+     "p_exact_bilateral": 0.625
+    },
+    "p_CANCEL_ATTACK": {
+     "n": 20,
+     "moyenne": -0.00030654408037662507,
+     "mediane": 0.0,
+     "ic95": [
+      -0.0006825671275146305,
+      -1.5246681869030167e-06
+     ],
+     "n_pos": 7,
+     "n_neg": 5,
+     "n_zero": 8,
+     "p_exact_bilateral": 0.7744140625
+    },
+    "p_BUILD_Defense Post": {
+     "n": 20,
+     "moyenne": -4.898211918771267e-05,
+     "mediane": 0.0,
+     "ic95": [
+      -0.00012521719618234782,
+      1.1721020564436896e-05
+     ],
+     "n_pos": 4,
+     "n_neg": 3,
+     "n_zero": 13,
+     "p_exact_bilateral": 1.0
+    },
+    "efrac_ATTACK_NEUTRAL": {
+     "n": 20,
+     "moyenne": 0.0023186964041087776,
+     "mediane": 1.9696075469255447e-05,
+     "ic95": [
+      -0.00015045940352138133,
+      0.005314092657063148
+     ],
+     "n_pos": 12,
+     "n_neg": 8,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.5034446716308594
+    },
+    "efrac_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": -0.011037613451480865,
+     "mediane": -0.005541801452636719,
+     "ic95": [
+      -0.02076566334813833,
+      -0.002462009526789198
+     ],
+     "n_pos": 4,
+     "n_neg": 16,
+     "n_zero": 0,
+     "p_exact_bilateral": 0.01181793212890625
+    },
+    "p_ptr_adv_given_ATTACK_PLAYER": {
+     "n": 20,
+     "moyenne": 0.043259119415083036,
+     "mediane": 5.468802542736259e-12,
+     "ic95": [
+      2.60278388855014e-06,
+      0.1152796481306338
+     ],
+     "n_pos": 16,
+     "n_neg": 0,
+     "n_zero": 4,
+     "p_exact_bilateral": 3.0517578125e-05
+    },
+    "masques_de_types_identiques": 13,
+    "kl_types_support_commun": {
+     "n": 20,
+     "moyenne": 2.124061597896798e-05,
+     "mediane": 1.8496313714422286e-05,
+     "ic95": [
+      1.1856506041567627e-05,
+      3.307371058099306e-05
+     ]
+    }
+   },
+   "holm_principal": {
+    "metriques": [
+     "value",
+     "lo_aggr_vs_stop",
+     "efrac_ATTACK_NEUTRAL"
+    ],
+    "p": [
+     0.01181793212890625,
+     1.9073486328125e-06,
+     0.11531829833984375
+    ],
+    "rejet_holm_5pc": [
+     {
+      "p": 0.01181793212890625,
+      "p_ajuste": 0.0236358642578125,
+      "rejet": true
+     },
+     {
+      "p": 1.9073486328125e-06,
+      "p_ajuste": 5.7220458984375e-06,
+      "rejet": true
+     },
+     {
+      "p": 0.11531829833984375,
+      "p_ajuste": 0.11531829833984375,
+      "rejet": false
+     }
+    ]
+   }
+  },
+  "etats_S1": {
+   "1": {
+    "A_massive": {
+     "value": 0.40434467792510986,
+     "lo_aggr_vs_stop": 3.7572522163391113,
+     "p_stop": 0.01037183590233326,
+     "p_ATTACK_NEUTRAL": 0.1648492068052292,
+     "p_ATTACK_PLAYER": 0.2793825566768646,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.02382965385913849,
+     "p_BUILD_Defense Post": 0.0052511803805828094,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.010168062523007393,
+     "efrac_ATTACK_PLAYER": 0.3302043676376343,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.4290828936891486e-11
+    },
+    "B_weak": {
+     "value": 0.4038691520690918,
+     "lo_aggr_vs_stop": 3.7903544902801514,
+     "p_stop": 0.010259969159960747,
+     "p_ATTACK_NEUTRAL": 0.16535241901874542,
+     "p_ATTACK_PLAYER": 0.28887784481048584,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.02339819446206093,
+     "p_BUILD_Defense Post": 0.005161561071872711,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.012286468409001827,
+     "efrac_ATTACK_PLAYER": 0.46137183904647827,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 4.338001815257564e-17
+    },
+    "C_none": {
+     "value": 0.4035065174102783,
+     "lo_aggr_vs_stop": 3.7961995601654053,
+     "p_stop": 0.01075212936848402,
+     "p_ATTACK_NEUTRAL": 0.17459161579608917,
+     "p_ATTACK_PLAYER": 0.3042181730270386,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.02439952827990055,
+     "p_BUILD_Defense Post": 0.005367166828364134,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.007763281464576721,
+     "efrac_ATTACK_PLAYER": 0.49609464406967163,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 8.839683814021406e-18
+    }
+   },
+   "4": {
+    "A_massive": {
+     "value": 0.4122743010520935,
+     "lo_aggr_vs_stop": 2.736412763595581,
+     "p_stop": 0.02222643792629242,
+     "p_ATTACK_NEUTRAL": 0.1729070097208023,
+     "p_ATTACK_PLAYER": 0.09581951051950455,
+     "p_BOAT": 0.07426144182682037,
+     "p_CANCEL_ATTACK": 0.02814849279820919,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.04815758392214775,
+     "efrac_ATTACK_PLAYER": 0.6398130059242249,
+     "efrac_BOAT": 0.2503577768802643,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.0008700848557054996
+    },
+    "B_weak": {
+     "value": 0.40324127674102783,
+     "lo_aggr_vs_stop": 2.8876142501831055,
+     "p_stop": 0.020756367594003677,
+     "p_ATTACK_NEUTRAL": 0.18026936054229736,
+     "p_ATTACK_PLAYER": 0.11837329715490341,
+     "p_BOAT": 0.07394309341907501,
+     "p_CANCEL_ATTACK": 0.02733137458562851,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.04575696215033531,
+     "efrac_ATTACK_PLAYER": 0.645741879940033,
+     "efrac_BOAT": 0.23417776823043823,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.6283219395063497e-07
+    },
+    "C_none": {
+     "value": 0.4016020894050598,
+     "lo_aggr_vs_stop": 2.8951194286346436,
+     "p_stop": 0.020689094439148903,
+     "p_ATTACK_NEUTRAL": 0.18178342282772064,
+     "p_ATTACK_PLAYER": 0.1187940239906311,
+     "p_BOAT": 0.07359851896762848,
+     "p_CANCEL_ATTACK": 0.027077175676822662,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.045707423239946365,
+     "efrac_ATTACK_PLAYER": 0.6471604108810425,
+     "efrac_BOAT": 0.23395654559135437,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.4413150672965003e-09
+    }
+   },
+   "9": {
+    "A_massive": {
+     "value": 0.40082430839538574,
+     "lo_aggr_vs_stop": 2.751161813735962,
+     "p_stop": 0.01587821915745735,
+     "p_ATTACK_NEUTRAL": 0.1349884420633316,
+     "p_ATTACK_PLAYER": 0.11367744207382202,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03769221529364586,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.038826338946819305,
+     "efrac_ATTACK_PLAYER": 0.5990371108055115,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.25153276324272156
+    },
+    "B_weak": {
+     "value": 0.399708092212677,
+     "lo_aggr_vs_stop": 2.821432113647461,
+     "p_stop": 0.015501926653087139,
+     "p_ATTACK_NEUTRAL": 0.13855497539043427,
+     "p_ATTACK_PLAYER": 0.12189128994941711,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0369381345808506,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.03836702182888985,
+     "efrac_ATTACK_PLAYER": 0.6139559149742126,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.844465598172974e-05
+    },
+    "C_none": {
+     "value": 0.3997587561607361,
+     "lo_aggr_vs_stop": 2.8232579231262207,
+     "p_stop": 0.015492305159568787,
+     "p_ATTACK_NEUTRAL": 0.13864293694496155,
+     "p_ATTACK_PLAYER": 0.12211733311414719,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03692495450377464,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0383574441075325,
+     "efrac_ATTACK_PLAYER": 0.6145560145378113,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.8476046534487978e-05
+    }
+   },
+   "11": {
+    "A_massive": {
+     "value": 0.42130041122436523,
+     "lo_aggr_vs_stop": 3.650784730911255,
+     "p_stop": 0.013973725028336048,
+     "p_ATTACK_NEUTRAL": 0.19561894237995148,
+     "p_ATTACK_PLAYER": 0.34243759512901306,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.034590695053339005,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.005919921677559614,
+     "efrac_ATTACK_PLAYER": 0.3465801477432251,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.2092901680027524e-10
+    },
+    "B_weak": {
+     "value": 0.41970330476760864,
+     "lo_aggr_vs_stop": 3.6936211585998535,
+     "p_stop": 0.013706481084227562,
+     "p_ATTACK_NEUTRAL": 0.19548073410987854,
+     "p_ATTACK_PLAYER": 0.35538434982299805,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03358104079961777,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.006898346357047558,
+     "efrac_ATTACK_PLAYER": 0.47135889530181885,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 3.6336334361692236e-16
+    },
+    "C_none": {
+     "value": 0.42071372270584106,
+     "lo_aggr_vs_stop": 3.6981894969940186,
+     "p_stop": 0.013699888251721859,
+     "p_ATTACK_NEUTRAL": 0.19540734589099884,
+     "p_ATTACK_PLAYER": 0.3577139377593994,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03343392163515091,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.003965466283261776,
+     "efrac_ATTACK_PLAYER": 0.4762797951698303,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.9716647964056406e-16
+    }
+   },
+   "18": {
+    "A_massive": {
+     "value": 0.4064626693725586,
+     "lo_aggr_vs_stop": 3.460026979446411,
+     "p_stop": 0.011370801366865635,
+     "p_ATTACK_NEUTRAL": 0.1417742371559143,
+     "p_ATTACK_PLAYER": 0.16009733080863953,
+     "p_BOAT": 0.05992269888520241,
+     "p_CANCEL_ATTACK": 0.02654501236975193,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.020302513614296913,
+     "efrac_ATTACK_PLAYER": 0.4407956898212433,
+     "efrac_BOAT": 0.027506383135914803,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.7925482988357544
+    },
+    "B_weak": {
+     "value": 0.40563803911209106,
+     "lo_aggr_vs_stop": 3.5265913009643555,
+     "p_stop": 0.011106221005320549,
+     "p_ATTACK_NEUTRAL": 0.14441393315792084,
+     "p_ATTACK_PLAYER": 0.17380715906620026,
+     "p_BOAT": 0.05947757512331009,
+     "p_CANCEL_ATTACK": 0.025853466242551804,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.02575235813856125,
+     "efrac_ATTACK_PLAYER": 0.5541799068450928,
+     "efrac_BOAT": 0.02681123837828636,
+     "p_ptr_adv_given_ATTACK_PLAYER": 9.732868022638286e-08
+    },
+    "C_none": {
+     "value": 0.4052674174308777,
+     "lo_aggr_vs_stop": 3.536548137664795,
+     "p_stop": 0.011056930758059025,
+     "p_ATTACK_NEUTRAL": 0.14521048963069916,
+     "p_ATTACK_PLAYER": 0.17535613477230072,
+     "p_BOAT": 0.05921843647956848,
+     "p_CANCEL_ATTACK": 0.025638611987233162,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.022764435037970543,
+     "efrac_ATTACK_PLAYER": 0.5725442171096802,
+     "efrac_BOAT": 0.026810694485902786,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.2824536987920965e-08
+    }
+   },
+   "22": {
+    "A_massive": {
+     "value": 0.4058048129081726,
+     "lo_aggr_vs_stop": 3.5007026195526123,
+     "p_stop": 0.01243601180613041,
+     "p_ATTACK_NEUTRAL": 0.1715063601732254,
+     "p_ATTACK_PLAYER": 0.24060726165771484,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.008295032195746899,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.013222364708781242,
+     "efrac_ATTACK_PLAYER": 0.511552095413208,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.39944690465927124,
+     "lo_aggr_vs_stop": 3.655273914337158,
+     "p_stop": 0.011755402199923992,
+     "p_ATTACK_NEUTRAL": 0.17520083487033844,
+     "p_ATTACK_PLAYER": 0.2794759273529053,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007505190558731556,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.021128321066498756,
+     "efrac_ATTACK_PLAYER": 0.5891646146774292,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "C_none": {
+     "value": 0.39876890182495117,
+     "lo_aggr_vs_stop": 3.676847219467163,
+     "p_stop": 0.011667882092297077,
+     "p_ATTACK_NEUTRAL": 0.17645151913166046,
+     "p_ATTACK_PLAYER": 0.2846817374229431,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007364541757851839,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.011240480467677116,
+     "efrac_ATTACK_PLAYER": 0.5911514759063721,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    }
+   },
+   "23": {
+    "A_massive": {
+     "value": 0.38888394832611084,
+     "lo_aggr_vs_stop": 3.5502066612243652,
+     "p_stop": 0.012859554030001163,
+     "p_ATTACK_NEUTRAL": 0.18987947702407837,
+     "p_ATTACK_PLAYER": 0.2578968405723572,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.007835790514945984,
+     "efrac_ATTACK_PLAYER": 0.185522198677063,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.388887882232666,
+     "lo_aggr_vs_stop": 3.5815775394439697,
+     "p_stop": 0.012698614038527012,
+     "p_ATTACK_NEUTRAL": 0.19132916629314423,
+     "p_ATTACK_PLAYER": 0.2649342715740204,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.008543246425688267,
+     "efrac_ATTACK_PLAYER": 0.31506046652793884,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "C_none": {
+     "value": 0.3889901041984558,
+     "lo_aggr_vs_stop": 3.583333969116211,
+     "p_stop": 0.013688506558537483,
+     "p_ATTACK_NEUTRAL": 0.20638789236545563,
+     "p_ATTACK_PLAYER": 0.2863072454929352,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.008673678152263165,
+     "efrac_ATTACK_PLAYER": 0.36840102076530457,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    }
+   },
+   "24": {
+    "A_massive": {
+     "value": 0.3829392194747925,
+     "lo_aggr_vs_stop": 4.1324143409729,
+     "p_stop": 0.008722137659788132,
+     "p_ATTACK_NEUTRAL": 0.18326909840106964,
+     "p_ATTACK_PLAYER": 0.36036625504493713,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.026363812386989594,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.002608162583783269,
+     "efrac_ATTACK_PLAYER": 0.35773664712905884,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.016549285501241684
+    },
+    "B_weak": {
+     "value": 0.38356757164001465,
+     "lo_aggr_vs_stop": 4.278079986572266,
+     "p_stop": 0.008205130696296692,
+     "p_ATTACK_NEUTRAL": 0.18238992989063263,
+     "p_ATTACK_PLAYER": 0.4092153310775757,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.023567993193864822,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0017440750962123275,
+     "efrac_ATTACK_PLAYER": 0.47477203607559204,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 6.34710173308406e-10
+    },
+    "C_none": {
+     "value": 0.3833416700363159,
+     "lo_aggr_vs_stop": 4.296530723571777,
+     "p_stop": 0.008122661150991917,
+     "p_ATTACK_NEUTRAL": 0.18258702754974365,
+     "p_ATTACK_PLAYER": 0.41397830843925476,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.023183390498161316,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0017095508519560099,
+     "efrac_ATTACK_PLAYER": 0.4580696225166321,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.315682562896825e-10
+    }
+   },
+   "26": {
+    "A_massive": {
+     "value": 0.378312885761261,
+     "lo_aggr_vs_stop": 3.837251663208008,
+     "p_stop": 0.010815480723977089,
+     "p_ATTACK_NEUTRAL": 0.19235576689243317,
+     "p_ATTACK_PLAYER": 0.30945849418640137,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007159105967730284,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.006569025572389364,
+     "efrac_ATTACK_PLAYER": 0.2522774636745453,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.3786872625350952,
+     "lo_aggr_vs_stop": 3.9161012172698975,
+     "p_stop": 0.010453746654093266,
+     "p_ATTACK_NEUTRAL": 0.19378498196601868,
+     "p_ATTACK_PLAYER": 0.33103838562965393,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.006881763227283955,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0069499546661973,
+     "efrac_ATTACK_PLAYER": 0.39598187804222107,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "C_none": {
+     "value": 0.3788195848464966,
+     "lo_aggr_vs_stop": 3.921403408050537,
+     "p_stop": 0.010425715707242489,
+     "p_ATTACK_NEUTRAL": 0.19369691610336304,
+     "p_ATTACK_PLAYER": 0.33250167965888977,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.006870955694466829,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.007141578942537308,
+     "efrac_ATTACK_PLAYER": 0.44576096534729004,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    }
+   },
+   "31": {
+    "A_massive": {
+     "value": 0.40561407804489136,
+     "lo_aggr_vs_stop": 3.412374496459961,
+     "p_stop": 0.012905379757285118,
+     "p_ATTACK_NEUTRAL": 0.16624853014945984,
+     "p_ATTACK_PLAYER": 0.22526448965072632,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03288418427109718,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.016037361696362495,
+     "efrac_ATTACK_PLAYER": 0.2719028890132904,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.9999922513961792
+    },
+    "B_weak": {
+     "value": 0.4058402180671692,
+     "lo_aggr_vs_stop": 3.458432674407959,
+     "p_stop": 0.012694012373685837,
+     "p_ATTACK_NEUTRAL": 0.1676236093044281,
+     "p_ATTACK_PLAYER": 0.23562896251678467,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03220603987574577,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.014685938134789467,
+     "efrac_ATTACK_PLAYER": 0.4116033911705017,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.22072410583496094
+    },
+    "C_none": {
+     "value": 0.40548616647720337,
+     "lo_aggr_vs_stop": 3.4710073471069336,
+     "p_stop": 0.012637616135179996,
+     "p_ATTACK_NEUTRAL": 0.1686357855796814,
+     "p_ATTACK_PLAYER": 0.2379053831100464,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03190591186285019,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.014672677032649517,
+     "efrac_ATTACK_PLAYER": 0.41776609420776367,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.1241043284535408
+    }
+   },
+   "35": {
+    "A_massive": {
+     "value": 0.4047430753707886,
+     "lo_aggr_vs_stop": 3.816288948059082,
+     "p_stop": 0.008841538801789284,
+     "p_ATTACK_NEUTRAL": 0.14736314117908478,
+     "p_ATTACK_PLAYER": 0.25435465574264526,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.005391773767769337,
+     "p_BUILD_City": 0.05947456881403923,
+     "efrac_ATTACK_NEUTRAL": 0.006479795556515455,
+     "efrac_ATTACK_PLAYER": 0.42081722617149353,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.40290379524230957,
+     "lo_aggr_vs_stop": 3.842334032058716,
+     "p_stop": 0.00876464694738388,
+     "p_ATTACK_NEUTRAL": 0.14758166670799255,
+     "p_ATTACK_PLAYER": 0.2611505389213562,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.005265283863991499,
+     "p_BUILD_City": 0.05933805927634239,
+     "efrac_ATTACK_NEUTRAL": 0.007692303042858839,
+     "efrac_ATTACK_PLAYER": 0.5165688991546631,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.9999681711196899
+    },
+    "C_none": {
+     "value": 0.40260934829711914,
+     "lo_aggr_vs_stop": 3.851717948913574,
+     "p_stop": 0.00872750859707594,
+     "p_ATTACK_NEUTRAL": 0.1479182243347168,
+     "p_ATTACK_PLAYER": 0.2629193365573883,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.005196758080273867,
+     "p_BUILD_City": 0.059287179261446,
+     "efrac_ATTACK_NEUTRAL": 0.01533602923154831,
+     "efrac_ATTACK_PLAYER": 0.5055415630340576,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.9999364614486694
+    }
+   },
+   "36": {
+    "A_massive": {
+     "value": 0.4159735441207886,
+     "lo_aggr_vs_stop": 3.4516377449035645,
+     "p_stop": 0.015220312401652336,
+     "p_ATTACK_NEUTRAL": 0.20255407691001892,
+     "p_ATTACK_PLAYER": 0.27767762541770935,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.039215441793203354,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.01662646047770977,
+     "efrac_ATTACK_PLAYER": 0.5460439920425415,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.6038465342757312e-14
+    },
+    "B_weak": {
+     "value": 0.41014987230300903,
+     "lo_aggr_vs_stop": 3.5352861881256104,
+     "p_stop": 0.014692410826683044,
+     "p_ATTACK_NEUTRAL": 0.20340579748153687,
+     "p_ATTACK_PLAYER": 0.3006149232387543,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.037137217819690704,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.028406482189893723,
+     "efrac_ATTACK_PLAYER": 0.6019756197929382,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 7.687216018550815e-22
+    },
+    "C_none": {
+     "value": 0.4095115661621094,
+     "lo_aggr_vs_stop": 3.5458483695983887,
+     "p_stop": 0.01575528457760811,
+     "p_ATTACK_NEUTRAL": 0.22019223868846893,
+     "p_ATTACK_PLAYER": 0.326028972864151,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03960805386304855,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.008008027449250221,
+     "efrac_ATTACK_PLAYER": 0.6133385300636292,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.665714984390498e-23
+    }
+   },
+   "37": {
+    "A_massive": {
+     "value": 0.41841405630111694,
+     "lo_aggr_vs_stop": 3.722738027572632,
+     "p_stop": 0.010268881916999817,
+     "p_ATTACK_NEUTRAL": 0.1475229114294052,
+     "p_ATTACK_PLAYER": 0.22018305957317352,
+     "p_BOAT": 0.0571950264275074,
+     "p_CANCEL_ATTACK": 0.024267669767141342,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.015768613666296005,
+     "efrac_ATTACK_PLAYER": 0.5343483686447144,
+     "efrac_BOAT": 0.10186062753200531,
+     "p_ptr_adv_given_ATTACK_PLAYER": 6.17631081912054e-14
+    },
+    "B_weak": {
+     "value": 0.4129874110221863,
+     "lo_aggr_vs_stop": 3.8081281185150146,
+     "p_stop": 0.009995131753385067,
+     "p_ATTACK_NEUTRAL": 0.15015867352485657,
+     "p_ATTACK_PLAYER": 0.24356773495674133,
+     "p_BOAT": 0.05671423673629761,
+     "p_CANCEL_ATTACK": 0.023155979812145233,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.024413324892520905,
+     "efrac_ATTACK_PLAYER": 0.5915265083312988,
+     "efrac_BOAT": 0.09689740836620331,
+     "p_ptr_adv_given_ATTACK_PLAYER": 5.134171121623128e-21
+    },
+    "C_none": {
+     "value": 0.4128495454788208,
+     "lo_aggr_vs_stop": 3.8230624198913574,
+     "p_stop": 0.010401240549981594,
+     "p_ATTACK_NEUTRAL": 0.15826153755187988,
+     "p_ATTACK_PLAYER": 0.2584041953086853,
+     "p_BOAT": 0.059129498898983,
+     "p_CANCEL_ATTACK": 0.023993927985429764,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.00824530329555273,
+     "efrac_ATTACK_PLAYER": 0.5992604494094849,
+     "efrac_BOAT": 0.09629647433757782,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.165228809504631e-22
+    }
+   },
+   "41": {
+    "A_massive": {
+     "value": 0.4099007248878479,
+     "lo_aggr_vs_stop": 2.9069225788116455,
+     "p_stop": 0.014624380506575108,
+     "p_ATTACK_NEUTRAL": 0.11866307258605957,
+     "p_ATTACK_PLAYER": 0.08552046120166779,
+     "p_BOAT": 0.06344839930534363,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.046273596584796906,
+     "efrac_ATTACK_PLAYER": 0.634009063243866,
+     "efrac_BOAT": 0.2586393356323242,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.036228390761563e-12
+    },
+    "B_weak": {
+     "value": 0.3974645137786865,
+     "lo_aggr_vs_stop": 3.0976710319519043,
+     "p_stop": 0.013557394035160542,
+     "p_ATTACK_NEUTRAL": 0.1279854029417038,
+     "p_ATTACK_PLAYER": 0.10884565114974976,
+     "p_BOAT": 0.06341525167226791,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.043671924620866776,
+     "efrac_ATTACK_PLAYER": 0.6403545141220093,
+     "efrac_BOAT": 0.23241877555847168,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.6028296765165084e-17
+    },
+    "C_none": {
+     "value": 0.39871329069137573,
+     "lo_aggr_vs_stop": 3.102315902709961,
+     "p_stop": 0.013502916321158409,
+     "p_ATTACK_NEUTRAL": 0.127647265791893,
+     "p_ATTACK_PLAYER": 0.1095045804977417,
+     "p_BOAT": 0.06328019499778748,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.043598297983407974,
+     "efrac_ATTACK_PLAYER": 0.6447370648384094,
+     "efrac_BOAT": 0.22915753722190857,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0425585917271348e-18
+    }
+   },
+   "44": {
+    "A_massive": {
+     "value": 0.3797677755355835,
+     "lo_aggr_vs_stop": 3.7483561038970947,
+     "p_stop": 0.011866988614201546,
+     "p_ATTACK_NEUTRAL": 0.2043251097202301,
+     "p_ATTACK_PLAYER": 0.29944324493408203,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.030523793771862984,
+     "p_BUILD_Defense Post": 0.007061435841023922,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.00897163711488247,
+     "efrac_ATTACK_PLAYER": 0.24488970637321472,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.00010190105240326375
+    },
+    "B_weak": {
+     "value": 0.3786408305168152,
+     "lo_aggr_vs_stop": 3.7822437286376953,
+     "p_stop": 0.011718012392520905,
+     "p_ATTACK_NEUTRAL": 0.2068766951560974,
+     "p_ATTACK_PLAYER": 0.3077135384082794,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.02975921332836151,
+     "p_BUILD_Defense Post": 0.00690525583922863,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.007844674400985241,
+     "efrac_ATTACK_PLAYER": 0.38923853635787964,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 8.312420196610049e-10
+    },
+    "C_none": {
+     "value": 0.3786788582801819,
+     "lo_aggr_vs_stop": 3.784454822540283,
+     "p_stop": 0.011706189252436161,
+     "p_ATTACK_NEUTRAL": 0.20691117644309998,
+     "p_ATTACK_PLAYER": 0.3082977533340454,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.029719039797782898,
+     "p_BUILD_Defense Post": 0.006899209693074226,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.00781854335218668,
+     "efrac_ATTACK_PLAYER": 0.3962879180908203,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 4.446942258873321e-10
+    }
+   },
+   "48": {
+    "A_massive": {
+     "value": 0.3729071021080017,
+     "lo_aggr_vs_stop": 3.114331007003784,
+     "p_stop": 0.014131150208413601,
+     "p_ATTACK_NEUTRAL": 0.16792283952236176,
+     "p_ATTACK_PLAYER": 0.1502874791622162,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007455635350197554,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.02385951578617096,
+     "efrac_ATTACK_PLAYER": 0.5340811610221863,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.37176185846328735,
+     "lo_aggr_vs_stop": 3.123962640762329,
+     "p_stop": 0.01408159639686346,
+     "p_ATTACK_NEUTRAL": 0.16841021180152893,
+     "p_ATTACK_PLAYER": 0.15175317227840424,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007409451995044947,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.03423284739255905,
+     "efrac_ATTACK_PLAYER": 0.6110801696777344,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.18168818950653076
+    },
+    "C_none": {
+     "value": 0.37062370777130127,
+     "lo_aggr_vs_stop": 3.1365139484405518,
+     "p_stop": 0.015256251208484173,
+     "p_ATTACK_NEUTRAL": 0.18475055694580078,
+     "p_ATTACK_PLAYER": 0.1665012091398239,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.007958989590406418,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.03614941984415054,
+     "efrac_ATTACK_PLAYER": 0.6111705899238586,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.009215203113853931
+    }
+   },
+   "50": {
+    "A_massive": {
+     "value": 0.3851209282875061,
+     "lo_aggr_vs_stop": 3.9713025093078613,
+     "p_stop": 0.010251650586724281,
+     "p_ATTACK_NEUTRAL": 0.19973281025886536,
+     "p_ATTACK_PLAYER": 0.34415414929389954,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.027889514341950417,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.004065635614097118,
+     "efrac_ATTACK_PLAYER": 0.3097397983074188,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 6.178730700412416e-07
+    },
+    "B_weak": {
+     "value": 0.3848450779914856,
+     "lo_aggr_vs_stop": 3.9999537467956543,
+     "p_stop": 0.010126158595085144,
+     "p_ATTACK_NEUTRAL": 0.19983646273612976,
+     "p_ATTACK_PLAYER": 0.3530074954032898,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0273299403488636,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.004406070802360773,
+     "efrac_ATTACK_PLAYER": 0.42966026067733765,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.3696278486352575e-11
+    },
+    "C_none": {
+     "value": 0.3839932084083557,
+     "lo_aggr_vs_stop": 4.009341716766357,
+     "p_stop": 0.010634411126375198,
+     "p_ATTACK_NEUTRAL": 0.21209463477134705,
+     "p_ATTACK_PLAYER": 0.37397390604019165,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.02855391800403595,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.005031635519117117,
+     "efrac_ATTACK_PLAYER": 0.42104071378707886,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 2.758839597744034e-12
+    }
+   },
+   "51": {
+    "A_massive": {
+     "value": 0.37410062551498413,
+     "lo_aggr_vs_stop": 3.6699414253234863,
+     "p_stop": 0.010423846542835236,
+     "p_ATTACK_NEUTRAL": 0.17184558510780334,
+     "p_ATTACK_PLAYER": 0.23728623986244202,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03088597021996975,
+     "p_BUILD_Defense Post": 0.00714417640119791,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.008025107905268669,
+     "efrac_ATTACK_PLAYER": 0.11205330491065979,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.37374037504196167,
+     "lo_aggr_vs_stop": 3.6872470378875732,
+     "p_stop": 0.010355059057474136,
+     "p_ATTACK_NEUTRAL": 0.17290353775024414,
+     "p_ATTACK_PLAYER": 0.24062326550483704,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03053433448076248,
+     "p_BUILD_Defense Post": 0.007047348190099001,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.00865838211029768,
+     "efrac_ATTACK_PLAYER": 0.21275728940963745,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "C_none": {
+     "value": 0.37380409240722656,
+     "lo_aggr_vs_stop": 3.687847137451172,
+     "p_stop": 0.011011524125933647,
+     "p_ATTACK_NEUTRAL": 0.18387524783611298,
+     "p_ATTACK_PLAYER": 0.25613120198249817,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.03248537704348564,
+     "p_BUILD_Defense Post": 0.007497875485569239,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.008708926849067211,
+     "efrac_ATTACK_PLAYER": 0.26660341024398804,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    }
+   },
+   "66": {
+    "A_massive": {
+     "value": 0.3900831937789917,
+     "lo_aggr_vs_stop": 2.96862530708313,
+     "p_stop": 0.017351767048239708,
+     "p_ATTACK_NEUTRAL": 0.17641228437423706,
+     "p_ATTACK_PLAYER": 0.1613423228263855,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.020442306995391846,
+     "efrac_ATTACK_PLAYER": 0.4293360114097595,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.0
+    },
+    "B_weak": {
+     "value": 0.389659583568573,
+     "lo_aggr_vs_stop": 2.9876272678375244,
+     "p_stop": 0.01720019243657589,
+     "p_ATTACK_NEUTRAL": 0.17757150530815125,
+     "p_ATTACK_PLAYER": 0.16365547478199005,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.03520765155553818,
+     "efrac_ATTACK_PLAYER": 0.5739825963973999,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.8962336182594299
+    },
+    "C_none": {
+     "value": 0.38965076208114624,
+     "lo_aggr_vs_stop": 2.987198829650879,
+     "p_stop": 0.017195574939250946,
+     "p_ATTACK_NEUTRAL": 0.1774417906999588,
+     "p_ATTACK_PLAYER": 0.16354742646217346,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.03521689772605896,
+     "efrac_ATTACK_PLAYER": 0.5912952423095703,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 0.3001859188079834
+    }
+   },
+   "71": {
+    "A_massive": {
+     "value": 0.42168623208999634,
+     "lo_aggr_vs_stop": 3.8344931602478027,
+     "p_stop": 0.012184247374534607,
+     "p_ATTACK_NEUTRAL": 0.1932516098022461,
+     "p_ATTACK_PLAYER": 0.37051308155059814,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.003710435703396797,
+     "efrac_ATTACK_PLAYER": 0.40886688232421875,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.3202808258564597e-13
+    },
+    "B_weak": {
+     "value": 0.4178089499473572,
+     "lo_aggr_vs_stop": 3.8858864307403564,
+     "p_stop": 0.011912941001355648,
+     "p_ATTACK_NEUTRAL": 0.1922871470451355,
+     "p_ATTACK_PLAYER": 0.38799339532852173,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0043694376945495605,
+     "efrac_ATTACK_PLAYER": 0.5095473527908325,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 6.951324980947828e-19
+    },
+    "C_none": {
+     "value": 0.41754305362701416,
+     "lo_aggr_vs_stop": 3.896846055984497,
+     "p_stop": 0.011836093850433826,
+     "p_ATTACK_NEUTRAL": 0.19258202612400055,
+     "p_ATTACK_PLAYER": 0.390308678150177,
+     "p_BOAT": 0.0,
+     "p_CANCEL_ATTACK": 0.0,
+     "p_BUILD_Defense Post": 0.0,
+     "p_BUILD_City": 0.0,
+     "efrac_ATTACK_NEUTRAL": 0.0045327660627663136,
+     "efrac_ATTACK_PLAYER": 0.4935750961303711,
+     "efrac_BOAT": null,
+     "p_ptr_adv_given_ATTACK_PLAYER": 1.7044834588418818e-19
+    }
+   }
+  },
+  "patching": {
+   "self_token": {
+    "emb": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.9269704491033205,
+      "mediane": 0.9624277160841308,
+      "ic95": [
+       0.7292312259310171,
+       1.0659531057733531
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.5357745710269401,
+      "mediane": 0.4379297655159078,
+      "ic95": [
+       0.36832015339792934,
+       0.7082333387624662
+      ]
+     }
+    },
+    "L0": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.9596245990658097,
+      "mediane": 0.9638285125452324,
+      "ic95": [
+       0.8212867471342884,
+       1.0675654794339622
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.6853675502387994,
+      "mediane": 0.6433919128805661,
+      "ic95": [
+       0.560685407222312,
+       0.8139456385885576
+      ]
+     }
+    },
+    "L1": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.134784845572188,
+      "mediane": 0.9968367322485562,
+      "ic95": [
+       1.0074655443230744,
+       1.2768278953355932
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.8452856939051256,
+      "mediane": 0.8350150872284597,
+      "ic95": [
+       0.7765242756801265,
+       0.918585241806053
+      ]
+     }
+    },
+    "L2": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.1207518295239551,
+      "mediane": 1.0299599798701142,
+      "ic95": [
+       1.0273556183614114,
+       1.2259602928694608
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.9829793222652041,
+      "mediane": 0.9907038198164413,
+      "ic95": [
+       0.9626010507089955,
+       1.002397195536551
+      ]
+     }
+    },
+    "L3": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.0,
+      "mediane": 1.0,
+      "ic95": [
+       1.0,
+       1.0
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 1.0,
+      "mediane": 1.0,
+      "ic95": [
+       1.0,
+       1.0
+      ]
+     }
+    }
+   },
+   "groupes_entrees": {
+    "self": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.9269704491033205,
+      "mediane": 0.9624277160841308,
+      "ic95": [
+       0.7292312259310171,
+       1.0659531057733531
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.5357745710269401,
+      "mediane": 0.4379297655159078,
+      "ic95": [
+       0.36832015339792934,
+       0.7082333387624662
+      ]
+     },
+     "note": "masques de B conserves ; joueurs : la semantique des slots peut changer entre bras"
+    },
+    "attaques": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.1706001846780481,
+      "mediane": 0.02385118931881522,
+      "ic95": [
+       0.032014176740264924,
+       0.35263127647727915
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.09002301232375146,
+      "mediane": 0.026696362933959026,
+      "ic95": [
+       0.0390616424666252,
+       0.1503415506600453
+      ]
+     },
+     "note": "masques de B conserves ; joueurs : la semantique des slots peut changer entre bras"
+    },
+    "joueurs": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": -0.11855528338590027,
+      "mediane": -0.011807477703088617,
+      "ic95": [
+       -0.3015554370902781,
+       0.009478952863327516
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.3625499812055121,
+      "mediane": 0.5322183632537039,
+      "ic95": [
+       0.21230668612955622,
+       0.49818325988261414
+      ]
+     },
+     "note": "masques de B conserves ; joueurs : la semantique des slots peut changer entre bras"
+    },
+    "grille": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.017430899280595758,
+      "mediane": 0.0,
+      "ic95": [
+       0.0010245711108138442,
+       0.037419592029348865
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.010130936549351818,
+      "mediane": 0.0,
+      "ic95": [
+       0.0014417472578671256,
+       0.02254344641509741
+      ]
+     },
+     "note": "masques de B conserves ; joueurs : la semantique des slots peut changer entre bras"
+    },
+    "unites": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "recup_lo_aggr": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "note": "masques de B conserves ; joueurs : la semantique des slots peut changer entre bras"
+    }
+   },
+   "inverse_B_vers_A_self_token": {
+    "emb": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.9282892474972037,
+      "mediane": 0.9565938283608822,
+      "ic95": [
+       0.7293646413791084,
+       1.0714290761955696
+      ]
+     }
+    },
+    "L0": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 0.9599809394169568,
+      "mediane": 0.9605358383857748,
+      "ic95": [
+       0.8191459570650435,
+       1.0706506126418913
+      ]
+     }
+    },
+    "L1": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.1344210311172518,
+      "mediane": 0.9913758647194466,
+      "ic95": [
+       1.0053102710220658,
+       1.2783280996865005
+      ]
+     }
+    },
+    "L2": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.1198678210274855,
+      "mediane": 1.0254786838889023,
+      "ic95": [
+       1.0258556366304674,
+       1.2267053529248382
+      ]
+     }
+    },
+    "L3": {
+     "recup_value": {
+      "n": 11,
+      "moyenne": 1.0,
+      "mediane": 1.0,
+      "ic95": [
+       1.0,
+       1.0
+      ]
+     }
+    }
+   }
+  },
+  "steering": {
+   "n_decouverte": 10,
+   "n_test": 10,
+   "par_couche": {
+    "L0": {
+     "norme_direction": 0.2763756513595581,
+     "norme_moyenne_activation_B": 34.17277908325195,
+     "dose_reponse_test": {
+      "0.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       }
+      },
+      "0.25": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0003565549850463867,
+        "mediane": 0.00033420324325561523,
+        "ic95": [
+         0.00032686010003089903,
+         0.0003939123451709747
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.0073316097259521484,
+        "mediane": -0.007329463958740234,
+        "ic95": [
+         -0.0076784461736679075,
+         -0.0069803398847579955
+        ]
+       }
+      },
+      "0.5": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0007147789001464844,
+        "mediane": 0.0006709396839141846,
+        "ic95": [
+         0.0006546057760715485,
+         0.0007894589006900787
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.014674830436706542,
+        "mediane": -0.014664053916931152,
+        "ic95": [
+         -0.015365020632743837,
+         -0.013974332809448244
+        ]
+       }
+      },
+      "1.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.001437753438949585,
+        "mediane": 0.0013502836227416992,
+        "ic95": [
+         0.0013182345032691956,
+         0.0015859663486480712
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.02940654754638672,
+        "mediane": -0.029366493225097656,
+        "ic95": [
+         -0.030776888132095337,
+         -0.028010764122009278
+        ]
+       }
+      },
+      "2.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0028907239437103273,
+        "mediane": 0.002708137035369873,
+        "ic95": [
+         0.0026448231935501097,
+         0.003194731920957565
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.05893187522888184,
+        "mediane": -0.05887246131896973,
+        "ic95": [
+         -0.061672964692115785,
+         -0.05618415951728821
+        ]
+       }
+      }
+     },
+     "controle_aleatoire_meme_norme": {
+      "1.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.000164414644241333,
+        "mediane": -9.891390800476074e-05,
+        "ic95": [
+         -0.00044152113795280456,
+         0.00013734787702560398
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.0031542539596557616,
+        "mediane": 0.004038214683532715,
+        "ic95": [
+         0.002055912494659424,
+         0.0043120141029357895
+        ]
+       },
+       "n_directions": 5
+      },
+      "2.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.0003379726409912109,
+        "mediane": -0.00018873810768127441,
+        "ic95": [
+         -0.0008940755426883698,
+         0.0002699379026889797
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.006190471649169922,
+        "mediane": 0.007962226867675781,
+        "ic95": [
+         0.003986757040023803,
+         0.008510393381118772
+        ]
+       },
+       "n_directions": 5
+      }
+     },
+     "ablation_direction_sur_A_recup_vers_B_value": {
+      "n": 7,
+      "moyenne": 1.4381207899118513,
+      "mediane": 0.41099486256421797,
+      "ic95": [
+       -0.5651436664679614,
+       4.105784018675072
+      ]
+     },
+     "ablation_direction_aleatoire_recup_value": {
+      "n": 7,
+      "moyenne": 0.032821954971621804,
+      "mediane": -0.017130061578652735,
+      "ic95": [
+       -0.04768916454136774,
+       0.15141803395623196
+      ]
+     }
+    },
+    "L1": {
+     "norme_direction": 0.32045066356658936,
+     "norme_moyenne_activation_B": 38.071170806884766,
+     "dose_reponse_test": {
+      "0.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       }
+      },
+      "0.25": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0004392325878143311,
+        "mediane": 0.0004215240478515625,
+        "ic95": [
+         0.00041858330368995663,
+         0.00046154305338859554
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.009694433212280274,
+        "mediane": -0.00968921184539795,
+        "ic95": [
+         -0.009921363592147826,
+         -0.009481126666069031
+        ]
+       }
+      },
+      "0.5": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0008803009986877441,
+        "mediane": 0.0008458197116851807,
+        "ic95": [
+         0.0008391900360584259,
+         0.0009246884286403656
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.019403839111328126,
+        "mediane": -0.019385576248168945,
+        "ic95": [
+         -0.019854657649993897,
+         -0.018985918164253237
+        ]
+       }
+      },
+      "1.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0017670869827270507,
+        "mediane": 0.0016955137252807617,
+        "ic95": [
+         0.0016837048530578614,
+         0.001857626885175705
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.03885176181793213,
+        "mediane": -0.038843512535095215,
+        "ic95": [
+         -0.03973554670810699,
+         -0.038014744520187375
+        ]
+       }
+      },
+      "2.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0035419642925262453,
+        "mediane": 0.003396362066268921,
+        "ic95": [
+         0.003375297337770462,
+         0.0037239080667495726
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.0778040885925293,
+        "mediane": -0.07791614532470703,
+        "ic95": [
+         -0.07951593279838562,
+         -0.07613478779792786
+        ]
+       }
+      }
+     },
+     "controle_aleatoire_meme_norme": {
+      "1.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.000257568359375,
+        "mediane": -0.00012487173080444336,
+        "ic95": [
+         -0.0005323679149150848,
+         3.645241260528551e-05
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.0033932781219482423,
+        "mediane": 0.004649758338928223,
+        "ic95": [
+         0.0023168725967407226,
+         0.0044938865900039674
+        ]
+       },
+       "n_directions": 5
+      },
+      "2.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.0005303263664245605,
+        "mediane": -0.0002656280994415283,
+        "ic95": [
+         -0.0010832298696041107,
+         5.82811832427977e-05
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.006638679504394531,
+        "mediane": 0.00918114185333252,
+        "ic95": [
+         0.0044945055246353146,
+         0.008840090513229369
+        ]
+       },
+       "n_directions": 5
+      }
+     },
+     "ablation_direction_sur_A_recup_vers_B_value": {
+      "n": 7,
+      "moyenne": 1.7319275107618435,
+      "mediane": 0.34358945513181083,
+      "ic95": [
+       -1.268429256773664,
+       5.411981214546756
+      ]
+     },
+     "ablation_direction_aleatoire_recup_value": {
+      "n": 7,
+      "moyenne": 0.05819270306973814,
+      "mediane": -0.019610818943048124,
+      "ic95": [
+       -0.09141524467415094,
+       0.29181084746847613
+      ]
+     }
+    },
+    "L2": {
+     "norme_direction": 0.3766747713088989,
+     "norme_moyenne_activation_B": 40.8173713684082,
+     "dose_reponse_test": {
+      "0.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       }
+      },
+      "0.25": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0004098236560821533,
+        "mediane": 0.00038892030715942383,
+        "ic95": [
+         0.00037954196333885194,
+         0.0004439371824264526
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.01178128719329834,
+        "mediane": -0.011813998222351074,
+        "ic95": [
+         -0.012032075524330138,
+         -0.011512422561645507
+        ]
+       }
+      },
+      "0.5": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0008212089538574219,
+        "mediane": 0.0007784664630889893,
+        "ic95": [
+         0.0007605734467506409,
+         0.0008891689777374267
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.023583745956420897,
+        "mediane": -0.023647546768188477,
+        "ic95": [
+         -0.02408016264438629,
+         -0.02305275321006775
+        ]
+       }
+      },
+      "1.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0016474425792694092,
+        "mediane": 0.0015597939491271973,
+        "ic95": [
+         0.0015242131054401396,
+         0.0017859320342540742
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.04723823070526123,
+        "mediane": -0.047339558601379395,
+        "ic95": [
+         -0.04822150349617005,
+         -0.04617912650108337
+        ]
+       }
+      },
+      "2.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0033072292804718017,
+        "mediane": 0.0031300485134124756,
+        "ic95": [
+         0.0030589067935943605,
+         0.0035866123437881467
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.09472451210021973,
+        "mediane": -0.09495759010314941,
+        "ic95": [
+         -0.09666481971740723,
+         -0.09260478973388672
+        ]
+       }
+      }
+     },
+     "controle_aleatoire_meme_norme": {
+      "1.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.00045070171356201174,
+        "mediane": -0.000309675931930542,
+        "ic95": [
+         -0.0006852063536643982,
+         -0.00019831696152687071
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.003923182487487793,
+        "mediane": 0.006059050559997559,
+        "ic95": [
+         0.002694559931755066,
+         0.005136083960533142
+        ]
+       },
+       "n_directions": 5
+      },
+      "2.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.0009176921844482422,
+        "mediane": -0.0006443262100219727,
+        "ic95": [
+         -0.0013878757059574128,
+         -0.0004113116264343264
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.007586674690246582,
+        "mediane": 0.011916637420654297,
+        "ic95": [
+         0.005125372171401977,
+         0.010008893609046936
+        ]
+       },
+       "n_directions": 5
+      }
+     },
+     "ablation_direction_sur_A_recup_vers_B_value": {
+      "n": 7,
+      "moyenne": 1.7255530807247066,
+      "mediane": 0.16675104061199236,
+      "ic95": [
+       -1.2771836416389692,
+       5.892265031700268
+      ]
+     },
+     "ablation_direction_aleatoire_recup_value": {
+      "n": 7,
+      "moyenne": 0.07194513277553784,
+      "mediane": -0.005410791229239388,
+      "ic95": [
+       -0.06362711621336471,
+       0.2845380864774533
+      ]
+     }
+    },
+    "L3": {
+     "norme_direction": 0.415812224149704,
+     "norme_moyenne_activation_B": 42.959407806396484,
+     "dose_reponse_test": {
+      "0.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": 0.0,
+        "mediane": 0.0,
+        "ic95": [
+         0.0,
+         0.0
+        ]
+       }
+      },
+      "0.25": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.00026521682739257815,
+        "mediane": 0.0002656877040863037,
+        "ic95": [
+         0.00021793678402900695,
+         0.00031318143010139454
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.011988377571105957,
+        "mediane": -0.01188671588897705,
+        "ic95": [
+         -0.012474985122680665,
+         -0.011572689414024354
+        ]
+       }
+      },
+      "0.5": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.0005305111408233643,
+        "mediane": 0.0005314052104949951,
+        "ic95": [
+         0.0004356308281421661,
+         0.0006267151236534116
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.024000787734985353,
+        "mediane": -0.023801445960998535,
+        "ic95": [
+         -0.024971673488616945,
+         -0.02317155659198761
+        ]
+       }
+      },
+      "1.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.001061224937438965,
+        "mediane": 0.0010629892349243164,
+        "ic95": [
+         0.000870281308889389,
+         0.0012548977136611936
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.048097848892211914,
+        "mediane": -0.04771554470062256,
+        "ic95": [
+         -0.05002288460731506,
+         -0.04644944667816162
+        ]
+       }
+      },
+      "2.0": {
+       "d_value": {
+        "n": 10,
+        "moyenne": 0.002123135328292847,
+        "mediane": 0.0021263957023620605,
+        "ic95": [
+         0.0017364111542701721,
+         0.002515257149934768
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 10,
+        "moyenne": -0.09658029079437255,
+        "mediane": -0.0958859920501709,
+        "ic95": [
+         -0.10037267982959747,
+         -0.09332353889942169
+        ]
+       }
+      }
+     },
+     "controle_aleatoire_meme_norme": {
+      "1.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.0005186426639556884,
+        "mediane": -0.00042364001274108887,
+        "ic95": [
+         -0.0007504590451717376,
+         -0.0002784602344036106
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.0047407388687133786,
+        "mediane": 0.0067310333251953125,
+        "ic95": [
+         0.0032959146499633787,
+         0.006044445037841797
+        ]
+       },
+       "n_directions": 5
+      },
+      "2.0": {
+       "d_value": {
+        "n": 50,
+        "moyenne": -0.0010574126243591308,
+        "mediane": -0.0008732080459594727,
+        "ic95": [
+         -0.001523133099079132,
+         -0.0005738501846790319
+        ]
+       },
+       "d_lo_aggr": {
+        "n": 50,
+        "moyenne": 0.009208211898803711,
+        "mediane": 0.013129353523254395,
+        "ic95": [
+         0.006325628995895385,
+         0.011800686240196227
+        ]
+       },
+       "n_directions": 5
+      }
+     },
+     "ablation_direction_sur_A_recup_vers_B_value": {
+      "n": 7,
+      "moyenne": 0.7863398642997831,
+      "mediane": 0.06128360895488806,
+      "ic95": [
+       -1.3380821453570575,
+       3.594095476531037
+      ]
+     },
+     "ablation_direction_aleatoire_recup_value": {
+      "n": 7,
+      "moyenne": 0.11314797014036139,
+      "mediane": 0.029390257621779728,
+      "ic95": [
+       -0.03806722489517257,
+       0.3471763107302583
+      ]
+     }
+    }
+   }
+  },
+  "reinjection": {
+   "n": 20,
+   "sham_identique_toutes_instances": true,
+   "comparaisons": {
+    "B_patchA_L3self vs B_naturel @ 5": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": -37.275,
+      "mediane": 0.0,
+      "ic95": [
+       -114.3,
+       1.725
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "4/40"
+    },
+    "B_patchA_L3self vs B_naturel @ 20": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": 42.35,
+      "mediane": 0.0,
+      "ic95": [
+       3.8300000000000027,
+       105.82999999999983
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.025,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.075
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      1,
+      0
+     ],
+     "mcnemar_p": 1.0,
+     "premiere_action_changee": "4/40"
+    },
+    "B_rand_L3self vs B_naturel @ 5": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": 0.25,
+      "mediane": 0.0,
+      "ic95": [
+       -0.15,
+       0.9
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "3/40"
+    },
+    "B_rand_L3self vs B_naturel @ 20": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": 13.9,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       37.75
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "3/40"
+    },
+    "A_patchB_L3self vs A_naturel @ 5": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": 16.6,
+      "mediane": 0.0,
+      "ic95": [
+       -3.728125,
+       53.525
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "5/40"
+    },
+    "A_patchB_L3self vs A_naturel @ 20": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": -2.7,
+      "mediane": 0.0,
+      "ic95": [
+       -11.175,
+       3.075
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "5/40"
+    },
+    "A_naturel vs B_naturel @ 5": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": -3196.3,
+      "mediane": -1847.0,
+      "ic95": [
+       -5159.431875,
+       -1806.1668750000022
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": 0.0,
+      "mediane": 0.0,
+      "ic95": [
+       0.0,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      0
+     ],
+     "mcnemar_p": null,
+     "premiere_action_changee": "12/40"
+    },
+    "A_naturel vs B_naturel @ 20": {
+     "d_tuiles": {
+      "n": 20,
+      "moyenne": -3272.05,
+      "mediane": -1299.75,
+      "ic95": [
+       -6762.004375,
+       -1197.041250000001
+      ]
+     },
+     "d_survie_moy": {
+      "n": 20,
+      "moyenne": -0.1,
+      "mediane": 0.0,
+      "ic95": [
+       -0.25,
+       0.0
+      ]
+     },
+     "discordantes_vivant(a seul, b seul)": [
+      0,
+      4
+     ],
+     "mcnemar_p": 0.125,
+     "premiere_action_changee": "12/40"
+    }
+   },
+   "puissance_mcnemar": {
+    "n=40_gain0.1_disc0.3": 0.13327218232433952,
+    "n=40_gain0.2_disc0.3": 0.5673783358492117,
+    "n=40_gain0.3_disc0.3": 0.9913819466886077
+   },
+   "note": "les repetitions RNG d'une meme instance ne sont pas independantes : la puissance indiquee (paires = instances x reps) est OPTIMISTE"
+  }
+ },
+ "lens_et_sondes": {
+  "donnees": {
+   "val": "/home/user/openfront-super-intelligence/data/val_common_v3",
+   "shards": [
+    "shard_901_0000.npz",
+    "shard_901_0001.npz",
+    "shard_901_0002.npz",
+    "shard_901_0003.npz",
+    "shard_901_0004.npz",
+    "shard_901_0005.npz",
+    "shard_901_0006.npz"
+   ],
+   "signature": "59c082af893cab9e",
+   "etats_totaux": 14096,
+   "hors_apparition": 14038
+  },
+  "sondes": {
+   "n": 3000,
+   "cartes": {
+    "Africa": 735,
+    "Asia": 555,
+    "Europe": 545,
+    "SouthAmerica": 625,
+    "World": 540
+   },
+   "cartes_tenues_a_l_ecart": [
+    "Asia",
+    "World"
+   ],
+   "positifs_dead_within_20": 223,
+   "resultats": {
+    "dead_within_20": {
+     "split_episodes": {
+      "brut_entrees": {
+       "auc": 0.9203156725280619,
+       "ci95": [
+        0.8604029239179807,
+        0.9641884492105537
+       ],
+       "lam": 100.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_emb": {
+       "auc": 0.8859709611922001,
+       "ci95": [
+        0.8036123328382752,
+        0.9497801899068608
+       ],
+       "lam": 0.1,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_L0": {
+       "auc": 0.9258705895874038,
+       "ci95": [
+        0.8887012673584739,
+        0.9564094402510496
+       ],
+       "lam": 0.1,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_L1": {
+       "auc": 0.874516339118109,
+       "ci95": [
+        0.8060080655843521,
+        0.9272189714334388
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_L2": {
+       "auc": 0.9283224150480788,
+       "ci95": [
+        0.8822196837162193,
+        0.9641277269263617
+       ],
+       "lam": 1.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_L3": {
+       "auc": 0.9338581772210091,
+       "ci95": [
+        0.8932466600492425,
+        0.9643109832707597
+       ],
+       "lam": 1.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "self_final": {
+       "auc": 0.9511167298777918,
+       "ci95": [
+        0.9202736428085265,
+        0.9742359383505467
+       ],
+       "lam": 10.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "grille_moy_L1": {
+       "auc": 0.9519595448798989,
+       "ci95": [
+        0.9150070907919616,
+        0.9771808287748088
+       ],
+       "lam": 100.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "non_entraine_self_final": {
+       "auc": 0.8176071715894725,
+       "ci95": [
+        0.7416041169747566,
+        0.8897018450086364
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "non_entraine_self_L1": {
+       "auc": 0.8353445964065433,
+       "ci95": [
+        0.7648330905061439,
+        0.9020510769007505
+       ],
+       "lam": 0.1,
+       "n_train": 2143,
+       "n_test": 857,
+       "pos_test": 66,
+       "groups_test": 17
+      },
+      "brut_entrees__labels_permutes": {
+       "auc": 0.5003438424847304,
+       "auc_max": 0.5387299655102454,
+       "n_permutations": 10,
+       "n_test": 857
+      }
+     },
+     "split_cartes": {
+      "brut_entrees": {
+       "auc": 0.9345226130653266,
+       "ci95": [
+        0.8843890547079216,
+        0.973732016184496
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_emb": {
+       "auc": 0.8968241206030151,
+       "ci95": [
+        0.8372483524766775,
+        0.9493744706467959
+       ],
+       "lam": 1.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_L0": {
+       "auc": 0.9419497487437186,
+       "ci95": [
+        0.895404863204081,
+        0.975958277867687
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_L1": {
+       "auc": 0.9445125628140704,
+       "ci95": [
+        0.902033304326831,
+        0.9790319639560011
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_L2": {
+       "auc": 0.9404120603015076,
+       "ci95": [
+        0.897813760103018,
+        0.9764534764819766
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_L3": {
+       "auc": 0.9362914572864321,
+       "ci95": [
+        0.8925344273544149,
+        0.9742798092044612
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "self_final": {
+       "auc": 0.9444422110552764,
+       "ci95": [
+        0.9068559197150385,
+        0.9773921542011431
+       ],
+       "lam": 10.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "grille_moy_L1": {
+       "auc": 0.907788944723618,
+       "ci95": [
+        0.8452861761537905,
+        0.9633366034762393
+       ],
+       "lam": 10.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "non_entraine_self_final": {
+       "auc": 0.8549045226130654,
+       "ci95": [
+        0.7687813055695314,
+        0.9191177882810948
+       ],
+       "lam": 0.01,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "non_entraine_self_L1": {
+       "auc": 0.8680201005025125,
+       "ci95": [
+        0.8029211404295176,
+        0.9274414029594348
+       ],
+       "lam": 1.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "pos_test": 100,
+       "groups_test": 24
+      },
+      "brut_entrees__labels_permutes": {
+       "auc": 0.4969618418174952,
+       "auc_max": 0.5329353304130752,
+       "n_permutations": 10,
+       "n_test": 1095
+      }
+     }
+    },
+    "threat": {
+     "split_episodes": {
+      "brut_entrees": {
+       "r2": 0.9999993895927086,
+       "ci95": [
+        0.9999896465920478,
+        0.9999999793665707
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_emb": {
+       "r2": 0.999865698655936,
+       "ci95": [
+        0.9983652179479044,
+        0.9999735634672282
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_L0": {
+       "r2": 0.9991234861134181,
+       "ci95": [
+        0.9893363651662506,
+        0.9996979048259279
+       ],
+       "lam": 0.1,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_L1": {
+       "r2": 0.9961117656457115,
+       "ci95": [
+        0.9541182963311924,
+        0.9984978486079106
+       ],
+       "lam": 1.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_L2": {
+       "r2": 0.9923956877191829,
+       "ci95": [
+        0.909160754031181,
+        0.9974167690902168
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_L3": {
+       "r2": 0.989699903938153,
+       "ci95": [
+        0.8742099536792083,
+        0.9965313610677012
+       ],
+       "lam": 1.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "self_final": {
+       "r2": 0.8027731755750689,
+       "ci95": [
+        -0.34695037360080555,
+        0.8731331051833686
+       ],
+       "lam": 100.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "grille_moy_L1": {
+       "r2": 0.08297976403646679,
+       "ci95": [
+        -1.2845065922576118,
+        0.16273367934298869
+       ],
+       "lam": 10.0,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "non_entraine_self_final": {
+       "r2": 0.9944655056969741,
+       "ci95": [
+        0.9661802694896078,
+        0.9961771178794842
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "non_entraine_self_L1": {
+       "r2": 0.9992010701843254,
+       "ci95": [
+        0.9908592194174796,
+        0.9997247876591656
+       ],
+       "lam": 0.01,
+       "n_train": 2143,
+       "n_test": 857,
+       "groups_test": 17
+      },
+      "brut_entrees__labels_permutes": {
+       "r2": -0.14857130015975512,
+       "r2_max": -0.00654027348194175,
+       "n_permutations": 10,
+       "n_test": 857
+      }
+     },
+     "split_cartes": {
+      "brut_entrees": {
+       "r2": 0.9999994386436811,
+       "ci95": [
+        0.9999834225075848,
+        0.9999999707937797
+       ],
+       "lam": 0.01,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_emb": {
+       "r2": 0.9997282654611717,
+       "ci95": [
+        0.9965665527191979,
+        0.999887044292406
+       ],
+       "lam": 0.01,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_L0": {
+       "r2": 0.9983803036879036,
+       "ci95": [
+        0.9691366399279845,
+        0.9991963313356561
+       ],
+       "lam": 0.1,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_L1": {
+       "r2": 0.9934089549923085,
+       "ci95": [
+        0.871215130102831,
+        0.9973665461610293
+       ],
+       "lam": 0.1,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_L2": {
+       "r2": 0.9915252811428907,
+       "ci95": [
+        0.8056668308546622,
+        0.9963574645780553
+       ],
+       "lam": 1.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_L3": {
+       "r2": 0.9869139636253322,
+       "ci95": [
+        0.6958296155306539,
+        0.9946609510688763
+       ],
+       "lam": 1.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "self_final": {
+       "r2": 0.7219553219675763,
+       "ci95": [
+        -5.622593043273757,
+        0.8873595635827097
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "grille_moy_L1": {
+       "r2": -0.17801633185353705,
+       "ci95": [
+        -9.876821619062037,
+        0.15010925921666948
+       ],
+       "lam": 100.0,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "non_entraine_self_final": {
+       "r2": 0.9901130159287026,
+       "ci95": [
+        0.8010980684236546,
+        0.9958109630596074
+       ],
+       "lam": 0.01,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "non_entraine_self_L1": {
+       "r2": 0.9988107369259113,
+       "ci95": [
+        0.9771389807663857,
+        0.999422685446144
+       ],
+       "lam": 0.01,
+       "n_train": 1905,
+       "n_test": 1095,
+       "groups_test": 24
+      },
+      "brut_entrees__labels_permutes": {
+       "r2": -0.09234411555150598,
+       "r2_max": -0.03454488416115242,
+       "n_permutations": 10,
+       "n_test": 1095
+      }
+     }
+    }
+   },
+   "note": "decodable != utilise par la politique ; dead_within_20 est une issue FUTURE (cible de sonde seulement) ; threat est une ENTREE (controle positif : l'entree brute doit la decoder)"
+  },
+  "lentille": {
+   "n_etats": 240,
+   "n_episodes": 40,
+   "duree_calcul_s": 272.7,
+   "differences_finies": {
+    "max_rel_err": 7.336353983932303e-10,
+    "median_rel_err": 1.1014208094802828e-10,
+    "n": 36,
+    "tail_vs_forward_max_abs": 0.0,
+    "eps": 0.0001,
+    "precision": "float64"
+   },
+   "sorties": [
+    "lo_ATTACK_NEUTRAL",
+    "lo_ATTACK_PLAYER",
+    "lo_BOAT",
+    "lo_BUILD_City",
+    "lo_BUILD_Port",
+    "lo_BUILD_Defense Post",
+    "lo_BUILD_Factory",
+    "lo_BUILD_SAM Launcher",
+    "lo_BUILD_Missile Silo",
+    "lo_UPGRADE",
+    "lo_NUKE_Atom Bomb",
+    "lo_NUKE_Hydrogen Bomb",
+    "lo_NUKE_MIRV",
+    "lo_BUILD_Warship",
+    "lo_MOVE_WARSHIPS",
+    "lo_CANCEL_ATTACK",
+    "lo_CANCEL_BOAT",
+    "lo_DELETE_UNIT",
+    "lo_ALLY_REQUEST",
+    "lo_ALLY_REJECT",
+    "lo_ALLY_EXTEND",
+    "lo_ALLY_BREAK",
+    "lo_TARGET_PLAYER",
+    "lo_DONATE_GOLD",
+    "lo_DONATE_TROOPS",
+    "lo_EMBARGO_ON",
+    "lo_EMBARGO_OFF",
+    "lo_EMBARGO_ALL_ON",
+    "lo_EMBARGO_ALL_OFF",
+    "lo_SPAWN",
+    "lo_EMOJI",
+    "value"
+   ],
+   "par_couche": {
+    "-1": {
+     "self": {
+      "split_half_cos_moy": 0.9382743669228744,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9994746617781791,
+       "lo_ATTACK_PLAYER": 0.9995277182510292,
+       "lo_BOAT": 0.9982904509256653,
+       "lo_BUILD_Defense Post": 0.9911910857673402,
+       "lo_BUILD_Warship": 0.7389869182637872,
+       "lo_CANCEL_ATTACK": 0.9061306273491103,
+       "lo_CANCEL_BOAT": 0.9178005364299204,
+       "lo_DELETE_UNIT": 0.9168056056845956,
+       "lo_ALLY_REQUEST": 0.9790889487801359,
+       "lo_ALLY_EXTEND": 0.8794521644506326,
+       "lo_ALLY_BREAK": 0.8643322481813547,
+       "lo_TARGET_PLAYER": 0.9560236390183542,
+       "lo_DONATE_GOLD": 0.8822812021021397,
+       "lo_DONATE_TROOPS": 0.8868645531179065,
+       "lo_EMBARGO_ON": 0.9847734338628479,
+       "lo_EMBARGO_OFF": 0.9431646039188711,
+       "lo_EMBARGO_ALL_ON": 0.9811340836005249,
+       "lo_EMBARGO_ALL_OFF": 0.9699413639928558,
+       "lo_EMOJI": 0.9774900259679512,
+       "value": 0.9927334670142868
+      },
+      "controle_cos_entre_sorties_differentes": 0.42618806075920856,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "grid_shift": {
+      "split_half_cos_moy": 0.9700295261636291,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9917405506946999,
+       "lo_ATTACK_PLAYER": 0.9927487584016828,
+       "lo_BOAT": 0.9886929504631041,
+       "lo_BUILD_Defense Post": 0.9709376169521061,
+       "lo_BUILD_Warship": 0.8871074813143547,
+       "lo_CANCEL_ATTACK": 0.9581514514431321,
+       "lo_CANCEL_BOAT": 0.9131601594057741,
+       "lo_DELETE_UNIT": 0.9855797619806534,
+       "lo_ALLY_REQUEST": 0.9938418656145007,
+       "lo_ALLY_EXTEND": 0.9731596864562511,
+       "lo_ALLY_BREAK": 0.9698763667004437,
+       "lo_TARGET_PLAYER": 0.9693860933144242,
+       "lo_DONATE_GOLD": 0.9665961500472793,
+       "lo_DONATE_TROOPS": 0.9731670481427465,
+       "lo_EMBARGO_ON": 0.9722650243156725,
+       "lo_EMBARGO_OFF": 0.9898482343855093,
+       "lo_EMBARGO_ALL_ON": 0.9705091860591135,
+       "lo_EMBARGO_ALL_OFF": 0.9643699109663764,
+       "lo_EMOJI": 0.973223190973487,
+       "value": 0.9962290356412726
+      },
+      "controle_cos_entre_sorties_differentes": 0.5435864705058111,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "fidelite_cartes_test": {
+      "value": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.3317964789468082,
+       "r_J_local": 0.4598538332167993,
+       "r_J_aleatoire_meme_norme": 0.2469099993840275,
+       "r_lentille_directe_tetes": 0.2843298017978668
+      },
+      "lo_ATTACK_NEUTRAL": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.4554085968237528,
+       "r_J_local": -0.04247197821454495,
+       "r_J_aleatoire_meme_norme": 0.08356993843289402,
+       "r_lentille_directe_tetes": 0.40549495816230774
+      },
+      "lo_ATTACK_PLAYER": {
+       "n": 100,
+       "r_lentille_J_moyen": 0.5917289057006994,
+       "r_J_local": 0.3705535657003222,
+       "r_J_aleatoire_meme_norme": -0.5723869866502733,
+       "r_lentille_directe_tetes": 0.719900906085968
+      },
+      "lo_BOAT": {
+       "n": 79,
+       "r_lentille_J_moyen": 0.21330871146414424,
+       "r_J_local": 0.2678601784345859,
+       "r_J_aleatoire_meme_norme": 0.09133698524883382,
+       "r_lentille_directe_tetes": 0.29588690400123596
+      },
+      "lo_BUILD_City": {
+       "n": 3,
+       "note": "support insuffisant"
+      },
+      "lo_BUILD_Port": {
+       "n": 5,
+       "note": "support insuffisant"
+      },
+      "lo_ALLY_REQUEST": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.08407440543291558,
+       "r_J_local": 0.031975006598349905,
+       "r_J_aleatoire_meme_norme": 0.607259296545924,
+       "r_lentille_directe_tetes": 0.6503288745880127
+      }
+     },
+     "sous_espace": {
+      "k": 4,
+      "part_aleatoire_k_sur_d": 0.03125,
+      "rang_effectif_participation": 1.9658524529049022,
+      "n_lignes": 19,
+      "capture_test_par_famille": {
+       "attaque": 0.9768481316833307,
+       "construction": 0.9562341884074252,
+       "diplomatie": 0.9615324180063284,
+       "valeur": 0.9864565818326323
+      },
+      "capture_test_moyenne": 0.9569627726757591
+     }
+    },
+    "0": {
+     "self": {
+      "split_half_cos_moy": 0.9800731409831919,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9960806762892099,
+       "lo_ATTACK_PLAYER": 0.9953850747433052,
+       "lo_BOAT": 0.9911239094601463,
+       "lo_BUILD_Defense Post": 0.9860678227537937,
+       "lo_BUILD_Warship": 0.8680591293544908,
+       "lo_CANCEL_ATTACK": 0.9802691676202981,
+       "lo_CANCEL_BOAT": 0.96704011545713,
+       "lo_DELETE_UNIT": 0.9847647060614966,
+       "lo_ALLY_REQUEST": 0.9895464020661645,
+       "lo_ALLY_EXTEND": 0.9775997818704519,
+       "lo_ALLY_BREAK": 0.975713238723684,
+       "lo_TARGET_PLAYER": 0.9897726857835096,
+       "lo_DONATE_GOLD": 0.9763492829235458,
+       "lo_DONATE_TROOPS": 0.9785206603060665,
+       "lo_EMBARGO_ON": 0.9912517105540315,
+       "lo_EMBARGO_OFF": 0.9885881187398728,
+       "lo_EMBARGO_ALL_ON": 0.9893592496172883,
+       "lo_EMBARGO_ALL_OFF": 0.9883083406687918,
+       "lo_EMOJI": 0.9907265472705256,
+       "value": 0.9969361994000376
+      },
+      "controle_cos_entre_sorties_differentes": 0.5943827453547931,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "grid_shift": {
+      "split_half_cos_moy": 0.9617236045467272,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9837533775403106,
+       "lo_ATTACK_PLAYER": 0.9812590427105279,
+       "lo_BOAT": 0.9728396010152279,
+       "lo_BUILD_Defense Post": 0.9639110078186828,
+       "lo_BUILD_Warship": 0.8395866840848998,
+       "lo_CANCEL_ATTACK": 0.9628802868173165,
+       "lo_CANCEL_BOAT": 0.9275350468818369,
+       "lo_DELETE_UNIT": 0.9745247101671227,
+       "lo_ALLY_REQUEST": 0.9902190557882431,
+       "lo_ALLY_EXTEND": 0.9495906692435561,
+       "lo_ALLY_BREAK": 0.9451075426842331,
+       "lo_TARGET_PLAYER": 0.9766483451453652,
+       "lo_DONATE_GOLD": 0.9417343609577952,
+       "lo_DONATE_TROOPS": 0.9518737354028272,
+       "lo_EMBARGO_ON": 0.9794899806549762,
+       "lo_EMBARGO_OFF": 0.9803810186128782,
+       "lo_EMBARGO_ALL_ON": 0.9717308746724186,
+       "lo_EMBARGO_ALL_OFF": 0.9709552199330169,
+       "lo_EMOJI": 0.9757375347579279,
+       "value": 0.9947139960453791
+      },
+      "controle_cos_entre_sorties_differentes": 0.5219273624829887,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "fidelite_cartes_test": {
+      "value": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.5384619001438162,
+       "r_J_local": 0.5736951503431797,
+       "r_J_aleatoire_meme_norme": 0.004070996400002982,
+       "r_lentille_directe_tetes": 0.4266413450241089
+      },
+      "lo_ATTACK_NEUTRAL": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.6835687342280269,
+       "r_J_local": 0.1388558708155244,
+       "r_J_aleatoire_meme_norme": 0.018812220234594768,
+       "r_lentille_directe_tetes": 0.6907103657722473
+      },
+      "lo_ATTACK_PLAYER": {
+       "n": 100,
+       "r_lentille_J_moyen": 0.7762500403533433,
+       "r_J_local": 0.5996612900819318,
+       "r_J_aleatoire_meme_norme": -0.6786387134461219,
+       "r_lentille_directe_tetes": 0.8756323456764221
+      },
+      "lo_BOAT": {
+       "n": 79,
+       "r_lentille_J_moyen": 0.5900518559032036,
+       "r_J_local": 0.48215764517605136,
+       "r_J_aleatoire_meme_norme": 0.11818399930814934,
+       "r_lentille_directe_tetes": 0.7432896494865417
+      },
+      "lo_BUILD_City": {
+       "n": 3,
+       "note": "support insuffisant"
+      },
+      "lo_BUILD_Port": {
+       "n": 5,
+       "note": "support insuffisant"
+      },
+      "lo_ALLY_REQUEST": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.3606718991533379,
+       "r_J_local": 0.16053956249183426,
+       "r_J_aleatoire_meme_norme": 0.6499070889573503,
+       "r_lentille_directe_tetes": 0.6327345371246338
+      }
+     },
+     "sous_espace": {
+      "k": 4,
+      "part_aleatoire_k_sur_d": 0.03125,
+      "rang_effectif_participation": 1.8091872064845125,
+      "n_lignes": 19,
+      "capture_test_par_famille": {
+       "attaque": 0.873865852274835,
+       "construction": 0.7969049675299195,
+       "diplomatie": 0.9418962010305155,
+       "valeur": 0.9808941964376356
+      },
+      "capture_test_moyenne": 0.9168138934270621
+     }
+    },
+    "1": {
+     "self": {
+      "split_half_cos_moy": 0.9866514312959843,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.995517743620723,
+       "lo_ATTACK_PLAYER": 0.9949479388081114,
+       "lo_BOAT": 0.9922325030163437,
+       "lo_BUILD_Defense Post": 0.9894823124791671,
+       "lo_BUILD_Warship": 0.9018460900415801,
+       "lo_CANCEL_ATTACK": 0.9878446393031401,
+       "lo_CANCEL_BOAT": 0.9821894524839406,
+       "lo_DELETE_UNIT": 0.9913954347637631,
+       "lo_ALLY_REQUEST": 0.9942912500571278,
+       "lo_ALLY_EXTEND": 0.9870763267411948,
+       "lo_ALLY_BREAK": 0.9858679649297979,
+       "lo_TARGET_PLAYER": 0.9934594542702084,
+       "lo_DONATE_GOLD": 0.9860235206966254,
+       "lo_DONATE_TROOPS": 0.9871751571773576,
+       "lo_EMBARGO_ON": 0.9938723741863671,
+       "lo_EMBARGO_OFF": 0.9930863777376618,
+       "lo_EMBARGO_ALL_ON": 0.9927553287248669,
+       "lo_EMBARGO_ALL_OFF": 0.9922686741449507,
+       "lo_EMOJI": 0.993688461540633,
+       "value": 0.9980076211961263
+      },
+      "controle_cos_entre_sorties_differentes": 0.6133913114819254,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "grid_shift": {
+      "split_half_cos_moy": 0.9624249035475195,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9776637436210105,
+       "lo_ATTACK_PLAYER": 0.9768457392411332,
+       "lo_BOAT": 0.9702762713351836,
+       "lo_BUILD_Defense Post": 0.9661469962027441,
+       "lo_BUILD_Warship": 0.8443342624242106,
+       "lo_CANCEL_ATTACK": 0.9753671936054111,
+       "lo_CANCEL_BOAT": 0.9156315753847162,
+       "lo_DELETE_UNIT": 0.9745654619380246,
+       "lo_ALLY_REQUEST": 0.9890422726783583,
+       "lo_ALLY_EXTEND": 0.9519220691227621,
+       "lo_ALLY_BREAK": 0.9475918804746873,
+       "lo_TARGET_PLAYER": 0.9790855708961919,
+       "lo_DONATE_GOLD": 0.9437425448171366,
+       "lo_DONATE_TROOPS": 0.9523431324585063,
+       "lo_EMBARGO_ON": 0.982380404783805,
+       "lo_EMBARGO_OFF": 0.9787517120357835,
+       "lo_EMBARGO_ALL_ON": 0.9748727864462825,
+       "lo_EMBARGO_ALL_OFF": 0.9749907671000899,
+       "lo_EMOJI": 0.9792956824272515,
+       "value": 0.9936480039571004
+      },
+      "controle_cos_entre_sorties_differentes": 0.5611953349687024,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "fidelite_cartes_test": {
+      "value": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.6337387974049536,
+       "r_J_local": 0.6947525425186679,
+       "r_J_aleatoire_meme_norme": -0.05397054756981267,
+       "r_lentille_directe_tetes": 0.8214684128761292
+      },
+      "lo_ATTACK_NEUTRAL": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.8378531213992643,
+       "r_J_local": 0.4404809710790608,
+       "r_J_aleatoire_meme_norme": -0.04817031891962904,
+       "r_lentille_directe_tetes": 0.8895456194877625
+      },
+      "lo_ATTACK_PLAYER": {
+       "n": 100,
+       "r_lentille_J_moyen": 0.8606843035180588,
+       "r_J_local": 0.7604083148518145,
+       "r_J_aleatoire_meme_norme": -0.2752490922354461,
+       "r_lentille_directe_tetes": 0.9017074704170227
+      },
+      "lo_BOAT": {
+       "n": 79,
+       "r_lentille_J_moyen": 0.8837860537184006,
+       "r_J_local": 0.5720986879225061,
+       "r_J_aleatoire_meme_norme": 0.43009270744413386,
+       "r_lentille_directe_tetes": 0.9005014300346375
+      },
+      "lo_BUILD_City": {
+       "n": 3,
+       "note": "support insuffisant"
+      },
+      "lo_BUILD_Port": {
+       "n": 5,
+       "note": "support insuffisant"
+      },
+      "lo_ALLY_REQUEST": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.6128920348291921,
+       "r_J_local": 0.30004736412124555,
+       "r_J_aleatoire_meme_norme": 0.5233217418920609,
+       "r_lentille_directe_tetes": 0.7393785715103149
+      }
+     },
+     "sous_espace": {
+      "k": 4,
+      "part_aleatoire_k_sur_d": 0.03125,
+      "rang_effectif_participation": 1.7671447217167424,
+      "n_lignes": 19,
+      "capture_test_par_famille": {
+       "attaque": 0.8141985647205114,
+       "construction": 0.7136845824156213,
+       "diplomatie": 0.9494362233617869,
+       "valeur": 0.9807797317838025
+      },
+      "capture_test_moyenne": 0.9101150699959843,
+      "reseau_non_entraine": {
+       "n_etats": 60,
+       "rang_effectif_participation": 3.5228787899262692,
+       "capture_moitie2_par_top4_moitie1": 0.6883709136506398,
+       "note": "split par moitie d'etats, pas par cartes"
+      }
+     },
+     "ablation_sous_espace": {
+      "n_etats": 60,
+      "kl_types_J": 0.3312202180100333,
+      "kl_types_aleatoire": 0.001133332316730075,
+      "ratio_kl": {
+       "ratio": 292.25339569040085,
+       "ic95": [
+        198.25876126638255,
+        455.8902719445537
+       ]
+      },
+      "abs_dvaleur_J": 0.09878516321380933,
+      "abs_dvaleur_aleatoire": 0.011861737283567588,
+      "ratio_valeur": {
+       "ratio": 8.328051857181098,
+       "ic95": [
+        6.663753020832013,
+        10.067629317642435
+       ]
+      },
+      "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+     },
+     "post_hoc_logits_centres": {
+      "rang_effectif_participation": 3.4323635832234523,
+      "n_lignes": 18,
+      "capture_test_par_famille": {
+       "attaque": 0.8052574344540004,
+       "construction": 0.8382007910117271,
+       "diplomatie": 0.7917111579110298
+      },
+      "capture_test_moyenne": 0.8005049863012685,
+      "ablation_top4_centre": {
+       "n_etats": 60,
+       "kl_types_J": 0.26308419141347866,
+       "kl_types_aleatoire": 0.001133332316730075,
+       "ratio_kl": {
+        "ratio": 232.13331829497037,
+        "ic95": [
+         138.74018814521176,
+         384.6372869717556
+        ]
+       },
+       "abs_dvaleur_J": 0.0692008001729846,
+       "abs_dvaleur_aleatoire": 0.011861737283567588,
+       "ratio_valeur": {
+        "ratio": 5.8339515130596,
+        "ic95": [
+         4.80723220535492,
+         6.980076807179869
+        ]
+       },
+       "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+      }
+     },
+     "post_hoc_ablation_non_entraine": {
+      "n_etats": 60,
+      "kl_types_J": 0.00012113714765291662,
+      "kl_types_aleatoire": 5.252561744934307e-06,
+      "ratio_kl": {
+       "ratio": 23.06248903589646,
+       "ic95": [
+        19.553329596576337,
+        27.095973550223288
+       ]
+      },
+      "abs_dvaleur_J": 0.012117466454704602,
+      "abs_dvaleur_aleatoire": 0.0032892860844731336,
+      "ratio_valeur": {
+       "ratio": 3.6839198973614167,
+       "ic95": [
+        3.0404104974172528,
+        4.338128218965646
+       ]
+      },
+      "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+     }
+    },
+    "2": {
+     "self": {
+      "split_half_cos_moy": 0.9930374398420234,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9977929755745356,
+       "lo_ATTACK_PLAYER": 0.9980679375023029,
+       "lo_BOAT": 0.9951250758398859,
+       "lo_BUILD_Defense Post": 0.9940724247479776,
+       "lo_BUILD_Warship": 0.9535469676521543,
+       "lo_CANCEL_ATTACK": 0.9929686292734379,
+       "lo_CANCEL_BOAT": 0.9903945375940928,
+       "lo_DELETE_UNIT": 0.9954911956503013,
+       "lo_ALLY_REQUEST": 0.997709563952147,
+       "lo_ALLY_EXTEND": 0.9931664726591782,
+       "lo_ALLY_BREAK": 0.9925298138063162,
+       "lo_TARGET_PLAYER": 0.996014477849298,
+       "lo_DONATE_GOLD": 0.9923477206830624,
+       "lo_DONATE_TROOPS": 0.9929398345068025,
+       "lo_EMBARGO_ON": 0.9960972382886364,
+       "lo_EMBARGO_OFF": 0.9964692978981236,
+       "lo_EMBARGO_ALL_ON": 0.9958206122833261,
+       "lo_EMBARGO_ALL_OFF": 0.9955508266685786,
+       "lo_EMOJI": 0.9963210202432242,
+       "value": 0.9983221741670892
+      },
+      "controle_cos_entre_sorties_differentes": 0.652003709901526,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "grid_shift": {
+      "split_half_cos_moy": 0.9736464355513295,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9855637455451902,
+       "lo_ATTACK_PLAYER": 0.988290895742894,
+       "lo_BOAT": 0.9759502452654676,
+       "lo_BUILD_Defense Post": 0.9772849793686925,
+       "lo_BUILD_Warship": 0.8762458086948278,
+       "lo_CANCEL_ATTACK": 0.9818202897360055,
+       "lo_CANCEL_BOAT": 0.9290603141577393,
+       "lo_DELETE_UNIT": 0.9850370908125141,
+       "lo_ALLY_REQUEST": 0.9905324452937727,
+       "lo_ALLY_EXTEND": 0.9706587657244568,
+       "lo_ALLY_BREAK": 0.9685807359251728,
+       "lo_TARGET_PLAYER": 0.9866728309510366,
+       "lo_DONATE_GOLD": 0.9656500791992191,
+       "lo_DONATE_TROOPS": 0.9698459299998788,
+       "lo_EMBARGO_ON": 0.9878731429256625,
+       "lo_EMBARGO_OFF": 0.9861861022243976,
+       "lo_EMBARGO_ALL_ON": 0.983213926534329,
+       "lo_EMBARGO_ALL_OFF": 0.9829934807965625,
+       "lo_EMOJI": 0.9871169192971674,
+       "value": 0.9943509828316021
+      },
+      "controle_cos_entre_sorties_differentes": 0.6035365803102698,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "fidelite_cartes_test": {
+      "value": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.7526961646647536,
+       "r_J_local": 0.7169323032286403,
+       "r_J_aleatoire_meme_norme": -0.032110224510704194,
+       "r_lentille_directe_tetes": 0.9301449060440063
+      },
+      "lo_ATTACK_NEUTRAL": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.9175352598820995,
+       "r_J_local": 0.7106879402984085,
+       "r_J_aleatoire_meme_norme": 0.0196404400773093,
+       "r_lentille_directe_tetes": 0.9706678986549377
+      },
+      "lo_ATTACK_PLAYER": {
+       "n": 100,
+       "r_lentille_J_moyen": 0.9029646996593782,
+       "r_J_local": 0.8948294353976997,
+       "r_J_aleatoire_meme_norme": -0.27799751705054226,
+       "r_lentille_directe_tetes": 0.9726755619049072
+      },
+      "lo_BOAT": {
+       "n": 79,
+       "r_lentille_J_moyen": 0.9295571497003143,
+       "r_J_local": 0.6963231151656822,
+       "r_J_aleatoire_meme_norme": 0.4557510937586475,
+       "r_lentille_directe_tetes": 0.9602591395378113
+      },
+      "lo_BUILD_City": {
+       "n": 3,
+       "note": "support insuffisant"
+      },
+      "lo_BUILD_Port": {
+       "n": 5,
+       "note": "support insuffisant"
+      },
+      "lo_ALLY_REQUEST": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.8104699106248169,
+       "r_J_local": 0.5642492603350929,
+       "r_J_aleatoire_meme_norme": 0.30244646544420195,
+       "r_lentille_directe_tetes": 0.881923496723175
+      }
+     },
+     "sous_espace": {
+      "k": 4,
+      "part_aleatoire_k_sur_d": 0.03125,
+      "rang_effectif_participation": 1.700442725737782,
+      "n_lignes": 19,
+      "capture_test_par_famille": {
+       "attaque": 0.8414304716063601,
+       "construction": 0.7236789347194306,
+       "diplomatie": 0.9583986480856014,
+       "valeur": 0.989646356444091
+      },
+      "capture_test_moyenne": 0.9277134309790332,
+      "reseau_non_entraine": {
+       "n_etats": 60,
+       "rang_effectif_participation": 3.4626729990797434,
+       "capture_moitie2_par_top4_moitie1": 0.6930833864069401,
+       "note": "split par moitie d'etats, pas par cartes"
+      }
+     },
+     "ablation_sous_espace": {
+      "n_etats": 60,
+      "kl_types_J": 0.46236179112796283,
+      "kl_types_aleatoire": 0.0014095364705014408,
+      "ratio_kl": {
+       "ratio": 328.02399994906,
+       "ic95": [
+        241.28907528477248,
+        447.92993609673294
+       ]
+      },
+      "abs_dvaleur_J": 0.10502738021314144,
+      "abs_dvaleur_aleatoire": 0.016338377632200717,
+      "ratio_valeur": {
+       "ratio": 6.428262498116507,
+       "ic95": [
+        5.196653173670303,
+        7.8112990403246565
+       ]
+      },
+      "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+     },
+     "post_hoc_logits_centres": {
+      "rang_effectif_participation": 3.240813039692956,
+      "n_lignes": 18,
+      "capture_test_par_famille": {
+       "attaque": 0.8024385708458981,
+       "construction": 0.8259480681152951,
+       "diplomatie": 0.7525378251156237
+      },
+      "capture_test_moyenne": 0.7677278058140165,
+      "ablation_top4_centre": {
+       "n_etats": 60,
+       "kl_types_J": 0.2758561908165575,
+       "kl_types_aleatoire": 0.0014095364705014408,
+       "ratio_kl": {
+        "ratio": 195.707026096616,
+        "ic95": [
+         123.27947196045733,
+         304.8573478212577
+        ]
+       },
+       "abs_dvaleur_J": 0.09484277640779813,
+       "abs_dvaleur_aleatoire": 0.016338377632200717,
+       "ratio_valeur": {
+        "ratio": 5.8049078398626275,
+        "ic95": [
+         4.822072422769632,
+         6.902183530591768
+        ]
+       },
+       "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+      }
+     },
+     "post_hoc_ablation_non_entraine": {
+      "n_etats": 60,
+      "kl_types_J": 0.00012740556897673135,
+      "kl_types_aleatoire": 7.354158783527964e-06,
+      "ratio_kl": {
+       "ratio": 17.324288572895334,
+       "ic95": [
+        14.79709023667361,
+        20.42877766595103
+       ]
+      },
+      "abs_dvaleur_J": 0.026053228850166,
+      "abs_dvaleur_aleatoire": 0.004143461622297764,
+      "ratio_valeur": {
+       "ratio": 6.2877929675907405,
+       "ic95": [
+        5.410184709172498,
+        7.141286453822328
+       ]
+      },
+      "note": "IC bootstrap par etats (plusieurs etats par episode : IC optimiste)"
+     }
+    },
+    "3": {
+     "self": {
+      "split_half_cos_moy": 0.9978801571647219,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 0.9992893150030874,
+       "lo_ATTACK_PLAYER": 0.9993858292628156,
+       "lo_BOAT": 0.9978745658216198,
+       "lo_BUILD_Defense Post": 0.997908173504768,
+       "lo_BUILD_Warship": 0.9867234726590633,
+       "lo_CANCEL_ATTACK": 0.9981311959919962,
+       "lo_CANCEL_BOAT": 0.9977389718577143,
+       "lo_DELETE_UNIT": 0.9984644604997607,
+       "lo_ALLY_REQUEST": 0.9995658252441629,
+       "lo_ALLY_EXTEND": 0.9978581315971189,
+       "lo_ALLY_BREAK": 0.9974991024635933,
+       "lo_TARGET_PLAYER": 0.9989763994744605,
+       "lo_DONATE_GOLD": 0.9972456296556889,
+       "lo_DONATE_TROOPS": 0.9974927691387119,
+       "lo_EMBARGO_ON": 0.9990668423043145,
+       "lo_EMBARGO_OFF": 0.9988542046337059,
+       "lo_EMBARGO_ALL_ON": 0.999030231828496,
+       "lo_EMBARGO_ALL_OFF": 0.9989570839774988,
+       "lo_EMOJI": 0.9991107120850931,
+       "value": 0.9984302262907672
+      },
+      "controle_cos_entre_sorties_differentes": 0.7254345825360696,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "grid_shift": {
+      "split_half_cos_moy": null,
+      "split_half_cos_par_sortie": {
+       "lo_ATTACK_NEUTRAL": null,
+       "lo_ATTACK_PLAYER": null,
+       "lo_BOAT": null,
+       "lo_BUILD_Defense Post": null,
+       "lo_BUILD_Warship": null,
+       "lo_CANCEL_ATTACK": null,
+       "lo_CANCEL_BOAT": null,
+       "lo_DELETE_UNIT": null,
+       "lo_ALLY_REQUEST": null,
+       "lo_ALLY_EXTEND": null,
+       "lo_ALLY_BREAK": null,
+       "lo_TARGET_PLAYER": null,
+       "lo_DONATE_GOLD": null,
+       "lo_DONATE_TROOPS": null,
+       "lo_EMBARGO_ON": null,
+       "lo_EMBARGO_OFF": null,
+       "lo_EMBARGO_ALL_ON": null,
+       "lo_EMBARGO_ALL_OFF": null,
+       "lo_EMOJI": null,
+       "value": null
+      },
+      "controle_cos_entre_sorties_differentes": null,
+      "support_par_sortie": {
+       "lo_ATTACK_NEUTRAL": 240,
+       "lo_ATTACK_PLAYER": 214,
+       "lo_BOAT": 166,
+       "lo_BUILD_City": 6,
+       "lo_BUILD_Port": 7,
+       "lo_BUILD_Defense Post": 105,
+       "lo_BUILD_Factory": 9,
+       "lo_BUILD_SAM Launcher": 1,
+       "lo_BUILD_Missile Silo": 4,
+       "lo_UPGRADE": 5,
+       "lo_NUKE_Atom Bomb": 4,
+       "lo_NUKE_Hydrogen Bomb": 0,
+       "lo_NUKE_MIRV": 0,
+       "lo_BUILD_Warship": 17,
+       "lo_MOVE_WARSHIPS": 0,
+       "lo_CANCEL_ATTACK": 99,
+       "lo_CANCEL_BOAT": 90,
+       "lo_DELETE_UNIT": 152,
+       "lo_ALLY_REQUEST": 240,
+       "lo_ALLY_REJECT": 7,
+       "lo_ALLY_EXTEND": 104,
+       "lo_ALLY_BREAK": 104,
+       "lo_TARGET_PLAYER": 231,
+       "lo_DONATE_GOLD": 102,
+       "lo_DONATE_TROOPS": 102,
+       "lo_EMBARGO_ON": 220,
+       "lo_EMBARGO_OFF": 160,
+       "lo_EMBARGO_ALL_ON": 232,
+       "lo_EMBARGO_ALL_OFF": 232,
+       "lo_SPAWN": 0,
+       "lo_EMOJI": 240,
+       "value": 240
+      }
+     },
+     "fidelite_cartes_test": {
+      "value": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.8093571485315565,
+       "r_J_local": 0.8288761625492505,
+       "r_J_aleatoire_meme_norme": -0.03279707689916762,
+       "r_lentille_directe_tetes": 1.0
+      },
+      "lo_ATTACK_NEUTRAL": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.9172524077371612,
+       "r_J_local": 0.8733264886373792,
+       "r_J_aleatoire_meme_norme": 0.08970874831630044,
+       "r_lentille_directe_tetes": 1.0
+      },
+      "lo_ATTACK_PLAYER": {
+       "n": 100,
+       "r_lentille_J_moyen": 0.905760289316763,
+       "r_J_local": 0.9065879334975504,
+       "r_J_aleatoire_meme_norme": -0.4473667704269387,
+       "r_lentille_directe_tetes": 0.9999999403953552
+      },
+      "lo_BOAT": {
+       "n": 79,
+       "r_lentille_J_moyen": 0.8998344132201778,
+       "r_J_local": 0.8087389784427208,
+       "r_J_aleatoire_meme_norme": 0.3260835106753638,
+       "r_lentille_directe_tetes": 0.9999999403953552
+      },
+      "lo_BUILD_City": {
+       "n": 3,
+       "note": "support insuffisant"
+      },
+      "lo_BUILD_Port": {
+       "n": 5,
+       "note": "support insuffisant"
+      },
+      "lo_ALLY_REQUEST": {
+       "n": 114,
+       "r_lentille_J_moyen": 0.9404961402831234,
+       "r_J_local": 0.8162467296480392,
+       "r_J_aleatoire_meme_norme": 0.11554002683958908,
+       "r_lentille_directe_tetes": 1.0
+      }
+     },
+     "sous_espace": {
+      "k": 4,
+      "part_aleatoire_k_sur_d": 0.03125,
+      "rang_effectif_participation": 1.5138883390111293,
+      "n_lignes": 19,
+      "capture_test_par_famille": {
+       "attaque": 0.9197559585082861,
+       "construction": 0.8360781971350653,
+       "diplomatie": 0.9793416542282044,
+       "valeur": 0.9952076865953273
+      },
+      "capture_test_moyenne": 0.9646224941003391
+     }
+    }
+   },
+   "split_cartes": {
+    "train": [
+     "Africa",
+     "Europe",
+     "SouthAmerica"
+    ],
+    "test": [
+     "Asia",
+     "World"
+    ],
+    "n_train": 126,
+    "n_test": 114
+   }
+  }
+ },
+ "verdicts_principaux": [
+  {
+   "affirmation": "Contraste A_massive - B_weak sur value (1er sous-pas S+1)",
+   "moyenne": 0.0025453299283981325,
+   "ic95": [
+    0.001166735664010048,
+    0.004172186776995658
+   ],
+   "signes(+,-)": [
+    16,
+    4
+   ],
+   "p": 0.01181793212890625,
+   "rejet_H0_holm": true,
+   "p_ajuste_holm": 0.0236358642578125,
+   "etiquette": "CAUSAL LOCAL (manipulation de l'etat de jeu, bras apparies ; effet sur la politique, pas sur la force)"
+  },
+  {
+   "affirmation": "Contraste A_massive - B_weak sur lo_aggr_vs_stop (1er sous-pas S+1)",
+   "moyenne": -0.06830968856811523,
+   "ic95": [
+    -0.09124291479587555,
+    -0.04749494522809982
+   ],
+   "signes(+,-)": [
+    0,
+    20
+   ],
+   "p": 1.9073486328125e-06,
+   "rejet_H0_holm": true,
+   "p_ajuste_holm": 5.7220458984375e-06,
+   "etiquette": "CAUSAL LOCAL (manipulation de l'etat de jeu, bras apparies ; effet sur la politique, pas sur la force)"
+  },
+  {
+   "affirmation": "Contraste A_massive - B_weak sur efrac_ATTACK_NEUTRAL (1er sous-pas S+1)",
+   "moyenne": -0.0028572779905516655,
+   "ic95": [
+    -0.0051742505420406815,
+    -0.0007593625097069893
+   ],
+   "signes(+,-)": [
+    6,
+    14
+   ],
+   "p": 0.11531829833984375,
+   "rejet_H0_holm": false,
+   "p_ajuste_holm": 0.11531829833984375,
+   "etiquette": "OBSERVE (non significatif : non concluant, pas une preuve d'absence)"
+  }
+ ]
+}

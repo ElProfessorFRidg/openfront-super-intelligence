@@ -2,16 +2,24 @@
 import json, os, subprocess, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-NODE = ROOT / "tools/node24/node-v24.22.3-win-x64/node.exe"
+def _find_node():
+    """Node 24 : OFSI_NODE, sinon copie portable de tools/ (Windows ou npm 'node@24' sous Linux), sinon `node` du PATH."""
+    if os.environ.get("OFSI_NODE"): return pathlib.Path(os.environ["OFSI_NODE"])
+    for c in (ROOT / "tools/node24/node-v24.22.3-win-x64/node.exe", ROOT / "node/node.exe", ROOT / "tools/node24/node_modules/node/bin/node"):          # node/node.exe = distribution portable Windows
+        if c.exists(): return c
+    import shutil
+    return pathlib.Path(shutil.which("node") or "node")
+NODE = _find_node()
 ENGINE = ROOT / "vendor/openfront-engine"
-TSX = ENGINE / "node_modules/tsx/dist/cli.mjs"
+_N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS") in ("v3", "v4") else 24))      # DOIT rester coherent avec ofsi/rl2/space.py
 
 
 class OFEnvProc:
     def __init__(self):
-        env = dict(os.environ)
-        self.p = subprocess.Popen([str(NODE), str(TSX), "osi/daemon.mts"], cwd=ENGINE, stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, bufsize=1, env=env)
+        env = dict(os.environ); env.setdefault("TSX_TSCONFIG_PATH", str(ENGINE / "tsconfig.json"))       # applique TOUJOURS la tsconfig du moteur (useDefineForClassFields=false) : sans elle le moteur plante sur Windows (NationNukeBehavior.<instance_members_initializer>)
+        daemon = os.environ.get("OFSI_DAEMON", "osi/daemon.mts")      # perf/diff_engine.py : copie gelee de l'adaptateur de reference (osi_ref/) ; defaut inchange
+        self.p = subprocess.Popen([str(NODE), "--import", "tsx", daemon], cwd=ENGINE, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
         self._id = 0
 
     def call(self, cmd, **kw):
@@ -31,7 +39,7 @@ class OFEnvProc:
         """Lit la prochaine reponse JSON ; toute ligne parasite (bruit du moteur sur stdout) est ignoree et comptee, jamais fatale."""
         while True:
             line = self.p.stdout.readline()
-            if not line: raise RuntimeError("démon terminé")
+            if not line: raise RuntimeError("démon terminé (relancer avec OFSI_STDERR=1 ; cause connue : tsconfig du moteur non appliquee, voir adapter/fieldcheck.mts)")
             s = line.lstrip()
             if s.startswith("{"):
                 try: return json.loads(s)
@@ -48,9 +56,13 @@ class OFEnvProc:
     def spawn_candidates(self, stride=12, min_tiles=40): return self.call("spawn_candidates", stride=stride, minTiles=min_tiles)["tiles"]
     def landmasses(self, tiles=None): r = self.call("landmasses", tiles=tiles or []); return r["sizes"], r["of"]
     def cands(self, kind, agent=0, **kw): return self.call("cands", kind=kind, agent=agent, **kw)["cands"]
-    def state2(self, agent=0, max_players=24): return self.call("state2", agent=agent, maxPlayers=max_players)
-    def step_state(self, ticks=1, intents=None, agent=0, max_players=24): return self.call("step_state", ticks=ticks, intents=intents or [], agent=agent, maxPlayers=max_players)
+    def state2(self, agent=0, max_players=None): max_players = max_players or _N_PLAYERS; return self.call("state2", agent=agent, maxPlayers=max_players)
+    def step_state(self, ticks=1, intents=None, agent=0, max_players=None): max_players = max_players or _N_PLAYERS; return self.call("step_state", ticks=ticks, intents=intents or [], agent=agent, maxPlayers=max_players)
     def grid2(self, agent=0, size=32): return self.call("grid2", agent=agent, size=size)
+    def views4(self, agent=0, loc=None, loc_side=None): return self.call("views4", agent=agent, loc=loc, **({"locSide": loc_side} if loc_side else {}))["v"]      # profil v4 (OPT-IN), lecture seule
+    def boat_track(self, agent=0): return self.call("boat_track", agent=agent)["t"]                                                                         # suivi des transports (OPT-IN), lecture seule
+    def warship_dst(self, agent=0, boats=None, **kw): return self.call("warship_dst", agent=agent, boats=boats or [], **kw)["cands"]      # escorte (OPT-IN, OFSI_ESCORT=1), lecture seule
+    def warships_info(self, agent=0): return self.call("warships_info", agent=agent)["ws"]                                                       # TEST/AUDIT : etat de mes navires de guerre
     def snapshot(self): return self.call("snapshot")["snap"]
     def restore(self, snap): return self.call("restore", snap=snap)
     def result(self): return self.call("result")["result"]
@@ -59,3 +71,4 @@ class OFEnvProc:
         try: self.call("close")
         except Exception: pass
         self.p.kill()
+        self.p.wait()

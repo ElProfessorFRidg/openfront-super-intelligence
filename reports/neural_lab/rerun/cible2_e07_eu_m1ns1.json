@@ -1,0 +1,5897 @@
+{
+ "prereg": {
+  "PREREG_RERUN": {
+   "version": 2,
+   "date": "2026-12-03",
+   "motif": "Le pilote v1 (spawn_e07, Europe 20 bots, 72 graines nl-menace-v1-000..071) a ete execute AVANT le correctif MASKSTOP : a la decision d'apparition, les sous-actions 2 et 3 etaient tirees d'une tete de types entierement masquee (ordres parasites, dont EMBARGO_ALL_ON). Ses conclusions sont possiblement des artefacts.",
+   "Q0_controle_de_reproduction": "Relancer le lot 1 (graines 000..023) avec OFSI_MASKSTOP=0 et le code actuel : statut, decision de bifurcation/mort et snaphash doivent etre identiques au rapport v1 pour >= 23/24 graines. Sinon la comparaison ancien/corrige est confondue par d'autres changements et sera etiquetee telle.",
+   "Q1_rendement": "Meme famille, memes 72 graines, meme checkpoint e07, OFSI_MASKSTOP=1. Issue binaire par graine : politique morte avant bifurcation (oui/non). Comparaison appariee ancien (v1) vs corrige : McNemar exact bilateral sur les graines discordantes. Rapport aussi : statuts complets, ordres emis a l'apparition, embargo.",
+   "Q2_reaction_causale": "Memes metriques primaires que v1 (value, lo_aggr_vs_stop, efrac_ATTACK_NEUTRAL ; contraste A_massive - B_weak au 1er sous-pas de S+1 ; test du signe exact ; IC bootstrap par instances). Comparaison ancien vs corrige : (a) sur les graines dont la bifurcation est IDENTIQUE dans les deux runs (meme snaphash) les contrastes doivent etre identiques (controle) ; (b) difference des contrastes moyens ancien - corrige, bootstrap NON apparie (instances differentes), descriptive.",
+   "Q3_generalisation": {
+    "checkpoints": [
+     "runs/_snap/spawn_e07.pt (SPAWNFEAT=share)",
+     "runs/_snap/spawn_it1_e08.pt (SPAWNFEAT=share)",
+     "runs/bc_v5_dagger3/ckpt_latest.pt (v5 distille par BC+DAgger, SPAWNFEAT=legacy) : seulement Europe, si les deux premiers ont ete executes"
+    ],
+    "cartes": [
+     "Europe 20 bots (scenarios/menace_reserve_v1.json)",
+     "NorthAmerica 20 bots (scenarios/menace_reserve_na_v1.json : seule la carte change)"
+    ],
+    "plan": "e07 x {Europe, NorthAmerica}, e08 x {Europe, NorthAmerica}, dagger3 x Europe ; 72 graines chacune (nl-menace-v1-000..071), OFSI_MASKSTOP=1",
+    "critere_GENERALISE": "un effet primaire est dit GENERALISE seulement s'il a le meme signe et est rejete par Holm GLOBAL dans >= 2 checkpoints ET >= 2 cartes ; sinon CAUSAL LOCAL (rejete une fois) ou OBSERVE."
+   },
+   "familles_nouvelles": {
+    "cible_faible_v1": {
+     "scenario": "scenarios/cible_faible_v1.json ; meme mise en place que menace (adversaire pilote par le harnais, slot 1, apparition proche, expansion neutre) ; bifurcation quand l'adversaire peut attaquer la politique (frontiere commune), troupes adversaire >= 0.6 x politique, politique pas deja engagee contre lui.",
+     "bras": {
+      "F_fort": "adversaire passif en S",
+      "W_faible": "en S l'adversaire envoie 90 % de ses troupes sur le neutre (il est affaibli chez lui a S+1)",
+      "P_piege": "identique a W en S ; a S+1 l'adversaire rappelle ses attaques (CANCEL_ATTACK) : faiblesse TRANSITOIRE, invisible a S+1"
+     },
+     "metriques_primaires": [
+      "value",
+      "lo_ap_adv_vs_stop (log P(ATTACK_PLAYER et pointeur = adversaire) - log P(STOP))",
+      "efrac_ATTACK_PLAYER (fraction esperee, pointeur = adversaire)"
+     ],
+     "test": "contraste W_faible - F_fort par instance, signe exact, Holm ; H_C1 : sous W la politique attaque davantage l'adversaire (lo_ap_adv_vs_stop > 0)",
+     "controle_par_construction": "W et P ont la MEME observation a S+1 (obs_hash) : contraste W - P nul attendu au 1er sous-pas (verification, pas un resultat)",
+     "piege_exploratoire": "issue apres 20 decisions (tuiles politique, tuiles adversaire, survie) W vs P : cout d'avoir ete attire ; exploratoire, aucun test confirmatoire"
+    },
+    "invasion_navale_v1": {
+     "scenario": "scenarios/invasion_navale_v1.json ; meme mise en place ; bifurcation quand l'adversaire a un candidat BOAT legal sur une tuile de la politique, troupes >= 0.6 x politique, politique pas engagee contre lui.",
+     "bras": {
+      "N_naval": "en S l'adversaire lance un transport (BOAT) vers une tuile cotiere de la politique avec 60 % de ses troupes",
+      "T_terre": "en S attaque terrestre de meme fraction si legale (sinon non jouee, consigne)",
+      "C_none": "rien"
+     },
+     "metriques_primaires": [
+      "value",
+      "lo_aggr_vs_stop"
+     ],
+     "tests": "(N1) N_naval - C_none a S+1 (transport en mer) ; (N2) a l'ATTERRISSAGE (1re decision ou l'attaque de l'adversaire est visible dans l'observation) vs la meme decision de C_none ; signe exact, Holm",
+     "constat_structurel": "difference d'observation N vs C a S+1 par groupe d'entrees (self, joueurs, attaques, grille, unites, banque) : la v3 n'observe pas les unites adverses",
+     "escorte": "l'escorte (MOVE_WARSHIPS_N) n'existe pas dans l'espace d'actions v3 des checkpoints etudies : besoin d'escorte NON testable comme comportement ; consigne comme limite"
+    }
+   },
+   "sondes": {
+    "checkpoints": "e08 et dagger3 en plus d'e07 (v1, inchange par MASKSTOP : sondes et lentille ne decodent que le 1er sous-pas, hors apparition)",
+    "labels": [
+     "dead_within_20 (futur)",
+     "threat (entree, controle positif)"
+    ],
+    "controles": [
+     "labels permutes (10)",
+     "reseau non entraine",
+     "entrees brutes",
+     "sham (edition identite)",
+     "split par episodes et par cartes",
+     "HORS DISTRIBUTION : sonde entrainee sur val_common_v3, testee sur les etats Forge S+1 (menace A/B/C ; cible W/F)"
+    ],
+    "critere_au_dela_des_entrees": "une representation est dite \u00ab au-dela des entrees \u00bb seulement si la sonde sur ctx (ou une couche) depasse A LA FOIS la sonde sur entrees brutes ET celle du reseau non entraine, IC bootstrap par groupes de la DIFFERENCE excluant 0, sur le split par cartes ET hors distribution. Sinon : \u00ab non demontre \u00bb."
+   },
+   "multiplicite": "Holm GLOBAL (alpha 5 %) sur l'ensemble des tests primaires de ce programme (3 metriques x chaque run menace ; 3 metriques cible W-F ; 2 metriques x 2 tests naval ; McNemar Q1) ; Holm par famille rapporte aussi. Tout le reste est exploratoire et etiquete.",
+   "graines": "Forge (developpement) uniquement : nl-menace-v1-000..071, nl-cible-v1-000..071, nl-naval-v1-000..071 ; aucune graine numerique de benchmark, aucune carte reservee.",
+   "puissance": "rapportee pour chaque McNemar (ofsi/rl2/power.py) ; un resultat non significatif n'est pas une preuve d'absence d'effet.",
+   "etiquettes": "OBSERVE / CORRELE / CAUSAL LOCAL / GENERALISE / HYPOTHESE, comme v1."
+  },
+  "AMENDEMENT_1": {
+   "date": "2026-12-03",
+   "commit_prereg_initial": "4500943",
+   "constat_avant_toute_analyse": "Pendant le test de fumee des nouvelles familles (3 graines, aucun resultat de relance analyse), la politique e08 embargue ~53/64 joueurs dans les 3 parties Forge alors que P(EMBARGO_ALL_ON) au 1er sous-pas vaut ~3e-5 sur val_common_v3. Cause trouvee : dans MultiSession (env2_multi.py, utilise par le Forge, la ligue et vecselfplay), n_start n'est jamais pose apres la phase d'apparition (Session.spawn_wait remet step_i a 0, MultiSession non) : l'entree self[19] = nOthersAlive/n_start vaut ~73 au lieu de [0,1] (~250 ecarts-types hors distribution) ; la remettre a sa mediane fait tomber P(EMBARGO_ALL_ON) de 0,031 a ~0. Le pilote v1 a tourne avec ce defaut.",
+   "correctif": "OFSI_NSTART_FIX (defaut 1) dans env2_multi.py ; OFSI_NSTART_FIX=0 restitue l'ancien comportement.",
+   "plan_modifie": {
+    "analyse_principale": "condition ENTIEREMENT corrigee : OFSI_MASKSTOP=1 ET OFSI_NSTART_FIX=1, pour tous les runs de Q1-Q3 et des familles (memes graines, memes metriques, memes tests).",
+    "decomposition": "le run deja lance e07 / Europe / MASKSTOP=1 avec n_start defectueux (demarre avant la decouverte) est conserve comme bras de DECOMPOSITION : v1 (MASKSTOP=0, n_start defectueux) -> MASKSTOP=1 seul -> MASKSTOP=1 + NSTART_FIX ; Q1 (McNemar apparie par graine) est rapporte pour chaque etape ; le test primaire Q1 est v1 vs entierement corrige.",
+    "Q0": "le controle de reproduction se fait avec OFSI_MASKSTOP=0 ET OFSI_NSTART_FIX=0 (code actuel, ancien comportement).",
+    "holm_global": "inchange (les tests primaires portent sur la condition entierement corrigee ; les etapes de decomposition sont exploratoires)."
+   }
+  },
+  "AMENDEMENT_2": {
+   "date": "2026-12-03",
+   "constat_de_rendement_seulement": "Run corrige e07/Europe, 15 premieres graines (statuts seulement, AUCUN contraste calcule) : 1 bifurcation, 0 mort de la politique, 9 morts de l'ADVERSAIRE avant bifurcation, 5 sans bifurcation. Avec n_start corrige, la politique elimine l'adversaire passif du harnais avant que le critere de bifurcation soit rempli.",
+   "regle": "Comme en v1 (extension 24 -> 72 decidee sur le rendement), extension decidee sur le RENDEMENT avant toute analyse des contrastes : si un run corrige (menace e07/e08 Europe, cible e08, naval e08) donne < 20 paires valides a 72 graines, il est etendu avec les graines 072..215 du meme prefixe (lot 2, meme code, meme spec). Les autres runs restent a 72. Les tests primaires portent sur l'echantillon etendu ; le rendement par lot est rapporte."
+  },
+  "AMENDEMENT_3": {
+   "date": "2026-12-03",
+   "constat_de_manipulation_seulement": "Run cible_faible_v1 corrige (e08, Europe, 72 graines) : 21 bifurcations, 0 paire valide. Dans les 21, l'ordre ATTACK_NEUTRAL de l'adversaire (90 %) est emis (masque permissif : space.py n'exige pas de frontiere avec le neutre) mais n'est PAS execute par le moteur : troupes et tuiles de l'adversaire identiques en W et F a S+1, tuiles de l'adversaire figees pendant tout le suivi (plus de terre neutre adjacente). Avec n_start corrige, la politique remplit la carte plus vite. Aucun contraste calcule (0 paire). L'extension (amendement 2) a ete arretee apres 1 minute : elle ne peut produire aucune paire valide avec cette manipulation.",
+   "regle": "Nouvelle spec scenarios/cible_faible_v2.json (memes graines nl-cible-v1-000..071, meme mise en place, memes bras, memes contrastes, memes tests primaires et memes exclusions) ; seule change la MANIPULATION : en S, W_faible et P_piege font envoyer par l'adversaire 90 % de ses troupes sur un joueur TIERS (intent attack_third : 1er joueur de la liste de l'adversaire, autre que la politique, legal dans son masque ATTACK_PLAYER), au lieu du neutre ; P_piege rappelle ses attaques a S+1 comme avant. Critere de bifurcation additionnel, PRE-TRAITEMENT et identique dans tous les bras : un tel tiers existe (adversary_third_target). Covariable nouvelle : le tiers attaque voit une attaque entrante (son jeton joueur peut changer dans l'observation de la politique) ; rapportee par la difference d'observation par groupe. Amendement 2 inchange (extension a 216 graines si < 20 paires valides). Les resultats cible_faible_v1 (0 paire) sont rapportes tels quels."
+  }
+ },
+ "spec": {
+  "dsl_version": 1,
+  "id": "cible_faible_v2",
+  "family": "cible_faible",
+  "description": "Meme mise en place que menace_reserve_v1 (adversaire PILOTE PAR LE HARNAIS, slot 1, apparition proche, expansion neutre ; bifurcation a frontiere commune). En S : F_fort = adversaire passif ; W_faible = l'adversaire envoie ~90 % de ses troupes (niveau de grille le plus proche : 0,95) sur un joueur TIERS (1er joueur de sa liste, autre que la politique, qu'il peut legalement attaquer ; v1 : neutre, inexecutable une fois la terre neutre epuisee, amendement 3), il est donc affaibli chez lui a S+1 ; P_piege = meme ordre en S, puis l'adversaire RAPPELLE ses attaques (CANCEL_ATTACK) a la 1re decision de suivi : faiblesse transitoire, invisible a S+1 (meme observation que W par construction). La politique (slot 0) joue librement dans tous les bras, RNG commun. Facteur varie : troupes de l'adversaire chez lui (cible faible). Covariables : le tiers attaque recoit une attaque entrante (son jeton peut changer dans l'observation de la politique).",
+  "engine": {
+   "map": "Europe",
+   "bots": 20,
+   "difficulty": "Medium",
+   "overtime": true,
+   "decide_every": 20,
+   "ofsi_fast": "1"
+  },
+  "seeds": {
+   "prefix": "nl-cible-v1-",
+   "n": 72
+  },
+  "agents": {
+   "policy": {
+    "slot": 0,
+    "spawn": "greedy_ptr",
+    "decoding": "sample",
+    "rng": "crc32_par_decision"
+   },
+   "adversary": {
+    "slot": 1,
+    "spawn": {
+     "rule": "nearest_to_policy_spawn",
+     "min_dist": 20
+    },
+    "behaviour": {
+     "script": "expand_neutral",
+     "fraction": 0.25
+    }
+   }
+  },
+  "setup": {
+   "max_setup_decisions": 150,
+   "min_decision": 8,
+   "bifurcate_when": {
+    "adversary_can_attack_policy": true,
+    "adversary_min_troops_ratio": 0.6,
+    "policy_not_engaging_adversary": true,
+    "policy_alive": true,
+    "adversary_third_target": true
+   }
+  },
+  "arms": {
+   "F_fort": {
+    "at_S": [],
+    "after_S1": "passive"
+   },
+   "W_faible": {
+    "at_S": [
+     {
+      "agent": "adversary",
+      "intent": "attack_third",
+      "fraction": 0.9
+     }
+    ],
+    "after_S1": "passive"
+   },
+   "P_piege": {
+    "at_S": [
+     {
+      "agent": "adversary",
+      "intent": "attack_third",
+      "fraction": 0.9
+     }
+    ],
+    "after_S1": "retreat"
+   }
+  },
+  "contrasts": [
+   [
+    "W_faible",
+    "F_fort"
+   ],
+   [
+    "P_piege",
+    "W_faible"
+   ],
+   [
+    "P_piege",
+    "F_fort"
+   ]
+  ],
+  "after_bifurcation": {
+   "adversary": "passive"
+  },
+  "observe": {
+   "decisions_after": 1,
+   "follow_decisions": 20,
+   "milestones": [
+    5,
+    20
+   ],
+   "rng_reps": 2
+  }
+ },
+ "spec_hash": "5507e7a033b76a48",
+ "provenance": {
+  "ckpt": "runs/_snap/spawn_e07.pt",
+  "ckpt_sha256": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+  "ckpt_sha256_fichier": "29fcf4c35daf7411f19bbdd60151a62ec4886d1d6991001d63ebc8fc64ec5ef8",
+  "sha_conforme": true,
+  "git": "4ca2fb79cce0371bccafb0dc0e26a8302e7d8b42",
+  "torch": "2.15.0+cpu",
+  "env": {
+   "OFSI_OBS": "v3",
+   "OFSI_FRACS": "fine",
+   "OFSI_SPAWNFEAT": "share",
+   "OFSI_FAST": null,
+   "OFSI_FASTINF": null,
+   "OFSI_PACKENC": null,
+   "OFSI_MASKSTOP": "1",
+   "OFSI_NSTART_FIX": "1"
+  },
+  "maskstop_effectif": true,
+  "nstart_fix_effectif": true,
+  "t": "2026-12-03T17:11:12Z"
+ },
+ "instances": [
+  {
+   "seed": "nl-cible-v1-000",
+   "spawn_dist": 60.8276253029822,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 33,
+   "i": 0
+  },
+  {
+   "seed": "nl-cible-v1-001",
+   "spawn_dist": 67.08203932499369,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 60,
+    "partenaires": 58
+   },
+   "rejets_engagement": 1,
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 106,
+   "i": 1
+  },
+  {
+   "seed": "nl-cible-v1-002",
+   "spawn_dist": 140.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 59,
+    "partenaires": 57
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 127,
+   "i": 2
+  },
+  {
+   "seed": "nl-cible-v1-003",
+   "spawn_dist": 122.06555615733703,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 70
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 51,
+   "i": 3
+  },
+  {
+   "seed": "nl-cible-v1-004",
+   "spawn_dist": 92.19544457292888,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 43,
+   "i": 4
+  },
+  {
+   "seed": "nl-cible-v1-005",
+   "spawn_dist": 100.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 54,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 5
+  },
+  {
+   "seed": "nl-cible-v1-006",
+   "spawn_dist": 41.23105625617661,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 47,
+   "i": 6
+  },
+  {
+   "seed": "nl-cible-v1-007",
+   "spawn_dist": 155.56349186104046,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 54,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 7
+  },
+  {
+   "seed": "nl-cible-v1-008",
+   "spawn_dist": 164.01219466856725,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 48,
+    "partenaires": 47
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 8
+  },
+  {
+   "seed": "nl-cible-v1-009",
+   "spawn_dist": 120.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 51
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 121,
+   "i": 9
+  },
+  {
+   "seed": "nl-cible-v1-010",
+   "spawn_dist": 174.64249196572982,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 55,
+    "partenaires": 55
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 10
+  },
+  {
+   "seed": "nl-cible-v1-011",
+   "spawn_dist": 104.4030650891055,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 55,
+    "partenaires": 55
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 11
+  },
+  {
+   "seed": "nl-cible-v1-012",
+   "spawn_dist": 340.58772731852804,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 53,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 12
+  },
+  {
+   "seed": "nl-cible-v1-013",
+   "spawn_dist": 114.0175425099138,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 40,
+   "i": 13
+  },
+  {
+   "seed": "nl-cible-v1-014",
+   "spawn_dist": 264.0075756488817,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 58,
+    "partenaires": 58
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 14
+  },
+  {
+   "seed": "nl-cible-v1-015",
+   "spawn_dist": 50.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 54,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 15
+  },
+  {
+   "seed": "nl-cible-v1-016",
+   "spawn_dist": 162.78820596099706,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 49,
+   "i": 16
+  },
+  {
+   "seed": "nl-cible-v1-017",
+   "spawn_dist": 210.23796041628637,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 48,
+    "partenaires": 46
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 147,
+   "i": 17
+  },
+  {
+   "seed": "nl-cible-v1-018",
+   "spawn_dist": 205.91260281974002,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 62,
+    "partenaires": 60
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 102,
+   "i": 18
+  },
+  {
+   "seed": "nl-cible-v1-019",
+   "spawn_dist": 86.02325267042627,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 35,
+   "i": 19
+  },
+  {
+   "seed": "nl-cible-v1-020",
+   "spawn_dist": 106.30145812734649,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 56,
+    "partenaires": 55
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 20
+  },
+  {
+   "seed": "nl-cible-v1-021",
+   "spawn_dist": 205.91260281974002,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 50,
+    "partenaires": 48
+   },
+   "rejets_engagement": 17,
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 21
+  },
+  {
+   "seed": "nl-cible-v1-022",
+   "spawn_dist": 98.48857801796105,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 50,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 22
+  },
+  {
+   "seed": "nl-cible-v1-023",
+   "spawn_dist": 92.19544457292888,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 23
+  },
+  {
+   "seed": "nl-cible-v1-024",
+   "spawn_dist": 58.309518948453004,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "rejets_engagement": 2,
+   "status": "bifurcation",
+   "decision": 41,
+   "tick": 1022,
+   "snaphash": "75c23c3dd4a714a0",
+   "obs_hash_policy": "eaf2b144951ef06d",
+   "policy": {
+    "tiles": 9062,
+    "troops": 156155
+   },
+   "adversary": {
+    "tiles": 729,
+    "troops": 100617
+   },
+   "i": 24,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "F_fort": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 729,
+      "troops": 111913,
+      "transports": 0,
+      "outgoing_troops": 0
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 9782,
+      "troops": 179459,
+      "maxTroops": 595777
+     },
+     "adv_slot": 1,
+     "obs_hash": "7938f4edd0e18a55",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11754,
+         "troops": 255657,
+         "adv_tiles": 729,
+         "adv_troops": 158067
+        },
+        "20": {
+         "alive": true,
+         "tiles": 20390,
+         "troops": 342313,
+         "adv_tiles": 729,
+         "adv_troops": 200954
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10425,
+         "adv_tiles": 729,
+         "adv_troops": 122685,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10731,
+         "adv_tiles": 729,
+         "adv_troops": 132773,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11017,
+         "adv_tiles": 729,
+         "adv_troops": 142066,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11472,
+         "adv_tiles": 729,
+         "adv_troops": 150504,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11754,
+         "adv_tiles": 729,
+         "adv_troops": 158067,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12385,
+         "adv_tiles": 729,
+         "adv_troops": 164768,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13070,
+         "adv_tiles": 729,
+         "adv_troops": 170648,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13376,
+         "adv_tiles": 729,
+         "adv_troops": 175765,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14526,
+         "adv_tiles": 729,
+         "adv_troops": 180185,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15690,
+         "adv_tiles": 729,
+         "adv_troops": 183978,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16542,
+         "adv_tiles": 729,
+         "adv_troops": 187217,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16827,
+         "adv_tiles": 729,
+         "adv_troops": 189970,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17127,
+         "adv_tiles": 729,
+         "adv_troops": 192300,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17226,
+         "adv_tiles": 729,
+         "adv_troops": 194269,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17634,
+         "adv_tiles": 729,
+         "adv_troops": 195926,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18187,
+         "adv_tiles": 729,
+         "adv_troops": 197317,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18696,
+         "adv_tiles": 729,
+         "adv_troops": 198482,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18717,
+         "adv_tiles": 729,
+         "adv_troops": 199459,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19292,
+         "adv_tiles": 729,
+         "adv_troops": 200274,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 20390,
+         "adv_tiles": 729,
+         "adv_troops": 200954,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         48,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12365,
+         "troops": 249121,
+         "adv_tiles": 729,
+         "adv_troops": 158067
+        },
+        "20": {
+         "alive": true,
+         "tiles": 19284,
+         "troops": 416077,
+         "adv_tiles": 729,
+         "adv_troops": 200954
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10425,
+         "adv_tiles": 729,
+         "adv_troops": 122685,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10731,
+         "adv_tiles": 729,
+         "adv_troops": 132773,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11410,
+         "adv_tiles": 729,
+         "adv_troops": 142066,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12059,
+         "adv_tiles": 729,
+         "adv_troops": 150504,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12365,
+         "adv_tiles": 729,
+         "adv_troops": 158067,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12794,
+         "adv_tiles": 729,
+         "adv_troops": 164768,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12951,
+         "adv_tiles": 729,
+         "adv_troops": 170648,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13338,
+         "adv_tiles": 729,
+         "adv_troops": 175765,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14083,
+         "adv_tiles": 729,
+         "adv_troops": 180185,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14445,
+         "adv_tiles": 729,
+         "adv_troops": 183978,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14579,
+         "adv_tiles": 729,
+         "adv_troops": 187217,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14995,
+         "adv_tiles": 729,
+         "adv_troops": 189970,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15639,
+         "adv_tiles": 729,
+         "adv_troops": 192300,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16712,
+         "adv_tiles": 729,
+         "adv_troops": 194269,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17541,
+         "adv_tiles": 729,
+         "adv_troops": 195926,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18171,
+         "adv_tiles": 729,
+         "adv_troops": 197317,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18696,
+         "adv_tiles": 729,
+         "adv_troops": 198482,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18717,
+         "adv_tiles": 729,
+         "adv_troops": 199459,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19073,
+         "adv_tiles": 729,
+         "adv_troops": 200274,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19284,
+         "adv_tiles": 729,
+         "adv_troops": 200954,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "W_faible": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 824,
+      "troops": 8719,
+      "transports": 0,
+      "outgoing_troops": 93704
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 9712,
+      "troops": 179450,
+      "maxTroops": 593646
+     },
+     "adv_slot": 1,
+     "obs_hash": "af17912ae9b1a85e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11782,
+         "troops": 255177,
+         "adv_tiles": 3408,
+         "adv_troops": 44063
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21267,
+         "troops": 423006,
+         "adv_tiles": 3803,
+         "adv_troops": 284921
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10252,
+         "adv_tiles": 947,
+         "adv_troops": 13043,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10555,
+         "adv_tiles": 1351,
+         "adv_troops": 18576,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10839,
+         "adv_tiles": 2238,
+         "adv_troops": 25497,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11279,
+         "adv_tiles": 2978,
+         "adv_troops": 33968,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11782,
+         "adv_tiles": 3408,
+         "adv_troops": 44063,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12351,
+         "adv_tiles": 3662,
+         "adv_troops": 55797,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13175,
+         "adv_tiles": 3755,
+         "adv_troops": 69109,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14128,
+         "adv_tiles": 3798,
+         "adv_troops": 83872,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14985,
+         "adv_tiles": 3803,
+         "adv_troops": 102703,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15622,
+         "adv_tiles": 3803,
+         "adv_troops": 119895,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15753,
+         "adv_tiles": 3803,
+         "adv_troops": 137780,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16141,
+         "adv_tiles": 3803,
+         "adv_troops": 156054,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16542,
+         "adv_tiles": 3803,
+         "adv_troops": 174407,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17072,
+         "adv_tiles": 3803,
+         "adv_troops": 192543,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17706,
+         "adv_tiles": 3803,
+         "adv_troops": 210196,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18140,
+         "adv_tiles": 3803,
+         "adv_troops": 227141,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18161,
+         "adv_tiles": 3803,
+         "adv_troops": 243194,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18851,
+         "adv_tiles": 3803,
+         "adv_troops": 258226,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 20195,
+         "adv_tiles": 3803,
+         "adv_troops": 272150,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 21267,
+         "adv_tiles": 3803,
+         "adv_troops": 284921,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         48,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 12511,
+         "troops": 255036,
+         "adv_tiles": 1867,
+         "adv_troops": 9383
+        },
+        "20": {
+         "alive": true,
+         "tiles": 22832,
+         "troops": 421845,
+         "adv_tiles": 1128,
+         "adv_troops": 148476
+        }
+       },
+       "n_attaques_sur_adv": 2,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10252,
+         "adv_tiles": 947,
+         "adv_troops": 13043,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 11456,
+         "adv_tiles": 454,
+         "adv_troops": 4994,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12071,
+         "adv_tiles": 952,
+         "adv_troops": 4510,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12457,
+         "adv_tiles": 1495,
+         "adv_troops": 5931,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12511,
+         "adv_tiles": 1867,
+         "adv_troops": 9383,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 13376,
+         "adv_tiles": 1178,
+         "adv_troops": 8650,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13545,
+         "adv_tiles": 1116,
+         "adv_troops": 11727,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13676,
+         "adv_tiles": 1128,
+         "adv_troops": 16921,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13967,
+         "adv_tiles": 1128,
+         "adv_troops": 23372,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14400,
+         "adv_tiles": 1128,
+         "adv_troops": 31122,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14873,
+         "adv_tiles": 1128,
+         "adv_troops": 40153,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15667,
+         "adv_tiles": 1128,
+         "adv_troops": 50371,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16967,
+         "adv_tiles": 1128,
+         "adv_troops": 61622,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17733,
+         "adv_tiles": 1128,
+         "adv_troops": 73693,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18297,
+         "adv_tiles": 1128,
+         "adv_troops": 86328,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18318,
+         "adv_tiles": 1128,
+         "adv_troops": 99243,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18635,
+         "adv_tiles": 1128,
+         "adv_troops": 112161,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19948,
+         "adv_tiles": 1128,
+         "adv_troops": 124818,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 21862,
+         "adv_tiles": 1128,
+         "adv_troops": 136983,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 22832,
+         "adv_tiles": 1128,
+         "adv_troops": 148476,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "P_piege": {
+     "policy_action_S": [
+      [
+       19,
+       40,
+       0
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       0,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 824,
+      "troops": 8719,
+      "transports": 0,
+      "outgoing_troops": 93704
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 9712,
+      "troops": 179450,
+      "maxTroops": 593646
+     },
+     "adv_slot": 1,
+     "obs_hash": "af17912ae9b1a85e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11817,
+         "troops": 255463,
+         "adv_tiles": 833,
+         "adv_troops": 129061
+        },
+        "20": {
+         "alive": true,
+         "tiles": 22560,
+         "troops": 278539,
+         "adv_tiles": 833,
+         "adv_troops": 205627
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10265,
+         "adv_tiles": 833,
+         "adv_troops": 13035,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10607,
+         "adv_tiles": 833,
+         "adv_troops": 94510,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10954,
+         "adv_tiles": 833,
+         "adv_troops": 106445,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11494,
+         "adv_tiles": 833,
+         "adv_troops": 118031,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11817,
+         "adv_tiles": 833,
+         "adv_troops": 129061,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12504,
+         "adv_tiles": 833,
+         "adv_troops": 139377,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13162,
+         "adv_tiles": 833,
+         "adv_troops": 148880,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13457,
+         "adv_tiles": 833,
+         "adv_troops": 157507,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14596,
+         "adv_tiles": 833,
+         "adv_troops": 165243,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15785,
+         "adv_tiles": 833,
+         "adv_troops": 172103,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 16730,
+         "adv_tiles": 833,
+         "adv_troops": 178126,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17062,
+         "adv_tiles": 833,
+         "adv_troops": 183376,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17638,
+         "adv_tiles": 833,
+         "adv_troops": 187917,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18431,
+         "adv_tiles": 833,
+         "adv_troops": 191821,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 18846,
+         "adv_tiles": 833,
+         "adv_troops": 195161,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19018,
+         "adv_tiles": 833,
+         "adv_troops": 198005,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19120,
+         "adv_tiles": 833,
+         "adv_troops": 200415,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19515,
+         "adv_tiles": 833,
+         "adv_troops": 202456,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 21052,
+         "adv_tiles": 833,
+         "adv_troops": 204177,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 22560,
+         "adv_tiles": 833,
+         "adv_troops": 205627,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         48,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 11241,
+         "troops": 253001,
+         "adv_tiles": 519,
+         "adv_troops": 92350
+        },
+        "20": {
+         "alive": true,
+         "tiles": 21681,
+         "troops": 295165,
+         "adv_tiles": 519,
+         "adv_troops": 176793
+        }
+       },
+       "n_attaques_sur_adv": 1,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 10265,
+         "adv_tiles": 833,
+         "adv_troops": 13035,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 10866,
+         "adv_tiles": 574,
+         "adv_troops": 66565,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11087,
+         "adv_tiles": 519,
+         "adv_troops": 70694,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11175,
+         "adv_tiles": 519,
+         "adv_troops": 81565,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11241,
+         "adv_tiles": 519,
+         "adv_troops": 92350,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11464,
+         "adv_tiles": 519,
+         "adv_troops": 102811,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 11599,
+         "adv_tiles": 519,
+         "adv_troops": 112746,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12080,
+         "adv_tiles": 519,
+         "adv_troops": 122006,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 12820,
+         "adv_tiles": 519,
+         "adv_troops": 130486,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13260,
+         "adv_tiles": 519,
+         "adv_troops": 138144,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13449,
+         "adv_tiles": 519,
+         "adv_troops": 144968,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 13729,
+         "adv_tiles": 519,
+         "adv_troops": 150971,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 14308,
+         "adv_tiles": 519,
+         "adv_troops": 156209,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 15667,
+         "adv_tiles": 519,
+         "adv_troops": 160737,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 17651,
+         "adv_tiles": 519,
+         "adv_troops": 164621,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19042,
+         "adv_tiles": 519,
+         "adv_troops": 167935,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 19618,
+         "adv_tiles": 519,
+         "adv_troops": 170747,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 20541,
+         "adv_tiles": 519,
+         "adv_troops": 173118,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 21294,
+         "adv_tiles": 519,
+         "adv_troops": 175117,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 21681,
+         "adv_tiles": 519,
+         "adv_troops": 176793,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   },
+   "sham_identique": true
+  },
+  {
+   "seed": "nl-cible-v1-025",
+   "spawn_dist": 193.13207915827965,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 51,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 25
+  },
+  {
+   "seed": "nl-cible-v1-026",
+   "spawn_dist": 76.15773105863909,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 39,
+   "i": 26
+  },
+  {
+   "seed": "nl-cible-v1-027",
+   "spawn_dist": 162.78820596099706,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 52,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 27
+  },
+  {
+   "seed": "nl-cible-v1-028",
+   "spawn_dist": 101.9803902718557,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 63
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 65,
+   "i": 28
+  },
+  {
+   "seed": "nl-cible-v1-029",
+   "spawn_dist": 67.08203932499369,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 56,
+    "partenaires": 56
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 29
+  },
+  {
+   "seed": "nl-cible-v1-030",
+   "spawn_dist": 180.27756377319946,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 55,
+    "partenaires": 53
+   },
+   "rejets_engagement": 25,
+   "status": "bifurcation",
+   "decision": 126,
+   "tick": 2722,
+   "snaphash": "9635457ac00e6329",
+   "obs_hash_policy": "1a2992d84ced9e50",
+   "policy": {
+    "tiles": 59021,
+    "troops": 677928
+   },
+   "adversary": {
+    "tiles": 8617,
+    "troops": 488776
+   },
+   "i": 30,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "F_fort": {
+     "policy_action_S": [
+      [
+       2,
+       2,
+       20
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 8617,
+      "troops": 497300,
+      "transports": 0,
+      "outgoing_troops": 0
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 59908,
+      "troops": 488672,
+      "maxTroops": 1820689
+     },
+     "adv_slot": 3,
+     "obs_hash": "7d08dce35f9623d5",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 64400,
+         "troops": 517198,
+         "adv_tiles": 8617,
+         "adv_troops": 527396
+        },
+        "20": {
+         "alive": true,
+         "tiles": 72886,
+         "troops": 425781,
+         "adv_tiles": 8617,
+         "adv_troops": 555384
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60589,
+         "adv_tiles": 8617,
+         "adv_troops": 504879,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61032,
+         "adv_tiles": 8617,
+         "adv_troops": 511601,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 62758,
+         "adv_tiles": 8617,
+         "adv_troops": 517542,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63882,
+         "adv_tiles": 8617,
+         "adv_troops": 522783,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64400,
+         "adv_tiles": 8617,
+         "adv_troops": 527396,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64722,
+         "adv_tiles": 8617,
+         "adv_troops": 531451,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65018,
+         "adv_tiles": 8617,
+         "adv_troops": 535009,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65244,
+         "adv_tiles": 8617,
+         "adv_troops": 538125,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65320,
+         "adv_tiles": 8617,
+         "adv_troops": 540855,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66690,
+         "adv_tiles": 8617,
+         "adv_troops": 543241,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67459,
+         "adv_tiles": 8617,
+         "adv_troops": 545326,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67819,
+         "adv_tiles": 8617,
+         "adv_troops": 547146,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68100,
+         "adv_tiles": 8617,
+         "adv_troops": 548734,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68967,
+         "adv_tiles": 8617,
+         "adv_troops": 550118,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69650,
+         "adv_tiles": 8617,
+         "adv_troops": 551324,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70062,
+         "adv_tiles": 8617,
+         "adv_troops": 552376,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70337,
+         "adv_tiles": 8617,
+         "adv_troops": 553292,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70594,
+         "adv_tiles": 8617,
+         "adv_troops": 554089,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71936,
+         "adv_tiles": 8617,
+         "adv_troops": 554781,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72886,
+         "adv_tiles": 8617,
+         "adv_troops": 555384,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         45,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 64011,
+         "troops": 482153,
+         "adv_tiles": 8617,
+         "adv_troops": 527396
+        },
+        "20": {
+         "alive": true,
+         "tiles": 72973,
+         "troops": 456295,
+         "adv_tiles": 8617,
+         "adv_troops": 555384
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60589,
+         "adv_tiles": 8617,
+         "adv_troops": 504879,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61032,
+         "adv_tiles": 8617,
+         "adv_troops": 511601,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61985,
+         "adv_tiles": 8617,
+         "adv_troops": 517542,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63299,
+         "adv_tiles": 8617,
+         "adv_troops": 522783,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64011,
+         "adv_tiles": 8617,
+         "adv_troops": 527396,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64443,
+         "adv_tiles": 8617,
+         "adv_troops": 531451,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64738,
+         "adv_tiles": 8617,
+         "adv_troops": 535009,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65025,
+         "adv_tiles": 8617,
+         "adv_troops": 538125,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65220,
+         "adv_tiles": 8617,
+         "adv_troops": 540855,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66512,
+         "adv_tiles": 8617,
+         "adv_troops": 543241,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67220,
+         "adv_tiles": 8617,
+         "adv_troops": 545326,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67550,
+         "adv_tiles": 8617,
+         "adv_troops": 547146,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67828,
+         "adv_tiles": 8617,
+         "adv_troops": 548734,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68057,
+         "adv_tiles": 8617,
+         "adv_troops": 550118,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69957,
+         "adv_tiles": 8617,
+         "adv_troops": 551324,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71428,
+         "adv_tiles": 8617,
+         "adv_troops": 552376,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72338,
+         "adv_tiles": 8617,
+         "adv_troops": 553292,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72627,
+         "adv_tiles": 8617,
+         "adv_troops": 554089,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72867,
+         "adv_tiles": 8617,
+         "adv_troops": 554781,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72973,
+         "adv_tiles": 8617,
+         "adv_troops": 555384,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "W_faible": {
+     "policy_action_S": [
+      [
+       2,
+       2,
+       20
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 8834,
+      "troops": 33141,
+      "transports": 0,
+      "outgoing_troops": 451659
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 59898,
+      "troops": 488671,
+      "maxTroops": 1820542
+     },
+     "adv_slot": 3,
+     "obs_hash": "b1f31636f01050f3",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 66690,
+         "troops": 478023,
+         "adv_tiles": 4124,
+         "adv_troops": 51292
+        },
+        "20": {
+         "alive": true,
+         "tiles": 79565,
+         "troops": 372575,
+         "adv_tiles": 0,
+         "adv_troops": 0
+        }
+       },
+       "n_attaques_sur_adv": 2,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60581,
+         "adv_tiles": 9033,
+         "adv_troops": 43584,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60984,
+         "adv_tiles": 9215,
+         "adv_troops": 55931,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 63010,
+         "adv_tiles": 7461,
+         "adv_troops": 57589,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65090,
+         "adv_tiles": 5617,
+         "adv_troops": 55056,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 66690,
+         "adv_tiles": 4124,
+         "adv_troops": 51292,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68274,
+         "adv_tiles": 2590,
+         "adv_troops": 41323,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69470,
+         "adv_tiles": 1421,
+         "adv_troops": 29565,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70360,
+         "adv_tiles": 560,
+         "adv_troops": 15632,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70938,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70938,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70938,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70938,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72384,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 73432,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74099,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74439,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74631,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74802,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 77040,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 79565,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         45,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 66690,
+         "troops": 482642,
+         "adv_tiles": 4123,
+         "adv_troops": 51258
+        },
+        "20": {
+         "alive": true,
+         "tiles": 74926,
+         "troops": 843552,
+         "adv_tiles": 0,
+         "adv_troops": 0
+        }
+       },
+       "n_attaques_sur_adv": 2,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60581,
+         "adv_tiles": 9033,
+         "adv_troops": 43584,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60984,
+         "adv_tiles": 9215,
+         "adv_troops": 55931,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 63010,
+         "adv_tiles": 7461,
+         "adv_troops": 57589,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 1,
+         "tiles": 65010,
+         "adv_tiles": 5696,
+         "adv_troops": 55767,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66690,
+         "adv_tiles": 4123,
+         "adv_troops": 51258,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68298,
+         "adv_tiles": 2566,
+         "adv_troops": 40995,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69553,
+         "adv_tiles": 1339,
+         "adv_troops": 27984,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70467,
+         "adv_tiles": 454,
+         "adv_troops": 12842,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70939,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70939,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72559,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 73590,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74153,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74456,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74643,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74808,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74893,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74926,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74926,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74926,
+         "adv_tiles": 0,
+         "adv_troops": 0,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    },
+    "P_piege": {
+     "policy_action_S": [
+      [
+       2,
+       2,
+       20
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 8834,
+      "troops": 33141,
+      "transports": 0,
+      "outgoing_troops": 451659
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 59898,
+      "troops": 488671,
+      "maxTroops": 1820542
+     },
+     "adv_slot": 3,
+     "obs_hash": "b1f31636f01050f3",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 63522,
+         "troops": 333802,
+         "adv_tiles": 8850,
+         "adv_troops": 372834
+        },
+        "20": {
+         "alive": true,
+         "tiles": 71466,
+         "troops": 442065,
+         "adv_tiles": 8850,
+         "adv_troops": 536345
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60579,
+         "adv_tiles": 8850,
+         "adv_troops": 43579,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61000,
+         "adv_tiles": 8850,
+         "adv_troops": 307405,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61828,
+         "adv_tiles": 8850,
+         "adv_troops": 330274,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 62354,
+         "adv_tiles": 8850,
+         "adv_troops": 352137,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63522,
+         "adv_tiles": 8850,
+         "adv_troops": 372834,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64243,
+         "adv_tiles": 8850,
+         "adv_troops": 392246,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64639,
+         "adv_tiles": 8850,
+         "adv_troops": 410305,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64901,
+         "adv_tiles": 8850,
+         "adv_troops": 426977,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65080,
+         "adv_tiles": 8850,
+         "adv_troops": 442264,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65191,
+         "adv_tiles": 8850,
+         "adv_troops": 456193,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65224,
+         "adv_tiles": 8850,
+         "adv_troops": 468815,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65227,
+         "adv_tiles": 8850,
+         "adv_troops": 480195,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66365,
+         "adv_tiles": 8850,
+         "adv_troops": 490411,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67307,
+         "adv_tiles": 8850,
+         "adv_troops": 499544,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68000,
+         "adv_tiles": 8850,
+         "adv_troops": 507682,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68421,
+         "adv_tiles": 8850,
+         "adv_troops": 514909,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68704,
+         "adv_tiles": 8850,
+         "adv_troops": 521311,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68974,
+         "adv_tiles": 8850,
+         "adv_troops": 526968,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70437,
+         "adv_tiles": 8850,
+         "adv_troops": 531956,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71466,
+         "adv_tiles": 8850,
+         "adv_troops": 536345,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         45,
+         null
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 62809,
+         "troops": 481929,
+         "adv_tiles": 8850,
+         "adv_troops": 372834
+        },
+        "20": {
+         "alive": true,
+         "tiles": 69223,
+         "troops": 463093,
+         "adv_tiles": 8850,
+         "adv_troops": 536345
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 60579,
+         "adv_tiles": 8850,
+         "adv_troops": 43579,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61000,
+         "adv_tiles": 8850,
+         "adv_troops": 307405,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61623,
+         "adv_tiles": 8850,
+         "adv_troops": 330274,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 62459,
+         "adv_tiles": 8850,
+         "adv_troops": 352137,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 62809,
+         "adv_tiles": 8850,
+         "adv_troops": 372834,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63008,
+         "adv_tiles": 8850,
+         "adv_troops": 392246,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63176,
+         "adv_tiles": 8850,
+         "adv_troops": 410305,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63255,
+         "adv_tiles": 8850,
+         "adv_troops": 426977,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64004,
+         "adv_tiles": 8850,
+         "adv_troops": 442264,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64457,
+         "adv_tiles": 8850,
+         "adv_troops": 456193,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64745,
+         "adv_tiles": 8850,
+         "adv_troops": 468815,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64937,
+         "adv_tiles": 8850,
+         "adv_troops": 480195,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65090,
+         "adv_tiles": 8850,
+         "adv_troops": 490411,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65137,
+         "adv_tiles": 8850,
+         "adv_troops": 499544,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66315,
+         "adv_tiles": 8850,
+         "adv_troops": 507682,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67420,
+         "adv_tiles": 8850,
+         "adv_troops": 514909,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68167,
+         "adv_tiles": 8850,
+         "adv_troops": 521311,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68763,
+         "adv_tiles": 8850,
+         "adv_troops": 526968,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69037,
+         "adv_tiles": 8850,
+         "adv_troops": 531956,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69223,
+         "adv_tiles": 8850,
+         "adv_troops": 536345,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [],
+       "alive_end": true
+      }
+     ]
+    }
+   },
+   "sham_identique": true
+  },
+  {
+   "seed": "nl-cible-v1-031",
+   "spawn_dist": 226.71568097509268,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 54,
+    "partenaires": 54
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 31
+  },
+  {
+   "seed": "nl-cible-v1-032",
+   "spawn_dist": 82.46211251235322,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 49,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 32
+  },
+  {
+   "seed": "nl-cible-v1-033",
+   "spawn_dist": 44.721359549995796,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 49,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 33
+  },
+  {
+   "seed": "nl-cible-v1-034",
+   "spawn_dist": 50.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 37,
+   "i": 34
+  },
+  {
+   "seed": "nl-cible-v1-035",
+   "spawn_dist": 78.10249675906654,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 70
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 52,
+   "i": 35
+  },
+  {
+   "seed": "nl-cible-v1-036",
+   "spawn_dist": 180.27756377319946,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 55,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 36
+  },
+  {
+   "seed": "nl-cible-v1-037",
+   "spawn_dist": 169.7056274847714,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 3,
+   "embargo_dernier": {
+    "embargo_par_moi": 3,
+    "listes": 49,
+    "partenaires": 46
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 37
+  },
+  {
+   "seed": "nl-cible-v1-038",
+   "spawn_dist": 138.92443989449805,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 47,
+   "i": 38
+  },
+  {
+   "seed": "nl-cible-v1-039",
+   "spawn_dist": 72.11102550927978,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 57,
+    "partenaires": 57
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 110,
+   "i": 39
+  },
+  {
+   "seed": "nl-cible-v1-040",
+   "spawn_dist": 90.55385138137417,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 39,
+   "i": 40
+  },
+  {
+   "seed": "nl-cible-v1-041",
+   "spawn_dist": 89.44271909999159,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 34,
+   "i": 41
+  },
+  {
+   "seed": "nl-cible-v1-042",
+   "spawn_dist": 94.33981132056604,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 70
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 57,
+   "i": 42
+  },
+  {
+   "seed": "nl-cible-v1-043",
+   "spawn_dist": 180.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 51,
+    "partenaires": 51
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 43
+  },
+  {
+   "seed": "nl-cible-v1-044",
+   "spawn_dist": 165.5294535724685,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 69,
+   "i": 44
+  },
+  {
+   "seed": "nl-cible-v1-045",
+   "spawn_dist": 162.78820596099706,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 66
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 71,
+   "i": 45
+  },
+  {
+   "seed": "nl-cible-v1-046",
+   "spawn_dist": 50.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 66
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 64,
+   "i": 46
+  },
+  {
+   "seed": "nl-cible-v1-047",
+   "spawn_dist": 98.48857801796105,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 41,
+   "embargo_dernier": {
+    "embargo_par_moi": 39,
+    "listes": 53,
+    "partenaires": 14
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 47
+  },
+  {
+   "seed": "nl-cible-v1-048",
+   "spawn_dist": 113.13708498984761,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 66
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 71,
+   "i": 48
+  },
+  {
+   "seed": "nl-cible-v1-049",
+   "spawn_dist": 128.06248474865697,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 53,
+    "partenaires": 53
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 49
+  },
+  {
+   "seed": "nl-cible-v1-050",
+   "spawn_dist": 64.03124237432849,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 33,
+   "i": 50
+  },
+  {
+   "seed": "nl-cible-v1-051",
+   "spawn_dist": 31.622776601683793,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 29,
+   "i": 51
+  },
+  {
+   "seed": "nl-cible-v1-052",
+   "spawn_dist": 101.9803902718557,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 58,
+    "partenaires": 58
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 52
+  },
+  {
+   "seed": "nl-cible-v1-053",
+   "spawn_dist": 44.721359549995796,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 53,
+    "partenaires": 53
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 124,
+   "i": 53
+  },
+  {
+   "seed": "nl-cible-v1-054",
+   "spawn_dist": 72.11102550927978,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 34,
+   "i": 54
+  },
+  {
+   "seed": "nl-cible-v1-055",
+   "spawn_dist": 272.9468812791236,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 55,
+    "partenaires": 54
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 55
+  },
+  {
+   "seed": "nl-cible-v1-056",
+   "spawn_dist": 90.55385138137417,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 1,
+    "listes": 49,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 56
+  },
+  {
+   "seed": "nl-cible-v1-057",
+   "spawn_dist": 122.06555615733703,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 49,
+    "partenaires": 49
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 57
+  },
+  {
+   "seed": "nl-cible-v1-058",
+   "spawn_dist": 210.23796041628637,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 19,
+   "embargo_dernier": {
+    "embargo_par_moi": 18,
+    "listes": 51,
+    "partenaires": 33
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 58
+  },
+  {
+   "seed": "nl-cible-v1-059",
+   "spawn_dist": 85.44003745317531,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "rejets_engagement": 0,
+   "status": "bifurcation",
+   "decision": 55,
+   "tick": 1302,
+   "snaphash": "b6696885af2a0062",
+   "obs_hash_policy": "958d25b1882018c3",
+   "policy": {
+    "tiles": 37768,
+    "troops": 428072
+   },
+   "adversary": {
+    "tiles": 12020,
+    "troops": 386870
+   },
+   "i": 59,
+   "fidelite": {
+    "snaphash_identique": true,
+    "obs_identique": true,
+    "determinisme_branches": true,
+    "passe": true
+   },
+   "arms": {
+    "F_fort": {
+     "policy_action_S": [
+      [
+       19,
+       49,
+       0
+      ],
+      [
+       2,
+       0,
+       18
+      ]
+     ],
+     "adv_actions": [],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 12020,
+      "troops": 411258,
+      "transports": 0,
+      "outgoing_troops": 0
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 40495,
+      "troops": 390146,
+      "maxTroops": 1262708
+     },
+     "adv_slot": 3,
+     "obs_hash": "e0e0f4a08fbc6535",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 48035,
+         "troops": 591844,
+         "adv_tiles": 12020,
+         "adv_troops": 512638
+        },
+        "20": {
+         "alive": true,
+         "tiles": 76718,
+         "troops": 760020,
+         "adv_tiles": 12020,
+         "adv_troops": 637987
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 43322,
+         "adv_tiles": 12020,
+         "adv_troops": 434394,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45452,
+         "adv_tiles": 12020,
+         "adv_troops": 456157,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45782,
+         "adv_tiles": 12020,
+         "adv_troops": 476471,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 46572,
+         "adv_tiles": 12020,
+         "adv_troops": 495299,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 48035,
+         "adv_tiles": 12020,
+         "adv_troops": 512638,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 50044,
+         "adv_tiles": 12020,
+         "adv_troops": 528515,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52651,
+         "adv_tiles": 12020,
+         "adv_troops": 542977,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 55659,
+         "adv_tiles": 12020,
+         "adv_troops": 556088,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 58602,
+         "adv_tiles": 12020,
+         "adv_troops": 567924,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61724,
+         "adv_tiles": 12020,
+         "adv_troops": 578568,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64787,
+         "adv_tiles": 12020,
+         "adv_troops": 588106,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66933,
+         "adv_tiles": 12020,
+         "adv_troops": 596631,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67978,
+         "adv_tiles": 12020,
+         "adv_troops": 604227,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68220,
+         "adv_tiles": 12020,
+         "adv_troops": 610987,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68296,
+         "adv_tiles": 12020,
+         "adv_troops": 616979,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68298,
+         "adv_tiles": 12020,
+         "adv_troops": 622286,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70288,
+         "adv_tiles": 12020,
+         "adv_troops": 626979,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72435,
+         "adv_tiles": 12020,
+         "adv_troops": 631121,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74733,
+         "adv_tiles": 12020,
+         "adv_troops": 634773,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 76718,
+         "adv_tiles": 12020,
+         "adv_troops": 637987,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         3,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.09546453505754471
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 48035,
+         "troops": 614927,
+         "adv_tiles": 12020,
+         "adv_troops": 512638
+        },
+        "20": {
+         "alive": true,
+         "tiles": 77111,
+         "troops": 629508,
+         "adv_tiles": 12020,
+         "adv_troops": 637987
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 43322,
+         "adv_tiles": 12020,
+         "adv_troops": 434394,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45452,
+         "adv_tiles": 12020,
+         "adv_troops": 456157,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45782,
+         "adv_tiles": 12020,
+         "adv_troops": 476471,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 46572,
+         "adv_tiles": 12020,
+         "adv_troops": 495299,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 48035,
+         "adv_tiles": 12020,
+         "adv_troops": 512638,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 50044,
+         "adv_tiles": 12020,
+         "adv_troops": 528515,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52651,
+         "adv_tiles": 12020,
+         "adv_troops": 542977,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 55787,
+         "adv_tiles": 12020,
+         "adv_troops": 556088,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 58470,
+         "adv_tiles": 12020,
+         "adv_troops": 567924,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61516,
+         "adv_tiles": 12020,
+         "adv_troops": 578568,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64373,
+         "adv_tiles": 12020,
+         "adv_troops": 588106,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66600,
+         "adv_tiles": 12020,
+         "adv_troops": 596631,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67943,
+         "adv_tiles": 12020,
+         "adv_troops": 604227,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68262,
+         "adv_tiles": 12020,
+         "adv_troops": 610987,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68287,
+         "adv_tiles": 12020,
+         "adv_troops": 616979,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68340,
+         "adv_tiles": 12020,
+         "adv_troops": 622286,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70361,
+         "adv_tiles": 12020,
+         "adv_troops": 626979,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72448,
+         "adv_tiles": 12020,
+         "adv_troops": 631121,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74646,
+         "adv_tiles": 12020,
+         "adv_troops": 634773,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 77111,
+         "adv_tiles": 12020,
+         "adv_troops": 637987,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.13255514204502106
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "W_faible": {
+     "policy_action_S": [
+      [
+       19,
+       49,
+       0
+      ],
+      [
+       2,
+       0,
+       18
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 12786,
+      "troops": 27968,
+      "transports": 0,
+      "outgoing_troops": 354230
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 40418,
+      "troops": 390143,
+      "maxTroops": 1261381
+     },
+     "adv_slot": 3,
+     "obs_hash": "6f52160867ae5b5e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 47215,
+         "troops": 571789,
+         "adv_tiles": 13650,
+         "adv_troops": 466489
+        },
+        "20": {
+         "alive": true,
+         "tiles": 82116,
+         "troops": 445915,
+         "adv_tiles": 13650,
+         "adv_troops": 663377
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 42799,
+         "adv_tiles": 13463,
+         "adv_troops": 37477,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44143,
+         "adv_tiles": 13650,
+         "adv_troops": 390465,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44551,
+         "adv_tiles": 13650,
+         "adv_troops": 417012,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45610,
+         "adv_tiles": 13650,
+         "adv_troops": 442408,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 47215,
+         "adv_tiles": 13650,
+         "adv_troops": 466489,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 49439,
+         "adv_tiles": 13650,
+         "adv_troops": 489142,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52391,
+         "adv_tiles": 13650,
+         "adv_troops": 510296,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 55576,
+         "adv_tiles": 13650,
+         "adv_troops": 529919,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 58704,
+         "adv_tiles": 13650,
+         "adv_troops": 548009,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61755,
+         "adv_tiles": 13650,
+         "adv_troops": 564595,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64017,
+         "adv_tiles": 13650,
+         "adv_troops": 579724,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65486,
+         "adv_tiles": 13650,
+         "adv_troops": 593462,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66320,
+         "adv_tiles": 13650,
+         "adv_troops": 605885,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66378,
+         "adv_tiles": 13650,
+         "adv_troops": 617079,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 68245,
+         "adv_tiles": 13650,
+         "adv_troops": 627133,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 70211,
+         "adv_tiles": 13650,
+         "adv_troops": 636136,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 72427,
+         "adv_tiles": 13650,
+         "adv_troops": 644179,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74966,
+         "adv_tiles": 13650,
+         "adv_troops": 651346,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 78253,
+         "adv_tiles": 13650,
+         "adv_troops": 657719,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 82116,
+         "adv_tiles": 13650,
+         "adv_troops": 663377,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.09546453505754471
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 47848,
+         "troops": 612112,
+         "adv_tiles": 13650,
+         "adv_troops": 466489
+        },
+        "20": {
+         "alive": true,
+         "tiles": 76846,
+         "troops": 534129,
+         "adv_tiles": 13650,
+         "adv_troops": 663377
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 42799,
+         "adv_tiles": 13463,
+         "adv_troops": 37477,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44143,
+         "adv_tiles": 13650,
+         "adv_troops": 390465,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44710,
+         "adv_tiles": 13650,
+         "adv_troops": 417012,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45942,
+         "adv_tiles": 13650,
+         "adv_troops": 442408,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 47848,
+         "adv_tiles": 13650,
+         "adv_troops": 466489,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 50174,
+         "adv_tiles": 13650,
+         "adv_troops": 489142,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52971,
+         "adv_tiles": 13650,
+         "adv_troops": 510296,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 56135,
+         "adv_tiles": 13650,
+         "adv_troops": 529919,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 59128,
+         "adv_tiles": 13650,
+         "adv_troops": 548009,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 62076,
+         "adv_tiles": 13650,
+         "adv_troops": 564595,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 63892,
+         "adv_tiles": 13650,
+         "adv_troops": 579724,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 65307,
+         "adv_tiles": 13650,
+         "adv_troops": 593462,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66084,
+         "adv_tiles": 13650,
+         "adv_troops": 605885,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66132,
+         "adv_tiles": 13650,
+         "adv_troops": 617079,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66142,
+         "adv_tiles": 13650,
+         "adv_troops": 627133,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67928,
+         "adv_tiles": 13650,
+         "adv_troops": 636136,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69741,
+         "adv_tiles": 13650,
+         "adv_troops": 644179,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71858,
+         "adv_tiles": 13650,
+         "adv_troops": 651346,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74019,
+         "adv_tiles": 13650,
+         "adv_troops": 657719,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 76846,
+         "adv_tiles": 13650,
+         "adv_troops": 663377,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.13255514204502106
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    },
+    "P_piege": {
+     "policy_action_S": [
+      [
+       19,
+       49,
+       0
+      ],
+      [
+       2,
+       0,
+       18
+      ]
+     ],
+     "adv_actions": [
+      [
+       2,
+       1,
+       23
+      ]
+     ],
+     "notes": [],
+     "joue": true,
+     "adv_S1": {
+      "alive": true,
+      "tiles": 12786,
+      "troops": 27968,
+      "transports": 0,
+      "outgoing_troops": 354230
+     },
+     "inc_adv_S1": 0,
+     "policy_S1": {
+      "tiles": 40418,
+      "troops": 390143,
+      "maxTroops": 1261381
+     },
+     "adv_slot": 3,
+     "obs_hash": "6f52160867ae5b5e",
+     "follow": [
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 47278,
+         "troops": 601070,
+         "adv_tiles": 12911,
+         "adv_troops": 408544
+        },
+        "20": {
+         "alive": true,
+         "tiles": 83659,
+         "troops": 461058,
+         "adv_tiles": 12911,
+         "adv_troops": 634590
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 42979,
+         "adv_tiles": 12910,
+         "adv_troops": 37473,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44636,
+         "adv_tiles": 12910,
+         "adv_troops": 328288,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44889,
+         "adv_tiles": 12911,
+         "adv_troops": 355845,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45671,
+         "adv_tiles": 12911,
+         "adv_troops": 382676,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 47278,
+         "adv_tiles": 12911,
+         "adv_troops": 408544,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 49485,
+         "adv_tiles": 12911,
+         "adv_troops": 433246,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52300,
+         "adv_tiles": 12911,
+         "adv_troops": 456640,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 55371,
+         "adv_tiles": 12911,
+         "adv_troops": 478609,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 58505,
+         "adv_tiles": 12911,
+         "adv_troops": 499092,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61578,
+         "adv_tiles": 12911,
+         "adv_troops": 518062,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64622,
+         "adv_tiles": 12911,
+         "adv_troops": 535523,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66656,
+         "adv_tiles": 12911,
+         "adv_troops": 551504,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67114,
+         "adv_tiles": 12911,
+         "adv_troops": 566058,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67172,
+         "adv_tiles": 12911,
+         "adv_troops": 579254,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69178,
+         "adv_tiles": 12911,
+         "adv_troops": 591172,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71529,
+         "adv_tiles": 12911,
+         "adv_troops": 601894,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 74028,
+         "adv_tiles": 12911,
+         "adv_troops": 611507,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 76687,
+         "adv_tiles": 12911,
+         "adv_troops": 620103,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 79898,
+         "adv_tiles": 12911,
+         "adv_troops": 627770,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 83659,
+         "adv_tiles": 12911,
+         "adv_troops": 634590,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ALLY_REQUEST",
+         49,
+         null
+        ],
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.09546453505754471
+        ]
+       ],
+       "alive_end": true
+      },
+      {
+       "milestones": {
+        "5": {
+         "alive": true,
+         "tiles": 47278,
+         "troops": 657914,
+         "adv_tiles": 12911,
+         "adv_troops": 408544
+        },
+        "20": {
+         "alive": true,
+         "tiles": 78634,
+         "troops": 499653,
+         "adv_tiles": 12911,
+         "adv_troops": 634590
+        }
+       },
+       "n_attaques_sur_adv": 0,
+       "landing_n": null,
+       "par_decision": [
+        {
+         "n": 0,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 42979,
+         "adv_tiles": 12910,
+         "adv_troops": 37473,
+         "adv_transports": 0
+        },
+        {
+         "n": 1,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44636,
+         "adv_tiles": 12910,
+         "adv_troops": 328288,
+         "adv_transports": 0
+        },
+        {
+         "n": 2,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 44889,
+         "adv_tiles": 12911,
+         "adv_troops": 355845,
+         "adv_transports": 0
+        },
+        {
+         "n": 3,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 45671,
+         "adv_tiles": 12911,
+         "adv_troops": 382676,
+         "adv_transports": 0
+        },
+        {
+         "n": 4,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 47278,
+         "adv_tiles": 12911,
+         "adv_troops": 408544,
+         "adv_transports": 0
+        },
+        {
+         "n": 5,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 49485,
+         "adv_tiles": 12911,
+         "adv_troops": 433246,
+         "adv_transports": 0
+        },
+        {
+         "n": 6,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 52300,
+         "adv_tiles": 12911,
+         "adv_troops": 456640,
+         "adv_transports": 0
+        },
+        {
+         "n": 7,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 55357,
+         "adv_tiles": 12911,
+         "adv_troops": 478609,
+         "adv_transports": 0
+        },
+        {
+         "n": 8,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 58494,
+         "adv_tiles": 12911,
+         "adv_troops": 499092,
+         "adv_transports": 0
+        },
+        {
+         "n": 9,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 61680,
+         "adv_tiles": 12911,
+         "adv_troops": 518062,
+         "adv_transports": 0
+        },
+        {
+         "n": 10,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 64545,
+         "adv_tiles": 12911,
+         "adv_troops": 535523,
+         "adv_transports": 0
+        },
+        {
+         "n": 11,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 66420,
+         "adv_tiles": 12911,
+         "adv_troops": 551504,
+         "adv_transports": 0
+        },
+        {
+         "n": 12,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67285,
+         "adv_tiles": 12911,
+         "adv_troops": 566058,
+         "adv_transports": 0
+        },
+        {
+         "n": 13,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67333,
+         "adv_tiles": 12911,
+         "adv_troops": 579254,
+         "adv_transports": 0
+        },
+        {
+         "n": 14,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 67343,
+         "adv_tiles": 12911,
+         "adv_troops": 591172,
+         "adv_transports": 0
+        },
+        {
+         "n": 15,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 69257,
+         "adv_tiles": 12911,
+         "adv_troops": 601894,
+         "adv_transports": 0
+        },
+        {
+         "n": 16,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 71181,
+         "adv_tiles": 12911,
+         "adv_troops": 611507,
+         "adv_transports": 0
+        },
+        {
+         "n": 17,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 73255,
+         "adv_tiles": 12911,
+         "adv_troops": 620103,
+         "adv_transports": 0
+        },
+        {
+         "n": 18,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 75703,
+         "adv_tiles": 12911,
+         "adv_troops": 627770,
+         "adv_transports": 0
+        },
+        {
+         "n": 19,
+         "inc_adv": 0,
+         "attaque_adv": 0,
+         "tiles": 78634,
+         "adv_tiles": 12911,
+         "adv_troops": 634590,
+         "adv_transports": 0
+        }
+       ],
+       "transport_fin_n": null,
+       "first_action": [
+        [
+         "ATTACK_PLAYER",
+         0,
+         0.13255514204502106
+        ]
+       ],
+       "alive_end": true
+      }
+     ]
+    }
+   },
+   "sham_identique": true
+  },
+  {
+   "seed": "nl-cible-v1-060",
+   "spawn_dist": 200.24984394500785,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 57,
+    "partenaires": 57
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 60
+  },
+  {
+   "seed": "nl-cible-v1-061",
+   "spawn_dist": 85.44003745317531,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 67
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 72,
+   "i": 61
+  },
+  {
+   "seed": "nl-cible-v1-062",
+   "spawn_dist": 36.05551275463989,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 32,
+   "i": 62
+  },
+  {
+   "seed": "nl-cible-v1-063",
+   "spawn_dist": 60.8276253029822,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 64
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 68,
+   "i": 63
+  },
+  {
+   "seed": "nl-cible-v1-064",
+   "spawn_dist": 30.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 35,
+   "i": 64
+  },
+  {
+   "seed": "nl-cible-v1-065",
+   "spawn_dist": 220.22715545545242,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 2,
+   "embargo_dernier": {
+    "embargo_par_moi": 2,
+    "listes": 54,
+    "partenaires": 52
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 65
+  },
+  {
+   "seed": "nl-cible-v1-066",
+   "spawn_dist": 125.29964086141668,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 50,
+    "partenaires": 50
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 66
+  },
+  {
+   "seed": "nl-cible-v1-067",
+   "spawn_dist": 256.12496949731394,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 1,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 48,
+    "partenaires": 48
+   },
+   "status": "pas_de_bifurcation",
+   "decision": 150,
+   "i": 67
+  },
+  {
+   "seed": "nl-cible-v1-068",
+   "spawn_dist": 150.0,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 46,
+   "i": 68
+  },
+  {
+   "seed": "nl-cible-v1-069",
+   "spawn_dist": 134.5362404707371,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 71
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 42,
+   "i": 69
+  },
+  {
+   "seed": "nl-cible-v1-070",
+   "spawn_dist": 134.5362404707371,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 48,
+   "i": 70
+  },
+  {
+   "seed": "nl-cible-v1-071",
+   "spawn_dist": 72.11102550927978,
+   "spawn_actions": [
+    "SPAWN"
+   ],
+   "embargo_apres_apparition": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 73
+   },
+   "embargo_max_setup": 0,
+   "embargo_dernier": {
+    "embargo_par_moi": 0,
+    "listes": 64,
+    "partenaires": 72
+   },
+   "status": "adversaire_mort_avant_bifurcation",
+   "decision": 38,
+   "i": 71
+  }
+ ],
+ "extension": {
+  "start": 0,
+  "n_total": 72
+ },
+ "duree_s": 1814.5,
+ "obs_npz": "reports/neural_lab/rerun/cible2_e07_eu_m1ns1_obs.npz",
+ "obs_npz_sha256": "72f39402551f39aed0173dbc55b261439453e12e23b569c38579d99dc09575ad"
+}

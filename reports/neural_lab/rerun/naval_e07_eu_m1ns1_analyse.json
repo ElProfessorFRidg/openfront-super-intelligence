@@ -1,0 +1,3006 @@
+{
+ "famille": "invasion_navale",
+ "n_instances_total": 72,
+ "statuts": {
+  "adversaire_mort_avant_bifurcation": 39,
+  "bifurcation": 31,
+  "pas_de_bifurcation": 2
+ },
+ "exclusions": [
+  {
+   "i": 22,
+   "raison": "aucun transport en mer a S+1"
+  },
+  {
+   "i": 33,
+   "raison": "aucun transport en mer a S+1"
+  },
+  {
+   "i": 54,
+   "raison": "aucun transport en mer a S+1"
+  },
+  {
+   "i": 60,
+   "raison": "aucun transport en mer a S+1"
+  }
+ ],
+ "sham_identique": "31/31",
+ "fidelite": "31/31",
+ "n_paires_valides": 27,
+ "atterrissage": {
+  "n_instances_valides": 27,
+  "atterrissage_observe_rep0": 19,
+  "decision_atterrissage": [
+   null,
+   2,
+   15,
+   9,
+   1,
+   20,
+   20,
+   null,
+   21,
+   28,
+   null,
+   6,
+   null,
+   1,
+   19,
+   10,
+   2,
+   6,
+   24,
+   8,
+   19,
+   null,
+   null,
+   21,
+   1,
+   null,
+   null
+  ],
+  "T_terre_jouable": 3
+ },
+ "tests_primaires": [
+  {
+   "contraste": "N_naval-C_none",
+   "metrique": "value",
+   "p": 0.028959274291992188,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.08687782287597656
+  },
+  {
+   "contraste": "N_naval-C_none",
+   "metrique": "lo_aggr_vs_stop",
+   "p": 0.7011080384254456,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.7666206359863281
+  },
+  {
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "value",
+   "p": 2.09808349609375e-05,
+   "rejet_holm_famille": true,
+   "p_ajuste_famille": 8.392333984375e-05
+  },
+  {
+   "contraste": "N_naval@L-C_none@L",
+   "metrique": "lo_aggr_vs_stop",
+   "p": 0.38331031799316406,
+   "rejet_holm_famille": false,
+   "p_ajuste_famille": 0.7666206359863281
+  }
+ ],
+ "contrastes": {
+  "N_naval-C_none": {
+   "value": {
+    "n": 27,
+    "moyenne": -0.0006002814129546836,
+    "mediane": 0.00037120282649993896,
+    "ic95": [
+     -0.011259413952076877,
+     0.008567445538938045
+    ],
+    "n_pos": 19,
+    "n_neg": 7,
+    "n_zero": 1,
+    "p_exact_bilateral": 0.028959274291992188
+   },
+   "lo_aggr_vs_stop": {
+    "n": 27,
+    "moyenne": 0.13196307199972648,
+    "mediane": 0.0034152865409851074,
+    "ic95": [
+     0.010589024038226516,
+     0.33590286379611045
+    ],
+    "n_pos": 15,
+    "n_neg": 12,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.7011080384254456
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 17.43800099690755,
+    "mediane": 18.54193878173828,
+    "ic95": [
+     7.886377334594727,
+     25.88568687438965
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_stop": {
+    "n": 27,
+    "moyenne": 0.0029196688318970025,
+    "mediane": 0.0018805861473083496,
+    "ic95": [
+     0.0005232954367615835,
+     0.005658532571720166
+    ],
+    "n_pos": 23,
+    "n_neg": 4,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.000310748815536499
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": 0.01715380732524931,
+    "mediane": -1.6168341971933842e-06,
+    "ic95": [
+     -0.0005373843727772543,
+     0.044870872250220156
+    ],
+    "n_pos": 8,
+    "n_neg": 19,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.052238985896110535
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 27,
+    "moyenne": 0.000975321030569763,
+    "mediane": 0.0,
+    "ic95": [
+     -1.728907232232072e-05,
+     0.0023439524411447464
+    ],
+    "n_pos": 12,
+    "n_neg": 2,
+    "n_zero": 13,
+    "p_exact_bilateral": 0.012939453125
+   },
+   "p_BOAT": {
+    "n": 27,
+    "moyenne": 0.00011968672381751983,
+    "mediane": 1.4757097233086824e-07,
+    "ic95": [
+     1.5431054823609345e-05,
+     0.00025289069763453475
+    ],
+    "n_pos": 17,
+    "n_neg": 2,
+    "n_zero": 8,
+    "p_exact_bilateral": 0.000728607177734375
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 27,
+    "moyenne": 1.5225050849683916e-10,
+    "mediane": 0.0,
+    "ic95": [
+     -7.325299961675253e-09,
+     8.036901830463546e-09
+    ],
+    "n_pos": 7,
+    "n_neg": 8,
+    "n_zero": 12,
+    "p_exact_bilateral": 1.0
+   },
+   "p_BUILD_Defense Post": {
+    "n": 27,
+    "moyenne": 1.239769298317023e-06,
+    "mediane": 0.0,
+    "ic95": [
+     -1.340871107210525e-06,
+     4.711303413239837e-06
+    ],
+    "n_pos": 9,
+    "n_neg": 9,
+    "n_zero": 9,
+    "p_exact_bilateral": 1.0
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": -0.0010989050518859316,
+    "mediane": -1.3276934623718262e-05,
+    "ic95": [
+     -0.0029401794528692133,
+     5.756972176540215e-05
+    ],
+    "n_pos": 9,
+    "n_neg": 18,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.12207812070846558
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": -0.03594869800976345,
+    "mediane": -0.02117505669593811,
+    "ic95": [
+     -0.04862974078527518,
+     -0.024940932329211924
+    ],
+    "n_pos": 0,
+    "n_neg": 14,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.0001220703125
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": 0.0713807667450193,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.21414004878966122
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 11,
+    "p_exact_bilateral": 0.25
+   }
+  },
+  "T_terre-C_none": {
+   "value": {
+    "n": 27,
+    "moyenne": 0.0065308914140418724,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.015625447034835815
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 24,
+    "p_exact_bilateral": 0.25
+   },
+   "lo_aggr_vs_stop": {
+    "n": 27,
+    "moyenne": -0.1265257199605306,
+    "mediane": 0.0,
+    "ic95": [
+     -0.3796312190868236,
+     0.024521651091399015
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 24,
+    "p_exact_bilateral": 1.0
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 15.152659893035889,
+    "mediane": 14.579795837402344,
+    "ic95": [
+     6.538149356842041,
+     24.34003448486328
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_stop": {
+    "n": 27,
+    "moyenne": 0.006931828127966987,
+    "mediane": 0.0,
+    "ic95": [
+     -0.0032279213821446453,
+     0.022838272430278635
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 24,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": -4.134733899263665e-06,
+    "mediane": 0.0,
+    "ic95": [
+     -9.98965596308052e-06,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 3,
+    "n_zero": 24,
+    "p_exact_bilateral": 0.25
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 27,
+    "moyenne": -0.003421741941430675,
+    "mediane": 0.0,
+    "ic95": [
+     -0.010190718331378539,
+     6.317331334920945e-07
+    ],
+    "n_pos": 1,
+    "n_neg": 2,
+    "n_zero": 24,
+    "p_exact_bilateral": 1.0
+   },
+   "p_BOAT": {
+    "n": 27,
+    "moyenne": 1.526142565395545e-05,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     3.164783320244168e-05
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 24,
+    "p_exact_bilateral": 0.25
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 27,
+    "moyenne": 2.7143486839257226e-07,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     6.706107213900665e-07
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 24,
+    "p_exact_bilateral": 0.25
+   },
+   "p_BUILD_Defense Post": {
+    "n": 27,
+    "moyenne": 0.0007719566411752668,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.002226759089993451
+    ],
+    "n_pos": 2,
+    "n_neg": 0,
+    "n_zero": 25,
+    "p_exact_bilateral": 0.5
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": -0.0008687827805126155,
+    "mediane": 0.0,
+    "ic95": [
+     -0.0020196966964889456,
+     0.0
+    ],
+    "n_pos": 0,
+    "n_neg": 3,
+    "n_zero": 24,
+    "p_exact_bilateral": 0.25
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": -0.0005492248705455235,
+    "mediane": 0.0,
+    "ic95": [
+     -0.005427782024656024,
+     0.0030785309416907175
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 11,
+    "p_exact_bilateral": 1.0
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": 0.07138070441065572,
+    "mediane": 0.0,
+    "ic95": [
+     0.0,
+     0.21414119572272178
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 11,
+    "p_exact_bilateral": 0.25
+   }
+  },
+  "N_naval-T_terre": {
+   "value": {
+    "n": 27,
+    "moyenne": -0.007131172826996556,
+    "mediane": 0.0002987980842590332,
+    "ic95": [
+     -0.016312355348081498,
+     0.0002934345975518211
+    ],
+    "n_pos": 17,
+    "n_neg": 9,
+    "n_zero": 1,
+    "p_exact_bilateral": 0.16863754391670227
+   },
+   "lo_aggr_vs_stop": {
+    "n": 27,
+    "moyenne": 0.2584887919602571,
+    "mediane": 0.003116130828857422,
+    "ic95": [
+     0.00569304989443885,
+     0.5933282669495653
+    ],
+    "n_pos": 14,
+    "n_neg": 13,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 3,
+    "moyenne": 2.2853411038716636,
+    "mediane": 1.5456523895263672,
+    "ic95": [
+     1.3482279777526855,
+     3.9621429443359375
+    ],
+    "n_pos": 3,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.25
+   },
+   "p_stop": {
+    "n": 27,
+    "moyenne": -0.004012159296069984,
+    "mediane": 0.0018087774515151978,
+    "ic95": [
+     -0.021636565875141293,
+     0.006914735422469671
+    ],
+    "n_pos": 22,
+    "n_neg": 5,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.0015137195587158203
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": 0.017157942059148574,
+    "mediane": -4.632238415069878e-07,
+    "ic95": [
+     -0.0005355261522944838,
+     0.0448754422536745
+    ],
+    "n_pos": 10,
+    "n_neg": 17,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.24778856337070465
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 27,
+    "moyenne": 0.004397062972000438,
+    "mediane": 0.0,
+    "ic95": [
+     -1.2995149855096651e-05,
+     0.012534288601030612
+    ],
+    "n_pos": 12,
+    "n_neg": 2,
+    "n_zero": 13,
+    "p_exact_bilateral": 0.012939453125
+   },
+   "p_BOAT": {
+    "n": 27,
+    "moyenne": 0.00010442529816356439,
+    "mediane": 3.4731783671304584e-08,
+    "ic95": [
+     -3.903608221536261e-06,
+     0.00024192964222101575
+    ],
+    "n_pos": 14,
+    "n_neg": 5,
+    "n_zero": 8,
+    "p_exact_bilateral": 0.063568115234375
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 27,
+    "moyenne": -2.7128261788407544e-07,
+    "mediane": 0.0,
+    "ic95": [
+     -6.752492037191642e-07,
+     -5.467428053506274e-10
+    ],
+    "n_pos": 5,
+    "n_neg": 10,
+    "n_zero": 12,
+    "p_exact_bilateral": 0.3017578125
+   },
+   "p_BUILD_Defense Post": {
+    "n": 27,
+    "moyenne": -0.0007707168718769497,
+    "mediane": 0.0,
+    "ic95": [
+     -0.0022212350195240384,
+     -3.694707104344822e-07
+    ],
+    "n_pos": 7,
+    "n_neg": 11,
+    "n_zero": 9,
+    "p_exact_bilateral": 0.480682373046875
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 27,
+    "moyenne": -0.0002301222713733161,
+    "mediane": -9.39890742301941e-06,
+    "ic95": [
+     -0.0023523372848069774,
+     0.0016094060282705826
+    ],
+    "n_pos": 11,
+    "n_neg": 16,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.44206833839416504
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": -0.03539947313921792,
+    "mediane": -0.02117505669593811,
+    "ic95": [
+     -0.04952097955558981,
+     -0.02378015816211701
+    ],
+    "n_pos": 0,
+    "n_neg": 14,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.0001220703125
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 14,
+    "moyenne": 6.233436356540093e-08,
+    "mediane": 0.0,
+    "ic95": [
+     -1.8392290380425753e-06,
+     2.026232128738778e-06
+    ],
+    "n_pos": 2,
+    "n_neg": 1,
+    "n_zero": 11,
+    "p_exact_bilateral": 1.0
+   }
+  },
+  "N_naval@L-C_none@L": {
+   "value": {
+    "n": 21,
+    "moyenne": 0.1973561786469959,
+    "mediane": 0.13415078818798065,
+    "ic95": [
+     0.10909224189817905,
+     0.28215504079347564
+    ],
+    "n_pos": 20,
+    "n_neg": 1,
+    "n_zero": 0,
+    "p_exact_bilateral": 2.09808349609375e-05
+   },
+   "lo_aggr_vs_stop": {
+    "n": 21,
+    "moyenne": 0.8223012004579816,
+    "mediane": 0.32795143127441406,
+    "ic95": [
+     -0.7150199734738895,
+     2.1385761620033352
+    ],
+    "n_pos": 13,
+    "n_neg": 8,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.38331031799316406
+   },
+   "lo_ap_adv_vs_stop": {
+    "n": 1,
+    "moyenne": 20.707988739013672,
+    "ic95": [
+     null,
+     null
+    ],
+    "n_pos": 1,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 1.0
+   },
+   "p_stop": {
+    "n": 21,
+    "moyenne": -0.15780500277122927,
+    "mediane": -0.033888041973114014,
+    "ic95": [
+     -0.27502461939030104,
+     -0.04159973847452508
+    ],
+    "n_pos": 9,
+    "n_neg": 12,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.6636238098144531
+   },
+   "p_ATTACK_NEUTRAL": {
+    "n": 21,
+    "moyenne": -0.2103083681533809,
+    "mediane": -0.20814034598879516,
+    "ic95": [
+     -0.32362699442958165,
+     -0.10736736156843026
+    ],
+    "n_pos": 1,
+    "n_neg": 20,
+    "n_zero": 0,
+    "p_exact_bilateral": 2.09808349609375e-05
+   },
+   "p_ATTACK_PLAYER": {
+    "n": 21,
+    "moyenne": 0.3855551951918252,
+    "mediane": 0.16424876148812473,
+    "ic95": [
+     0.2055301581442715,
+     0.573793423824498
+    ],
+    "n_pos": 17,
+    "n_neg": 4,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.007197380065917969
+   },
+   "p_BOAT": {
+    "n": 21,
+    "moyenne": -0.011179603879013268,
+    "mediane": 0.0,
+    "ic95": [
+     -0.0306938539740724,
+     0.0012875862938179622
+    ],
+    "n_pos": 7,
+    "n_neg": 6,
+    "n_zero": 8,
+    "p_exact_bilateral": 1.0
+   },
+   "p_CANCEL_ATTACK": {
+    "n": 21,
+    "moyenne": 9.348626132692283e-07,
+    "mediane": 0.0,
+    "ic95": [
+     1.2866610536058484e-07,
+     1.9238093749247245e-06
+    ],
+    "n_pos": 4,
+    "n_neg": 3,
+    "n_zero": 14,
+    "p_exact_bilateral": 1.0
+   },
+   "p_BUILD_Defense Post": {
+    "n": 21,
+    "moyenne": 0.022184851238921038,
+    "mediane": 3.911522128419165e-08,
+    "ic95": [
+     0.002576897767792019,
+     0.04920118363493592
+    ],
+    "n_pos": 11,
+    "n_neg": 4,
+    "n_zero": 6,
+    "p_exact_bilateral": 0.11846923828125
+   },
+   "efrac_ATTACK_NEUTRAL": {
+    "n": 21,
+    "moyenne": 0.004234066277387596,
+    "mediane": 0.0019540125504136086,
+    "ic95": [
+     -0.004279698670974799,
+     0.015699871218142408
+    ],
+    "n_pos": 14,
+    "n_neg": 7,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.18924713134765625
+   },
+   "efrac_ATTACK_PLAYER": {
+    "n": 6,
+    "moyenne": 0.026031936208407085,
+    "mediane": 0.024838775396347046,
+    "ic95": [
+     0.0023190279801686606,
+     0.053726598620414734
+    ],
+    "n_pos": 4,
+    "n_neg": 2,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.6875
+   },
+   "p_ptr_adv_given_ATTACK_PLAYER": {
+    "n": 6,
+    "moyenne": 0.013009747376724624,
+    "mediane": 9.071091544332914e-12,
+    "ic95": [
+     3.025538366588003e-12,
+     0.03902903001273134
+    ],
+    "n_pos": 6,
+    "n_neg": 0,
+    "n_zero": 0,
+    "p_exact_bilateral": 0.03125
+   },
+   "n_atterrissages_apparies": 21
+  }
+ },
+ "etats_S1": {
+  "2": {
+   "N_naval": {
+    "value": -0.18023641407489777,
+    "lo_aggr_vs_stop": -0.24892455339431763,
+    "p_stop": 0.40580642223358154,
+    "p_ATTACK_NEUTRAL": 0.31638243794441223,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.55601948488038e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017145467922091484,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.18170861899852753,
+    "lo_aggr_vs_stop": -0.23787522315979004,
+    "p_stop": 0.40364715456962585,
+    "p_ATTACK_NEUTRAL": 0.3181954622268677,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.6857341658324e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017139216884970665,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.18170861899852753,
+    "lo_aggr_vs_stop": -0.23787522315979004,
+    "p_stop": 0.40364715456962585,
+    "p_ATTACK_NEUTRAL": 0.3181954622268677,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.6857341658324e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017139216884970665,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "5": {
+   "N_naval": {
+    "value": -0.04838138818740845,
+    "lo_aggr_vs_stop": -0.759305477142334,
+    "p_stop": 0.576954185962677,
+    "p_ATTACK_NEUTRAL": 0.2700095474720001,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.00031054261489771307,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01585969515144825,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.04883857071399689,
+    "lo_aggr_vs_stop": -0.74931401014328,
+    "p_stop": 0.5750735998153687,
+    "p_ATTACK_NEUTRAL": 0.2718319296836853,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0003178432525601238,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01590592972934246,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.04883857071399689,
+    "lo_aggr_vs_stop": -0.74931401014328,
+    "p_stop": 0.5750735998153687,
+    "p_ATTACK_NEUTRAL": 0.2718319296836853,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0003178432525601238,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01590592972934246,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.22202655673027039,
+    "lo_aggr_vs_stop": 1.6593527793884277,
+    "p_stop": 0.1400436908006668,
+    "p_ATTACK_NEUTRAL": 0.006567510310560465,
+    "p_ATTACK_PLAYER": 0.7294892072677612,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.007888441905379295,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.013719160109758377,
+    "efrac_ATTACK_PLAYER": 0.6221189498901367,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 1.6503901481628418
+   },
+   "C_none@L": {
+    "value": -0.04275006055831909,
+    "lo_aggr_vs_stop": -0.8167137503623962,
+    "p_stop": 0.6040527820587158,
+    "p_ATTACK_NEUTRAL": 0.26691970229148865,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0002757880138233304,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.014729456044733524,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "7": {
+   "N_naval": {
+    "value": -0.12947840988636017,
+    "lo_aggr_vs_stop": -0.9213226437568665,
+    "p_stop": 0.6143791675567627,
+    "p_ATTACK_NEUTRAL": 0.24451817572116852,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.877047806279734e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.00977238081395626,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.13019704818725586,
+    "lo_aggr_vs_stop": -0.9247379302978516,
+    "p_stop": 0.6133763194084167,
+    "p_ATTACK_NEUTRAL": 0.24328671395778656,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.8976816944777966e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.009789985604584217,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.13019704818725586,
+    "lo_aggr_vs_stop": -0.9247379302978516,
+    "p_stop": 0.6133763194084167,
+    "p_ATTACK_NEUTRAL": 0.24328671395778656,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.8976816944777966e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.009789985604584217,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.1778673529624939,
+    "lo_aggr_vs_stop": 3.0071299076080322,
+    "p_stop": 0.04521293193101883,
+    "p_ATTACK_NEUTRAL": 0.0027951954398304224,
+    "p_ATTACK_PLAYER": 0.9118289351463318,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 8.413943760388065e-06,
+    "p_BUILD_Defense Post": 0.00016373780090361834,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01617429032921791,
+    "efrac_ATTACK_PLAYER": 0.6377736926078796,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 3.0040693283081055
+   },
+   "C_none@L": {
+    "value": -0.1025192141532898,
+    "lo_aggr_vs_stop": 0.3290886878967285,
+    "p_stop": 0.3474712371826172,
+    "p_ATTACK_NEUTRAL": 0.48288118839263916,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 2.307481508978526e-06,
+    "p_BUILD_Defense Post": 1.768742731655948e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.009907611645758152,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "9": {
+   "N_naval": {
+    "value": 0.3979218006134033,
+    "lo_aggr_vs_stop": -1.0107160806655884,
+    "p_stop": 0.6288278102874756,
+    "p_ATTACK_NEUTRAL": 0.00023144061560742557,
+    "p_ATTACK_PLAYER": 0.22849471867084503,
+    "p_BOAT": 0.00014090939657762647,
+    "p_CANCEL_ATTACK": 1.358902181891608e-07,
+    "p_BUILD_Defense Post": 5.660853275912814e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.016728892922401428,
+    "efrac_ATTACK_PLAYER": 0.40770599246025085,
+    "efrac_BOAT": 0.04097394272685051,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.39807790517807007,
+    "lo_aggr_vs_stop": -0.9968087673187256,
+    "p_stop": 0.6239726543426514,
+    "p_ATTACK_NEUTRAL": 0.00023149867774918675,
+    "p_ATTACK_PLAYER": 0.22990818321704865,
+    "p_BOAT": 0.0001407012459821999,
+    "p_CANCEL_ATTACK": 1.3734263859532803e-07,
+    "p_BUILD_Defense Post": 5.660848273691954e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.016770925372838974,
+    "efrac_ATTACK_PLAYER": 0.4516908526420593,
+    "efrac_BOAT": 0.04104797542095184,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.39807790517807007,
+    "lo_aggr_vs_stop": -0.9968087673187256,
+    "p_stop": 0.6239726543426514,
+    "p_ATTACK_NEUTRAL": 0.00023149867774918675,
+    "p_ATTACK_PLAYER": 0.22990818321704865,
+    "p_BOAT": 0.0001407012459821999,
+    "p_CANCEL_ATTACK": 1.3734263859532803e-07,
+    "p_BUILD_Defense Post": 5.660848273691954e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.016770925372838974,
+    "efrac_ATTACK_PLAYER": 0.4516908526420593,
+    "efrac_BOAT": 0.04104797542095184,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.4155833125114441,
+    "lo_aggr_vs_stop": -5.544860363006592,
+    "p_stop": 0.8748966455459595,
+    "p_ATTACK_NEUTRAL": 5.265103027340956e-05,
+    "p_ATTACK_PLAYER": 0.002355493837967515,
+    "p_BOAT": 0.0010105045512318611,
+    "p_CANCEL_ATTACK": 5.797694939246867e-06,
+    "p_BUILD_Defense Post": 0.019068263471126556,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.0463104248046875,
+    "efrac_ATTACK_PLAYER": 0.5428429245948792,
+    "efrac_BOAT": 0.03133407607674599,
+    "p_ptr_adv_given_ATTACK_PLAYER": 3.244945532514565e-20,
+    "lo_ap_adv_vs_stop": -50.791961669921875
+   },
+   "C_none@L": {
+    "value": 0.30256959795951843,
+    "lo_aggr_vs_stop": -1.2786802053451538,
+    "p_stop": 0.6994572281837463,
+    "p_ATTACK_NEUTRAL": 0.0008076558005996048,
+    "p_ATTACK_PLAYER": 0.19371142983436584,
+    "p_BOAT": 0.00021296151680871844,
+    "p_CANCEL_ATTACK": 1.1349386142001094e-07,
+    "p_BUILD_Defense Post": 3.106006488451385e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.019402367994189262,
+    "efrac_ATTACK_PLAYER": 0.5047773718833923,
+    "efrac_BOAT": 0.04267154261469841,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "10": {
+   "N_naval": {
+    "value": -0.1515618860721588,
+    "lo_aggr_vs_stop": -0.1085541844367981,
+    "p_stop": 0.43741917610168457,
+    "p_ATTACK_NEUTRAL": 0.25266242027282715,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.13975954055786133,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011791066266596317,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.012002739124000072,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.1539873331785202,
+    "lo_aggr_vs_stop": -0.10006839036941528,
+    "p_stop": 0.4354970455169678,
+    "p_ATTACK_NEUTRAL": 0.2553197145462036,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.13870735466480255,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011764736846089363,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.011972695589065552,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.1539873331785202,
+    "lo_aggr_vs_stop": -0.10006839036941528,
+    "p_stop": 0.4354970455169678,
+    "p_ATTACK_NEUTRAL": 0.2553197145462036,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.13870735466480255,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011764736846089363,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.011972695589065552,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.2828960418701172,
+    "lo_aggr_vs_stop": 2.8318777084350586,
+    "p_stop": 0.05298632010817528,
+    "p_ATTACK_NEUTRAL": 0.0026427165139466524,
+    "p_ATTACK_PLAYER": 0.8345920443534851,
+    "p_BOAT": 0.06233043223619461,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015956077724695206,
+    "efrac_ATTACK_PLAYER": 0.5708144903182983,
+    "efrac_BOAT": 0.019051263108849525,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 2.756909132003784
+   },
+   "C_none@L": {
+    "value": -0.15588141977787018,
+    "lo_aggr_vs_stop": -0.10281169414520264,
+    "p_stop": 0.43620985746383667,
+    "p_ATTACK_NEUTRAL": 0.25394466519355774,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.13964612782001495,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011675471439957619,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.011863768100738525,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "12": {
+   "N_naval": {
+    "value": -0.16234035789966583,
+    "lo_aggr_vs_stop": -0.8381465077400208,
+    "p_stop": 0.5713080167770386,
+    "p_ATTACK_NEUTRAL": 0.24709725379943848,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.0248469304060563e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.009768509306013584,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.163229301571846,
+    "lo_aggr_vs_stop": -0.8420858383178711,
+    "p_stop": 0.5695906281471252,
+    "p_ATTACK_NEUTRAL": 0.24538590013980865,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.035905294585973e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.00978512316942215,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.163229301571846,
+    "lo_aggr_vs_stop": -0.8420858383178711,
+    "p_stop": 0.5695906281471252,
+    "p_ATTACK_NEUTRAL": 0.24538590013980865,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.035905294585973e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.00978512316942215,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.20994481444358826,
+    "lo_aggr_vs_stop": 3.0754294395446777,
+    "p_stop": 0.04318276047706604,
+    "p_ATTACK_NEUTRAL": 0.002031636657193303,
+    "p_ATTACK_PLAYER": 0.9332717061042786,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.00025355539401061833,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.013303712010383606,
+    "efrac_ATTACK_PLAYER": 0.6206543445587158,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 3.0732550621032715
+   },
+   "C_none@L": {
+    "value": -0.14324519038200378,
+    "lo_aggr_vs_stop": -1.0776357650756836,
+    "p_stop": 0.6174276471138,
+    "p_ATTACK_NEUTRAL": 0.21017198264598846,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 6.69911241857335e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.009212671779096127,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "14": {
+   "N_naval": {
+    "value": 0.33835917711257935,
+    "lo_aggr_vs_stop": 3.856508731842041,
+    "p_stop": 0.005177055485546589,
+    "p_ATTACK_NEUTRAL": 4.403628554427996e-05,
+    "p_ATTACK_PLAYER": 0.24483029544353485,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 5.7259047281377207e-08,
+    "p_BUILD_Defense Post": 6.077099783396989e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017077218741178513,
+    "efrac_ATTACK_PLAYER": 0.35079747438430786,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.3373148441314697,
+    "lo_aggr_vs_stop": 3.8506500720977783,
+    "p_stop": 0.0050448267720639706,
+    "p_ATTACK_NEUTRAL": 4.2969077185261995e-05,
+    "p_ATTACK_PLAYER": 0.23718303442001343,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 5.7114306173389195e-08,
+    "p_BUILD_Defense Post": 6.041186679794919e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01709049567580223,
+    "efrac_ATTACK_PLAYER": 0.4167981445789337,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.3373148441314697,
+    "lo_aggr_vs_stop": 3.8506500720977783,
+    "p_stop": 0.0050448267720639706,
+    "p_ATTACK_NEUTRAL": 4.2969077185261995e-05,
+    "p_ATTACK_PLAYER": 0.23718303442001343,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 5.7114306173389195e-08,
+    "p_BUILD_Defense Post": 6.041186679794919e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.01709049567580223,
+    "efrac_ATTACK_PLAYER": 0.4167981445789337,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.1467476785182953,
+    "lo_aggr_vs_stop": 4.374485015869141,
+    "p_stop": 0.012349369935691357,
+    "p_ATTACK_NEUTRAL": 0.0010978085920214653,
+    "p_ATTACK_PLAYER": 0.9794289469718933,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 3.2870916584215593e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017523307353258133,
+    "efrac_ATTACK_PLAYER": 0.6366258859634399,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 4.373364448547363
+   },
+   "C_none@L": {
+    "value": -0.07821863889694214,
+    "lo_aggr_vs_stop": -0.8268265724182129,
+    "p_stop": 0.6355754137039185,
+    "p_ATTACK_NEUTRAL": 0.2780230939388275,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.415114719653502e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.010377849452197552,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "16": {
+   "N_naval": {
+    "value": 0.38275861740112305,
+    "lo_aggr_vs_stop": -4.67105770111084,
+    "p_stop": 0.7044987678527832,
+    "p_ATTACK_NEUTRAL": 5.086495730211027e-05,
+    "p_ATTACK_PLAYER": 0.006464596372097731,
+    "p_BOAT": 8.031079778447747e-05,
+    "p_CANCEL_ATTACK": 3.714920353559137e-07,
+    "p_BUILD_Defense Post": 6.842918082838878e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.0379619225859642,
+    "efrac_ATTACK_PLAYER": 0.42912498116493225,
+    "efrac_BOAT": 0.042434290051460266,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.9999873638153076,
+    "lo_ap_adv_vs_stop": -4.691158294677734
+   },
+   "T_terre": {
+    "value": 0.42744654417037964,
+    "lo_aggr_vs_stop": -5.888954162597656,
+    "p_stop": 0.6579676866531372,
+    "p_ATTACK_NEUTRAL": 2.574305653979536e-05,
+    "p_ATTACK_PLAYER": 0.0015679565258324146,
+    "p_BOAT": 0.00022878592426422983,
+    "p_CANCEL_ATTACK": 1.759924998623319e-06,
+    "p_BUILD_Defense Post": 0.0024583942722529173,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023302553221583366,
+    "efrac_ATTACK_PLAYER": 0.4528962969779968,
+    "efrac_BOAT": 0.032705530524253845,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.9999959468841553,
+    "lo_ap_adv_vs_stop": -6.03938627243042
+   },
+   "C_none": {
+    "value": 0.3221484422683716,
+    "lo_aggr_vs_stop": -5.228329181671143,
+    "p_stop": 0.7014718055725098,
+    "p_ATTACK_NEUTRAL": 8.628055365988985e-05,
+    "p_ATTACK_PLAYER": 0.0035967156291007996,
+    "p_BOAT": 7.863084465498105e-05,
+    "p_CANCEL_ATTACK": 3.114001003723388e-07,
+    "p_BUILD_Defense Post": 5.240176687948406e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03635900467634201,
+    "efrac_ATTACK_PLAYER": 0.48149996995925903,
+    "efrac_BOAT": 0.04287497699260712,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0006725889979861677,
+    "lo_ap_adv_vs_stop": -12.577535629272461
+   },
+   "N_naval@L": {
+    "value": 0.061815857887268066,
+    "lo_aggr_vs_stop": -0.22464537620544434,
+    "p_stop": 0.1924043446779251,
+    "p_ATTACK_NEUTRAL": 0.05901389941573143,
+    "p_ATTACK_PLAYER": 0.09046795964241028,
+    "p_BOAT": 0.004210618790239096,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 2.4416574433416827e-06,
+    "p_BUILD_City": 0.6255540251731873,
+    "efrac_ATTACK_NEUTRAL": 0.015600915998220444,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.017215801402926445,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none@L": {
+    "value": -0.05051930248737335,
+    "lo_aggr_vs_stop": -0.21732491254806519,
+    "p_stop": 0.5112195611000061,
+    "p_ATTACK_NEUTRAL": 0.4054166078567505,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.005945664364844561,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 3.6420060496311635e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.013646903447806835,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.014437985606491566,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "26": {
+   "N_naval": {
+    "value": 0.0017493069171905518,
+    "lo_aggr_vs_stop": 0.034210383892059326,
+    "p_stop": 0.4083050489425659,
+    "p_ATTACK_NEUTRAL": 0.27416545152664185,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.1483495682477951,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0003109498065896332,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012903081253170967,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.013178467750549316,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.000642724335193634,
+    "lo_aggr_vs_stop": 0.03924471139907837,
+    "p_stop": 0.4060814082622528,
+    "p_ATTACK_NEUTRAL": 0.27533167600631714,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.1470031440258026,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.000323062005918473,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012962737120687962,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01324686873704195,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.000642724335193634,
+    "lo_aggr_vs_stop": 0.03924471139907837,
+    "p_stop": 0.4060814082622528,
+    "p_ATTACK_NEUTRAL": 0.27533167600631714,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.1470031440258026,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.000323062005918473,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012962737120687962,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01324686873704195,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.09578634798526764,
+    "lo_aggr_vs_stop": -1.9617400169372559,
+    "p_stop": 0.6467024683952332,
+    "p_ATTACK_NEUTRAL": 0.07567981630563736,
+    "p_ATTACK_PLAYER": 0.015255298465490341,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.014057752676308155,
+    "efrac_ATTACK_PLAYER": 0.6890388131141663,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -3.7469594478607178
+   },
+   "C_none@L": {
+    "value": 0.008295245468616486,
+    "lo_aggr_vs_stop": -0.1472306251525879,
+    "p_stop": 0.41771891713142395,
+    "p_ATTACK_NEUTRAL": 0.3605310618877411,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012282690964639187,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "29": {
+   "N_naval": {
+    "value": 0.3072531223297119,
+    "lo_aggr_vs_stop": -6.034687519073486,
+    "p_stop": 0.7118532061576843,
+    "p_ATTACK_NEUTRAL": 5.180139487492852e-05,
+    "p_ATTACK_PLAYER": 0.0015746826538816094,
+    "p_BOAT": 7.786684727761894e-05,
+    "p_CANCEL_ATTACK": 3.2904554814194853e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018064234405755997,
+    "efrac_ATTACK_PLAYER": 0.4921700358390808,
+    "efrac_BOAT": 0.03917314112186432,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.30764296650886536,
+    "lo_aggr_vs_stop": -6.0548272132873535,
+    "p_stop": 0.7033631205558777,
+    "p_ATTACK_NEUTRAL": 5.226461871643551e-05,
+    "p_ATTACK_PLAYER": 0.0015205107629299164,
+    "p_BOAT": 7.767186616547406e-05,
+    "p_CANCEL_ATTACK": 3.3407781074856757e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018075434491038322,
+    "efrac_ATTACK_PLAYER": 0.5110152959823608,
+    "efrac_BOAT": 0.039131078869104385,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.30764296650886536,
+    "lo_aggr_vs_stop": -6.0548272132873535,
+    "p_stop": 0.7033631205558777,
+    "p_ATTACK_NEUTRAL": 5.226461871643551e-05,
+    "p_ATTACK_PLAYER": 0.0015205107629299164,
+    "p_BOAT": 7.767186616547406e-05,
+    "p_CANCEL_ATTACK": 3.3407781074856757e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018075434491038322,
+    "efrac_ATTACK_PLAYER": 0.5110152959823608,
+    "efrac_BOAT": 0.039131078869104385,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.16462171077728271,
+    "lo_aggr_vs_stop": 5.55396842956543,
+    "p_stop": 0.0038533692713826895,
+    "p_ATTACK_NEUTRAL": 0.0002853618061635643,
+    "p_ATTACK_PLAYER": 0.9943212270736694,
+    "p_BOAT": 0.0005662789335474372,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 9.364079289753136e-08,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.013374360278248787,
+    "efrac_ATTACK_PLAYER": 0.5959166884422302,
+    "efrac_BOAT": 0.010264778509736061,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.133036671213325e-14,
+    "lo_ap_adv_vs_stop": -26.558177947998047
+   },
+   "C_none@L": {
+    "value": 0.07198132574558258,
+    "lo_aggr_vs_stop": 5.509639263153076,
+    "p_stop": 0.004024185240268707,
+    "p_ATTACK_NEUTRAL": 0.0008137365221045911,
+    "p_ATTACK_PLAYER": 0.9926593899726868,
+    "p_BOAT": 0.0007502749795094132,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.452557161333971e-08,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.007867297157645226,
+    "efrac_ATTACK_PLAYER": 0.6061856746673584,
+    "efrac_BOAT": 0.008446073159575462,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "30": {
+   "N_naval": {
+    "value": 0.2312024086713791,
+    "lo_aggr_vs_stop": -6.65268611907959,
+    "p_stop": 0.7892991304397583,
+    "p_ATTACK_NEUTRAL": 0.00022525610984303057,
+    "p_ATTACK_PLAYER": 0.0006859010900370777,
+    "p_BOAT": 0.00010747346823336557,
+    "p_CANCEL_ATTACK": 4.010597081105516e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023925205692648888,
+    "efrac_ATTACK_PLAYER": 0.5181686282157898,
+    "efrac_BOAT": 0.03844163194298744,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.23142945766448975,
+    "lo_aggr_vs_stop": -6.659769058227539,
+    "p_stop": 0.7853125929832458,
+    "p_ATTACK_NEUTRAL": 0.00023180819698609412,
+    "p_ATTACK_PLAYER": 0.0006661463994532824,
+    "p_BOAT": 0.00010837808076757938,
+    "p_CANCEL_ATTACK": 4.102504078673519e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.02391618862748146,
+    "efrac_ATTACK_PLAYER": 0.5398141145706177,
+    "efrac_BOAT": 0.038344115018844604,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.23142945766448975,
+    "lo_aggr_vs_stop": -6.659769058227539,
+    "p_stop": 0.7853125929832458,
+    "p_ATTACK_NEUTRAL": 0.00023180819698609412,
+    "p_ATTACK_PLAYER": 0.0006661463994532824,
+    "p_BOAT": 0.00010837808076757938,
+    "p_CANCEL_ATTACK": 4.102504078673519e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.02391618862748146,
+    "efrac_ATTACK_PLAYER": 0.5398141145706177,
+    "efrac_BOAT": 0.038344115018844604,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "32": {
+   "N_naval": {
+    "value": 0.1869824230670929,
+    "lo_aggr_vs_stop": -3.3027000427246094,
+    "p_stop": 0.03314363211393356,
+    "p_ATTACK_NEUTRAL": 4.135678318561986e-05,
+    "p_ATTACK_PLAYER": 0.0011754533043131232,
+    "p_BOAT": 2.335797034902498e-06,
+    "p_CANCEL_ATTACK": 6.944111508033757e-09,
+    "p_BUILD_Defense Post": 7.101563710421033e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.11153043806552887,
+    "efrac_ATTACK_PLAYER": 0.4787503182888031,
+    "efrac_BOAT": 0.1206476241350174,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.1869824230670929,
+    "lo_aggr_vs_stop": -3.308422803878784,
+    "p_stop": 0.03171245753765106,
+    "p_ATTACK_NEUTRAL": 4.144415652262978e-05,
+    "p_ATTACK_PLAYER": 0.0011161285219714046,
+    "p_BOAT": 2.272756091770134e-06,
+    "p_CANCEL_ATTACK": 6.779293570957634e-09,
+    "p_BUILD_Defense Post": 6.881797958158131e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.11138781905174255,
+    "efrac_ATTACK_PLAYER": 0.4943726360797882,
+    "efrac_BOAT": 0.12077758461236954,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.1869824230670929,
+    "lo_aggr_vs_stop": -3.308422803878784,
+    "p_stop": 0.03171245753765106,
+    "p_ATTACK_NEUTRAL": 4.144415652262978e-05,
+    "p_ATTACK_PLAYER": 0.0011161285219714046,
+    "p_BOAT": 2.272756091770134e-06,
+    "p_CANCEL_ATTACK": 6.779293570957634e-09,
+    "p_BUILD_Defense Post": 6.881797958158131e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.11138781905174255,
+    "efrac_ATTACK_PLAYER": 0.4943726360797882,
+    "efrac_BOAT": 0.12077758461236954,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.25845783948898315,
+    "lo_aggr_vs_stop": -5.029242515563965,
+    "p_stop": 0.10522209107875824,
+    "p_ATTACK_NEUTRAL": 2.4114619009196758e-05,
+    "p_ATTACK_PLAYER": 0.00035373977152630687,
+    "p_BOAT": 0.00031069398391991854,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.051263704895973206,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.05219694972038269,
+    "efrac_ATTACK_PLAYER": 0.554398238658905,
+    "efrac_BOAT": 0.038399096578359604,
+    "p_ptr_adv_given_ATTACK_PLAYER": 2.492827439541356e-23,
+    "lo_ap_adv_vs_stop": -57.74130630493164
+   },
+   "C_none@L": {
+    "value": 0.1872471570968628,
+    "lo_aggr_vs_stop": 0.5332901477813721,
+    "p_stop": 0.03902490437030792,
+    "p_ATTACK_NEUTRAL": 6.812509673181921e-05,
+    "p_ATTACK_PLAYER": 0.0664377436041832,
+    "p_BOAT": 1.3292411495058332e-05,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 6.680220963062311e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06755658984184265,
+    "efrac_ATTACK_PLAYER": 0.46806803345680237,
+    "efrac_BOAT": 0.08113843947649002,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "35": {
+   "N_naval": {
+    "value": 0.2828000783920288,
+    "lo_aggr_vs_stop": -5.616900444030762,
+    "p_stop": 0.24554426968097687,
+    "p_ATTACK_NEUTRAL": 1.3109590327076148e-05,
+    "p_ATTACK_PLAYER": 0.0008620657026767731,
+    "p_BOAT": 1.7597278201719746e-05,
+    "p_CANCEL_ATTACK": 7.902328746922649e-08,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.019399667158722878,
+    "efrac_ATTACK_PLAYER": 0.48302730917930603,
+    "efrac_BOAT": 0.04736004024744034,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.2826496958732605,
+    "lo_aggr_vs_stop": -5.628146171569824,
+    "p_stop": 0.23788990080356598,
+    "p_ATTACK_NEUTRAL": 1.3038582437729929e-05,
+    "p_ATTACK_PLAYER": 0.0008250790415331721,
+    "p_BOAT": 1.715220423648134e-05,
+    "p_CANCEL_ATTACK": 7.736546336900574e-08,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.019409066066145897,
+    "efrac_ATTACK_PLAYER": 0.4997212886810303,
+    "efrac_BOAT": 0.047334518283605576,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.2826496958732605,
+    "lo_aggr_vs_stop": -5.628146171569824,
+    "p_stop": 0.23788990080356598,
+    "p_ATTACK_NEUTRAL": 1.3038582437729929e-05,
+    "p_ATTACK_PLAYER": 0.0008250790415331721,
+    "p_BOAT": 1.715220423648134e-05,
+    "p_CANCEL_ATTACK": 7.736546336900574e-08,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.019409066066145897,
+    "efrac_ATTACK_PLAYER": 0.4997212886810303,
+    "efrac_BOAT": 0.047334518283605576,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "36": {
+   "N_naval": {
+    "value": 0.21850723028182983,
+    "lo_aggr_vs_stop": -6.789846420288086,
+    "p_stop": 0.21367299556732178,
+    "p_ATTACK_NEUTRAL": 9.428217163076624e-05,
+    "p_ATTACK_PLAYER": 0.00010958211350953206,
+    "p_BOAT": 3.6548153730109334e-05,
+    "p_CANCEL_ATTACK": 5.03871206092299e-07,
+    "p_BUILD_Defense Post": 0.00021655790624208748,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03307836130261421,
+    "efrac_ATTACK_PLAYER": 0.5252465605735779,
+    "efrac_BOAT": 0.04838854819536209,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.2186068445444107,
+    "lo_aggr_vs_stop": -6.782984256744385,
+    "p_stop": 0.21186421811580658,
+    "p_ATTACK_NEUTRAL": 9.566995868226513e-05,
+    "p_ATTACK_PLAYER": 0.00010783526522573084,
+    "p_BOAT": 3.651342194643803e-05,
+    "p_CANCEL_ATTACK": 5.059538352725212e-07,
+    "p_BUILD_Defense Post": 0.00021299502986948937,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03309942036867142,
+    "efrac_ATTACK_PLAYER": 0.5439771413803101,
+    "efrac_BOAT": 0.04831171780824661,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.2186068445444107,
+    "lo_aggr_vs_stop": -6.782984256744385,
+    "p_stop": 0.21186421811580658,
+    "p_ATTACK_NEUTRAL": 9.566995868226513e-05,
+    "p_ATTACK_PLAYER": 0.00010783526522573084,
+    "p_BOAT": 3.651342194643803e-05,
+    "p_CANCEL_ATTACK": 5.059538352725212e-07,
+    "p_BUILD_Defense Post": 0.00021299502986948937,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03309942036867142,
+    "efrac_ATTACK_PLAYER": 0.5439771413803101,
+    "efrac_BOAT": 0.04831171780824661,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.31554222106933594,
+    "lo_aggr_vs_stop": -6.886877059936523,
+    "p_stop": 0.5322952270507812,
+    "p_ATTACK_NEUTRAL": 4.7943834942998365e-05,
+    "p_ATTACK_PLAYER": 0.0002551033394411206,
+    "p_BOAT": 0.0002404782280791551,
+    "p_CANCEL_ATTACK": 3.731998731382191e-06,
+    "p_BUILD_Defense Post": 0.015809642150998116,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.0186612606048584,
+    "efrac_ATTACK_PLAYER": 0.5302632451057434,
+    "efrac_BOAT": 0.03557521104812622,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.07805784791707993,
+    "lo_ap_adv_vs_stop": -10.19359016418457
+   },
+   "C_none@L": {
+    "value": 0.23157089948654175,
+    "lo_aggr_vs_stop": -7.1132402420043945,
+    "p_stop": 0.4691944718360901,
+    "p_ATTACK_NEUTRAL": 0.0001127391224144958,
+    "p_ATTACK_PLAYER": 0.0002072858187602833,
+    "p_BOAT": 6.201784708537161e-05,
+    "p_CANCEL_ATTACK": 4.518266507602675e-07,
+    "p_BUILD_Defense Post": 0.000278492079814896,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023078903555870056,
+    "efrac_ATTACK_PLAYER": 0.5378759503364563,
+    "efrac_BOAT": 0.04069733992218971,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "44": {
+   "N_naval": {
+    "value": -0.10249195992946625,
+    "lo_aggr_vs_stop": -1.1691834926605225,
+    "p_stop": 0.5988431572914124,
+    "p_ATTACK_NEUTRAL": 0.18601292371749878,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015009012073278427,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.10402922332286835,
+    "lo_aggr_vs_stop": -1.1610960960388184,
+    "p_stop": 0.5972756743431091,
+    "p_ATTACK_NEUTRAL": 0.1870325356721878,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015017732046544552,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.10402922332286835,
+    "lo_aggr_vs_stop": -1.1610960960388184,
+    "p_stop": 0.5972756743431091,
+    "p_ATTACK_NEUTRAL": 0.1870325356721878,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015017732046544552,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.0647667646408081,
+    "lo_aggr_vs_stop": -1.0217219591140747,
+    "p_stop": 0.627618134021759,
+    "p_ATTACK_NEUTRAL": 0.05794959515333176,
+    "p_ATTACK_PLAYER": 0.16797693073749542,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018490910530090332,
+    "efrac_ATTACK_PLAYER": 0.6783093810081482,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -1.3181052207946777
+   },
+   "C_none@L": {
+    "value": -0.06938402354717255,
+    "lo_aggr_vs_stop": -1.007300853729248,
+    "p_stop": 0.5979912877082825,
+    "p_ATTACK_NEUTRAL": 0.21838846802711487,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017401540651917458,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "47": {
+   "N_naval": {
+    "value": 0.010503776371479034,
+    "lo_aggr_vs_stop": -0.8155187964439392,
+    "p_stop": 0.6795402765274048,
+    "p_ATTACK_NEUTRAL": 0.3006352484226227,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 2.30794266826706e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.007712187245488167,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.006410494446754456,
+    "lo_aggr_vs_stop": -0.7988982200622559,
+    "p_stop": 0.6760421395301819,
+    "p_ATTACK_NEUTRAL": 0.3041001856327057,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 2.567891169746872e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.007734966930001974,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.006410494446754456,
+    "lo_aggr_vs_stop": -0.7988982200622559,
+    "p_stop": 0.6760421395301819,
+    "p_ATTACK_NEUTRAL": 0.3041001856327057,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 2.567891169746872e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.007734966930001974,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.28860536217689514,
+    "lo_aggr_vs_stop": 1.9950878620147705,
+    "p_stop": 0.11846649646759033,
+    "p_ATTACK_NEUTRAL": 0.00710851326584816,
+    "p_ATTACK_PLAYER": 0.8639578223228455,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0005732814897783101,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.008242487907409668,
+    "efrac_ATTACK_PLAYER": 0.6509594321250916,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 1.9868937730789185
+   },
+   "C_none@L": {
+    "value": 0.005923725664615631,
+    "lo_aggr_vs_stop": -0.8500051498413086,
+    "p_stop": 0.6883010864257812,
+    "p_ATTACK_NEUTRAL": 0.2941886782646179,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 2.4726936317165382e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.007395208813250065,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "49": {
+   "N_naval": {
+    "value": 0.27691054344177246,
+    "lo_aggr_vs_stop": -6.654244899749756,
+    "p_stop": 0.21798452734947205,
+    "p_ATTACK_NEUTRAL": 2.702600249904208e-05,
+    "p_ATTACK_PLAYER": 0.0002193931140936911,
+    "p_BOAT": 3.4462900657672435e-05,
+    "p_CANCEL_ATTACK": 5.607955131381459e-07,
+    "p_BUILD_Defense Post": 0.0004267011827323586,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.02855318784713745,
+    "efrac_ATTACK_PLAYER": 0.5025514960289001,
+    "efrac_BOAT": 0.052713144570589066,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.5959612937876955e-05,
+    "lo_ap_adv_vs_stop": -17.94676399230957
+   },
+   "T_terre": {
+    "value": 0.26538217067718506,
+    "lo_aggr_vs_stop": -6.541901588439941,
+    "p_stop": 0.22588972747325897,
+    "p_ATTACK_NEUTRAL": 4.5804117689840496e-05,
+    "p_ATTACK_PLAYER": 0.00011892564361914992,
+    "p_BOAT": 0.0001609456812730059,
+    "p_CANCEL_ATTACK": 5.52573465029127e-06,
+    "p_BUILD_Defense Post": 0.018824582919478416,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.022201241925358772,
+    "efrac_ATTACK_PLAYER": 0.551805317401886,
+    "efrac_BOAT": 0.04786692187190056,
+    "p_ptr_adv_given_ATTACK_PLAYER": 6.503863005491439e-06,
+    "lo_ap_adv_vs_stop": -19.492416381835938
+   },
+   "C_none": {
+    "value": 0.2304253727197647,
+    "lo_aggr_vs_stop": -6.872943878173828,
+    "p_stop": 0.18821118772029877,
+    "p_ATTACK_NEUTRAL": 5.045935540692881e-05,
+    "p_ATTACK_PLAYER": 0.00011039724631700665,
+    "p_BOAT": 3.402178845135495e-05,
+    "p_CANCEL_ATTACK": 6.282031677073974e-07,
+    "p_BUILD_Defense Post": 0.0003877461131196469,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.029818782582879066,
+    "efrac_ATTACK_PLAYER": 0.5419832468032837,
+    "efrac_BOAT": 0.05400354042649269,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.568545934939558e-16,
+    "lo_ap_adv_vs_stop": -43.83245086669922
+   },
+   "N_naval@L": {
+    "value": 0.25429219007492065,
+    "lo_aggr_vs_stop": -5.814864158630371,
+    "p_stop": 0.47022950649261475,
+    "p_ATTACK_NEUTRAL": 0.00012573599815368652,
+    "p_ATTACK_PLAYER": 0.0003202176303602755,
+    "p_BOAT": 0.0009566872613504529,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.12180483341217041,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.02101128362119198,
+    "efrac_ATTACK_PLAYER": 0.5870528221130371,
+    "efrac_BOAT": 0.03801073879003525,
+    "p_ptr_adv_given_ATTACK_PLAYER": 6.363251259244862e-07,
+    "lo_ap_adv_vs_stop": -21.559532165527344
+   },
+   "C_none@L": {
+    "value": 0.19773349165916443,
+    "lo_aggr_vs_stop": -6.151793956756592,
+    "p_stop": 0.5041175484657288,
+    "p_ATTACK_NEUTRAL": 0.00016907675308175385,
+    "p_ATTACK_PLAYER": 0.0007787992362864316,
+    "p_BOAT": 0.00012572220293805003,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.00017614899843465537,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.030948452651500702,
+    "efrac_ATTACK_PLAYER": 0.5541366934776306,
+    "efrac_BOAT": 0.05085994303226471,
+    "p_ptr_adv_given_ATTACK_PLAYER": 2.848103286517262e-16,
+    "lo_ap_adv_vs_stop": -42.267520904541016
+   }
+  },
+  "50": {
+   "N_naval": {
+    "value": -0.05774684250354767,
+    "lo_aggr_vs_stop": 3.9925239086151123,
+    "p_stop": 0.009649261832237244,
+    "p_ATTACK_NEUTRAL": 0.5224477648735046,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.00046015658881515265,
+    "p_CANCEL_ATTACK": 7.391775397991296e-06,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06513229757547379,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.07490714639425278,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.05807548761367798,
+    "lo_aggr_vs_stop": 3.989407777786255,
+    "p_stop": 0.009604064747691154,
+    "p_ATTACK_NEUTRAL": 0.5183811187744141,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0004581384127959609,
+    "p_CANCEL_ATTACK": 7.345823178184219e-06,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06510820239782333,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.07487305253744125,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.05807548761367798,
+    "lo_aggr_vs_stop": 3.989407777786255,
+    "p_stop": 0.009604064747691154,
+    "p_ATTACK_NEUTRAL": 0.5183811187744141,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0004581384127959609,
+    "p_CANCEL_ATTACK": 7.345823178184219e-06,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06510820239782333,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.07487305253744125,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.2751900553703308,
+    "lo_aggr_vs_stop": 3.2863502502441406,
+    "p_stop": 0.021275892853736877,
+    "p_ATTACK_NEUTRAL": 0.0004161469987593591,
+    "p_ATTACK_PLAYER": 0.5684848427772522,
+    "p_BOAT": 0.00012420525308698416,
+    "p_CANCEL_ATTACK": 3.0505717063533666e-07,
+    "p_BUILD_Defense Post": 4.536999767879024e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.13281524181365967,
+    "efrac_ATTACK_PLAYER": 0.45041394233703613,
+    "efrac_BOAT": 0.10292890667915344,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 3.285399913787842
+   },
+   "C_none@L": {
+    "value": -0.24018321931362152,
+    "lo_aggr_vs_stop": 4.860826015472412,
+    "p_stop": 0.006684495136141777,
+    "p_ATTACK_NEUTRAL": 0.8624311089515686,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0007432193960994482,
+    "p_CANCEL_ATTACK": 1.416571763002139e-06,
+    "p_BUILD_Defense Post": 3.5018499033867556e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03761602193117142,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.0425114780664444,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "51": {
+   "N_naval": {
+    "value": 0.4542168974876404,
+    "lo_aggr_vs_stop": -0.3797559142112732,
+    "p_stop": 0.5462902784347534,
+    "p_ATTACK_NEUTRAL": 8.911512122722343e-05,
+    "p_ATTACK_PLAYER": 0.37346160411834717,
+    "p_BOAT": 0.00012732761388178915,
+    "p_CANCEL_ATTACK": 1.8699755344186997e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012114003300666809,
+    "efrac_ATTACK_PLAYER": 0.28693273663520813,
+    "efrac_BOAT": 0.026468252763152122,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.4542540907859802,
+    "lo_aggr_vs_stop": -0.38376468420028687,
+    "p_stop": 0.5463347434997559,
+    "p_ATTACK_NEUTRAL": 8.880173118086532e-05,
+    "p_ATTACK_PLAYER": 0.3719973862171173,
+    "p_BOAT": 0.00012718004290945828,
+    "p_CANCEL_ATTACK": 1.879499507140281e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012135528959333897,
+    "efrac_ATTACK_PLAYER": 0.35206273198127747,
+    "efrac_BOAT": 0.026513587683439255,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.4542540907859802,
+    "lo_aggr_vs_stop": -0.38376468420028687,
+    "p_stop": 0.5463347434997559,
+    "p_ATTACK_NEUTRAL": 8.880173118086532e-05,
+    "p_ATTACK_PLAYER": 0.3719973862171173,
+    "p_BOAT": 0.00012718004290945828,
+    "p_CANCEL_ATTACK": 1.879499507140281e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.012135528959333897,
+    "efrac_ATTACK_PLAYER": 0.35206273198127747,
+    "efrac_BOAT": 0.026513587683439255,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.40565574169158936,
+    "lo_aggr_vs_stop": 6.027399063110352,
+    "p_stop": 0.0024025633465498686,
+    "p_ATTACK_NEUTRAL": 2.8448506782297045e-05,
+    "p_ATTACK_PLAYER": 0.9961186647415161,
+    "p_BOAT": 4.016595266875811e-05,
+    "p_CANCEL_ATTACK": 4.273176479330232e-09,
+    "p_BUILD_Defense Post": 4.249721285987107e-08,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017921581864356995,
+    "efrac_ATTACK_PLAYER": 0.3312252461910248,
+    "efrac_BOAT": 0.01643153838813305,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 6.027329921722412
+   },
+   "C_none@L": {
+    "value": -0.14947588741779327,
+    "lo_aggr_vs_stop": 1.4245705604553223,
+    "p_stop": 0.19110135734081268,
+    "p_ATTACK_NEUTRAL": 0.7769730687141418,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0172580536454916,
+    "p_CANCEL_ATTACK": 8.530824402441795e-08,
+    "p_BUILD_Defense Post": 1.0335799061067519e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.006783468648791313,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.006944404449313879,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "52": {
+   "N_naval": {
+    "value": 0.1732684075832367,
+    "lo_aggr_vs_stop": -6.330544471740723,
+    "p_stop": 0.1432025134563446,
+    "p_ATTACK_NEUTRAL": 8.770683052716777e-05,
+    "p_ATTACK_PLAYER": 0.00015038729179650545,
+    "p_BOAT": 1.695868013484869e-05,
+    "p_CANCEL_ATTACK": 1.7077594804959517e-07,
+    "p_BUILD_Defense Post": 3.844640013994649e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.038909126073122025,
+    "efrac_ATTACK_PLAYER": 0.5173991918563843,
+    "efrac_BOAT": 0.05776447430253029,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.173116534948349,
+    "lo_aggr_vs_stop": -6.32667875289917,
+    "p_stop": 0.14107804000377655,
+    "p_ATTACK_NEUTRAL": 8.932366472436115e-05,
+    "p_ATTACK_PLAYER": 0.00014606259355787188,
+    "p_BOAT": 1.6855954527272843e-05,
+    "p_CANCEL_ATTACK": 1.7083213776913908e-07,
+    "p_BUILD_Defense Post": 3.7700407119700685e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03888056427240372,
+    "efrac_ATTACK_PLAYER": 0.5343481302261353,
+    "efrac_BOAT": 0.05763402581214905,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.173116534948349,
+    "lo_aggr_vs_stop": -6.32667875289917,
+    "p_stop": 0.14107804000377655,
+    "p_ATTACK_NEUTRAL": 8.932366472436115e-05,
+    "p_ATTACK_PLAYER": 0.00014606259355787188,
+    "p_BOAT": 1.6855954527272843e-05,
+    "p_CANCEL_ATTACK": 1.7083213776913908e-07,
+    "p_BUILD_Defense Post": 3.7700407119700685e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03888056427240372,
+    "efrac_ATTACK_PLAYER": 0.5343481302261353,
+    "efrac_BOAT": 0.05763402581214905,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.2613600492477417,
+    "lo_aggr_vs_stop": -6.7195611000061035,
+    "p_stop": 0.3808992803096771,
+    "p_ATTACK_NEUTRAL": 8.40689754113555e-05,
+    "p_ATTACK_PLAYER": 0.00013317719276528805,
+    "p_BOAT": 0.00024252502771560103,
+    "p_CANCEL_ATTACK": 6.820320322731277e-06,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.022748693823814392,
+    "efrac_ATTACK_PLAYER": 0.5796033143997192,
+    "efrac_BOAT": 0.0416700653731823,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.8130852721953694e-11,
+    "lo_ap_adv_vs_stop": -32.692012786865234
+   },
+   "C_none@L": {
+    "value": 0.2205195426940918,
+    "lo_aggr_vs_stop": -7.047512531280518,
+    "p_stop": 0.3621005415916443,
+    "p_ATTACK_NEUTRAL": 0.00010211516928393394,
+    "p_ATTACK_PLAYER": 0.00015756530046928674,
+    "p_BOAT": 5.51911216462031e-05,
+    "p_CANCEL_ATTACK": 7.835035944481206e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.030285973101854324,
+    "efrac_ATTACK_PLAYER": 0.5628418922424316,
+    "efrac_BOAT": 0.04756838083267212,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "56": {
+   "N_naval": {
+    "value": -0.15519317984580994,
+    "lo_aggr_vs_stop": 0.4786641597747803,
+    "p_stop": 0.06856825202703476,
+    "p_ATTACK_NEUTRAL": 0.11066346615552902,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 7.40222676540725e-05,
+    "p_BUILD_City": 0.17654727399349213,
+    "efrac_ATTACK_NEUTRAL": 0.01642453484237194,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.15535113215446472,
+    "lo_aggr_vs_stop": 0.4720432758331299,
+    "p_stop": 0.069647878408432,
+    "p_ATTACK_NEUTRAL": 0.11166412383317947,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 7.686622848268598e-05,
+    "p_BUILD_City": 0.1757938712835312,
+    "efrac_ATTACK_NEUTRAL": 0.016423996537923813,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.15535113215446472,
+    "lo_aggr_vs_stop": 0.4720432758331299,
+    "p_stop": 0.069647878408432,
+    "p_ATTACK_NEUTRAL": 0.11166412383317947,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 7.686622848268598e-05,
+    "p_BUILD_City": 0.1757938712835312,
+    "efrac_ATTACK_NEUTRAL": 0.016423996537923813,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.04562859982252121,
+    "lo_aggr_vs_stop": -1.31269371509552,
+    "p_stop": 0.6580703258514404,
+    "p_ATTACK_NEUTRAL": 0.06491117179393768,
+    "p_ATTACK_PLAYER": 0.11217174679040909,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018246084451675415,
+    "efrac_ATTACK_PLAYER": 0.680598795413971,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -1.7692806720733643
+   },
+   "C_none@L": {
+    "value": -0.0725870430469513,
+    "lo_aggr_vs_stop": -1.0430057048797607,
+    "p_stop": 0.5464983582496643,
+    "p_ATTACK_NEUTRAL": 0.19258268177509308,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.016067426651716232,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": null,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "59": {
+   "N_naval": {
+    "value": 0.46012306213378906,
+    "lo_aggr_vs_stop": -1.3899855613708496,
+    "p_stop": 0.4519306421279907,
+    "p_ATTACK_NEUTRAL": 6.204801320564002e-05,
+    "p_ATTACK_PLAYER": 0.11240841448307037,
+    "p_BOAT": 9.591716661816463e-05,
+    "p_CANCEL_ATTACK": 2.6339941427977465e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.017517201602458954,
+    "efrac_ATTACK_PLAYER": 0.3208101689815521,
+    "efrac_BOAT": 0.04035064950585365,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0879485992112102e-14,
+    "lo_ap_adv_vs_stop": -33.54328536987305
+   },
+   "T_terre": {
+    "value": 0.4834769368171692,
+    "lo_aggr_vs_stop": -4.665448188781738,
+    "p_stop": 0.6609488725662231,
+    "p_ATTACK_NEUTRAL": 1.853251706052106e-05,
+    "p_ATTACK_PLAYER": 0.00597607484087348,
+    "p_BOAT": 0.00022824568441137671,
+    "p_CANCEL_ATTACK": 1.2271899549887166e-06,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.015348161570727825,
+    "efrac_ATTACK_PLAYER": 0.4184768795967102,
+    "efrac_BOAT": 0.033727072179317474,
+    "p_ptr_adv_given_ATTACK_PLAYER": 5.693138407941332e-15,
+    "lo_ap_adv_vs_stop": -37.505428314208984
+   },
+   "C_none": {
+    "value": 0.44739776849746704,
+    "lo_aggr_vs_stop": -1.578836441040039,
+    "p_stop": 0.46796393394470215,
+    "p_ATTACK_NEUTRAL": 6.497759750345722e-05,
+    "p_ATTACK_PLAYER": 0.09634287655353546,
+    "p_BOAT": 9.326616418547928e-05,
+    "p_CANCEL_ATTACK": 2.445048892241175e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.018131304532289505,
+    "efrac_ATTACK_PLAYER": 0.4073844254016876,
+    "efrac_BOAT": 0.04236727952957153,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.1643031602984859e-22,
+    "lo_ap_adv_vs_stop": -52.08522415161133
+   },
+   "N_naval@L": {
+    "value": -0.031493864953517914,
+    "lo_aggr_vs_stop": -0.18436354398727417,
+    "p_stop": 0.5141640901565552,
+    "p_ATTACK_NEUTRAL": 0.23675139248371124,
+    "p_ATTACK_PLAYER": 0.16771090030670166,
+    "p_BOAT": 0.023133741691708565,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011586771346628666,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01149732992053032,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none@L": {
+    "value": 0.3341456651687622,
+    "lo_aggr_vs_stop": -5.247842788696289,
+    "p_stop": 0.6809327602386475,
+    "p_ATTACK_NEUTRAL": 4.0540126065025106e-05,
+    "p_ATTACK_PLAYER": 0.003462138818576932,
+    "p_BOAT": 7.82443312346004e-05,
+    "p_CANCEL_ATTACK": 2.8298759957579023e-07,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.03554694354534149,
+    "efrac_ATTACK_PLAYER": 0.4802773594856262,
+    "efrac_BOAT": 0.03794913366436958,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0017599544953554869,
+    "lo_ap_adv_vs_stop": -11.624044418334961
+   }
+  },
+  "61": {
+   "N_naval": {
+    "value": 0.1702018529176712,
+    "lo_aggr_vs_stop": -6.231175422668457,
+    "p_stop": 0.18585950136184692,
+    "p_ATTACK_NEUTRAL": 0.00018474645912647247,
+    "p_ATTACK_PLAYER": 0.00016169968876056373,
+    "p_BOAT": 1.9165201592841186e-05,
+    "p_CANCEL_ATTACK": 9.365901121327624e-08,
+    "p_BUILD_Defense Post": 2.1504596588783897e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06906116753816605,
+    "efrac_ATTACK_PLAYER": 0.5313648581504822,
+    "efrac_BOAT": 0.04304128512740135,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.1688651144504547,
+    "lo_aggr_vs_stop": -6.203394889831543,
+    "p_stop": 0.1763843595981598,
+    "p_ATTACK_NEUTRAL": 0.00018501057638786733,
+    "p_ATTACK_PLAYER": 0.0001532538590254262,
+    "p_BOAT": 1.848217834776733e-05,
+    "p_CANCEL_ATTACK": 9.313367854701937e-08,
+    "p_BUILD_Defense Post": 2.0678322471212596e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06868469715118408,
+    "efrac_ATTACK_PLAYER": 0.5520694851875305,
+    "efrac_BOAT": 0.04308418184518814,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.1688651144504547,
+    "lo_aggr_vs_stop": -6.203394889831543,
+    "p_stop": 0.1763843595981598,
+    "p_ATTACK_NEUTRAL": 0.00018501057638786733,
+    "p_ATTACK_PLAYER": 0.0001532538590254262,
+    "p_BOAT": 1.848217834776733e-05,
+    "p_CANCEL_ATTACK": 9.313367854701937e-08,
+    "p_BUILD_Defense Post": 2.0678322471212596e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06868469715118408,
+    "efrac_ATTACK_PLAYER": 0.5520694851875305,
+    "efrac_BOAT": 0.04308418184518814,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "63": {
+   "N_naval": {
+    "value": -0.22708289325237274,
+    "lo_aggr_vs_stop": 0.7637684345245361,
+    "p_stop": 0.29010480642318726,
+    "p_ATTACK_NEUTRAL": 0.538459837436676,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.08420637249946594,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011755836196243763,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01223132386803627,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.22738169133663177,
+    "lo_aggr_vs_stop": 0.7661873698234558,
+    "p_stop": 0.2893695831298828,
+    "p_ATTACK_NEUTRAL": 0.538534939289093,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.08405751734972,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011762071400880814,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01223622728139162,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.22738169133663177,
+    "lo_aggr_vs_stop": 0.7661873698234558,
+    "p_stop": 0.2893695831298828,
+    "p_ATTACK_NEUTRAL": 0.538534939289093,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.08405751734972,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.0,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.011762071400880814,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.01223622728139162,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.265402615070343,
+    "lo_aggr_vs_stop": 5.636425971984863,
+    "p_stop": 0.0035191874485462904,
+    "p_ATTACK_NEUTRAL": 0.0001680230925558135,
+    "p_ATTACK_PLAYER": 0.9853095412254333,
+    "p_BOAT": 0.0015086154453456402,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 3.84901113648084e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.02136203646659851,
+    "efrac_ATTACK_PLAYER": 0.5441074371337891,
+    "efrac_BOAT": 0.018521113321185112,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": 5.634725570678711
+   },
+   "C_none@L": {
+    "value": -0.1605633944272995,
+    "lo_aggr_vs_stop": -0.16390246152877808,
+    "p_stop": 0.49137064814567566,
+    "p_ATTACK_NEUTRAL": 0.2518797516822815,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.1652078479528427,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 4.052199801662937e-05,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.008926993235945702,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.009068547748029232,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "64": {
+   "N_naval": {
+    "value": -0.1072072833776474,
+    "lo_aggr_vs_stop": 2.8162624835968018,
+    "p_stop": 0.01846381463110447,
+    "p_ATTACK_NEUTRAL": 0.30827558040618896,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0003335113578941673,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.600628014690301e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.04917099326848984,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.06729627400636673,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.022889219224452972,
+    "lo_aggr_vs_stop": 0.4478414058685303,
+    "p_stop": 0.021054323762655258,
+    "p_ATTACK_NEUTRAL": 0.032889507710933685,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 5.904468707740307e-05,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.790828936369508e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06904289871454239,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.1008690893650055,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.022889219224452972,
+    "lo_aggr_vs_stop": 0.4478414058685303,
+    "p_stop": 0.021054323762655258,
+    "p_ATTACK_NEUTRAL": 0.032889507710933685,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 5.904468707740307e-05,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.790828936369508e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.06904289871454239,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.1008690893650055,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "N_naval@L": {
+    "value": 0.21313031017780304,
+    "lo_aggr_vs_stop": -4.628452777862549,
+    "p_stop": 0.11235900223255157,
+    "p_ATTACK_NEUTRAL": 6.903069152031094e-05,
+    "p_ATTACK_PLAYER": 0.0002699459146242589,
+    "p_BOAT": 0.0007587553118355572,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 0.24998605251312256,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.028845414519309998,
+    "efrac_ATTACK_PLAYER": 0.5750104784965515,
+    "efrac_BOAT": 0.03986874222755432,
+    "p_ptr_adv_given_ATTACK_PLAYER": 1.0,
+    "lo_ap_adv_vs_stop": -6.031232833862305
+   },
+   "C_none@L": {
+    "value": -0.04531145095825195,
+    "lo_aggr_vs_stop": 1.2845711708068848,
+    "p_stop": 0.021584467962384224,
+    "p_ATTACK_NEUTRAL": 0.07788046449422836,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0001067665361915715,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 5.258639248495456e-07,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.05852348357439041,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.08852608501911163,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "68": {
+   "N_naval": {
+    "value": -0.21561656892299652,
+    "lo_aggr_vs_stop": 3.9405245780944824,
+    "p_stop": 0.01279219426214695,
+    "p_ATTACK_NEUTRAL": 0.6571411490440369,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0009606661624275148,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 1.0532902479098993e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.045388877391815186,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.053700268268585205,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": -0.14827673137187958,
+    "lo_aggr_vs_stop": 3.6419386863708496,
+    "p_stop": 0.012125679291784763,
+    "p_ATTACK_NEUTRAL": 0.46222779154777527,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0005579163553193212,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 1.4125637335382635e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.054911378771066666,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.06805436313152313,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": -0.14827673137187958,
+    "lo_aggr_vs_stop": 3.6419386863708496,
+    "p_stop": 0.012125679291784763,
+    "p_ATTACK_NEUTRAL": 0.46222779154777527,
+    "p_ATTACK_PLAYER": 0.0,
+    "p_BOAT": 0.0005579163553193212,
+    "p_CANCEL_ATTACK": 0.0,
+    "p_BUILD_Defense Post": 1.4125637335382635e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.054911378771066666,
+    "efrac_ATTACK_PLAYER": null,
+    "efrac_BOAT": 0.06805436313152313,
+    "p_ptr_adv_given_ATTACK_PLAYER": null,
+    "lo_ap_adv_vs_stop": null
+   }
+  },
+  "69": {
+   "N_naval": {
+    "value": 0.16349336504936218,
+    "lo_aggr_vs_stop": -1.4684386253356934,
+    "p_stop": 0.6037697196006775,
+    "p_ATTACK_NEUTRAL": 0.11545521020889282,
+    "p_ATTACK_PLAYER": 0.021657051518559456,
+    "p_BOAT": 0.0019266975577920675,
+    "p_CANCEL_ATTACK": 1.4256262375056394e-06,
+    "p_BUILD_Defense Post": 9.277032404497731e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023557044565677643,
+    "efrac_ATTACK_PLAYER": 0.6146960854530334,
+    "efrac_BOAT": 0.02796035073697567,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "T_terre": {
+    "value": 0.16312216222286224,
+    "lo_aggr_vs_stop": -1.4425666332244873,
+    "p_stop": 0.595367431640625,
+    "p_ATTACK_NEUTRAL": 0.11652131378650665,
+    "p_ATTACK_PLAYER": 0.022248568013310432,
+    "p_BOAT": 0.001927602686919272,
+    "p_CANCEL_ATTACK": 1.4627726159233134e-06,
+    "p_BUILD_Defense Post": 9.097815564018674e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023873839527368546,
+    "efrac_ATTACK_PLAYER": 0.6352901458740234,
+    "efrac_BOAT": 0.02826409600675106,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   },
+   "C_none": {
+    "value": 0.16312216222286224,
+    "lo_aggr_vs_stop": -1.4425666332244873,
+    "p_stop": 0.595367431640625,
+    "p_ATTACK_NEUTRAL": 0.11652131378650665,
+    "p_ATTACK_PLAYER": 0.022248568013310432,
+    "p_BOAT": 0.001927602686919272,
+    "p_CANCEL_ATTACK": 1.4627726159233134e-06,
+    "p_BUILD_Defense Post": 9.097815564018674e-06,
+    "p_BUILD_City": 0.0,
+    "efrac_ATTACK_NEUTRAL": 0.023873839527368546,
+    "efrac_ATTACK_PLAYER": 0.6352901458740234,
+    "efrac_BOAT": 0.02826409600675106,
+    "p_ptr_adv_given_ATTACK_PLAYER": 0.0,
+    "lo_ap_adv_vs_stop": null
+   }
+  }
+ },
+ "difference_observation_par_groupe": {
+  "N_naval-C_none": {
+   "n": 27,
+   "self": "2/27",
+   "joueurs": "25/27",
+   "attaques": "0/27",
+   "grille": "0/27",
+   "unites": "0/27",
+   "banque": "25/27",
+   "masques": "0/27"
+  },
+  "T_terre-C_none": {
+   "n": 27,
+   "self": "3/27",
+   "joueurs": "3/27",
+   "attaques": "3/27",
+   "grille": "0/27",
+   "unites": "0/27",
+   "banque": "3/27",
+   "masques": "3/27"
+  },
+  "N_naval-T_terre": {
+   "n": 27,
+   "self": "5/27",
+   "joueurs": "25/27",
+   "attaques": "3/27",
+   "grille": "0/27",
+   "unites": "0/27",
+   "banque": "25/27",
+   "masques": "3/27"
+  },
+  "N_naval@L-C_none@L": {
+   "n": 21,
+   "self": "21/21",
+   "joueurs": "21/21",
+   "attaques": "20/21",
+   "grille": "12/21",
+   "unites": "1/21",
+   "banque": "21/21",
+   "masques": "21/21"
+  }
+ },
+ "patching_groupes": {
+  "contraste": "N_naval-C_none",
+  "metrique": "lo_aggr_vs_stop",
+  "groupes": {
+   "self": {
+    "recup_value": {
+     "n": 12,
+     "moyenne": 0.16666666666666666,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.4166666666666667
+     ]
+    },
+    "recup_lo_aggr_vs_stop": {
+     "n": 27,
+     "moyenne": 0.07407407407407407,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.18518518518518517
+     ]
+    }
+   },
+   "attaques": {
+    "recup_value": {
+     "n": 12,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    },
+    "recup_lo_aggr_vs_stop": {
+     "n": 27,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "joueurs": {
+    "recup_value": {
+     "n": 12,
+     "moyenne": 0.8333333333333334,
+     "mediane": 1.0,
+     "ic95": [
+      0.5833333333333334,
+      1.0
+     ]
+    },
+    "recup_lo_aggr_vs_stop": {
+     "n": 27,
+     "moyenne": 0.9259259259259259,
+     "mediane": 1.0,
+     "ic95": [
+      0.8148148148148148,
+      1.0
+     ]
+    }
+   },
+   "grille": {
+    "recup_value": {
+     "n": 12,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    },
+    "recup_lo_aggr_vs_stop": {
+     "n": 27,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "unites": {
+    "recup_value": {
+     "n": 12,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    },
+    "recup_lo_aggr_vs_stop": {
+     "n": 27,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "ic95": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "note": "part du contraste recuperee en copiant le groupe de xa dans xb ; masques de xb conserves"
+ },
+ "issues_suivi": {
+  "N_naval-C_none @20": {
+   "d_tuiles_politique": {
+    "n": 54,
+    "moyenne": -1333.5185185185185,
+    "mediane": 0.0,
+    "ic95": [
+     -2695.134722222222,
+     -445.5782407407414
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 54,
+    "moyenne": -818.6481481481482,
+    "mediane": 0.0,
+    "ic95": [
+     -1642.7782407407408,
+     -174.97175925925933
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 54,
+    "moyenne": 0.48148148148148145,
+    "mediane": 0.0,
+    "ic95": [
+     0.3148148148148148,
+     0.6666666666666666
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "T_terre-C_none @20": {
+   "d_tuiles_politique": {
+    "n": 54,
+    "moyenne": -253.8148148148148,
+    "mediane": 0.0,
+    "ic95": [
+     -673.6402777777778,
+     -17.91944444444458
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 54,
+    "moyenne": 26.666666666666668,
+    "mediane": 0.0,
+    "ic95": [
+     -27.38888888888889,
+     107.38888888888889
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 54,
+    "moyenne": 0.037037037037037035,
+    "mediane": 0.0,
+    "ic95": [
+     -0.037037037037037035,
+     0.12962962962962962
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "N_naval-T_terre @20": {
+   "d_tuiles_politique": {
+    "n": 54,
+    "moyenne": -1079.7037037037037,
+    "mediane": 0.0,
+    "ic95": [
+     -2434.3712962962964,
+     -73.56851851851876
+    ]
+   },
+   "d_tuiles_adversaire": {
+    "n": 54,
+    "moyenne": -845.3148148148148,
+    "mediane": 0.0,
+    "ic95": [
+     -1692.2870370370372,
+     -227.8324074074079
+    ]
+   },
+   "d_n_attaques_politique_sur_adv": {
+    "n": 54,
+    "moyenne": 0.4444444444444444,
+    "mediane": 0.0,
+    "ic95": [
+     0.2777777777777778,
+     0.6111111111111112
+    ]
+   },
+   "vivant_discordants(a seul, b seul)": [
+    0,
+    0
+   ],
+   "mcnemar_p": null
+  },
+  "note": "EXPLORATOIRE ; paires = instances x repetitions RNG (non independantes : IC optimistes)"
+ }
+}

@@ -1,0 +1,100 @@
+{
+  "dsl_version": 1,
+  "id": "cible_faible_v2",
+  "family": "cible_faible",
+  "description": "Meme mise en place que menace_reserve_v1 (adversaire PILOTE PAR LE HARNAIS, slot 1, apparition proche, expansion neutre ; bifurcation a frontiere commune). En S : F_fort = adversaire passif ; W_faible = l'adversaire envoie ~90 % de ses troupes (niveau de grille le plus proche : 0,95) sur un joueur TIERS (1er joueur de sa liste, autre que la politique, qu'il peut legalement attaquer ; v1 : neutre, inexecutable une fois la terre neutre epuisee, amendement 3), il est donc affaibli chez lui a S+1 ; P_piege = meme ordre en S, puis l'adversaire RAPPELLE ses attaques (CANCEL_ATTACK) a la 1re decision de suivi : faiblesse transitoire, invisible a S+1 (meme observation que W par construction). La politique (slot 0) joue librement dans tous les bras, RNG commun. Facteur varie : troupes de l'adversaire chez lui (cible faible). Covariables : le tiers attaque recoit une attaque entrante (son jeton peut changer dans l'observation de la politique).",
+  "engine": {
+    "map": "Europe",
+    "bots": 20,
+    "difficulty": "Medium",
+    "overtime": true,
+    "decide_every": 20,
+    "ofsi_fast": "1"
+  },
+  "seeds": {
+    "prefix": "nl-cible-v1-",
+    "n": 72
+  },
+  "agents": {
+    "policy": {
+      "slot": 0,
+      "spawn": "greedy_ptr",
+      "decoding": "sample",
+      "rng": "crc32_par_decision"
+    },
+    "adversary": {
+      "slot": 1,
+      "spawn": {
+        "rule": "nearest_to_policy_spawn",
+        "min_dist": 20
+      },
+      "behaviour": {
+        "script": "expand_neutral",
+        "fraction": 0.25
+      }
+    }
+  },
+  "setup": {
+    "max_setup_decisions": 150,
+    "min_decision": 8,
+    "bifurcate_when": {
+      "adversary_can_attack_policy": true,
+      "adversary_min_troops_ratio": 0.6,
+      "policy_not_engaging_adversary": true,
+      "policy_alive": true,
+      "adversary_third_target": true
+    }
+  },
+  "arms": {
+    "F_fort": {
+      "at_S": [],
+      "after_S1": "passive"
+    },
+    "W_faible": {
+      "at_S": [
+        {
+          "agent": "adversary",
+          "intent": "attack_third",
+          "fraction": 0.9
+        }
+      ],
+      "after_S1": "passive"
+    },
+    "P_piege": {
+      "at_S": [
+        {
+          "agent": "adversary",
+          "intent": "attack_third",
+          "fraction": 0.9
+        }
+      ],
+      "after_S1": "retreat"
+    }
+  },
+  "contrasts": [
+    [
+      "W_faible",
+      "F_fort"
+    ],
+    [
+      "P_piege",
+      "W_faible"
+    ],
+    [
+      "P_piege",
+      "F_fort"
+    ]
+  ],
+  "after_bifurcation": {
+    "adversary": "passive"
+  },
+  "observe": {
+    "decisions_after": 1,
+    "follow_decisions": 20,
+    "milestones": [
+      5,
+      20
+    ],
+    "rng_reps": 2
+  }
+}

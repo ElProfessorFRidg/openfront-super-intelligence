@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ofsi.obsmanifest/0.1",
+  "title": "Manifeste d'observation OFSI (contrat existant v2/v3/v4/sv5, STR-091 §5, lot J2.0)",
+  "description": "Decrit UNE observation non batchee : chaque tenseur est un buffer binaire little-endian C-contigu reference par data_ref. Validation croisee hors schema : ofsi/rl2/obs_registry.py validate_manifest.",
+  "type": "object",
+  "required": ["manifest_version", "registry_version", "registry_hash", "profile", "match_id", "tick", "phase", "tensors", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest_version": {"type": "string", "const": "ofsi.obsmanifest/0.1"},
+    "registry_version": {"type": "string", "pattern": "^ofsi\\.obsreg/[0-9]+\\.[0-9]+$"},
+    "registry_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "profile": {
+      "type": "object",
+      "required": ["obs", "n_players", "agg", "fracs", "n_fracs", "spawnfeat", "escort", "spawnview", "spawnview_wait", "spawnview_prior", "maskfix"],
+      "additionalProperties": false,
+      "properties": {
+        "obs": {"type": "string", "enum": ["v2", "v3", "v4"]},
+        "n_players": {"type": "integer", "minimum": 1, "maximum": 512},
+        "agg": {"type": "boolean"},
+        "fracs": {"type": "string", "enum": ["v1", "fine"]},
+        "n_fracs": {"type": "integer", "minimum": 1},
+        "spawnfeat": {"type": "string", "enum": ["legacy", "share"]},
+        "escort": {"type": "boolean"},
+        "spawnview": {"type": "string", "enum": ["off", "v5"]},
+        "spawnview_wait": {"type": "integer", "minimum": 0},
+        "spawnview_prior": {"type": "boolean"},
+        "maskfix": {"type": "boolean"}
+      }
+    },
+    "match_id": {"type": "string", "minLength": 1},
+    "tick": {"type": "integer", "minimum": 0},
+    "phase": {"type": "string", "enum": ["spawn", "post_spawn"]},
+    "tensors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/tensor"}},
+    "meta": {"type": "object"}
+  },
+  "$defs": {
+    "tensor": {
+      "type": "object",
+      "required": ["id", "shape", "dtype", "layout", "data_ref", "nbytes", "sha256", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+        "shape": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "integer", "minimum": 1}},
+        "dtype": {"type": "string", "enum": ["float32", "bool"]},
+        "layout": {"type": "string", "enum": ["C", "CHW"]},
+        "data_ref": {"type": "string", "pattern": "^[a-z0-9_]+\\.bin$"},
+        "nbytes": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "kind": {"type": "string", "enum": ["tensor", "mask", "raster", "table"]},
+        "channels": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    }
+  }
+}

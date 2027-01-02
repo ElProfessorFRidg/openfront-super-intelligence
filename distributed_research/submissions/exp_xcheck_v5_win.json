@@ -1,0 +1,15 @@
+{
+ "_doc": "STR-077 / consigne du proprietaire (2026-12-03) : premieres taches envoyees au PC connecte. (1) Reproductibilite inter-plateformes : le professeur v5 (deterministe) rejoue les 18 premieres parties du benchmark local benchmarks/sel74_v5_n108.json (graines 74 000 001-018 deja consommees pour la selection, Europe 20 bots) sur Windows avec la voie de reference ; on compare tuiles_hist/tick/issue partie par partie au benchmark local (voie rapide, identite deja verifiee). Resultat attendu : identique ; sinon c'est un fait a expliquer. (2) Benchmark materiel reproductible du PC (mise a l'echelle CPU/GPU) pour dimensionner OpenFront Zero. Version de code approuvee existante (pas de nouvelle version : cle de signature non fournie). Aucune graine reservee.",
+ "experiment": {"id": "exp_xcheck_v5_win_20261203", "title": "Reproductibilite Windows/Linux du professeur v5 + benchmark materiel", "priority": 8},
+ "tasks": [
+  {"id": "xcheck_v5_europe20", "kind": "script",
+   "params": {"script": "ofsi/rl2/eval_big.py",
+              "args": ["--agent", "teacher5", "--maps", "Europe", "--bots", "20", "--games", "18", "--horizon", "2500", "--workers", "6", "--seed0", "74000000", "--out", "runs/dist_xcheck/v5_europe20_n18.json"],
+              "outputs": ["runs/dist_xcheck/*.json"], "output_kind": "dataset"},
+   "req": {"cores": 8, "ram_gb": 8}, "est_cost": 3600, "unit": "seconds", "value": 1.0},
+  {"id": "bench_pc_sti2d", "kind": "script",
+   "params": {"script": "distributed/worker/bench.py", "args": ["--out", "runs/dist_xcheck/bench_result.json"],
+              "outputs": ["runs/dist_xcheck/bench_result.json"], "output_kind": "dataset"},
+   "req": {"cores": 4, "ram_gb": 4}, "est_cost": 900, "unit": "seconds", "value": 0.5}
+ ]
+}

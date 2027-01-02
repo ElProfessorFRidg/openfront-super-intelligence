@@ -1,0 +1,227 @@
+{
+ "experiment": {
+  "id": "d2_ident100",
+  "title": "D2 amendement 1 (STR-127) : identit\u00e9 \u00e0 100 bots, bg99990003-04, horizon 2500, cpu",
+  "priority": 70
+ },
+ "tasks": [
+  {
+   "id": "d2_ident100_A_cloud",
+   "kind": "script",
+   "version": "0fabd38ff740",
+   "env": {
+    "OFSI_OBS": "v3",
+    "OFSI_FRACS": "fine",
+    "OFSI_SPAWNFEAT": "share"
+   },
+   "inputs": [
+    {
+     "sha": "8e9c4bdd098228ccea7691d99966572a8c8b69ca302f33184dd93a80b12d6bed",
+     "path": "runs/_snap/spawn_it4_last.pt"
+    },
+    {
+     "sha": "65bf1e19fa2794ae75549009c84dbb689bdf3fdefdbe37bfbd8edb746297b7d9",
+     "path": "runs/_snap/spawn_it4_last.pt.sha256"
+    }
+   ],
+   "placement": {
+    "workers": [
+     "w_b820a1a1"
+    ]
+   },
+   "device_mode": "cpu",
+   "params": {
+    "script": "ofsi/rl2/eval_big.py",
+    "args": [
+     "--agent",
+     "spawngreedy:runs/_snap/spawn_it4_last.pt",
+     "--maps",
+     "NorthAmerica",
+     "--bots",
+     "100",
+     "--games",
+     "2",
+     "--horizon",
+     "2500",
+     "--seed0",
+     "99990002",
+     "--workers",
+     "2",
+     "--out",
+     "d2_ident100_A_cloud.json"
+    ],
+    "outputs": [
+     "d2_ident100_A_cloud.json"
+    ],
+    "output_kind": "dataset"
+   },
+   "req": {
+    "cores": 2,
+    "ram_gb": 6
+   },
+   "est_cost": 1800,
+   "unit": "seconds",
+   "priority": 70,
+   "value": 1
+  },
+  {
+   "id": "d2_ident100_A_msi",
+   "kind": "script",
+   "version": "0fabd38ff740",
+   "env": {
+    "OFSI_OBS": "v3",
+    "OFSI_FRACS": "fine",
+    "OFSI_SPAWNFEAT": "share"
+   },
+   "inputs": [
+    {
+     "sha": "8e9c4bdd098228ccea7691d99966572a8c8b69ca302f33184dd93a80b12d6bed",
+     "path": "runs/_snap/spawn_it4_last.pt"
+    },
+    {
+     "sha": "65bf1e19fa2794ae75549009c84dbb689bdf3fdefdbe37bfbd8edb746297b7d9",
+     "path": "runs/_snap/spawn_it4_last.pt.sha256"
+    }
+   ],
+   "placement": {
+    "workers": [
+     "w_40f01106"
+    ]
+   },
+   "device_mode": "cpu",
+   "params": {
+    "script": "ofsi/rl2/eval_big.py",
+    "args": [
+     "--agent",
+     "spawngreedy:runs/_snap/spawn_it4_last.pt",
+     "--maps",
+     "NorthAmerica",
+     "--bots",
+     "100",
+     "--games",
+     "2",
+     "--horizon",
+     "2500",
+     "--seed0",
+     "99990002",
+     "--workers",
+     "2",
+     "--out",
+     "d2_ident100_A_msi.json"
+    ],
+    "outputs": [
+     "d2_ident100_A_msi.json"
+    ],
+    "output_kind": "dataset"
+   },
+   "req": {
+    "cores": 2,
+    "ram_gb": 6
+   },
+   "est_cost": 1800,
+   "unit": "seconds",
+   "priority": 70,
+   "value": 1
+  },
+  {
+   "id": "d2_ident100_B_cloud",
+   "kind": "script",
+   "version": "0fabd38ff740",
+   "env": {
+    "OFSI_OBS": "v3",
+    "OFSI_FRACS": "fine",
+    "OFSI_SPAWNFEAT": "share"
+   },
+   "inputs": [],
+   "placement": {
+    "workers": [
+     "w_b820a1a1"
+    ]
+   },
+   "device_mode": "cpu",
+   "params": {
+    "script": "ofsi/rl2/eval_big.py",
+    "args": [
+     "--agent",
+     "teacher5",
+     "--maps",
+     "NorthAmerica",
+     "--bots",
+     "100",
+     "--games",
+     "2",
+     "--horizon",
+     "2500",
+     "--seed0",
+     "99990002",
+     "--workers",
+     "2",
+     "--out",
+     "d2_ident100_B_cloud.json"
+    ],
+    "outputs": [
+     "d2_ident100_B_cloud.json"
+    ],
+    "output_kind": "dataset"
+   },
+   "req": {
+    "cores": 2,
+    "ram_gb": 6
+   },
+   "est_cost": 1800,
+   "unit": "seconds",
+   "priority": 70,
+   "value": 1
+  },
+  {
+   "id": "d2_ident100_B_msi",
+   "kind": "script",
+   "version": "0fabd38ff740",
+   "env": {
+    "OFSI_OBS": "v3",
+    "OFSI_FRACS": "fine",
+    "OFSI_SPAWNFEAT": "share"
+   },
+   "inputs": [],
+   "placement": {
+    "workers": [
+     "w_40f01106"
+    ]
+   },
+   "device_mode": "cpu",
+   "params": {
+    "script": "ofsi/rl2/eval_big.py",
+    "args": [
+     "--agent",
+     "teacher5",
+     "--maps",
+     "NorthAmerica",
+     "--bots",
+     "100",
+     "--games",
+     "2",
+     "--horizon",
+     "2500",
+     "--seed0",
+     "99990002",
+     "--workers",
+     "2",
+     "--out",
+     "d2_ident100_B_msi.json"
+    ],
+    "outputs": [
+     "d2_ident100_B_msi.json"
+    ],
+    "output_kind": "dataset"
+   },
+   "req": {
+    "cores": 2,
+    "ram_gb": 6
+   },
+   "est_cost": 1800,
+   "unit": "seconds",
+   "priority": 70,
+   "value": 1
+  }
+ ]
+}

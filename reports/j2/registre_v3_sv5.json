@@ -1,0 +1,526 @@
+{
+ "registry_version": "ofsi.obsreg/0.1",
+ "profile": {
+  "obs": "v3",
+  "n_players": 64,
+  "agg": true,
+  "fracs": "fine",
+  "n_fracs": 24,
+  "spawnfeat": "share",
+  "escort": false,
+  "spawnview": "v5",
+  "spawnview_wait": 0,
+  "spawnview_prior": false,
+  "maskfix": false
+ },
+ "types": [
+  "STOP",
+  "ATTACK_NEUTRAL",
+  "ATTACK_PLAYER",
+  "BOAT",
+  "BUILD_City",
+  "BUILD_Port",
+  "BUILD_Defense Post",
+  "BUILD_Factory",
+  "BUILD_SAM Launcher",
+  "BUILD_Missile Silo",
+  "UPGRADE",
+  "NUKE_Atom Bomb",
+  "NUKE_Hydrogen Bomb",
+  "NUKE_MIRV",
+  "BUILD_Warship",
+  "MOVE_WARSHIPS",
+  "CANCEL_ATTACK",
+  "CANCEL_BOAT",
+  "DELETE_UNIT",
+  "ALLY_REQUEST",
+  "ALLY_REJECT",
+  "ALLY_EXTEND",
+  "ALLY_BREAK",
+  "TARGET_PLAYER",
+  "DONATE_GOLD",
+  "DONATE_TROOPS",
+  "EMBARGO_ON",
+  "EMBARGO_OFF",
+  "EMBARGO_ALL_ON",
+  "EMBARGO_ALL_OFF",
+  "SPAWN",
+  "EMOJI"
+ ],
+ "no_ptr": [
+  0,
+  1,
+  28,
+  29
+ ],
+ "uses_param": [
+  false,
+  true,
+  true,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true
+ ],
+ "fracs": [
+  0.0005,
+  0.00069426,
+  0.000964,
+  0.00133855,
+  0.00185861,
+  0.00258073,
+  0.00358341,
+  0.00497567,
+  0.00690885,
+  0.00959313,
+  0.01332033,
+  0.01849565,
+  0.02568172,
+  0.03565977,
+  0.04951458,
+  0.06875236,
+  0.09546454,
+  0.13255514,
+  0.18405646,
+  0.25556749,
+  0.35486248,
+  0.49273634,
+  0.68417799,
+  0.94999999
+ ],
+ "domains": [
+  {
+   "name": "players",
+   "offset": 0,
+   "size": 64
+  },
+  {
+   "name": "boat",
+   "offset": 64,
+   "size": 24
+  },
+  {
+   "name": "tiles_City",
+   "offset": 88,
+   "size": 16
+  },
+  {
+   "name": "tiles_Port",
+   "offset": 104,
+   "size": 16
+  },
+  {
+   "name": "tiles_Defense Post",
+   "offset": 120,
+   "size": 16
+  },
+  {
+   "name": "tiles_Factory",
+   "offset": 136,
+   "size": 16
+  },
+  {
+   "name": "tiles_SAM Launcher",
+   "offset": 152,
+   "size": 16
+  },
+  {
+   "name": "tiles_Missile Silo",
+   "offset": 168,
+   "size": 16
+  },
+  {
+   "name": "upgrade",
+   "offset": 184,
+   "size": 16
+  },
+  {
+   "name": "nuke",
+   "offset": 200,
+   "size": 16
+  },
+  {
+   "name": "warship",
+   "offset": 216,
+   "size": 8
+  },
+  {
+   "name": "myatt",
+   "offset": 224,
+   "size": 8
+  },
+  {
+   "name": "myboat",
+   "offset": 232,
+   "size": 8
+  },
+  {
+   "name": "myunit",
+   "offset": 240,
+   "size": 48
+  },
+  {
+   "name": "spawn",
+   "offset": 288,
+   "size": 64
+  }
+ ],
+ "m_sub": 3,
+ "tensors": [
+  {
+   "key": "self",
+   "shape": [
+    56
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:103-110",
+   "kind": "tensor",
+   "note": "vecteur propre (48) + agregat des joueurs non listes (8) si agg"
+  },
+  {
+   "key": "players",
+   "shape": [
+    64,
+    28
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:84-91,111-112",
+   "kind": "tensor",
+   "note": "jetons joueurs SANS position (tri pertinence adapter/state2.mts)"
+  },
+  {
+   "key": "pmask",
+   "shape": [
+    64
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "units",
+   "shape": [
+    48,
+    20
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:113-117",
+   "kind": "tensor"
+  },
+  {
+   "key": "umask",
+   "shape": [
+    48
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "atts",
+   "shape": [
+    16,
+    6
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:118-120",
+   "kind": "tensor",
+   "note": "attaquant ANONYME (from jete)"
+  },
+  {
+   "key": "amask",
+   "shape": [
+    16
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "bank",
+   "shape": [
+    352,
+    24
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:121-147",
+   "kind": "tensor",
+   "note": "banque de candidats, domaines a offsets fixes (domains)"
+  },
+  {
+   "key": "bmask",
+   "shape": [
+    352
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "type_mask",
+   "shape": [
+    32
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "ofsi/rl2/space.py:149-182",
+   "kind": "mask"
+  },
+  {
+   "key": "ptr_mask",
+   "shape": [
+    32,
+    352
+   ],
+   "dtype": "bool",
+   "phase": "all",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "grid",
+   "shape": [
+    4,
+    32,
+    32
+   ],
+   "dtype": "float32",
+   "phase": "all",
+   "src": "ofsi/rl2/env2.py:95-100",
+   "kind": "raster",
+   "channels": [
+    "v3_land",
+    "v3_mine",
+    "v3_ally",
+    "v3_other"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ],
+   "note": "v3 : 4 canaux rafraichis tous les 5 pas, NULS en phase d'apparition (env2.py:47,130)"
+  },
+  {
+   "key": "sv5_cand",
+   "shape": [
+    64,
+    72
+   ],
+   "dtype": "float32",
+   "phase": "spawn",
+   "src": "ofsi/rl2/spawn_view.py:65-87",
+   "kind": "table",
+   "channels": [
+    "land",
+    "plains",
+    "highland",
+    "mountain",
+    "shore",
+    "ocean_shore",
+    "lm_share",
+    "lm_log",
+    "coast_d",
+    "landfrac_r25",
+    "landfrac_r50",
+    "landfrac_r100",
+    "landfrac_r200",
+    "landfrac_r400",
+    "sea_n_lm",
+    "sea_lm_share",
+    "sea_water_log",
+    "sea_ocean",
+    "own_nation_r25",
+    "own_bot_r25",
+    "own_human_r25",
+    "own_nation_r50",
+    "own_bot_r50",
+    "own_human_r50",
+    "own_nation_r100",
+    "own_bot_r100",
+    "own_human_r100",
+    "own_nation_r200",
+    "own_bot_r200",
+    "own_human_r200",
+    "own_nation_r400",
+    "own_bot_r400",
+    "own_human_r400",
+    "nplay_nation_r25",
+    "nplay_bot_r25",
+    "nplay_human_r25",
+    "nplay_nation_r50",
+    "nplay_bot_r50",
+    "nplay_human_r50",
+    "nplay_nation_r100",
+    "nplay_bot_r100",
+    "nplay_human_r100",
+    "nplay_nation_r200",
+    "nplay_bot_r200",
+    "nplay_human_r200",
+    "nplay_nation_r400",
+    "nplay_bot_r400",
+    "nplay_human_r400",
+    "near_nation",
+    "near_bot",
+    "near_human",
+    "none_nation",
+    "none_bot",
+    "none_human",
+    "occupied",
+    "geo_d",
+    "geo_unreach",
+    "acc_g25",
+    "acc_g50",
+    "acc_g100",
+    "acc_g200",
+    "unc_g25",
+    "unc_g50",
+    "unc_g100",
+    "unc_g200",
+    "unc_E",
+    "unc_N",
+    "unc_W",
+    "unc_S",
+    "unk_nation",
+    "unk_bot",
+    "unk_human"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "key": "sv5_cmask",
+   "shape": [
+    64
+   ],
+   "dtype": "bool",
+   "phase": "spawn",
+   "src": "",
+   "kind": "mask"
+  },
+  {
+   "key": "sv5_map",
+   "shape": [
+    12,
+    32,
+    32
+   ],
+   "dtype": "float32",
+   "phase": "spawn",
+   "src": "adapter/spawnview.mts:181-195 + spawn_view.py:97-105",
+   "kind": "raster",
+   "channels": [
+    "onmap",
+    "land",
+    "shore",
+    "highland",
+    "mountain",
+    "ocean",
+    "lake",
+    "nation",
+    "bot",
+    "human",
+    "cand",
+    "prior"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "key": "sv5_glob",
+   "shape": [
+    14
+   ],
+   "dtype": "float32",
+   "phase": "spawn",
+   "src": "ofsi/rl2/spawn_view.py:90-94",
+   "kind": "tensor",
+   "channels": [
+    "tick",
+    "in_spawn",
+    "vis_nation",
+    "vis_bot",
+    "vis_human",
+    "exp_nation",
+    "exp_bot",
+    "unk_nation",
+    "unk_bot",
+    "unk_human",
+    "nothing_visible",
+    "map_scale",
+    "land_share",
+    "wait"
+   ],
+   "bounds": [
+    0.0,
+    1.0
+   ]
+  }
+ ],
+ "constants": {
+  "G": 32,
+  "FC": 24,
+  "FP": 28,
+  "FU": 20,
+  "FA": 6,
+  "S_DIM": 56,
+  "NB": 352,
+  "NT": 32,
+  "NB_BASE": 352,
+  "NT_BASE": 32,
+  "sv5_version": "sv5.1",
+  "R_WIN": [
+   25,
+   50,
+   100,
+   200,
+   400
+  ],
+  "G_DEPTH": [
+   25,
+   50,
+   100,
+   200
+  ],
+  "COAST_MAX": 128,
+  "GEO_MAX": 400
+ },
+ "hash": "fbdf354f19d6bc1c4a96bdd52d11c1eaaae24ea5d52806abd6eaa75b48154242"
+}

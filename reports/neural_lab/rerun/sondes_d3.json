@@ -1,0 +1,1713 @@
+{
+ "provenance": {
+  "ckpt": "runs/bc_v5_dagger3/ckpt_latest.pt",
+  "ckpt_sha256": "ac6dea83af559bed05f587e70ebed7e67d7b7a2708d990a2246e54144ea13c5a",
+  "ckpt_sha256_fichier": "ac6dea83af559bed05f587e70ebed7e67d7b7a2708d990a2246e54144ea13c5a",
+  "sha_conforme": true,
+  "git": "9c74c981ec80abc4cea8b14d1d3cf8b1082b8aab",
+  "torch": "2.15.0+cpu",
+  "env": {
+   "OFSI_OBS": "v3",
+   "OFSI_FRACS": "fine",
+   "OFSI_SPAWNFEAT": "legacy",
+   "OFSI_FAST": null,
+   "OFSI_FASTINF": null,
+   "OFSI_PACKENC": null,
+   "OFSI_MASKSTOP": "1",
+   "OFSI_NSTART_FIX": null
+  },
+  "maskstop_effectif": true,
+  "nstart_fix_effectif": true,
+  "t": "2026-12-03T16:37:39Z"
+ },
+ "val": "/home/user/openfront-super-intelligence/data/val_common_v3",
+ "n_etats": 3000,
+ "cartes": [
+  "Africa",
+  "Asia",
+  "Europe",
+  "SouthAmerica",
+  "World"
+ ],
+ "cartes_tenues_a_l_ecart": [
+  "Asia",
+  "World"
+ ],
+ "sham_identique": true,
+ "labels": {
+  "dead_within_20": {
+   "n": 3000,
+   "positifs": 223,
+   "split_episodes_ref_brut_entrees": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9203156725280619
+     },
+     "brut_complet": {
+      "metrique": 0.8839596981189901,
+      "diff_vs_ref": -0.03635597440907179,
+      "diff_ic95": [
+       -0.09379698152383653,
+       0.016746638748760517
+      ],
+      "diff_exclut_0": false
+     },
+     "self_emb": {
+      "metrique": 0.890395739953262,
+      "diff_vs_ref": -0.029919932574799857,
+      "diff_ic95": [
+       -0.11364490595269267,
+       0.05120432412347349
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.9542581312492817,
+      "diff_vs_ref": 0.033942458721219815,
+      "diff_ic95": [
+       0.006083825167276514,
+       0.06651335208797735
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.9485882848714707,
+      "diff_vs_ref": 0.02827261234340883,
+      "diff_ic95": [
+       -0.0038637502091038857,
+       0.0635138862870374
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8353445964065433,
+      "diff_vs_ref": -0.08497107612151855,
+      "diff_ic95": [
+       -0.1564177051019193,
+       -0.020651757177575718
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.8176071715894725,
+      "diff_vs_ref": -0.10270850093858941,
+      "diff_ic95": [
+       -0.19198827435504812,
+       -0.018829798484173554
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "auc"
+   },
+   "split_cartes_ref_brut_entrees": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9345226130653266
+     },
+     "brut_complet": {
+      "metrique": 0.8777989949748743,
+      "diff_vs_ref": -0.05672361809045223,
+      "diff_ic95": [
+       -0.10259015590570522,
+       -0.01442817420465486
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.8482814070351758,
+      "diff_vs_ref": -0.08624120603015073,
+      "diff_ic95": [
+       -0.1533676367276278,
+       -0.011829490710704643
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9287939698492462,
+      "diff_vs_ref": -0.0057286432160803535,
+      "diff_ic95": [
+       -0.03544068332881601,
+       0.021105911480035107
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.9387437185929648,
+      "diff_vs_ref": 0.004221105527638214,
+      "diff_ic95": [
+       -0.015506873228212219,
+       0.029411346998372893
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8680201005025125,
+      "diff_vs_ref": -0.06650251256281403,
+      "diff_ic95": [
+       -0.11290521408786293,
+       -0.021617643976720134
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.8549045226130654,
+      "diff_vs_ref": -0.0796180904522612,
+      "diff_ic95": [
+       -0.14665864699070746,
+       -0.02799918973566046
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "auc"
+   },
+   "split_episodes_ref_brut_complet": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9203156725280619,
+      "diff_vs_ref": 0.03635597440907179,
+      "diff_ic95": [
+       -0.016746638748760524,
+       0.09379698152383652
+      ],
+      "diff_exclut_0": false
+     },
+     "brut_complet": {
+      "metrique": 0.8839596981189901
+     },
+     "self_emb": {
+      "metrique": 0.890395739953262,
+      "diff_vs_ref": 0.006436041834271933,
+      "diff_ic95": [
+       -0.07038952180683365,
+       0.07345730961612214
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.9542581312492817,
+      "diff_vs_ref": 0.0702984331302916,
+      "diff_ic95": [
+       0.026876304427664158,
+       0.12806758435074098
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.9485882848714707,
+      "diff_vs_ref": 0.06462858675248062,
+      "diff_ic95": [
+       0.018101451173964386,
+       0.12321929590949048
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8353445964065433,
+      "diff_vs_ref": -0.04861510171244676,
+      "diff_ic95": [
+       -0.10651679709807949,
+       0.010753576402967369
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_final": {
+      "metrique": 0.8176071715894725,
+      "diff_vs_ref": -0.06635252652951762,
+      "diff_ic95": [
+       -0.14724947531021879,
+       0.008877920979459804
+      ],
+      "diff_exclut_0": false
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "auc"
+   },
+   "split_cartes_ref_brut_complet": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9345226130653266,
+      "diff_vs_ref": 0.05672361809045223,
+      "diff_ic95": [
+       0.014428174204654838,
+       0.10259015590570522
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.8777989949748743
+     },
+     "self_emb": {
+      "metrique": 0.8482814070351758,
+      "diff_vs_ref": -0.029517587939698497,
+      "diff_ic95": [
+       -0.08223492859032949,
+       0.02971383864603835
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.9287939698492462,
+      "diff_vs_ref": 0.05099497487437188,
+      "diff_ic95": [
+       0.0027114245952434813,
+       0.10308877764404781
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.9387437185929648,
+      "diff_vs_ref": 0.060944723618090446,
+      "diff_ic95": [
+       0.018990739634765073,
+       0.112131410234777
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8680201005025125,
+      "diff_vs_ref": -0.009778894472361799,
+      "diff_ic95": [
+       -0.043433856370473874,
+       0.029913061619740312
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_final": {
+      "metrique": 0.8549045226130654,
+      "diff_vs_ref": -0.02289447236180897,
+      "diff_ic95": [
+       -0.08337462742061491,
+       0.028991255782826426
+      ],
+      "diff_exclut_0": false
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "auc"
+   },
+   "split_episodes_ref_non_entraine_final": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9203156725280619,
+      "diff_vs_ref": 0.10270850093858941,
+      "diff_ic95": [
+       0.01882979848417353,
+       0.19198827435504812
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.8839596981189901,
+      "diff_vs_ref": 0.06635252652951762,
+      "diff_ic95": [
+       -0.008877920979459832,
+       0.14724947531021876
+      ],
+      "diff_exclut_0": false
+     },
+     "self_emb": {
+      "metrique": 0.890395739953262,
+      "diff_vs_ref": 0.07278856836378955,
+      "diff_ic95": [
+       -0.028407276010193952,
+       0.16523780905421745
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.9542581312492817,
+      "diff_vs_ref": 0.13665095965980922,
+      "diff_ic95": [
+       0.060375343011639944,
+       0.2232025988457704
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.9485882848714707,
+      "diff_vs_ref": 0.13098111328199824,
+      "diff_ic95": [
+       0.05757932624202788,
+       0.21720797754082274
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8353445964065433,
+      "diff_vs_ref": 0.017737424817070857,
+      "diff_ic95": [
+       -0.0294598599137931,
+       0.06149298040922583
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_final": {
+      "metrique": 0.8176071715894725
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "auc"
+   },
+   "split_cartes_ref_non_entraine_final": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9345226130653266,
+      "diff_vs_ref": 0.0796180904522612,
+      "diff_ic95": [
+       0.02799918973566045,
+       0.14665864699070744
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.8777989949748743,
+      "diff_vs_ref": 0.02289447236180897,
+      "diff_ic95": [
+       -0.028991255782826436,
+       0.08337462742061491
+      ],
+      "diff_exclut_0": false
+     },
+     "self_emb": {
+      "metrique": 0.8482814070351758,
+      "diff_vs_ref": -0.006623115577889527,
+      "diff_ic95": [
+       -0.06629693187261776,
+       0.06414137981598961
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.9287939698492462,
+      "diff_vs_ref": 0.07388944723618085,
+      "diff_ic95": [
+       0.011120054469671332,
+       0.1604781542643062
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.9387437185929648,
+      "diff_vs_ref": 0.08383919597989942,
+      "diff_ic95": [
+       0.027729617379712915,
+       0.16159886044240704
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.8680201005025125,
+      "diff_vs_ref": 0.013115577889447172,
+      "diff_ic95": [
+       -0.04224494308276163,
+       0.08515916161853743
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_final": {
+      "metrique": 0.8549045226130654
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "auc"
+   },
+   "labels_permutes_ctx_final": {
+    "auc": 0.5058668765199856,
+    "auc_max": 0.6035561693496181,
+    "n_permutations": 10,
+    "n_test": 857
+   },
+   "hors_distribution_forge": {
+    "note": "labels insuffisants dans les etats Forge",
+    "n": 111,
+    "positifs": 0
+   },
+   "critere_au_dela_des_entrees": {
+    "ctx_final": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": true,
+      "split_cartes_non_entraine_final": true,
+      "hors_distribution_forge_brut_entrees": false,
+      "hors_distribution_forge_brut_complet": false,
+      "hors_distribution_forge_non_entraine_final": false
+     },
+     "au_dela_des_entrees": false
+    },
+    "self_L1": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": true,
+      "split_cartes_non_entraine_final": true,
+      "hors_distribution_forge_brut_entrees": false,
+      "hors_distribution_forge_brut_complet": false,
+      "hors_distribution_forge_non_entraine_final": false
+     },
+     "au_dela_des_entrees": false
+    }
+   }
+  },
+  "threat": {
+   "n": 3000,
+   "split_episodes_ref_brut_entrees": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999993895927086
+     },
+     "brut_complet": {
+      "metrique": 0.9999971374840388,
+      "diff_vs_ref": -2.2521086697757653e-06,
+      "diff_ic95": [
+       -3.9215295578837186e-05,
+       -5.615733136565826e-08
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.9998985298869165,
+      "diff_vs_ref": -0.00010085970579210013,
+      "diff_ic95": [
+       -0.0011881964068056583,
+       -2.8869914387774646e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9964633084206433,
+      "diff_vs_ref": -0.003536081172065275,
+      "diff_ic95": [
+       -0.03985360467472007,
+       -0.0012935063954234998
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.8120855685831972,
+      "diff_vs_ref": -0.18791382100951137,
+      "diff_ic95": [
+       -1.802088613095437,
+       -0.08662765230069089
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9992010701843254,
+      "diff_vs_ref": -0.0007983194083832634,
+      "diff_ic95": [
+       -0.009314249716442246,
+       -0.000277582266028667
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9944655056969741,
+      "diff_vs_ref": -0.005533883895734504,
+      "diff_ic95": [
+       -0.035333557786063244,
+       -0.0038503645180288787
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_brut_entrees": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999994386436811
+     },
+     "brut_complet": {
+      "metrique": 0.9999993740210035,
+      "diff_vs_ref": -6.462267765350305e-08,
+      "diff_ic95": [
+       -1.242074231602719e-06,
+       -2.265012257196553e-08
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.9997903587937204,
+      "diff_vs_ref": -0.00020907984996076934,
+      "diff_ic95": [
+       -0.0037590928386200956,
+       -7.155902613514289e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9950332445423286,
+      "diff_vs_ref": -0.004966194101352572,
+      "diff_ic95": [
+       -0.10288175142568382,
+       -0.002198573923008654
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.7328266345277538,
+      "diff_vs_ref": -0.26717280411592736,
+      "diff_ic95": [
+       -5.232280917967745,
+       -0.13392245790505153
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9988107369259113,
+      "diff_vs_ref": -0.0011887017177698578,
+      "diff_ic95": [
+       -0.022562195749499303,
+       -0.0005756600079434876
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9901130159287026,
+      "diff_vs_ref": -0.009886422714978527,
+      "diff_ic95": [
+       -0.19518509108303975,
+       -0.004160869956558905
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "split_episodes_ref_brut_complet": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999993895927086,
+      "diff_vs_ref": 2.2521086697757653e-06,
+      "diff_ic95": [
+       5.615733136565826e-08,
+       3.921529557883718e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999971374840388
+     },
+     "self_emb": {
+      "metrique": 0.9998985298869165,
+      "diff_vs_ref": -9.860759712232436e-05,
+      "diff_ic95": [
+       -0.0011603059492110795,
+       -2.6909444197639753e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9964633084206433,
+      "diff_vs_ref": -0.0035338290633954994,
+      "diff_ic95": [
+       -0.0398460589153458,
+       -0.0012926021932234638
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.8120855685831972,
+      "diff_vs_ref": -0.1879115689008416,
+      "diff_ic95": [
+       -1.8020648254574259,
+       -0.08662759706377654
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9992010701843254,
+      "diff_vs_ref": -0.0007960672997134877,
+      "diff_ic95": [
+       -0.009285943794096408,
+       -0.00027665645618423217
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9944655056969741,
+      "diff_vs_ref": -0.005531631787064728,
+      "diff_ic95": [
+       -0.035333147248003245,
+       -0.003850196479888701
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_brut_complet": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999994386436811,
+      "diff_vs_ref": 6.462267765350305e-08,
+      "diff_ic95": [
+       2.2650122571965526e-08,
+       1.2420742316027187e-06
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999993740210035
+     },
+     "self_emb": {
+      "metrique": 0.9997903587937204,
+      "diff_vs_ref": -0.00020901522728311583,
+      "diff_ic95": [
+       -0.003758127819322876,
+       -7.151383331091833e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9950332445423286,
+      "diff_vs_ref": -0.004966129478674919,
+      "diff_ic95": [
+       -0.10288097455405752,
+       -0.0021985319716562456
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.7328266345277538,
+      "diff_vs_ref": -0.2671727394932497,
+      "diff_ic95": [
+       -5.232279801877506,
+       -0.13392241548351838
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9988107369259113,
+      "diff_vs_ref": -0.0011886370950922043,
+      "diff_ic95": [
+       -0.02256194545687739,
+       -0.0005756187628708665
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9901130159287026,
+      "diff_vs_ref": -0.009886358092300873,
+      "diff_ic95": [
+       -0.1951826465451216,
+       -0.004160822812395187
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "split_episodes_ref_non_entraine_final": {
+    "n_test": 857,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999993895927086,
+      "diff_vs_ref": 0.005533883895734504,
+      "diff_ic95": [
+       0.0038503645180288787,
+       0.035333557786063244
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999971374840388,
+      "diff_vs_ref": 0.005531631787064728,
+      "diff_ic95": [
+       0.003850196479888701,
+       0.035333147248003245
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.9998985298869165,
+      "diff_vs_ref": 0.005433024189942404,
+      "diff_ic95": [
+       0.003824438480130127,
+       0.03432380493163896
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9964633084206433,
+      "diff_vs_ref": 0.0019978027236692286,
+      "diff_ic95": [
+       -0.008605049509703727,
+       0.002764178605358153
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.8120855685831972,
+      "diff_vs_ref": -0.18237993711377687,
+      "diff_ic95": [
+       -1.7714324286377034,
+       -0.08256240834149099
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9992010701843254,
+      "diff_vs_ref": 0.00473556448735124,
+      "diff_ic95": [
+       0.0035627899049228778,
+       0.025173101477722958
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9944655056969741
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_non_entraine_final": {
+    "n_test": 1095,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999994386436811,
+      "diff_vs_ref": 0.009886422714978527,
+      "diff_ic95": [
+       0.004160869956558904,
+       0.19518509108303964
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999993740210035,
+      "diff_vs_ref": 0.009886358092300873,
+      "diff_ic95": [
+       0.004160822812395187,
+       0.1951826465451215
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.9997903587937204,
+      "diff_vs_ref": 0.009677342865017757,
+      "diff_ic95": [
+       0.004074067657941427,
+       0.19277845798407184
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.9950332445423286,
+      "diff_vs_ref": 0.004920228613625954,
+      "diff_ic95": [
+       0.0008130426608240316,
+       0.11013938027004677
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.7328266345277538,
+      "diff_vs_ref": -0.25728638140094884,
+      "diff_ic95": [
+       -5.030085808926923,
+       -0.12955301065232536
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.9988107369259113,
+      "diff_vs_ref": 0.008697720997208669,
+      "diff_ic95": [
+       0.003531299724878462,
+       0.17610541734837173
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.9901130159287026
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "labels_permutes_ctx_final": {
+    "r2": -0.08922705707641587,
+    "r2_max": 0.0017982044705950884,
+    "n_permutations": 10,
+    "n_test": 857
+   },
+   "hors_distribution_forge_ref_brut_entrees": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999913546904912
+     },
+     "brut_complet": {
+      "metrique": 0.9999271807822647,
+      "diff_vs_ref": -6.41739082264392e-05,
+      "diff_ic95": [
+       -0.00013724510357618903,
+       -3.6470869692298295e-05
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.2577783007773704,
+      "diff_vs_ref": -0.7422130539131208,
+      "diff_ic95": [
+       -1.3940663896423786,
+       -0.4901597587869804
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -7.00380212930445,
+      "diff_vs_ref": -8.003793483994942,
+      "diff_ic95": [
+       -16.804137990080612,
+       -4.640250141655089
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -160.70533299204064,
+      "diff_vs_ref": -161.70532434673112,
+      "diff_ic95": [
+       -363.5272437790929,
+       -88.71072836860283
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -10.020548371737117,
+      "diff_vs_ref": -11.020539726427609,
+      "diff_ic95": [
+       -23.30690694313253,
+       -6.812933900154518
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -0.9244495687112366,
+      "diff_vs_ref": -1.9244409234017277,
+      "diff_ic95": [
+       -3.7936844573812243,
+       -1.1054759400584337
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "hors_distribution_forge_ref_brut_complet": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999913546904912,
+      "diff_vs_ref": 6.41739082264392e-05,
+      "diff_ic95": [
+       3.647086969229829e-05,
+       0.000137245103576189
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999271807822647
+     },
+     "self_emb": {
+      "metrique": 0.2577783007773704,
+      "diff_vs_ref": -0.7421488800048943,
+      "diff_ic95": [
+       -1.3939256767923764,
+       -0.4901080543629561
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -7.00380212930445,
+      "diff_vs_ref": -8.003729310086715,
+      "diff_ic95": [
+       -16.803999195249272,
+       -4.640204543233731
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -160.70533299204064,
+      "diff_vs_ref": -161.7052601728229,
+      "diff_ic95": [
+       -363.5271076629782,
+       -88.71069478308748
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -10.020548371737117,
+      "diff_vs_ref": -11.020475552519382,
+      "diff_ic95": [
+       -23.306812799611333,
+       -6.812897429284826
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -0.9244495687112366,
+      "diff_vs_ref": -1.9243767494935013,
+      "diff_ic95": [
+       -3.7935436999070022,
+       -1.1054309058709206
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "hors_distribution_forge_ref_non_entraine_final": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.9999913546904912,
+      "diff_vs_ref": 1.9244409234017277,
+      "diff_ic95": [
+       1.1054759400584335,
+       3.793684457381224
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.9999271807822647,
+      "diff_vs_ref": 1.9243767494935013,
+      "diff_ic95": [
+       1.1054309058709204,
+       3.7935436999070022
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.2577783007773704,
+      "diff_vs_ref": 1.182227869488607,
+      "diff_ic95": [
+       0.48336490061300746,
+       2.6433949836343196
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -7.00380212930445,
+      "diff_vs_ref": -6.079352560593214,
+      "diff_ic95": [
+       -13.114323224876165,
+       -3.2491407835409136
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -160.70533299204064,
+      "diff_vs_ref": -159.7808834233294,
+      "diff_ic95": [
+       -359.2752374423144,
+       -87.3200204665225
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -10.020548371737117,
+      "diff_vs_ref": -9.09609880302588,
+      "diff_ic95": [
+       -19.46310815709628,
+       -5.4600192100137
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -0.9244495687112366
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "critere_au_dela_des_entrees": {
+    "ctx_final": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": false,
+      "split_cartes_non_entraine_final": false,
+      "hors_distribution_forge_brut_entrees": false,
+      "hors_distribution_forge_brut_complet": false,
+      "hors_distribution_forge_non_entraine_final": false
+     },
+     "au_dela_des_entrees": false
+    },
+    "self_L1": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": false,
+      "split_cartes_non_entraine_final": true,
+      "hors_distribution_forge_brut_entrees": false,
+      "hors_distribution_forge_brut_complet": false,
+      "hors_distribution_forge_non_entraine_final": false
+     },
+     "au_dela_des_entrees": false
+    }
+   }
+  },
+  "faiblesse_cible": {
+   "n": 2982,
+   "split_episodes_ref_brut_entrees": {
+    "n_test": 850,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.7264839960404587
+     },
+     "brut_complet": {
+      "metrique": 0.5688993348111878,
+      "diff_vs_ref": -0.15758466122927084,
+      "diff_ic95": [
+       -0.308230845626489,
+       -0.0489906742440142
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.5231455017085578,
+      "diff_vs_ref": -0.20333849433190088,
+      "diff_ic95": [
+       -0.3849628284825659,
+       -0.09879181102354076
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.6559165076627514,
+      "diff_vs_ref": -0.07056748837770721,
+      "diff_ic95": [
+       -0.19670264250265293,
+       0.0292274470103951
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.5868360454036234,
+      "diff_vs_ref": -0.13964795063683522,
+      "diff_ic95": [
+       -0.3229284306295846,
+       -0.03287910087297517
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.35388187718568265,
+      "diff_vs_ref": -0.372602118854776,
+      "diff_ic95": [
+       -0.6710179841165681,
+       -0.2162867455146077
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.30348633021954075,
+      "diff_vs_ref": -0.4229976658209179,
+      "diff_ic95": [
+       -0.7648088095923347,
+       -0.25710623203076316
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_brut_entrees": {
+    "n_test": 1091,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.6503627252408076
+     },
+     "brut_complet": {
+      "metrique": 0.4726838915560212,
+      "diff_vs_ref": -0.17767883368478643,
+      "diff_ic95": [
+       -0.2966721798638808,
+       -0.04061296430678858
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.2996181027774232,
+      "diff_vs_ref": -0.35074462246338445,
+      "diff_ic95": [
+       -0.6276725168839773,
+       -0.19925106737217133
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.6077240484467316,
+      "diff_vs_ref": -0.04263867679407607,
+      "diff_ic95": [
+       -0.1580701509526261,
+       0.033863917012701764
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.6232609544745786,
+      "diff_vs_ref": -0.027101770766228994,
+      "diff_ic95": [
+       -0.11764779966916115,
+       0.07145307354117553
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_L1": {
+      "metrique": 0.2152311182259754,
+      "diff_vs_ref": -0.4351316070148322,
+      "diff_ic95": [
+       -0.9089897409892668,
+       -0.23062245307323814
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.3199641278464844,
+      "diff_vs_ref": -0.3303985973943232,
+      "diff_ic95": [
+       -0.6406355231310852,
+       -0.193874259364697
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "split_episodes_ref_brut_complet": {
+    "n_test": 850,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.7264839960404587,
+      "diff_vs_ref": 0.15758466122927084,
+      "diff_ic95": [
+       0.048990674244014196,
+       0.30823084562648895
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.5688993348111878
+     },
+     "self_emb": {
+      "metrique": 0.5231455017085578,
+      "diff_vs_ref": -0.04575383310263004,
+      "diff_ic95": [
+       -0.1956502091856719,
+       0.08045217712605118
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.6559165076627514,
+      "diff_vs_ref": 0.08701717285156363,
+      "diff_ic95": [
+       -0.049809993225425286,
+       0.20509027991098858
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.5868360454036234,
+      "diff_vs_ref": 0.017936710592435623,
+      "diff_ic95": [
+       -0.1620855403222985,
+       0.1574801045192679
+      ],
+      "diff_exclut_0": false
+     },
+     "non_entraine_L1": {
+      "metrique": 0.35388187718568265,
+      "diff_vs_ref": -0.21501745762550517,
+      "diff_ic95": [
+       -0.46228431514707935,
+       -0.07372563127306182
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.30348633021954075,
+      "diff_vs_ref": -0.2654130045916471,
+      "diff_ic95": [
+       -0.5637414467882603,
+       -0.0845344608810499
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_brut_complet": {
+    "n_test": 1091,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.6503627252408076,
+      "diff_vs_ref": 0.17767883368478643,
+      "diff_ic95": [
+       0.040612964306788554,
+       0.2966721798638808
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.4726838915560212
+     },
+     "self_emb": {
+      "metrique": 0.2996181027774232,
+      "diff_vs_ref": -0.17306578877859802,
+      "diff_ic95": [
+       -0.48206177253089816,
+       -0.009485543767457293
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.6077240484467316,
+      "diff_vs_ref": 0.13504015689071036,
+      "diff_ic95": [
+       -0.02296279301624711,
+       0.2655373266705005
+      ],
+      "diff_exclut_0": false
+     },
+     "ctx_final": {
+      "metrique": 0.6232609544745786,
+      "diff_vs_ref": 0.15057706291855744,
+      "diff_ic95": [
+       0.010109564933652867,
+       0.28454554871656734
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.2152311182259754,
+      "diff_vs_ref": -0.2574527733300458,
+      "diff_ic95": [
+       -0.7154789758299969,
+       -0.036890450565292485
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.3199641278464844,
+      "diff_vs_ref": -0.15271976370953677,
+      "diff_ic95": [
+       -0.4617876859781638,
+       -0.005780629096648804
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "split_episodes_ref_non_entraine_final": {
+    "n_test": 850,
+    "groupes_test": 17,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.7264839960404587,
+      "diff_vs_ref": 0.4229976658209179,
+      "diff_ic95": [
+       0.25710623203076316,
+       0.7648088095923343
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.5688993348111878,
+      "diff_vs_ref": 0.2654130045916471,
+      "diff_ic95": [
+       0.08453446088104989,
+       0.5637414467882603
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.5231455017085578,
+      "diff_vs_ref": 0.21965917148901704,
+      "diff_ic95": [
+       0.10537527378712148,
+       0.4229210902892385
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": 0.6559165076627514,
+      "diff_vs_ref": 0.3524301774432107,
+      "diff_ic95": [
+       0.2005031452701788,
+       0.6085773428677032
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.5868360454036234,
+      "diff_vs_ref": 0.2833497151840827,
+      "diff_ic95": [
+       0.1453842067981882,
+       0.4709136764327507
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.35388187718568265,
+      "diff_vs_ref": 0.0503955469661419,
+      "diff_ic95": [
+       0.007250384955495679,
+       0.10572130217627468
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.30348633021954075
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "split_cartes_ref_non_entraine_final": {
+    "n_test": 1091,
+    "groupes_test": 24,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": 0.6503627252408076,
+      "diff_vs_ref": 0.3303985973943232,
+      "diff_ic95": [
+       0.19387425936469693,
+       0.640635523131085
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": 0.4726838915560212,
+      "diff_vs_ref": 0.15271976370953677,
+      "diff_ic95": [
+       0.005780629096648796,
+       0.4617876859781637
+      ],
+      "diff_exclut_0": true
+     },
+     "self_emb": {
+      "metrique": 0.2996181027774232,
+      "diff_vs_ref": -0.020346025069061247,
+      "diff_ic95": [
+       -0.22614175422345267,
+       0.23477535347612058
+      ],
+      "diff_exclut_0": false
+     },
+     "self_L1": {
+      "metrique": 0.6077240484467316,
+      "diff_vs_ref": 0.28775992060024713,
+      "diff_ic95": [
+       0.18085871286914026,
+       0.5104904354550786
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": 0.6232609544745786,
+      "diff_vs_ref": 0.3032968266280942,
+      "diff_ic95": [
+       0.16574267039437954,
+       0.6095008447727008
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": 0.2152311182259754,
+      "diff_vs_ref": -0.10473300962050902,
+      "diff_ic95": [
+       -0.2934160089295429,
+       -0.008103261448221868
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": 0.3199641278464844
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "labels_permutes_ctx_final": {
+    "r2": -0.02234435019514225,
+    "r2_max": -0.007360425338431176,
+    "n_permutations": 10,
+    "n_test": 850
+   },
+   "hors_distribution_forge_ref_brut_entrees": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": -170.51736377425465
+     },
+     "brut_complet": {
+      "metrique": -189.43104156499018,
+      "diff_vs_ref": -18.913677790735534,
+      "diff_ic95": [
+       -46.51336841898432,
+       10.864977278584227
+      ],
+      "diff_exclut_0": false
+     },
+     "self_emb": {
+      "metrique": -4474.448167180569,
+      "diff_vs_ref": -4303.930803406314,
+      "diff_ic95": [
+       -8390.341111779955,
+       -2780.0615925820844
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -10.722221215780722,
+      "diff_vs_ref": 159.7951425584739,
+      "diff_ic95": [
+       103.80168179959897,
+       303.7946568688127
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -9.444414182475745,
+      "diff_vs_ref": 161.0729495917789,
+      "diff_ic95": [
+       104.45761272072514,
+       306.3447249540497
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -63.8319802255882,
+      "diff_vs_ref": 106.68538354866645,
+      "diff_ic95": [
+       67.01585887500859,
+       207.57316927512147
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -205.61295145870645,
+      "diff_vs_ref": -35.0955876844518,
+      "diff_ic95": [
+       -84.16743740799473,
+       -5.348204741709729
+      ],
+      "diff_exclut_0": true
+     }
+    },
+    "ref": "brut_entrees",
+    "metrique": "r2"
+   },
+   "hors_distribution_forge_ref_brut_complet": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": -170.51736377425465,
+      "diff_vs_ref": 18.913677790735534,
+      "diff_ic95": [
+       -10.864977278584261,
+       46.51336841898432
+      ],
+      "diff_exclut_0": false
+     },
+     "brut_complet": {
+      "metrique": -189.43104156499018
+     },
+     "self_emb": {
+      "metrique": -4474.448167180569,
+      "diff_vs_ref": -4285.017125615579,
+      "diff_ic95": [
+       -8410.61562470745,
+       -2748.2835219963795
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -10.722221215780722,
+      "diff_vs_ref": 178.70882034920945,
+      "diff_ic95": [
+       121.95424264897318,
+       337.9030385672096
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -9.444414182475745,
+      "diff_vs_ref": 179.98662738251443,
+      "diff_ic95": [
+       122.52047286747514,
+       340.8015528371377
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -63.8319802255882,
+      "diff_vs_ref": 125.59906133940198,
+      "diff_ic95": [
+       84.95965973780301,
+       230.5636684687163
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -205.61295145870645,
+      "diff_vs_ref": -16.181909893716266,
+      "diff_ic95": [
+       -84.28104470105302,
+       29.946222490192373
+      ],
+      "diff_exclut_0": false
+     }
+    },
+    "ref": "brut_complet",
+    "metrique": "r2"
+   },
+   "hors_distribution_forge_ref_non_entraine_final": {
+    "n_test": 111,
+    "groupes_test": 37,
+    "par_jeu": {
+     "brut_entrees": {
+      "metrique": -170.51736377425465,
+      "diff_vs_ref": 35.0955876844518,
+      "diff_ic95": [
+       5.348204741709705,
+       84.16743740799471
+      ],
+      "diff_exclut_0": true
+     },
+     "brut_complet": {
+      "metrique": -189.43104156499018,
+      "diff_vs_ref": 16.181909893716266,
+      "diff_ic95": [
+       -29.946222490192383,
+       84.28104470105302
+      ],
+      "diff_exclut_0": false
+     },
+     "self_emb": {
+      "metrique": -4474.448167180569,
+      "diff_vs_ref": -4268.835215721862,
+      "diff_ic95": [
+       -8341.983472373775,
+       -2737.3309035412963
+      ],
+      "diff_exclut_0": true
+     },
+     "self_L1": {
+      "metrique": -10.722221215780722,
+      "diff_vs_ref": 194.8907302429257,
+      "diff_ic95": [
+       127.98476386354852,
+       366.51092893439034
+      ],
+      "diff_exclut_0": true
+     },
+     "ctx_final": {
+      "metrique": -9.444414182475745,
+      "diff_vs_ref": 196.1685372762307,
+      "diff_ic95": [
+       129.3421060872142,
+       369.39123298929553
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_L1": {
+      "metrique": -63.8319802255882,
+      "diff_vs_ref": 141.78097123311824,
+      "diff_ic95": [
+       90.3565696663162,
+       278.9766134836657
+      ],
+      "diff_exclut_0": true
+     },
+     "non_entraine_final": {
+      "metrique": -205.61295145870645
+     }
+    },
+    "ref": "non_entraine_final",
+    "metrique": "r2"
+   },
+   "critere_au_dela_des_entrees": {
+    "ctx_final": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": true,
+      "split_cartes_non_entraine_final": true,
+      "hors_distribution_forge_brut_entrees": true,
+      "hors_distribution_forge_brut_complet": true,
+      "hors_distribution_forge_non_entraine_final": true
+     },
+     "au_dela_des_entrees": false
+    },
+    "self_L1": {
+     "conditions": {
+      "split_cartes_brut_entrees": false,
+      "split_cartes_brut_complet": false,
+      "split_cartes_non_entraine_final": true,
+      "hors_distribution_forge_brut_entrees": true,
+      "hors_distribution_forge_brut_complet": true,
+      "hors_distribution_forge_non_entraine_final": true
+     },
+     "au_dela_des_entrees": false
+    }
+   }
+  }
+ },
+ "forge": {
+  "runs": [
+   "reports/neural_lab/rerun/menace_d3_eu_m1ns1.json"
+  ],
+  "n_etats": 111,
+  "n_instances": 37,
+  "sham_identique": true
+ },
+ "note": "threat est une ENTREE (self[17]) : controle positif, « au-dela » impossible par construction ; faiblesse_cible est une fonction NON lineaire des entrees (min sur les joueurs attaquables) ; dead_within_20 est FUTUR (jamais observe). Decodable != utilise par la politique."
+}

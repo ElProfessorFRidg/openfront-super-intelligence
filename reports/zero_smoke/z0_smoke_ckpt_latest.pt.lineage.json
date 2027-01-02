@@ -1,0 +1,74 @@
+{
+ "args": {
+  "T": 64,
+  "bc_bs": 64,
+  "bc_coef": 0.0,
+  "bc_data": "data/demos_v3/shard_*.npz",
+  "ckpt_every": 2,
+  "clip": 0.2,
+  "d_model": 0,
+  "device": "cpu",
+  "ent": 0.01,
+  "envs": 1,
+  "epochs": 2,
+  "ff": 0,
+  "gamma": 0.997,
+  "heads": 0,
+  "init": "random",
+  "kl_ref": 0.0,
+  "lam": 0.95,
+  "layers": 0,
+  "lineage": "zero",
+  "lr": 0.00025,
+  "max_decisions": 0,
+  "max_steps": 2500,
+  "mb": 64,
+  "name": "z0_smoke",
+  "proc_env": false,
+  "re_anchor": false,
+  "real": true,
+  "resume": false,
+  "run_root": "/tmp/claude-0/-home-user-openfront-super-intelligence/32da8976-c96b-5c09-a1d9-41f368fca5e3/scratchpad/zsmoke2",
+  "seed": 79000001,
+  "selfplay_opp": "",
+  "shape_gamma_match": true,
+  "stage0": 0,
+  "updates": 4,
+  "value_warmup": 0
+ },
+ "artifact": "/tmp/claude-0/-home-user-openfront-super-intelligence/32da8976-c96b-5c09-a1d9-41f368fca5e3/scratchpad/zsmoke2/z0_smoke/ckpt_latest.pt",
+ "code": "e412d9bbc804ce9457347aea3ae5bb55c4609693",
+ "created": "2026-12-03T12:53:54",
+ "env_steps": 256,
+ "init_fingerprint": {
+  "arch": {
+   "agg": true,
+   "d": 128,
+   "ff": 512,
+   "heads": 4,
+   "layers": 4,
+   "n_fracs": 24,
+   "n_players": 64,
+   "spawnfeat": "share"
+  },
+  "seed": 79000001,
+  "sha256": "f7bf8ce3f2b09461d6fa7070e637776c08d1b521e9edcb04ab303ce1c0ee658e"
+ },
+ "kind": "checkpoint",
+ "lineage": "zero",
+ "parents": [
+  {
+   "ref": "builtin:random_init",
+   "role": "init",
+   "sha256": null
+  },
+  {
+   "ref": "builtin:official_bots",
+   "role": "opponent",
+   "sha256": null
+  }
+ ],
+ "schema": "ofsi-lineage-v1",
+ "sha256": "a83de21e14b0c15bb2a3488d4f650a3605f5d7c0e7aaf5f1e1c01f0d9d521c70",
+ "update": 4
+}

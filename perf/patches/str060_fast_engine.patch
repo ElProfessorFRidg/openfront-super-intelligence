@@ -1,0 +1,1242 @@
+diff --git a/adapter/cands.mts b/adapter/cands.mts
+index 3b32633..f15a06e 100644
+--- a/adapter/cands.mts
++++ b/adapter/cands.mts
+@@ -4,12 +4,15 @@ import type { OFEnv } from "./env.mts";
+ import { playerOf } from "./observe.mts";
+ import { canBuildTransportShip } from "@openfront/engine/game/TransportShipUtils";
+ 
++import { fast, landCompFast, mapKeyOf } from "./fast.mts";
++
+ const COMP = new WeakMap<object, { comp: Int32Array; sizes: number[] }>();
+ 
+ /** Composantes connexes de terre (4-voisinage), cache par partie. */
+ export function landComp(env: OFEnv) {
+   const g = env.game; let c = COMP.get(g as object);
+   if (c) return c;
++  if (fast("land")) { c = landCompFast(g.map(), mapKeyOf(env)); COMP.set(g as object, c); return c; }   // meme resultat ; cache par carte si terrain intact
+   const m = g.map(), W = m.width(), H = m.height(), comp = new Int32Array(W * H).fill(-1), sizes: number[] = [];
+   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+     if (!m.isLand(m.ref(x, y)) || comp[y * W + x] >= 0) continue;
+diff --git a/adapter/daemon.mts b/adapter/daemon.mts
+index 9e93fc6..8086158 100644
+--- a/adapter/daemon.mts
++++ b/adapter/daemon.mts
+@@ -11,6 +11,7 @@ import { OFEnv, agentId } from "./env.mts";
+ import { boatCandidates } from "./cands.mts";
+ import { state2, costs as costs2, buildCands, buildCandsAll, upgradeCands, nukeCands, warshipCands } from "./state2.mts";
+ import { observe, legalSummary, legalAt, spawnCandidates, buildTiles } from "./observe.mts";
++import { fast, fastList, nativeInfo, landCompFast, grid2Fast, spawnCandsFast, mapKeyOf } from "./fast.mts";
+ 
+ const env = new OFEnv();
+ const snaps = new Map<number, Uint8Array>(); let snapSeq = 0;
+@@ -23,9 +24,15 @@ function result() {
+   return { tick: env.tick, hash: env.lastHash ? String(env.lastHash.hash) : null, winner: winner && typeof winner === "object" ? (winner.id?.() ?? String(winner)) : winner, players, error: env.error ?? null };
+ }
+ 
++// Chronometrage par phase (OFSI_PHASE_TIMING=1, desactive par defaut : aucun effet sur les sorties) ; lu et remis a zero par la commande "timing".
++const TIMING = process.env.OFSI_PHASE_TIMING === "1";
++const TACC = new Map<string, { ms: number; n: number; units: number }>();
++function acc(k: string, ms: number, units = 1) { const e = TACC.get(k) ?? { ms: 0, n: 0, units: 0 }; e.ms += ms; e.n++; e.units += units; TACC.set(k, e); }
++
+ const rl = readline.createInterface({ input: process.stdin });
+ let chain = Promise.resolve();
+ rl.on("line", (line) => { chain = chain.then(async () => {
++  const tReq = TIMING ? performance.now() : 0;
+   let req: any; try { req = JSON.parse(line); } catch { return out({ ok: false, error: "json invalide" }); }
+   try {
+     switch (req.cmd) {
+@@ -42,6 +49,8 @@ rl.on("line", (line) => { chain = chain.then(async () => {
+               obs: (req.agents ?? [0]).map((a: number) => observe(env, a, { grid: false, costs: !!req.costs })) }); break; }
+       case "build_tiles": out({ id: req.id, ok: true, tiles: buildTiles(env, req.agent, req.unit, req.max ?? 6, req.probe ?? 60) }); break;
+       case "landmasses": { // composantes connexes de terre (4-voisinage) : tailles et appartenance d'une tuile
++        if (fast("land")) { const m = env.game.map(), W = m.width(), { comp, sizes } = landCompFast(m, mapKeyOf(env));   // voie rapide : cache par carte (terrain intact), sinon reference
++          out({ id: req.id, ok: true, sizes, of: (req.tiles ?? []).map((t: number) => comp[m.y(t) * W + m.x(t)]) }); break; }
+         const m = env.game.map(), W = m.width(), H = m.height(), comp = new Int32Array(W * H).fill(-1); const sizes: number[] = [];
+         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+           const r = m.ref(x, y); if (!m.isLand(r) || comp[y * W + x] >= 0) continue;
+@@ -62,9 +71,15 @@ rl.on("line", (line) => { chain = chain.then(async () => {
+         else out({ id: req.id, ok: false, error: "kind inconnu: " + req.kind }); break; }
+       case "state2": out({ id: req.id, ok: true, state: state2(env, req.agent ?? 0, { maxPlayers: req.maxPlayers }), costs: costs2(env, req.agent ?? 0) }); break;
+       case "step_state": { // step + etat riche (un aller-retour)
++        const t0 = TIMING ? performance.now() : 0;
+         let ok = true; const n = req.ticks ?? 1; for (let i = 0; i < n && ok; i++) ok = env.stepTick(i === 0 ? (req.intents ?? []) : []);
++        const t1 = TIMING ? performance.now() : 0;
+         const w = env.game.getWinner(); const wid = w && typeof (w as any).id === "function" ? (w as any).id() : (w ? String((w as any).name ?? "team") : null);
+-        out({ id: req.id, ok, tick: env.tick, error: env.error ?? null, winner: wid, state: state2(env, req.agent ?? 0, { maxPlayers: req.maxPlayers }), costs: costs2(env, req.agent ?? 0) }); break; }
++        const st = state2(env, req.agent ?? 0, { maxPlayers: req.maxPlayers }); const t2 = TIMING ? performance.now() : 0;
++        const co = costs2(env, req.agent ?? 0); const t3 = TIMING ? performance.now() : 0;
++        out({ id: req.id, ok, tick: env.tick, error: env.error ?? null, winner: wid, state: st, costs: co });
++        if (TIMING) { acc("step_state.ticks", t1 - t0, n); acc("step_state.state2", t2 - t1); acc("step_state.costs", t3 - t2); acc("step_state.json_out", performance.now() - t3); }
++        break; }
+       case "replay_view": {
+         const g = env.game, map = g.map(), width = map.width(), height = map.height();
+         const size = Math.max(40, Math.min(240, Number(req.size) || 160));
+@@ -123,6 +138,11 @@ rl.on("line", (line) => { chain = chain.then(async () => {
+       }
+       case "grid2": { // vue geographique grossiere (<=32x32) : par cellule, fractions terre / moi / allie / ennemi (echantillon 1/2)
+         const me = (await import("./observe.mts")).playerOf(env, req.agent ?? 0); const m = env.game.map(), W = m.width(), H = m.height();
++        if (fast("grid")) {                                   // voie rapide : points d'echantillonnage et terre/eau precalcules par carte ; null = terrain modifie -> reference
++          const allies = new Set(me ? me.allies().map((a) => a.smallID()) : []);
++          const r = grid2Fast(m, mapKeyOf(env), req.size ?? 32, me ? me.smallID() : null, allies);
++          if (r) { out({ id: req.id, ok: true, gw: r.gw, gh: r.gh, blk: r.blk, data: Array.from(r.data, (v) => Math.round(v * 100) / 100) }); break; }
++        }
+         const blk = Math.max(1, Math.ceil(Math.max(W, H) / (req.size ?? 32))), gw = Math.ceil(W / blk), gh = Math.ceil(H / blk);
+         const data = new Float32Array(gw * gh * 4); const allies = new Set(me ? me.allies().map((a) => a.smallID()) : []);
+         for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+@@ -139,7 +159,8 @@ rl.on("line", (line) => { chain = chain.then(async () => {
+       case "observe": out({ id: req.id, ok: true, obs: observe(env, req.agent, { grid: !!req.grid }) }); break;
+       case "legal": out({ id: req.id, ok: true, legal: legalSummary(env, req.agent) }); break;
+       case "legal_at": out({ id: req.id, ok: true, legal: legalAt(env, req.agent, req.tile, req.units) }); break;
+-      case "spawn_candidates": out({ id: req.id, ok: true, tiles: spawnCandidates(env, req.stride ?? 12, req.minTiles ?? 40) }); break;
++      case "spawn_candidates": { const f = () => spawnCandidates(env, req.stride ?? 12, req.minTiles ?? 40);
++        out({ id: req.id, ok: true, tiles: fast("spawn") ? spawnCandsFast(env.game, mapKeyOf(env), req.stride ?? 12, req.minTiles ?? 40, f) : f() }); break; }
+       case "snapshot": { const s = env.snapshot(); const k = ++snapSeq; snaps.set(k, s); out({ id: req.id, ok: true, snap: k, bytes: s.length }); break; }
+       case "restore": { await env.restore(snaps.get(req.snap)!); out({ id: req.id, ok: true, tick: env.tick }); break; }
+       case "viewer": { // vue omnisciente en LECTURE SEULE pour ofsi/viewer : op = init | frame | audit | owners (voir adapter/viewer.mts)
+@@ -152,8 +173,11 @@ rl.on("line", (line) => { chain = chain.then(async () => {
+         else out({ id: req.id, ok: false, error: "viewer: op inconnue " + op });
+         break; }
+       case "result": out({ id: req.id, ok: true, result: result() }); break;
++      case "timing": out({ id: req.id, ok: true, enabled: TIMING, phases: Object.fromEntries(TACC) }); if (req.reset) TACC.clear(); break;
++      case "fastinfo": out({ id: req.id, ok: true, fast: fastList(), native: nativeInfo(), mapcacheLegacy: process.env.OFSI_MAPCACHE_LEGACY === "1" }); break;   // voie active (verifiee par perf/diff_engine.py)
+       case "close": out({ id: req.id, ok: true }); process.exit(0);
+       default: out({ id: req.id, ok: false, error: "cmd inconnue: " + req.cmd });
+     }
+   } catch (e: any) { out({ id: req.id, ok: false, error: String(e?.stack ?? e) }); }
++  if (TIMING && req.cmd !== "timing") acc("cmd." + req.cmd + (req.kind ? "/" + req.kind : ""), performance.now() - tReq);
+ }); });
+diff --git a/adapter/env.mts b/adapter/env.mts
+index 02b9772..6692a6a 100644
+--- a/adapter/env.mts
++++ b/adapter/env.mts
+@@ -10,7 +10,17 @@ import { NodeGameMapLoader } from "../tests/perf/fullgame/NodeGameMapLoader";
+ 
+ const MAPS_DIR = path.resolve(process.cwd(), "resources/maps");
+ 
+-const MAP_CACHE = new Map<string, any>(); // cartes statiques immuables partagées entre parties du même processus
++const MAP_CACHE = new Map<string, any>(); // fichiers de carte lus une fois par processus (copie PRIVEE remise a chaque partie : voir freshFiles)
++
++/** CORRECTIF (decouvert pendant STR-060 perf, sonde osi/scripts/probe_mapcache.mts) : le moteur « prend possession » des MapFiles (TerrainMapLoader.loadTerrainMap : « the maps keep
++ *  the bins as their terrain and compact maps scale the manifest in place. Pass files nothing else reads »). Reutiliser le MEME objet entre parties d'un meme demon (Session reutilisee)
++ *  divisait par 2 les coordonnees des nations Compact a CHAQUE reset (Europe Compact : [317,390] -> [158,195] -> [79,97]) et faisait fuir dans la partie suivante le terrain modifie
++ *  (bombes : eau, rivages). Chaque partie recoit donc une copie neuve (manifeste + binaires), comme un demon neuf.
++ *  OFSI_MAPCACHE_LEGACY=1 restaure l'ancien comportement (reproduction d'anciens resultats uniquement). */
++export function freshFiles(mf: any) {
++  if (process.env.OFSI_MAPCACHE_LEGACY === "1") return mf;
++  return { ...mf, manifest: structuredClone(mf.manifest), mapBin: mf.mapBin?.slice(), map4xBin: mf.map4xBin?.slice(), map16xBin: mf.map16xBin?.slice() };
++}
+ 
+ export interface ResetOptions {
+   map: string;            // clé GameMapType, ex. "World"
+@@ -64,7 +74,7 @@ export class OFEnv {
+     let mf = MAP_CACHE.get(key);
+     if (!mf) { mf = await loadMapFiles(new NodeGameMapLoader(MAPS_DIR), config.gameMap, config.gameMapSize); MAP_CACHE.set(key, mf); }
+     this.mapFiles = mf;
+-    this.runner = await createGameRunner(this.gameStart, undefined, this.mapFiles, this.cb);
++    this.runner = await createGameRunner(this.gameStart, undefined, freshFiles(this.mapFiles), this.cb);
+     this.turn = 0; this.error = undefined; this.lastHash = undefined;
+   }
+ 
+@@ -81,7 +91,7 @@ export class OFEnv {
+ 
+   async restore(snap: Uint8Array) {
+     this.error = undefined; this.lastHash = undefined;
+-    this.runner = await createGameRunnerFromSnapshot(this.gameStart, snap, undefined, this.mapFiles, this.cb);
++    this.runner = await createGameRunnerFromSnapshot(this.gameStart, snap, undefined, freshFiles(this.mapFiles), this.cb);
+     this.turn = this.game.ticks(); // « le premier tour ajouté est le tour du tick du snapshot »
+   }
+ }
+diff --git a/adapter/fast.mts b/adapter/fast.mts
+new file mode 100644
+index 0000000..0ddc2d3
+--- /dev/null
++++ b/adapter/fast.mts
+@@ -0,0 +1,159 @@
++// VOIE RAPIDE de l'adaptateur (jamais le moteur) : memes resultats que la voie de reference, verifies par perf/diff_engine.py.
++// Selection : OFSI_FAST vide / "0" = voie de REFERENCE (defaut) ; "1" = toutes les optimisations validees ; ou liste explicite, ex. "border,inter,land,grid,build".
++//   border : un seul parcours de ma frontiere -> ensemble des proprietaires voisins (remplace me.sharesBorderWith(p) par joueur, O(autres x frontiere))
++//   inter  : drapeaux d'interaction de state2 calcules par les MEMES methodes du joueur que GameRunner.playerActions, sans les calculs jetes (canAttack, sharesBorderWith, canEmbargoAll)
++//   land   : composantes connexes de terre en cache par carte (terrain intact : waterVersion()==0), etiquetage sur masque contigu ; noyau natif optionnel (OFSI_NATIVE)
++//   grid   : grid2 avec points d'echantillonnage (et leur nature terre/eau) precalcules par carte ; seule la propriete est relue
++//   build  : candidats de construction via player.buildableUnits(tile, units) (exactement ce que playerActions renvoie dans buildableUnits) et sans copie [...me.tiles()]
++//   spawn  : spawn_candidates en cache par carte quand AUCUNE tuile n'est possedee (le resultat ne depend alors que du terrain) ; sinon reference
++// Toute optimisation qui depend d'un terrain intact retombe sur l'algorithme de reference des que le terrain a ete modifie (bombes : waterVersion()>0).
++import { createRequire } from "module";
++
++const RAW = (process.env.OFSI_FAST ?? "").trim();
++export const FAST_ALL = ["border", "inter", "land", "grid", "build", "spawn"] as const;
++const SEL = RAW === "" || RAW === "0" ? [] : RAW === "1" || RAW === "all" ? [...FAST_ALL] : RAW.split(",").map((s) => s.trim()).filter(Boolean);
++for (const k of SEL) if (!(FAST_ALL as readonly string[]).includes(k)) throw new Error(`OFSI_FAST : optimisation inconnue « ${k} » (connues : ${FAST_ALL.join(",")})`);
++const ON = new Set<string>(SEL);
++export const fast = (k: (typeof FAST_ALL)[number]) => ON.has(k);
++export const fastList = () => [...ON];
++/** Les caches inter-parties (par carte) exigent des fichiers de carte NEUFS a chaque partie (cf. env.mts, OFSI_MAPCACHE_LEGACY). */
++export const LEGACY_MAPCACHE = process.env.OFSI_MAPCACHE_LEGACY === "1";
++
++// ---------------- noyau natif optionnel (Rust, N-API) : repli automatique sur TS s'il est absent ou desactive ----------------
++let NATIVE: any = null; let nativeErr = "";
++if ((process.env.OFSI_NATIVE ?? "") === "1") {
++  try { NATIVE = createRequire(import.meta.url)(process.env.OFSI_NATIVE_PATH || new URL("../../../native/ofsi_kernels/ofsi_kernels.node", import.meta.url).pathname); }
++  catch (e: any) { NATIVE = null; nativeErr = String(e?.message ?? e).slice(0, 200); }
++}
++export const nativeInfo = () => ({ requested: process.env.OFSI_NATIVE === "1", loaded: NATIVE !== null, error: nativeErr || null });
++
++// ---------------- (border) proprietaires voisins de ma frontiere ----------------
++/** smallID de tous les proprietaires (0 = personne/eau) adjacents (4-voisinage) a une tuile de MA frontiere.
++ *  Equivalence exacte : PlayerImpl.sharesBorderWith(o) = « il existe b dans _borderTiles et n dans neighbors4(b) avec ownerID(n) == o.smallID() ». */
++export function borderOwners(me: any, m: any): Set<number> {
++  const s = new Set<number>(); const nb: number[] = [0, 0, 0, 0];
++  for (const b of me.borderTiles()) { const n = m.neighbors4(b, nb); for (let i = 0; i < n; i++) s.add(m.ownerID(nb[i])); }
++  return s;
++}
++
++// ---------------- (inter) drapeaux d'interaction ----------------
++/** Meme contenu que GameRunner.playerActions(me, x(t), y(t), null).interaction pour une tuile t possedee par `other`. */
++export function interaction(me: any, other: any) {
++  return {
++    canSendEmoji: me.canSendEmoji(other), canTarget: me.canTarget(other), canSendAllianceRequest: me.canSendAllianceRequest(other), canBreakAlliance: me.isAlliedWith(other),
++    canDonateGold: me.canDonateGold(other), canDonateTroops: me.canDonateTroops(other), canEmbargo: !me.hasEmbargoAgainst(other), allianceInfo: me.allianceInfo(other) ?? undefined,
++  };
++}
++
++// ---------------- (land) composantes connexes ----------------
++export type LandComp = { comp: Int32Array; sizes: number[] };
++/** Algorithme de REFERENCE (copie exacte de daemon.mts / cands.mts : pile, 4-voisinage, ordre de balayage ligne par ligne). */
++export function landCompRef(m: any): LandComp {
++  const W = m.width(), H = m.height(), comp = new Int32Array(W * H).fill(-1), sizes: number[] = [];
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    if (!m.isLand(m.ref(x, y)) || comp[y * W + x] >= 0) continue;
++    const id = sizes.length; let n = 0; const st = [y * W + x]; comp[y * W + x] = id;
++    while (st.length) {
++      const i = st.pop()!; n++; const cx = i % W, cy = (i / W) | 0;
++      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
++        const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
++        const j = ny * W + nx; if (comp[j] < 0 && m.isLand(m.ref(nx, ny))) { comp[j] = id; st.push(j); }
++      }
++    }
++    sizes.push(n);
++  }
++  return { comp, sizes };
++}
++/** Masque terre contigu (1 octet par tuile, ref = y*W + x). */
++export function landMask(m: any): Uint8Array {
++  const N = m.width() * m.height(), mask = new Uint8Array(N);
++  for (let i = 0; i < N; i++) mask[i] = m.isLand(i) ? 1 : 0;
++  return mask;
++}
++/** Etiquetage TS rapide sur masque : composantes numerotees dans l'ordre de leur premiere tuile en balayage ligne par ligne -> identique a landCompRef. */
++export function labelTS(mask: Uint8Array, W: number, H: number): LandComp {
++  const N = W * H, comp = new Int32Array(N).fill(-1), sizes: number[] = []; let st = new Int32Array(1024);
++  for (let s = 0; s < N; s++) {
++    if (!mask[s] || comp[s] >= 0) continue;
++    const id = sizes.length; let n = 0, sp = 0; st[sp++] = s; comp[s] = id;
++    while (sp) {
++      const i = st[--sp]; n++; const cx = i % W;
++      if (sp + 4 > st.length) { const t = new Int32Array(st.length * 2); t.set(st); st = t; }
++      if (cx + 1 < W && comp[i + 1] < 0 && mask[i + 1]) { comp[i + 1] = id; st[sp++] = i + 1; }
++      if (cx > 0 && comp[i - 1] < 0 && mask[i - 1]) { comp[i - 1] = id; st[sp++] = i - 1; }
++      if (i + W < N && comp[i + W] < 0 && mask[i + W]) { comp[i + W] = id; st[sp++] = i + W; }
++      if (i >= W && comp[i - W] < 0 && mask[i - W]) { comp[i - W] = id; st[sp++] = i - W; }
++    }
++    sizes.push(n);
++  }
++  return { comp, sizes };
++}
++export function labelNative(mask: Uint8Array, W: number, H: number): LandComp | null {
++  if (!NATIVE) return null;
++  const comp = new Int32Array(W * H); const sizes: Uint32Array = NATIVE.labelLand(mask, W, H, comp);
++  return { comp, sizes: Array.from(sizes) };
++}
++const LAND_BY_MAP = new Map<string, LandComp>();
++/** Composantes de la carte : cache par carte si le terrain est intact, sinon algorithme de reference. */
++export function landCompFast(m: any, mapKey: string): LandComp {
++  if (LEGACY_MAPCACHE || m.waterVersion() !== 0) return landCompRef(m);
++  let c = LAND_BY_MAP.get(mapKey);
++  if (!c) { const W = m.width(), H = m.height(), mask = landMask(m); c = labelNative(mask, W, H) ?? labelTS(mask, W, H); LAND_BY_MAP.set(mapKey, c); }
++  return c;
++}
++
++// ---------------- (grid) grille grossiere grid2 ----------------
++type GridPlan = { W: number; H: number; blk: number; gw: number; gh: number; n: Int32Array; land: Int32Array; start: Int32Array; refs: Int32Array };
++const GRID_BY_MAP = new Map<string, GridPlan>();
++function gridPlan(m: any, size: number): GridPlan {
++  const W = m.width(), H = m.height(), blk = Math.max(1, Math.ceil(Math.max(W, H) / size)), gw = Math.ceil(W / blk), gh = Math.ceil(H / blk);
++  const n = new Int32Array(gw * gh), land = new Int32Array(gw * gh), start = new Int32Array(gw * gh + 1), refs: number[] = [];
++  for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
++    const c = by * gw + bx; start[c] = refs.length;
++    for (let y = by * blk; y < Math.min(H, (by + 1) * blk); y += 2) for (let x = bx * blk; x < Math.min(W, (bx + 1) * blk); x += 2) {
++      const r = m.ref(x, y); n[c]++; if (!m.isLand(r)) continue; land[c]++; refs.push(r);
++    }
++  }
++  start[gw * gh] = refs.length;
++  return { W, H, blk, gw, gh, n, land, start, refs: Int32Array.from(refs) };
++}
++/** Meme sortie que la branche grid2 de reference de daemon.mts (memes operations flottantes, dans le meme ordre). null = utiliser la reference. */
++export function grid2Fast(m: any, mapKey: string, size: number, meSmall: number | null, allies: Set<number>, useNative = true) {
++  if (LEGACY_MAPCACHE || m.waterVersion() !== 0) return null;
++  const key = `${mapKey}|${size}`; let p = GRID_BY_MAP.get(key);
++  if (!p) { p = gridPlan(m, size); GRID_BY_MAP.set(key, p); }
++  const data = new Float32Array(p.gw * p.gh * 4);
++  const st = NATIVE && useNative ? (m as any).state : null;          // prototype natif : lit le tampon d'etat du moteur (LECTURE seule ; ownerID = state & 0xfff, hasOwner = ownerID != 0, cf. GameMapImpl)
++  if (st instanceof Uint16Array && st.length === p.W * p.H) {
++    const am = new Uint8Array(4096); for (const o of allies) if (o >= 0 && o < 4096) am[o] = 1;
++    const cnt = new Int32Array(3 * p.gw * p.gh); NATIVE.gridCount(st, p.refs, p.start, meSmall ?? -1, am, cnt);
++    for (let c = 0; c < p.gw * p.gh; c++) {
++      const n = p.n[c], land = p.land[c], mine = cnt[3 * c], ally = cnt[3 * c + 1], foe = cnt[3 * c + 2];
++      const i = c * 4; data[i] = n ? land / n : 0; data[i + 1] = n ? mine / n : 0; data[i + 2] = n ? ally / n : 0; data[i + 3] = n ? foe / n : 0;
++    }
++    return { gw: p.gw, gh: p.gh, blk: p.blk, data };
++  }
++  for (let c = 0; c < p.gw * p.gh; c++) {
++    let mine = 0, ally = 0, foe = 0; const n = p.n[c], land = p.land[c];
++    for (let k = p.start[c]; k < p.start[c + 1]; k++) {
++      const r = p.refs[k];
++      if (m.hasOwner(r)) { const o = m.ownerID(r); if (meSmall !== null && o === meSmall) mine++; else if (allies.has(o)) ally++; else foe++; }
++    }
++    const i = c * 4; data[i] = n ? land / n : 0; data[i + 1] = n ? mine / n : 0; data[i + 2] = n ? ally / n : 0; data[i + 3] = n ? foe / n : 0;
++  }
++  return { gw: p.gw, gh: p.gh, blk: p.blk, data };
++}
++
++// ---------------- (spawn) candidats d'apparition ----------------
++const SPAWN_BY_MAP = new Map<string, number[]>();
++/** getSpawnTiles ne lit que le terrain (isLand, isImpassable, BFS euclidien) et hasOwner : si personne ne possede de tuile et que le terrain est intact,
++ *  le resultat est une fonction de (carte, stride, minTiles) -> cache. Sinon null (= appeler la reference). Copie renvoyee (l'appelant peut la modifier). */
++export function spawnCandsFast(g: any, mapKey: string, stride: number, minTiles: number, compute: () => number[]): number[] {
++  if (LEGACY_MAPCACHE || g.map().waterVersion() !== 0 || g.players().some((p: any) => p.numTilesOwned() > 0)) return compute();
++  const key = `${mapKey}|${stride}|${minTiles}`; let c = SPAWN_BY_MAP.get(key);
++  if (!c) { c = compute(); SPAWN_BY_MAP.set(key, c); }
++  return c.slice();
++}
++
++/** Cle de carte d'une partie (meme cle que MAP_CACHE de env.mts). */
++export const mapKeyOf = (env: any) => `${env.gameStart.config.gameMap}|${env.gameStart.config.gameMapSize}`;
+diff --git a/adapter/scripts/native_check.mts b/adapter/scripts/native_check.mts
+new file mode 100644
+index 0000000..c1b4c24
+--- /dev/null
++++ b/adapter/scripts/native_check.mts
+@@ -0,0 +1,64 @@
++// Verification sur FIXTURES (vraies cartes, vraie partie) + micro-banc des noyaux : reference TS (copie exacte du demon) vs TS rapide vs natif Rust (si charge).
++// Usage (cwd = vendor/openfront-engine) : OFSI_NATIVE=1 node --import tsx osi/scripts/native_check.mts World [compact] [ticks]
++// MICRO-banc uniquement : ne dit rien du gain de bout en bout (voir perf/bench_engine.py). Sortie : une ligne JSON ; code 1 si une egalite echoue.
++import { OFEnv } from "../env.mts";
++import { landCompRef, landMask, labelTS, labelNative, grid2Fast, borderOwners, nativeInfo, mapKeyOf } from "../fast.mts";
++
++const [mapName = "World", c2 = "", t3 = "600"] = process.argv.slice(2);
++const compact = c2 === "compact"; const ticks = Number(compact ? t3 : (c2 && c2 !== "compact" ? c2 : t3));
++const env = new OFEnv();
++await env.reset({ map: mapName, seed: "natchk01", agents: 1, bots: 100, compact, difficulty: "Medium" } as any);
++for (let i = 0; i < ticks; i++) env.stepTick([]);              // les bots apparaissent et s'etendent : grille non triviale
++const m: any = env.game.map(), W = m.width(), H = m.height();
++
++function time<T>(f: () => T, reps = 5): { ms: number; v: T } { let v!: T; const ts: number[] = []; for (let r = 0; r < reps; r++) { const t = performance.now(); v = f(); ts.push(performance.now() - t); } ts.sort((a, b) => a - b); return { ms: +ts[ts.length >> 1].toFixed(3), v }; }
++const eqI32 = (a: Int32Array, b: Int32Array) => a.length === b.length && a.every((x, i) => x === b[i]);
++const eqArr = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.prototype.every.call(a, (x: number, i: number) => x === b[i]);
++const res: any = { map: mapName, compact, W, H, tiles: W * H, ticks, native: nativeInfo(), ok: true };
++
++// 1) composantes de terre
++const ref = time(() => landCompRef(m), 3), mask = time(() => landMask(m), 3), ts = time(() => labelTS(mask.v, W, H), 3);
++res.land = { components: ref.v.sizes.length, ref_ms: ref.ms, mask_ms: mask.ms, ts_ms: ts.ms, ts_equal: eqI32(ref.v.comp, ts.v.comp) && eqArr(ref.v.sizes, ts.v.sizes) };
++const nat = labelNative(mask.v, W, H);
++if (nat) { const tn = time(() => labelNative(mask.v, W, H)!, 3); res.land.native_ms = tn.ms; res.land.native_equal = eqI32(ref.v.comp, nat.comp) && eqArr(ref.v.sizes, nat.sizes); }
++res.ok &&= res.land.ts_equal && (res.land.native_equal ?? true);
++
++// 2) grid2 (pour chaque joueur vivant comme « moi » : couvre mine / allie / autre)
++function gridRef(me: any, size = 32) {                       // COPIE EXACTE de la branche de reference de daemon.mts (case "grid2")
++  const blk = Math.max(1, Math.ceil(Math.max(W, H) / size)), gw = Math.ceil(W / blk), gh = Math.ceil(H / blk);
++  const data = new Float32Array(gw * gh * 4); const allies = new Set(me ? me.allies().map((a: any) => a.smallID()) : []);
++  for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
++    let n = 0, land = 0, mine = 0, ally = 0, foe = 0;
++    for (let y = by * blk; y < Math.min(H, (by + 1) * blk); y += 2) for (let x = bx * blk; x < Math.min(W, (bx + 1) * blk); x += 2) {
++      const r = m.ref(x, y); n++; if (!m.isLand(r)) continue; land++;
++      if (m.hasOwner(r)) { const o = m.ownerID(r); if (me && o === me.smallID()) mine++; else if (allies.has(o)) ally++; else foe++; }
++    }
++    const i = (by * gw + bx) * 4; data[i] = n ? land / n : 0; data[i + 1] = n ? mine / n : 0; data[i + 2] = n ? ally / n : 0; data[i + 3] = n ? foe / n : 0;
++  }
++  return Array.from(data, (v) => Math.round(v * 100) / 100);
++}
++const fastG = (me: any, nat: boolean) => { const r = grid2Fast(m, mapKeyOf(env), 32, me ? me.smallID() : null, new Set(me ? me.allies().map((a: any) => a.smallID()) : []), nat)!; return Array.from(r.data, (v) => Math.round(v * 100) / 100); };
++const alive = env.game.players().filter((p: any) => p.isAlive()); const probe = [null, ...alive.slice(0, 20)];
++let gEq = true, gEqN = true;
++for (const me of probe) { const r = gridRef(me); gEq &&= eqArr(r, fastG(me, false)); if (nativeInfo().loaded) gEqN &&= eqArr(r, fastG(me, true)); }
++const me0 = alive[0];
++res.grid = { players_checked: probe.length, ref_ms: time(() => gridRef(me0)).ms, ts_ms: time(() => fastG(me0, false)).ms, ts_equal: gEq };
++if (nativeInfo().loaded) { res.grid.native_ms = time(() => fastG(me0, true)).ms; res.grid.native_equal = gEqN; }
++res.ok &&= gEq && gEqN;
++
++// 3) frontiere : sharesBorderWith par joueur (reference) vs un parcours (rapide), pour le plus grand joueur
++const big = alive.slice().sort((a: any, b: any) => b.numTilesOwned() - a.numTilesOwned())[0];
++const others = env.game.players().filter((p: any) => p !== big && p.isAlive());
++const bRef = time(() => others.map((p: any) => big.sharesBorderWith(p))), bFast = time(() => { const s = borderOwners(big, m); return others.map((p: any) => s.has(p.smallID())); });
++res.border = { me_tiles: big.numTilesOwned(), me_border: big.borderTiles().size, others: others.length, ref_ms: bRef.ms, fast_ms: bFast.ms, equal: eqArr(bRef.v.map(Number), bFast.v.map(Number)) };
++res.ok &&= res.border.equal;
++
++// 4) cout fixe du pont FFI (appel natif sur un petit TypedArray)
++if (nativeInfo().loaded) {
++  const N = (globalThis as any).NATIVE_N ?? 200000; const x = new Uint8Array(16); const nat: any = (await import("module")).createRequire(import.meta.url)(process.env.OFSI_NATIVE_PATH || new URL("../../../../native/ofsi_kernels/ofsi_kernels.node", import.meta.url).pathname);
++  const t = performance.now(); for (let i = 0; i < N; i++) nat.noop(x); const ns = (performance.now() - t) * 1e6 / N;
++  const tj = performance.now(); let s = 0; for (let i = 0; i < N; i++) s += x[i & 15]; const nsj = (performance.now() - tj) * 1e6 / N;
++  res.ffi = { calls: N, ns_per_call: +ns.toFixed(1), js_loop_ns_per_iter: +nsj.toFixed(2) };
++}
++console.error(JSON.stringify(res));
++process.stderr.write("", () => process.exit(res.ok ? 0 : 1));
+diff --git a/adapter/scripts/probe_mapcache.mts b/adapter/scripts/probe_mapcache.mts
+new file mode 100644
+index 0000000..fecac0b
+--- /dev/null
++++ b/adapter/scripts/probe_mapcache.mts
+@@ -0,0 +1,9 @@
++// Sonde (lecture seule) : loadTerrainMap « prend possession » des MapFiles (cf. commentaire du moteur) ; reutiliser le meme objet entre parties
++// (ancien MAP_CACHE de env.mts) divise les coordonnees des nations Compact par 2 a CHAQUE reset. Usage : node --import tsx osi/scripts/probe_mapcache.mts
++import { loadMapFiles } from "@openfront/shared/GameMapLoader";
++import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
++import { GameMapSize, GameMapType } from "@openfront/engine-api/game/GameTypes";
++import path from "path";
++import { NodeGameMapLoader } from "../../tests/perf/fullgame/NodeGameMapLoader";
++const mf: any = await loadMapFiles(new NodeGameMapLoader(path.resolve("resources/maps")), GameMapType[(process.argv[2] ?? "Europe") as keyof typeof GameMapType], GameMapSize.Compact);
++for (let i = 0; i < 3; i++) { const t = await loadTerrainMap(mf); console.log("reset", i, "nation0", JSON.stringify(t.nations[0]?.coordinates), "terrain partage avec le cache :", (t.gameMap as any).terrain === mf.map4xBin); }
+diff --git a/adapter/state2.mts b/adapter/state2.mts
+index bee46bd..0d41e5a 100644
+--- a/adapter/state2.mts
++++ b/adapter/state2.mts
+@@ -2,6 +2,14 @@
+ import { UnitType } from "@openfront/engine-api/game/GameTypes";
+ import type { OFEnv } from "./env.mts";
+ import { playerOf } from "./observe.mts";
++import { fast, borderOwners, interaction } from "./fast.mts";
++
++/** Requete de construction a une tuile : voie de reference = GameRunner.playerActions(...).buildableUnits ; voie rapide (OFSI_FAST build) = player.buildableUnits(tile, units),
++ *  c'est-a-dire EXACTEMENT l'appel que playerActions fait pour ce champ, sans calculer canAttack / emoji / embargo / interaction (jetes ici). */
++function buildablesAt(env: OFEnv, me: any, t: number, units: any[]): any[] {
++  if (fast("build")) return me.buildableUnits(t, units);
++  const m = env.game.map(); return env.runner.playerActions(me.id(), m.x(t), m.y(t), units).buildableUnits;
++}
+ 
+ const num = (b: bigint | number) => Number(b);
+ const STRUCT = [UnitType.City, UnitType.Port, UnitType.DefensePost, UnitType.Factory, UnitType.SAMLauncher, UnitType.MissileSilo] as const;
+@@ -30,7 +38,9 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
+   // PERTINENCE STRATEGIQUE (remplace « frontiere puis taille ») : frontiere commune, attaque en cours entre nous, allies, demandes d'alliance entrantes, nations, puis taille.
+   const hot = new Set<string>([...inc.map((a: any) => a.from), ...out.map((a: any) => a.target).filter((x: any) => x)]);
+   const allied = new Set<string>(me.allies().map((a: any) => a.id())); const reqs = new Set<string>(me.incomingAllianceRequests().map((r: any) => r.requestor().id()));
+-  const prio = (p: any) => (me.sharesBorderWith(p) ? 1e12 : 0) + (hot.has(p.id()) ? 5e11 : 0) + (allied.has(p.id()) ? 2e11 : 0) + (reqs.has(p.id()) ? 1e11 : 0) + (String(p.type()).toUpperCase() === "NATION" ? 5e10 : 0) + p.numTilesOwned();
++  const bo = fast("border") ? borderOwners(me, m) : null;                       // voie rapide : UN parcours de ma frontiere au lieu d'un par joueur
++  const shares = (p: any): boolean => bo ? bo.has(p.smallID()) : me.sharesBorderWith(p);
++  const prio = (p: any) => (shares(p) ? 1e12 : 0) + (hot.has(p.id()) ? 5e11 : 0) + (allied.has(p.id()) ? 2e11 : 0) + (reqs.has(p.id()) ? 1e11 : 0) + (String(p.type()).toUpperCase() === "NATION" ? 5e10 : 0) + p.numTilesOwned();
+   const pr = new Map<any, number>(); for (const p of others) pr.set(p, prio(p)); others.sort((a, b) => pr.get(b)! - pr.get(a)!);
+   const K = opts.maxPlayers ?? 24; const hidden = others.slice(K);
+   // RESUME AGREGE des joueurs vivants NON listes (aucune information strategique n'est perdue : nombre, tuiles, troupes cumulees, plus fort).
+@@ -39,11 +49,13 @@ export function state2(env: OFEnv, agentIdx: number, opts: { maxPlayers?: number
+     let flags: any = {};
+     let ft: number | undefined; for (const t of p.borderTiles()) { ft = t; break; }                       // premier element SANS copier tout l'ensemble de tuiles
+     if (ft === undefined) for (const t of p.tiles()) { ft = t; break; }
+-    const it = ft !== undefined ? env.runner.playerActions(me.id(), m.x(ft), m.y(ft), null).interaction : undefined;
++    const it = ft === undefined ? undefined
++      : fast("inter") && g.hasOwner(ft) && g.owner(ft) === p ? interaction(me, p)     // meme contenu que playerActions(...).interaction (tuile possedee par p)
++      : env.runner.playerActions(me.id(), m.x(ft), m.y(ft), null).interaction;
+     if (it) flags = it;
+     return {
+       id: p.id(), type: p.type(), tiles: p.numTilesOwned(), troops: Math.round(p.troops()), relation: me.relation(p), allied: me.isAlliedWith(p), traitor: p.isTraitor(), immune: p.isImmune(),
+-      theirRelation: p.relation(me), border: me.sharesBorderWith(p), canAttack: me.canAttackPlayer(p), canTrade: me.canTrade(p), embargoedByMe: me.hasEmbargoAgainst(p), embargoesMe: p.hasEmbargoAgainst(me),
++      theirRelation: p.relation(me), border: shares(p), canAttack: me.canAttackPlayer(p), canTrade: me.canTrade(p), embargoedByMe: me.hasEmbargoAgainst(p), embargoesMe: p.hasEmbargoAgainst(me),
+       incomingRequest: me.incomingAllianceRequests().some((r: any) => r.requestor() === p), canAlly: me.canSendAllianceRequest(p),
+       canEmoji: !!flags.canSendEmoji, canDonateGold: !!flags.canDonateGold, canDonateTroops: !!flags.canDonateTroops, canTarget: !!flags.canTarget, canBreak: !!flags.canBreakAlliance, canEmbargo: !!flags.canEmbargo,
+       allianceInfo: flags.allianceInfo ?? null,
+@@ -79,8 +91,7 @@ export function upgradeCands(env: OFEnv, agentIdx: number) {
+   const m = env.game.map(), out: any[] = [];
+   for (const u of me.units()) {
+     if (!u.isActive() || !(UPGRADABLE as readonly string[]).includes(u.type()) || !me.canUpgradeUnit(u)) continue;
+-    const a = env.runner.playerActions(me.id(), m.x(u.tile()), m.y(u.tile()), [u.type() as any]);
+-    const b = a.buildableUnits.find((x) => x.type === (u.type() as any));
++    const b = buildablesAt(env, me, u.tile(), [u.type() as any]).find((x) => x.type === (u.type() as any));
+     out.push({ id: u.id(), type: u.type(), level: u.level(), x: m.x(u.tile()), y: m.y(u.tile()), cost: b?.upgradeCosts ? b.upgradeCosts.map(num) : [] });
+   }
+   return out;
+@@ -97,8 +108,7 @@ export function nukeCands(env: OFEnv, agentIdx: number, nuke: UnitType, maxN = 1
+   }
+   for (const { t, who, kind } of targets) {
+     if (out.length >= maxN) break; if (seen.has(t)) continue; seen.add(t);
+-    const a = env.runner.playerActions(me.id(), m.x(t), m.y(t), [nuke as any]);
+-    const b = a.buildableUnits.find((x) => x.type === (nuke as any)); if (!b || b.canBuild === false) continue;
++    const b = buildablesAt(env, me, t, [nuke as any]).find((x) => x.type === (nuke as any)); if (!b || b.canBuild === false) continue;
+     out.push({ tile: t, x: m.x(t) / W, y: m.y(t) / H, owner: who.id(), ownerTiles: who.numTilesOwned(), kind, cost: num(b.cost) });
+   }
+   return out;
+@@ -112,8 +122,7 @@ export function warshipCands(env: OFEnv, agentIdx: number, maxN = 8) {
+   for (let i = env.tick % step; i < tiles.length && out.length < maxN; i += step) {
+     for (const n of m.neighbors(tiles[i])) {
+       if (!m.isWater(n)) continue;
+-      const a = env.runner.playerActions(me.id(), m.x(n), m.y(n), [UnitType.Warship as any]);
+-      const b = a.buildableUnits.find((x) => x.type === (UnitType.Warship as any));
++      const b = buildablesAt(env, me, n, [UnitType.Warship as any]).find((x) => x.type === (UnitType.Warship as any));
+       if (b && b.canBuild !== false) { out.push({ tile: n, x: m.x(n) / W, y: m.y(n) / H, cost: num(b.cost) }); break; }
+     }
+   }
+@@ -125,16 +134,30 @@ export function warshipCands(env: OFEnv, agentIdx: number, maxN = 8) {
+ export function buildCandsAll(env: OFEnv, agentIdx: number, units: UnitType[], maxN = 16, probe = 160) {
+   const me = playerOf(env, agentIdx); const res: Record<string, any[]> = Object.fromEntries(units.map((u) => [u, []]));
+   if (!me) return res;
+-  const m = env.game.map(), W = m.width(), H = m.height(), tiles = [...me.tiles()]; if (!tiles.length) return res;
+-  const step = Math.max(1, Math.floor(tiles.length / probe)), seen: Record<string, Set<number>> = Object.fromEntries(units.map((u) => [u, new Set<number>()]));
+-  for (let i = (env.tick % step); i < tiles.length; i += step) {
+-    if (units.every((u) => res[u].length >= maxN)) break;
+-    const t = tiles[i], a = env.runner.playerActions(me.id(), m.x(t), m.y(t), units as any);
+-    for (const b of a.buildableUnits) {
++  const m = env.game.map(), W = m.width(), H = m.height();
++  const seen: Record<string, Set<number>> = Object.fromEntries(units.map((u) => [u, new Set<number>()]));
++  const probeTile = (t: number) => {
++    for (const b of buildablesAt(env, me, t, units as any)) {
+       const u = b.type as string; if (!res[u] || res[u].length >= maxN || b.canBuild === false) continue;
+       const c = b.canBuild as number; if (seen[u].has(c)) continue; seen[u].add(c);
+       res[u].push({ tile: c, x: m.x(c) / W, y: m.y(c) / H, shore: m.isShore(c), mag: m.magnitude(c) / 31, border: m.isBorder(c), railOverlap: (b.overlappingRailroads?.length ?? 0) > 0, cost: num(b.cost) });
+     }
++  };
++  if (fast("build")) {                                   // meme suite d'indices (i0, i0+step, ...) dans l'ordre d'iteration de l'ensemble, sans copier toutes mes tuiles
++    const len = me.numTilesOwned(); if (!len) return res;
++    const step = Math.max(1, Math.floor(len / probe)); let next = env.tick % step, idx = 0;
++    for (const t of me.tiles()) {
++      if (idx++ !== next) continue; next += step;
++      if (units.every((u) => res[u].length >= maxN)) break;
++      probeTile(t);
++    }
++    return res;
++  }
++  const tiles = [...me.tiles()]; if (!tiles.length) return res;
++  const step = Math.max(1, Math.floor(tiles.length / probe));
++  for (let i = (env.tick % step); i < tiles.length; i += step) {
++    if (units.every((u) => res[u].length >= maxN)) break;
++    probeTile(tiles[i]);
+   }
+   return res;
+ }
+diff --git a/native/ofsi_kernels/.gitignore b/native/ofsi_kernels/.gitignore
+new file mode 100644
+index 0000000..89fb9af
+--- /dev/null
++++ b/native/ofsi_kernels/.gitignore
+@@ -0,0 +1,2 @@
++target/
++*.node
+diff --git a/native/ofsi_kernels/Cargo.lock b/native/ofsi_kernels/Cargo.lock
+new file mode 100644
+index 0000000..b314e48
+--- /dev/null
++++ b/native/ofsi_kernels/Cargo.lock
+@@ -0,0 +1,7 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "ofsi_kernels"
++version = "0.1.0"
+diff --git a/native/ofsi_kernels/Cargo.toml b/native/ofsi_kernels/Cargo.toml
+new file mode 100644
+index 0000000..fe15647
+--- /dev/null
++++ b/native/ofsi_kernels/Cargo.toml
+@@ -0,0 +1,19 @@
++[package]
++name = "ofsi_kernels"
++version = "0.1.0"
++edition = "2021"
++description = "Noyaux natifs OPTIONNELS de l'adaptateur OFSI (prototype STR-060) : etiquetage des composantes de terre, comptage de la grille grid2. Aucune dependance externe (N-API brut)."
++license = "MIT"
++publish = false
++
++[lib]
++crate-type = ["cdylib"]
++path = "src/lib.rs"
++
++[dependencies]
++
++[profile.release]
++opt-level = 3
++lto = true
++codegen-units = 1
++panic = "abort"
+diff --git a/native/ofsi_kernels/src/lib.rs b/native/ofsi_kernels/src/lib.rs
+new file mode 100644
+index 0000000..8d532ff
+--- /dev/null
++++ b/native/ofsi_kernels/src/lib.rs
+@@ -0,0 +1,143 @@
++//! Noyaux natifs OPTIONNELS de l'adaptateur OFSI (prototype STR-060). Module Node-API ecrit SANS dependance : les symboles napi_* sont fournis par
++//! le processus Node au chargement (process.dlopen / require d'un .node). Appel par LOT sur des tampons contigus (jamais par tuile).
++//! La voie TypeScript reste la reference et le repli automatique (adapter/fast.mts) ; l'egalite est verifiee par perf/native_check.mts et perf/diff_engine.py.
++#![allow(non_camel_case_types)]
++use std::ffi::{c_char, c_void};
++use std::ptr;
++
++type napi_env = *mut c_void;
++type napi_value = *mut c_void;
++type napi_callback_info = *mut c_void;
++type napi_status = i32;
++type napi_callback = unsafe extern "C" fn(napi_env, napi_callback_info) -> napi_value;
++
++extern "C" {
++    fn napi_get_cb_info(env: napi_env, info: napi_callback_info, argc: *mut usize, argv: *mut napi_value, this: *mut napi_value, data: *mut *mut c_void) -> napi_status;
++    fn napi_get_typedarray_info(env: napi_env, v: napi_value, ty: *mut i32, len: *mut usize, data: *mut *mut c_void, ab: *mut napi_value, off: *mut usize) -> napi_status;
++    fn napi_get_value_int32(env: napi_env, v: napi_value, out: *mut i32) -> napi_status;
++    fn napi_create_arraybuffer(env: napi_env, len: usize, data: *mut *mut c_void, out: *mut napi_value) -> napi_status;
++    fn napi_create_typedarray(env: napi_env, ty: i32, len: usize, ab: napi_value, off: usize, out: *mut napi_value) -> napi_status;
++    fn napi_create_function(env: napi_env, name: *const c_char, len: usize, cb: napi_callback, data: *mut c_void, out: *mut napi_value) -> napi_status;
++    fn napi_set_named_property(env: napi_env, obj: napi_value, name: *const c_char, v: napi_value) -> napi_status;
++    fn napi_get_undefined(env: napi_env, out: *mut napi_value) -> napi_status;
++    fn napi_throw_error(env: napi_env, code: *const c_char, msg: *const c_char) -> napi_status;
++}
++
++const T_U8: i32 = 1;
++const T_U16: i32 = 4;
++const T_I32: i32 = 5;
++const T_U32: i32 = 6;
++
++unsafe fn args<const N: usize>(env: napi_env, info: napi_callback_info) -> [napi_value; N] {
++    let mut argc = N; let mut argv = [ptr::null_mut(); N];
++    napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), ptr::null_mut(), ptr::null_mut());
++    argv
++}
++/// Vue sur un TypedArray du type attendu ; None si le type ne correspond pas.
++unsafe fn ta<T>(env: napi_env, v: napi_value, want: i32) -> Option<&'static mut [T]> {
++    let (mut ty, mut len, mut data, mut off) = (0i32, 0usize, ptr::null_mut::<c_void>(), 0usize);
++    if napi_get_typedarray_info(env, v, &mut ty, &mut len, &mut data, ptr::null_mut(), &mut off) != 0 || ty != want { return None; }
++    if len == 0 { return Some(&mut []); }
++    Some(std::slice::from_raw_parts_mut(data as *mut T, len))
++}
++unsafe fn int(env: napi_env, v: napi_value) -> i32 { let mut x = 0; napi_get_value_int32(env, v, &mut x); x }
++unsafe fn undef(env: napi_env) -> napi_value { let mut u = ptr::null_mut(); napi_get_undefined(env, &mut u); u }
++unsafe fn throw(env: napi_env, msg: &'static [u8]) -> napi_value { napi_throw_error(env, ptr::null(), msg.as_ptr() as *const c_char); undef(env) }
++
++/// Coeur pur (testable sans Node) : composantes 4-connexes de `mask`, numerotees dans l'ordre de leur premiere tuile en balayage ligne par ligne
++/// (meme numerotation que l'algorithme de reference de daemon.mts / cands.mts). Ecrit -1 hors terre. Retourne les tailles.
++pub fn label_land(mask: &[u8], w: usize, h: usize, comp: &mut [i32]) -> Vec<u32> {
++    let n = w * h; comp[..n].fill(-1);
++    let mut sizes = Vec::new(); let mut st: Vec<u32> = Vec::with_capacity(4096);
++    for s in 0..n {
++        if mask[s] == 0 || comp[s] >= 0 { continue; }
++        let id = sizes.len() as i32; let mut cnt = 0u32; comp[s] = id; st.push(s as u32);
++        while let Some(i) = st.pop() {
++            let i = i as usize; cnt += 1; let cx = i % w;
++            if cx + 1 < w && comp[i + 1] < 0 && mask[i + 1] != 0 { comp[i + 1] = id; st.push((i + 1) as u32); }
++            if cx > 0 && comp[i - 1] < 0 && mask[i - 1] != 0 { comp[i - 1] = id; st.push((i - 1) as u32); }
++            if i + w < n && comp[i + w] < 0 && mask[i + w] != 0 { comp[i + w] = id; st.push((i + w) as u32); }
++            if i >= w && comp[i - w] < 0 && mask[i - w] != 0 { comp[i - w] = id; st.push((i - w) as u32); }
++        }
++        sizes.push(cnt);
++    }
++    sizes
++}
++
++/// labelLand(mask: Uint8Array, W, H, comp: Int32Array) -> Uint32Array (tailles)
++unsafe extern "C" fn js_label_land(env: napi_env, info: napi_callback_info) -> napi_value {
++    let a = args::<4>(env, info);
++    let (Some(mask), Some(comp)) = (ta::<u8>(env, a[0], T_U8), ta::<i32>(env, a[3], T_I32)) else { return throw(env, b"labelLand: types attendus (Uint8Array, W, H, Int32Array)\0"); };
++    let (w, h) = (int(env, a[1]).max(0) as usize, int(env, a[2]).max(0) as usize);
++    if mask.len() < w * h || comp.len() < w * h { return throw(env, b"labelLand: tampons trop courts\0"); }
++    let sizes = label_land(mask, w, h, comp);
++    let (mut data, mut ab, mut out) = (ptr::null_mut::<c_void>(), ptr::null_mut(), ptr::null_mut());
++    napi_create_arraybuffer(env, sizes.len() * 4, &mut data, &mut ab);
++    if !sizes.is_empty() { ptr::copy_nonoverlapping(sizes.as_ptr(), data as *mut u32, sizes.len()); }
++    napi_create_typedarray(env, T_U32, sizes.len(), ab, 0, &mut out);
++    out
++}
++
++/// Coeur pur : pour chaque cellule c, compte parmi refs[start[c]..start[c+1]] les tuiles possedees par moi / un allie / un autre (proprietaire = state & 0xfff, 0 = personne).
++pub fn grid_count(state: &[u16], refs: &[i32], start: &[i32], me: i32, ally: &[u8], out: &mut [i32]) {
++    let cells = start.len() - 1;
++    for c in 0..cells {
++        let (mut mine, mut al, mut foe) = (0i32, 0i32, 0i32);
++        for k in start[c] as usize..start[c + 1] as usize {
++            let o = (state[refs[k] as usize] & 0xfff) as i32;
++            if o != 0 { if o == me { mine += 1 } else if ally[o as usize] != 0 { al += 1 } else { foe += 1 } }
++        }
++        out[3 * c] = mine; out[3 * c + 1] = al; out[3 * c + 2] = foe;
++    }
++}
++
++/// gridCount(state: Uint16Array, refs: Int32Array, start: Int32Array, me: int (-1 = aucun), ally: Uint8Array(4096), out: Int32Array(3*cellules))
++unsafe extern "C" fn js_grid_count(env: napi_env, info: napi_callback_info) -> napi_value {
++    let a = args::<6>(env, info);
++    let (Some(state), Some(refs), Some(start), Some(ally), Some(out)) = (ta::<u16>(env, a[0], T_U16), ta::<i32>(env, a[1], T_I32), ta::<i32>(env, a[2], T_I32), ta::<u8>(env, a[4], T_U8), ta::<i32>(env, a[5], T_I32))
++        else { return throw(env, b"gridCount: types attendus (Uint16Array, Int32Array, Int32Array, int, Uint8Array, Int32Array)\0"); };
++    let me = int(env, a[3]);
++    if start.is_empty() || ally.len() < 4096 || out.len() < 3 * (start.len() - 1) { return throw(env, b"gridCount: tailles incoherentes\0"); }
++    let last = start[start.len() - 1];
++    if last < 0 || last as usize > refs.len() || refs[..last as usize].iter().any(|&r| r < 0 || r as usize >= state.len()) { return throw(env, b"gridCount: indice hors bornes\0"); }
++    grid_count(state, refs, start, me, ally, out);
++    undef(env)
++}
++
++/// noop(x: Uint8Array) : mesure du cout fixe du pont JS -> natif (decodage d'un TypedArray inclus).
++unsafe extern "C" fn js_noop(env: napi_env, info: napi_callback_info) -> napi_value {
++    let a = args::<1>(env, info); let _ = ta::<u8>(env, a[0], T_U8); undef(env)
++}
++
++unsafe fn export(env: napi_env, exports: napi_value, name: &'static [u8], f: napi_callback) {
++    let mut v = ptr::null_mut();
++    napi_create_function(env, name.as_ptr() as *const c_char, name.len() - 1, f, ptr::null_mut(), &mut v);
++    napi_set_named_property(env, exports, name.as_ptr() as *const c_char, v);
++}
++
++#[no_mangle]
++pub unsafe extern "C" fn napi_register_module_v1(env: napi_env, exports: napi_value) -> napi_value {
++    export(env, exports, b"labelLand\0", js_label_land);
++    export(env, exports, b"gridCount\0", js_grid_count);
++    export(env, exports, b"noop\0", js_noop);
++    exports
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn labels_in_scan_order() {
++        // 0 1 1 0 / 1 0 1 0 / 1 0 0 1
++        let m = [0u8, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1]; let mut c = [0i32; 12];
++        let s = label_land(&m, 4, 3, &mut c);
++        assert_eq!(s, vec![3, 2, 1]);
++        assert_eq!(c, [-1, 0, 0, -1, 1, -1, 0, -1, 1, -1, -1, 2]);
++    }
++    #[test]
++    fn grid_counts() {
++        let state = [0u16, 1, 2, 3 | 0x2000, 1]; let refs = [0, 1, 2, 3, 4]; let start = [0, 3, 5]; let mut ally = vec![0u8; 4096]; ally[2] = 1; let mut out = [0i32; 6];
++        grid_count(&state, &refs, &start, 1, &ally, &mut out);
++        assert_eq!(out, [1, 1, 0, 1, 0, 1]);
++    }
++}
+diff --git a/ofsi/client.py b/ofsi/client.py
+index 4dc1074..a04a6cd 100644
+--- a/ofsi/client.py
++++ b/ofsi/client.py
+@@ -17,7 +17,8 @@ _N_PLAYERS = int(os.environ.get("OFSI_N_PLAYERS", 64 if os.environ.get("OFSI_OBS
+ class OFEnvProc:
+     def __init__(self):
+         env = dict(os.environ); env.setdefault("TSX_TSCONFIG_PATH", str(ENGINE / "tsconfig.json"))       # applique TOUJOURS la tsconfig du moteur (useDefineForClassFields=false) : sans elle le moteur plante sur Windows (NationNukeBehavior.<instance_members_initializer>)
+-        self.p = subprocess.Popen([str(NODE), "--import", "tsx", "osi/daemon.mts"], cwd=ENGINE, stdin=subprocess.PIPE,
++        daemon = os.environ.get("OFSI_DAEMON", "osi/daemon.mts")      # perf/diff_engine.py : copie gelee de l'adaptateur de reference (osi_ref/) ; defaut inchange
++        self.p = subprocess.Popen([str(NODE), "--import", "tsx", daemon], cwd=ENGINE, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=(None if os.environ.get('OFSI_STDERR') else subprocess.DEVNULL), text=True, encoding="utf-8", bufsize=1, env=env)
+         self._id = 0
+ 
+diff --git a/perf/bench_engine.py b/perf/bench_engine.py
+new file mode 100644
+index 0000000..a4e9411
+--- /dev/null
++++ b/perf/bench_engine.py
+@@ -0,0 +1,77 @@
++"""Banc de DEBIT d'une voie moteur (reference ou rapide), UN processus moteur, parties jouees par le professeur v5 deterministe (meme boucle que vecenv2).
++Mesure : decisions/s de bout en bout (Python + demon), et repartition du temps cote demon par phase (OFSI_PHASE_TIMING=1 : ticks moteur, state2, costs, candidats, grid2, JSON).
++Ne PAS lancer pendant un entrainement : les chiffres seraient faux (coeurs partages) et l'entrainement ralenti. Voir perf/bench_engine.sh.
++
++  python perf/bench_engine.py --lane ref  --cases "Europe:20,World:100" --horizon 200 --games 2
++  python perf/bench_engine.py --lane fast --cases "Europe:20,World:100" --horizon 200 --games 2 [--fast-env OFSI_NATIVE=1]
++Une ligne JSON par (cas, partie) puis un resume par cas."""
++import argparse, json, os, pathlib, statistics, sys, time
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "perf"))
++os.environ.setdefault("OFSI_OBS", "v3"); os.environ.setdefault("OFSI_FRACS", "fine")
++from diff_engine import export_ref, new_session
++from ofsi.rl2.teacher_v5 import TeacherV5
++
++
++def one_game(sess, cfg, seed, horizon):
++    te = TeacherV5(seed=1); sess.e.call("timing", reset=True)
++    t0 = time.perf_counter(); obs = sess.start(cfg, seed); t_start = time.perf_counter() - t0; d = 0; t_py = 0.0; end = "timeout"
++    tim0 = sess.e.call("timing", reset=True)                # la mise en place (reset, landmasses, spawn_candidates) est comptee a part
++    t1 = time.perf_counter()
++    for d in range(1, horizon + 1):
++        if obs is None: end = "obs_none"; break
++        tp = time.perf_counter(); st, costs, cands = sess.cur; acts = te.act(obs, st, costs, cands); t_py += time.perf_counter() - tp
++        was_spawn = bool(sess.last["state"].get("spawnPhase")); r = sess.apply(acts)
++        if not r["ok"]: end = "engine_error"; break
++        if was_spawn: sess.spawn_wait()
++        st = sess.last["state"]
++        if sess.last.get("winner") is not None: end = "winner"; break
++        if "self" in st and not st["self"]["alive"]: end = "dead"; break
++        obs = sess.observe()
++    wall = time.perf_counter() - t1; tim = sess.e.call("timing")
++    return {"decisions": d, "end": end, "tick": sess.last.get("tick"), "wall_s": round(wall, 2), "start_s": round(t_start, 2), "start_daemon_ms": {k: round(v["ms"], 1) for k, v in tim0.get("phases", {}).items()}, "dec_per_s": round(d / wall, 2),
++            "teacher_py_ms_per_dec": round(1000 * t_py / max(1, d), 2),
++            "daemon_ms_per_dec": {k: round(v["ms"] / max(1, d), 2) for k, v in sorted(tim.get("phases", {}).items(), key=lambda kv: -kv[1]["ms"])}}
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--lane", choices=["ref", "refflag", "fast"], help="ref = adaptateur d'origine gele (sans chronometrage par phase) ; refflag = adaptateur courant, OFSI_FAST=0 (branches de reference + chronometrage) ; fast = OFSI_FAST", required=True); ap.add_argument("--ref-rev", default="merge-base")
++    ap.add_argument("--cases", default="Europe:20,Iceland:100:compact"); ap.add_argument("--horizon", type=int, default=200); ap.add_argument("--games", type=int, default=1)
++    ap.add_argument("--seed", default="bench"); ap.add_argument("--fast", default="1"); ap.add_argument("--fast-env", action="append", default=[])
++    ap.add_argument("--cpu-prof-dir", default=None, help="profil Node --cpu-prof du demon (une partie, a ouvrir dans Chrome DevTools / speedscope)")
++    a = ap.parse_args()
++    if a.lane == "ref": d, sha = export_ref(a.ref_rev); daemon = f"{d.name}/daemon.mts"; env = {"OFSI_FAST": None}
++    elif a.lane == "refflag": daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": "0"}
++    else: daemon, sha = "osi/daemon.mts", "osi"; env = {"OFSI_FAST": a.fast}; env.update(dict(kv.split("=", 1) for kv in a.fast_env))
++    env["OFSI_PHASE_TIMING"] = "1"
++    if a.cpu_prof_dir: pathlib.Path(a.cpu_prof_dir).mkdir(parents=True, exist_ok=True); env["NODE_OPTIONS"] = f"--cpu-prof --cpu-prof-dir={pathlib.Path(a.cpu_prof_dir).resolve()}"
++    print(json.dumps({"lane": a.lane, "daemon": daemon, "rev": sha, "env": env, "horizon": a.horizon, "games": a.games}), flush=True)
++    for case in a.cases.split(","):
++        p = case.split(":"); cfg = {"map": p[0], "bots": int(p[1]) if len(p) > 1 else 20, "difficulty": "Medium", "overtime": True}
++        if "compact" in p[2:]: cfg["compact"] = True
++        rows = []
++        sess = new_session(daemon, env, 20, a.horizon)
++        try:
++            if a.lane == "ref": sess.e.call = _tolerant(sess.e.call)
++            for g in range(a.games):
++                r = one_game(sess, cfg, f"{a.seed}{g}{p[0][:3]}", a.horizon); r.update(case=case, game=g, lane=a.lane); rows.append(r); print(json.dumps(r), flush=True)
++        finally:
++            if a.cpu_prof_dir:                             # laisser Node ecrire le profil a la sortie (process.exit) avant de tuer le processus
++                try: sess.e.send("close"); sess.e.p.wait(timeout=120)
++                except Exception: pass
++            sess.close()
++        print(json.dumps({"summary": case, "lane": a.lane, "dec_per_s_median": statistics.median(r["dec_per_s"] for r in rows), "decisions": sum(r["decisions"] for r in rows),
++                          "wall_s": round(sum(r["wall_s"] for r in rows), 1)}), flush=True)
++
++
++def _tolerant(call):
++    """La reference gelee ne connait pas la commande "timing" : reponse vide au lieu d'une exception."""
++    def f(cmd, **kw):
++        if cmd == "timing": return {"ok": True, "phases": {}}
++        return call(cmd, **kw)
++    return f
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/perf/bench_engine.sh b/perf/bench_engine.sh
+new file mode 100755
+index 0000000..d7afbb1
+--- /dev/null
++++ b/perf/bench_engine.sh
+@@ -0,0 +1,72 @@
++#!/usr/bin/env bash
++# STR-060 perf : verification d'IDENTITE puis mesure de DEBIT, voie de reference vs voie rapide (OFSI_FAST) [+ noyau natif Rust optionnel].
++# A LANCER QUAND LES COEURS SONT LIBRES (aucun entrainement ni evaluation en cours) : sinon les chiffres sont faux et l'entrainement est ralenti.
++# Usage : bash perf/bench_engine.sh [OUT_DIR]       (variables : HORIZON=300 GAMES=2 PAR=4 CASES=...)
++# Sortie : OUT_DIR/{selftest,diff_ts,diff_native,diff_long,diff_reuse}.jsonl (identite), bench_<voie>.jsonl (debit 1 processus), scaling_<voie>.jsonl (debit N processus).
++set -euo pipefail
++cd "$(dirname "$0")/.."
++ROOT=$PWD
++OUT=${1:-$ROOT/perf/out/bench_$(date +%Y%m%d_%H%M%S)}; mkdir -p "$OUT"
++PY=${PY:-$ROOT/.venv/bin/python}; [ -x "$PY" ] || PY=/home/user/openfront-super-intelligence/.venv/bin/python
++export OFSI_OBS=${OFSI_OBS:-v3} OFSI_FRACS=${OFSI_FRACS:-fine}
++HORIZON=${HORIZON:-300}; GAMES=${GAMES:-2}; PAR=${PAR:-4}
++CASES=${CASES:-"Europe:20,Iceland:100:compact,Britannia:100,Africa:20:compact,World:100,GiantWorldMap:100"}
++echo "sortie : $OUT"; git rev-parse HEAD > "$OUT/git_head.txt"; nproc > "$OUT/nproc.txt"; uptime > "$OUT/uptime_avant.txt"
++
++# 0) noyau natif (optionnel) : compilation sequentielle ; repli TS automatique s'il manque
++NATIVE_OK=0
++if command -v cargo >/dev/null 2>&1 || [ -x /root/.cargo/bin/cargo ]; then
++  CARGO=$(command -v cargo || echo /root/.cargo/bin/cargo)
++  (cd native/ofsi_kernels && "$CARGO" build --release -j1 && RUSTFLAGS="-C link-arg=-Wl,--unresolved-symbols=ignore-all" "$CARGO" test --release -j1) > "$OUT/native_build.log" 2>&1 \
++    && cp native/ofsi_kernels/target/release/libofsi_kernels.so native/ofsi_kernels/ofsi_kernels.node && NATIVE_OK=1
++fi
++echo "natif : $NATIVE_OK"
++
++# 1) IDENTITE (obligatoire avant toute mesure : si une voie diverge, ses chiffres de debit ne valent rien)
++"$PY" perf/diff_engine.py --sync --cases "Europe:20" --horizon 12 --selftest | tee "$OUT/selftest.jsonl" || true
++"$PY" perf/diff_engine.py --cases "$CASES" --horizon 60 | tee "$OUT/diff_ts.jsonl" || true
++[ $NATIVE_OK = 1 ] && "$PY" perf/diff_engine.py --cases "$CASES" --horizon 60 --fast-env OFSI_NATIVE=1 | tee "$OUT/diff_native.jsonl" || true
++"$PY" perf/diff_engine.py --cases "Europe:20,World:100,Iceland:100:compact" --horizon "$HORIZON" --seed lng | tee "$OUT/diff_long.jsonl" || true            # milieu de partie : grands territoires, constructions
++"$PY" perf/diff_engine.py --cases "Iceland:100:compact,World:100" --horizon 40 --fast-reuse 2 --fast-warmup "Iceland:20,Iceland:20:compact,World:20:compact" | tee "$OUT/diff_reuse.jsonl" || true
++"$PY" - "$OUT" <<'EOF'
++import json, sys, pathlib
++bad = []
++for f in pathlib.Path(sys.argv[1]).glob("diff_*.jsonl"):
++    for l in f.read_text().splitlines():
++        d = json.loads(l)
++        if "case" in d and not d.get("identical"): bad.append((f.name, d["case"], d.get("first_divergence") or d.get("error_ref")))
++st = pathlib.Path(sys.argv[1], "selftest.jsonl").read_text()
++if '"selftest": "OK"' not in st: bad.append(("selftest", "-", "injection non detectee"))
++print("IDENTITE :", "OK" if not bad else bad)
++sys.exit(1 if bad else 0)
++EOF
++
++# 2) DEBIT, un processus moteur a la fois (meme machine, memes parties) ; ordre des voies alterne pour limiter la derive thermique
++LANES="ref fast refflag"; [ $NATIVE_OK = 1 ] && LANES="ref fast fastnative refflag"
++for L in $LANES; do
++  case $L in
++    fastnative) "$PY" perf/bench_engine.py --lane fast --fast-env OFSI_NATIVE=1 --cases "$CASES" --horizon "$HORIZON" --games "$GAMES" | tee "$OUT/bench_fastnative.jsonl" ;;
++    *)          "$PY" perf/bench_engine.py --lane "$L" --cases "$CASES" --horizon "$HORIZON" --games "$GAMES" | tee "$OUT/bench_$L.jsonl" ;;
++  esac
++done
++
++# 3) DEBIT a N processus (charge realiste de l'entrainement : perf/scaling_probe.py, carte Onion, professeur v2)
++REF_DIR=vendor/openfront-engine/osi_ref_$(git rev-parse --short "$(git merge-base HEAD main-vl3jm6)")   # exporte par diff_engine.py (adaptateur d origine)
++OFSI_FAST= OFSI_DAEMON="$(basename "$REF_DIR")/daemon.mts" "$PY" perf/scaling_probe.py "1,$PAR" 60 | tee "$OUT/scaling_ref.jsonl"
++OFSI_FAST=1 "$PY" perf/scaling_probe.py "1,$PAR" 60 | tee "$OUT/scaling_fast.jsonl"
++
++# 4) resume
++"$PY" - "$OUT" <<'EOF'
++import json, sys, pathlib, collections
++out = pathlib.Path(sys.argv[1]); rows = collections.defaultdict(dict)
++for f in sorted(out.glob("bench_*.jsonl")):
++    lane = f.stem[len("bench_"):]
++    for l in f.read_text().splitlines():
++        d = json.loads(l)
++        if "summary" in d: rows[d["summary"]][lane] = d["dec_per_s_median"]
++print(f"{'cas':28s} " + " ".join(f"{l:>11s}" for l in ("ref", "refflag", "fast", "fastnative")) + "   fast/ref")
++for c, r in rows.items():
++    print(f"{c:28s} " + " ".join(f"{r.get(l, float('nan')):11.2f}" for l in ("ref", "refflag", "fast", "fastnative")) + f"   {r.get('fast', 0) / max(1e-9, r.get('ref', 0)):.3f}")
++EOF
++uptime > "$OUT/uptime_apres.txt"
++echo "termine : $OUT"
+diff --git a/perf/cpuprof_summary.py b/perf/cpuprof_summary.py
+new file mode 100644
+index 0000000..b4cba6a
+--- /dev/null
++++ b/perf/cpuprof_summary.py
+@@ -0,0 +1,33 @@
++"""Resume d'un profil Node --cpu-prof (.cpuprofile) : temps PROPRE par fonction et par fichier, et temps INCLUSIF par fonction.
++Usage : python perf/cpuprof_summary.py fichier.cpuprofile [top]"""
++import json, sys, collections
++
++
++def main(path, top=25):
++    p = json.load(open(path)); nodes = {n["id"]: n for n in p["nodes"]}
++    dt = collections.Counter()
++    for s, d in zip(p.get("samples", []), p.get("timeDeltas", [])): dt[s] += d
++    total = sum(dt.values()) or 1
++    parent = {}
++    for n in p["nodes"]:
++        for c in n.get("children", []): parent[c] = n["id"]
++
++    def name(n):
++        cf = n["callFrame"]; f = cf["url"].split("/")[-1] or "(native)"; return f"{cf['functionName'] or '(anon)'} [{f}:{cf['lineNumber'] + 1}]"
++
++    by_fn, by_file, incl = collections.Counter(), collections.Counter(), collections.Counter()
++    for nid, t in dt.items():
++        n = nodes[nid]; by_fn[name(n)] += t
++        url = n["callFrame"]["url"]; by_file[(url.split("/packages/")[-1].split("/osi/")[-1]) if url else n["callFrame"]["functionName"]] += t
++        seen = set(); x = nid
++        while x is not None:                                  # inclusif : chaque fonction de la pile comptee une fois par echantillon
++            k = name(nodes[x])
++            if k not in seen: incl[k] += t; seen.add(k)
++            x = parent.get(x)
++    for c, title in ((by_fn, "temps propre par fonction"), (by_file, "temps propre par fichier"), (incl, "temps inclusif")):
++        print(f"\n== {title} (total echantillonne {total / 1e6:.2f} s)")
++        for k, t in c.most_common(top): print(f"{100 * t / total:6.1f}%  {k}")
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 25)
+diff --git a/perf/diff_engine.py b/perf/diff_engine.py
+new file mode 100644
+index 0000000..160a6a7
+--- /dev/null
++++ b/perf/diff_engine.py
+@@ -0,0 +1,296 @@
++"""Harnais de DIFFERENCE moteur (STR-060 perf) : la voie de REFERENCE et une voie RAPIDE jouent la MEME partie (meme graine, meme configuration, MEMES actions)
++et doivent produire EXACTEMENT les memes sorties a chaque decision. Rapporte le PREMIER point de divergence.
++
++Voies :
++  reference = copie GELEE de l'adaptateur d'une revision git (defaut : base commune de HEAD et main-vl3jm6, l'adaptateur d'origine) exportee dans vendor/openfront-engine/osi_ref_<rev>/, OFSI_FAST non defini
++              (--ref-mode flag : l'adaptateur courant osi/ avec OFSI_FAST=0, pour verifier aussi que sa branche de reference n'a pas bouge)
++  rapide    = adaptateur courant (vendor/openfront-engine/osi/, synchronise depuis adapter/ avec --sync) avec OFSI_FAST=<--fast> (defaut "1" = toutes les optimisations)
++
++Deroulement (UN SEUL processus moteur a la fois) : (1) la reference joue la partie avec le professeur v5 deterministe et ENREGISTRE chaque requete/reponse du demon
++(state2, costs, candidats dans l'ordre, grid2, landmasses, spawn_candidates, step/step_state, tick, gagnant), plus a chaque decision le hash moteur (`result`),
++l'observation encodee (tous les tableaux numpy, masques inclus), land_total, la recompense (comme vecenv2) et la fin de partie ; (2) la voie rapide REJOUE
++les actions enregistrees et chaque element est compare (egalite EXACTE, flottants compris). Toute exception d'un cote est aussi une divergence.
++
++Test negatif : --inject KIND@D perturbe volontairement une reponse de la voie rapide a la decision D (KIND : state | cands | grid | tick | order | land | hash) ; le harnais DOIT
++la detecter (code de sortie 1) ; --selftest execute toutes les injections sur une partie courte et echoue si l'une d'elles passe inapercue.
++--reuse N : joue d'abord N parties (graines differentes) dans le MEME demon avant la partie comparee (detecte les fuites d'etat entre parties ; voir env.mts freshFiles).
++
++Exemples :
++  python perf/diff_engine.py --sync --cases "Europe:20,Iceland:100:compact" --horizon 40
++  python perf/diff_engine.py --selftest
++Sortie : une ligne JSON par cas + resume ; code 0 si tout est identique, 1 sinon."""
++import argparse, copy, hashlib, json, os, pathlib, shutil, subprocess, sys, time
++ROOT = pathlib.Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++os.environ.setdefault("OFSI_OBS", "v3"); os.environ.setdefault("OFSI_FRACS", "fine")
++import numpy as np
++from ofsi import client as C
++from ofsi.rl2.env2 import Session
++from ofsi.rl2 import env2 as E2
++from ofsi.rl2.vecenv2 import potential, shaped_reward, WIN_R, LOSS_R
++from ofsi.rl2.teacher_v5 import TeacherV5
++
++ENGINE = ROOT / "vendor/openfront-engine"
++
++
++# ---------------------------------------------------------------- preparation des voies
++def sync_adapter():
++    dst = ENGINE / "osi"
++    if dst.exists(): shutil.rmtree(dst)
++    shutil.copytree(ROOT / "adapter", dst)
++
++
++def tree_hash(d):
++    h = hashlib.sha256()
++    for p in sorted(pathlib.Path(d).rglob("*")):
++        if p.is_file(): h.update(str(p.relative_to(d)).encode()); h.update(p.read_bytes())
++    return h.hexdigest()[:16]
++
++
++def export_ref(rev):
++    if rev == "merge-base": rev = subprocess.check_output(["git", "-C", str(ROOT), "merge-base", "HEAD", "main-vl3jm6"], text=True).strip()
++    sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--short", rev], text=True).strip()
++    d = ENGINE / f"osi_ref_{sha}"
++    if not d.exists():
++        tmp = d.with_name(d.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir()
++        tar = subprocess.check_output(["git", "-C", str(ROOT), "archive", sha, "adapter"])
++        subprocess.run(["tar", "-x", "-C", str(tmp), "--strip-components=1"], input=tar, check=True)
++        tmp.rename(d)
++    return d, sha
++
++
++# ---------------------------------------------------------------- enregistrement du trafic demon
++class Tap:
++    """Enveloppe OFEnvProc.call : enregistre (cmd, arguments, reponse) ; cote rapide, applique une injection eventuelle."""
++    def __init__(self, proc, inject=None):
++        self.proc, self.orig, self.log, self.inject, self.decision, self.fired, self.fired_at = proc, proc.call, [], inject, -1, False, None
++        proc.call = self.call
++
++    def call(self, cmd, **kw):
++        r = self.orig(cmd, **kw)
++        if self.inject and not self.fired and isinstance(self.decision, int) and self.decision >= self.inject[1]:     # premiere occasion a partir de la decision D
++            r = self._perturb(cmd, r)
++            if self.fired: self.fired_at = (self.decision, cmd)
++        rr = copy.deepcopy(r); rr.pop("id", None)                  # numero de requete du protocole : depend des appels hors partie (fastinfo), pas du jeu
++        self.log.append((cmd, json.loads(json.dumps(kw, default=_np_default)), rr))
++        return r
++
++    def _perturb(self, cmd, r):
++        k = self.inject[0]
++        if k == "state" and cmd == "step_state" and "self" in r.get("state", {}): r["state"]["self"]["troops"] += 1; self.fired = True
++        elif k == "order" and cmd == "step_state" and len(r.get("state", {}).get("players", [])) >= 2: p = r["state"]["players"]; p[0], p[1] = p[1], p[0]; self.fired = True
++        elif k == "cands" and cmd == "cands":
++            c = r["cands"]
++            if isinstance(c, list) and len(c) >= 2: c[0], c[1] = c[1], c[0]; self.fired = True
++            elif isinstance(c, dict):
++                for v in c.values():
++                    if len(v) >= 2: v[0], v[1] = v[1], v[0]; self.fired = True; break
++        elif k == "grid" and cmd == "grid2": r["data"][len(r["data"]) // 2] += 0.01; self.fired = True
++        elif k == "tick" and cmd in ("step_state", "step"): r["tick"] += 1; self.fired = True
++        elif k == "land" and cmd == "landmasses" and r["sizes"]: r["sizes"][0] += 1; self.fired = True
++        elif k == "hash" and cmd == "result" and r["result"].get("hash") is not None: r["result"]["hash"] += "x"; self.fired = True
++        return r
++
++
++def _np_default(o):
++    if isinstance(o, np.integer): return int(o)
++    if isinstance(o, np.floating): return float(o)
++    if isinstance(o, np.ndarray): return o.tolist()
++    raise TypeError(type(o))
++
++
++# ---------------------------------------------------------------- une partie (copie de la boucle de vecenv2._one)
++def new_session(daemon, env_extra, decide_every, horizon):
++    old = {k: os.environ.get(k) for k in list(env_extra) + ["OFSI_DAEMON"]}
++    os.environ["OFSI_DAEMON"] = daemon
++    for k, v in env_extra.items():
++        if v is None: os.environ.pop(k, None)
++        else: os.environ[k] = v
++    try: return Session(decide_every, horizon)
++    finally:
++        for k, v in old.items():
++            if v is None: os.environ.pop(k, None)
++            else: os.environ[k] = v
++
++
++def play(sess, cfg, seed, horizon, actions=None, tap=None, teacher_seed=1, recs=None):
++    """actions=None : le professeur v5 decide (reference) ; sinon rejoue la liste. Retourne la liste des enregistrements par decision."""
++    recs = [] if recs is None else recs; E2._LAND_CACHE.clear()                    # chaque voie recalcule land_total via SON demon (aucun partage Python entre voies)
++    te = TeacherV5(seed=teacher_seed) if actions is None else None
++    tap.decision = 0
++    obs = sess.start(cfg, seed); pot_prev = 0.0; ret = 0.0
++    for d in range(horizon):
++        tap.decision = d
++        rec = {"d": d}
++        if obs is None: rec["end"] = "obs_none"; recs.append(rec); break
++        st, costs, cands = sess.cur
++        acts = te.act(obs, st, costs, cands) if actions is None else actions[d]
++        rec["obs"] = {k: np.asarray(v) for k, v in obs.items()}; rec["actions"] = json.loads(json.dumps(acts, default=_np_default)); rec["land_total"] = sess.land_total
++        was_spawn = bool(sess.last["state"].get("spawnPhase"))
++        r = sess.apply(acts); st = r["state"]; ended = None; win = False
++        if not r["ok"]: ended = "engine_error"
++        if was_spawn and not ended:
++            sess.spawn_wait(); st = sess.last["state"]; r = sess.last
++            if "self" not in st: ended = "spawn_failed"
++        alive = "self" in st and st["self"]["alive"]; wid = r.get("winner"); me = st["self"]["id"] if "self" in st else None
++        if wid is not None: win = (wid == me); ended = "win" if win else "loss_winner_other"
++        elif not alive and not st.get("spawnPhase"): ended = "dead"
++        elif d + 1 >= horizon: ended = "timeout"
++        pot = potential(st) if not st.get("spawnPhase") else 0.0
++        rew = shaped_reward(pot_prev, pot, None, ended in ("win", "dead", "loss_winner_other")) + (WIN_R if win else LOSS_R if ended in ("dead", "loss_winner_other") else 0.0)
++        pot_prev = pot; ret += rew
++        res = sess.e.call("result")["result"]                     # hash moteur + joueurs (lecture seule)
++        rec.update(reward=rew, ret=ret, end=ended, winner=wid, tick=r["tick"], hash=res["hash"], n_players=len(res["players"]))
++        rec["calls"] = tap.log; tap.log = []
++        recs.append(rec)
++        if ended: break
++        tap.decision = d + 1                                      # les requetes de l'observation suivante appartiennent a la decision d+1
++        obs = sess.observe()
++    rec = {"d": "post", "calls": tap.log}; tap.log = []; recs.append(rec)
++    return recs
++
++
++# ---------------------------------------------------------------- comparaison
++def first_json_diff(a, b, path="$"):
++    if type(a) != type(b) and not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool)):
++        return f"{path}: type {type(a).__name__} != {type(b).__name__}"
++    if isinstance(a, dict):
++        if list(a.keys()) != list(b.keys()):
++            ka, kb = set(a), set(b)
++            return f"{path}: cles {sorted(ka - kb)[:5]} / {sorted(kb - ka)[:5]}" if ka != kb else f"{path}: ordre des cles"
++        for k in a:
++            r = first_json_diff(a[k], b[k], f"{path}.{k}")
++            if r: return r
++        return None
++    if isinstance(a, list):
++        if len(a) != len(b): return f"{path}: longueur {len(a)} != {len(b)}"
++        for i, (x, y) in enumerate(zip(a, b)):
++            r = first_json_diff(x, y, f"{path}[{i}]")
++            if r: return r
++        return None
++    if a != b and not (isinstance(a, float) and isinstance(b, float) and np.isnan(a) and np.isnan(b)): return f"{path}: {str(a)[:80]} != {str(b)[:80]}"
++    return None
++
++
++def compare(ref, fst):
++    """Premier point de divergence (None si identique)."""
++    for i in range(max(len(ref), len(fst))):
++        if i >= len(ref) or i >= len(fst): return {"decision": i, "what": "longueur de partie", "detail": f"{len(ref)} != {len(fst)} enregistrements"}
++        a, b = ref[i], fst[i]
++        ca, cb = a.get("calls", []), b.get("calls", [])
++        for j in range(max(len(ca), len(cb))):
++            if j >= len(ca) or j >= len(cb): return {"decision": a["d"], "what": "nombre de requetes demon", "detail": f"{len(ca)} != {len(cb)}"}
++            (na, ka, ra), (nb, kb, rb) = ca[j], cb[j]
++            if na != nb or ka != kb: return {"decision": a["d"], "what": f"requete #{j}", "detail": f"{na} {ka} != {nb} {kb}"[:300]}
++            r = first_json_diff(ra, rb)
++            if r: return {"decision": a["d"], "what": f"reponse #{j} ({na}{'/' + kb.get('kind') if kb.get('kind') else ''})", "detail": r}
++        if "error" in a or "error" in b:
++            if a.get("error") != b.get("error"): return {"decision": a["d"], "what": "exception", "detail": f"{a.get('error')} != {b.get('error')}"}
++        if a["d"] == "post": continue
++        if "obs" in a or "obs" in b:
++            oa, ob = a.get("obs", {}), b.get("obs", {})
++            if list(oa) != list(ob): return {"decision": a["d"], "what": "cles d'observation", "detail": f"{list(oa)} != {list(ob)}"}
++            for k in oa:
++                x, y = oa[k], ob[k]
++                if x.dtype != y.dtype or x.shape != y.shape or not np.array_equal(x, y, equal_nan=x.dtype.kind == "f"):
++                    idx = None
++                    if x.shape == y.shape: nz = np.argwhere(~((x == y) | (np.isnan(x) & np.isnan(y)) if x.dtype.kind == "f" else (x == y))); idx = nz[0].tolist() if len(nz) else None
++                    return {"decision": a["d"], "what": f"observation[{k}]" + (" (masque)" if "mask" in k else ""), "detail": f"{x.dtype}{x.shape} vs {y.dtype}{y.shape}, 1er indice {idx}"}
++        for k in ("land_total", "actions", "reward", "ret", "end", "winner", "tick", "hash", "n_players"):
++            if a.get(k) != b.get(k): return {"decision": a["d"], "what": k, "detail": f"{str(a.get(k))[:120]} != {str(b.get(k))[:120]}"}
++    return None
++
++
++# ---------------------------------------------------------------- un cas
++def parse_case(case, difficulty="Medium"):
++    parts = case.split(":"); cfg = {"map": parts[0], "bots": int(parts[1]) if len(parts) > 1 else 20, "difficulty": difficulty, "overtime": True}
++    if "compact" in parts[2:]: cfg["compact"] = True
++    return cfg
++
++
++def run_lane(daemon, env_extra, cfg, seed, horizon, de, actions=None, inject=None, reuse=0, warmup=()):
++    sess = new_session(daemon, env_extra, de, horizon); t0 = time.perf_counter(); info = None; tap = Tap(sess.e, None); recs = []
++    try:
++        if actions is not None or env_extra.get("OFSI_FAST"): info = tap.orig("fastinfo")
++        for k in range(reuse):                                   # parties prealables dans le MEME demon (memes graines des deux cotes)
++            play(sess, cfg, f"{seed}r{k}", min(horizon, 12), tap=tap, teacher_seed=100 + k)
++        for k, wc in enumerate(warmup):                          # parties prealables sur d'AUTRES cartes (caches par carte, fuites entre cartes)
++            play(sess, wc, f"{seed}w{k}", min(horizon, 12), tap=tap, teacher_seed=200 + k)
++        tap.log = []; tap.inject = inject
++        play(sess, cfg, seed, horizon, actions=actions, tap=tap, recs=recs)          # recs rempli au fil de l'eau (conserve en cas d'exception)
++    except Exception as e:
++        recs = recs + [{"d": "exception", "error": repr(e)[:300], "calls": tap.log}]
++    finally: sess.close()
++    if info is not None: info.pop("id", None)
++    return recs, time.perf_counter() - t0, info, tap.fired_at
++
++
++def run_case(case, a, ref_daemon, ref_env, inject=None):
++    parts = case.split(":"); cfg = parse_case(case, a.difficulty)
++    seed = a.seed + "".join(c for c in parts[0] if c.isalnum())[:4]
++    ref, t_ref, _, _ = run_lane(ref_daemon, ref_env, cfg, seed, a.horizon, a.decide_every, reuse=a.reuse)
++    if ref and ref[-1].get("d") == "exception": return {"case": case, "seed": seed, "identical": False, "error_ref": ref[-1]["error"]}
++    acts = [r["actions"] for r in ref if "actions" in r]
++    fast_env = {"OFSI_FAST": a.fast}; fast_env.update(dict(kv.split("=", 1) for kv in a.fast_env))
++    fst, t_fast, info, fired = run_lane("osi/daemon.mts", fast_env, cfg, seed, a.horizon, a.decide_every, actions=acts, inject=inject, reuse=a.reuse if a.fast_reuse is None else a.fast_reuse,
++                                         warmup=[parse_case(c, a.difficulty) for c in a.fast_warmup.split(",") if c])
++    div = compare(ref, fst)
++    cov = {"cands": {}, "alliance_info": 0, "allies_max": 0, "self_tiles_max": 0, "grid2": 0, "nonempty_cands": {}}       # ce que la partie a REELLEMENT exerce
++    for r in ref:
++        for cmd, kw, resp in r.get("calls", []):
++            if cmd == "cands":
++                k = kw.get("kind"); cov["cands"][k] = cov["cands"].get(k, 0) + 1
++                c = resp.get("cands"); n = len(c) if isinstance(c, list) else sum(len(v) for v in (c or {}).values())
++                cov["nonempty_cands"][k] = cov["nonempty_cands"].get(k, 0) + (n > 0)
++            elif cmd == "grid2": cov["grid2"] += 1
++            elif cmd == "step_state" and "self" in resp.get("state", {}):
++                s = resp["state"]; cov["allies_max"] = max(cov["allies_max"], len(s["self"]["allies"])); cov["self_tiles_max"] = max(cov["self_tiles_max"], s["self"]["tiles"])
++                cov["alliance_info"] += sum(1 for p in s.get("players", []) if p.get("allianceInfo"))
++    nd = sum(1 for r in ref if isinstance(r.get("d"), int)); ncalls = sum(len(r.get("calls", [])) for r in ref)
++    last = [r for r in ref if isinstance(r.get("d"), int)]
++    return {"case": case, "seed": seed, "decisions": nd, "daemon_calls": ncalls, "end": last[-1].get("end") if last else None, "tick": last[-1].get("tick") if last else None,
++            "identical": div is None, "first_divergence": div, "coverage": cov, "fast_info": info, "injected_at": fired, "wall_s_ref": round(t_ref, 1), "wall_s_fast": round(t_fast, 1)}
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--cases", default="Europe:20,Iceland:100:compact")
++    ap.add_argument("--horizon", type=int, default=40); ap.add_argument("--decide-every", type=int, default=20)
++    ap.add_argument("--seed", default="dif"); ap.add_argument("--difficulty", default="Medium")
++    ap.add_argument("--fast", default="1", help="valeur de OFSI_FAST pour la voie rapide")
++    ap.add_argument("--fast-env", action="append", default=[], help="variable supplementaire pour la voie rapide, ex. OFSI_NATIVE=1")
++    ap.add_argument("--ref-mode", choices=["frozen", "flag"], default="frozen"); ap.add_argument("--ref-rev", default="merge-base", help="revision git de l'adaptateur de reference (defaut : base commune HEAD/main-vl3jm6 = adaptateur d'origine)")
++    ap.add_argument("--ref-env", action="append", default=[], help="variable supplementaire pour la voie de reference, ex. OFSI_MAPCACHE_LEGACY=1")
++    ap.add_argument("--reuse", type=int, default=0); ap.add_argument("--fast-reuse", type=int, default=None, help="parties prealables cote rapide seulement (defaut = --reuse) : ex. reference neuve vs demon reutilise")
++    ap.add_argument("--fast-warmup", default="", help="cote rapide seulement : parties prealables sur ces cas (ex. Iceland:20,Iceland:20:compact) dans le meme demon")
++    ap.add_argument("--sync", action="store_true")
++    ap.add_argument("--inject", default=None, help="KIND@D : divergence volontaire cote rapide (test negatif)")
++    ap.add_argument("--selftest", action="store_true", help="toutes les injections doivent etre detectees")
++    ap.add_argument("--out", default=None)
++    a = ap.parse_args()
++    if a.sync: sync_adapter()
++    if tree_hash(ROOT / "adapter") != tree_hash(ENGINE / "osi"): sys.exit("osi/ (voie rapide) differe de adapter/ : relancer avec --sync")
++    if a.ref_mode == "frozen": d, sha = export_ref(a.ref_rev); ref_daemon = f"{d.name}/daemon.mts"; ref_env = {"OFSI_FAST": None}
++    else: sha = "osi(courant)"; ref_daemon = "osi/daemon.mts"; ref_env = {"OFSI_FAST": "0"}
++    ref_env.update(dict(kv.split("=", 1) for kv in a.ref_env))
++    print(json.dumps({"reference": ref_daemon, "ref_rev": sha, "ref_env": ref_env, "fast": a.fast, "fast_env": a.fast_env, "horizon": a.horizon, "reuse": a.reuse, "fast_reuse": a.fast_reuse}), flush=True)
++    results = []
++    if a.selftest:
++        case = a.cases.split(",")[0]; ok = True
++        for kind, d in (("state", 3), ("order", 4), ("cands", 3), ("grid", 2), ("tick", 5), ("hash", 4), ("land", 0)):
++            r = run_case(case, a, ref_daemon, ref_env, inject=(kind, d)); detected = not r["identical"]; fired = r.get("injected_at")
++            print(json.dumps({"inject": f"{kind}@{d}", "fired_at": fired, "detected": detected, "first_divergence": r.get("first_divergence")}), flush=True)
++            ok &= detected and fired is not None; results.append(r)
++        print(json.dumps({"selftest": "OK" if ok else "ECHEC"})); sys.exit(0 if ok else 1)
++    inj = None
++    if a.inject: k, d = a.inject.split("@"); inj = (k, int(d))
++    for case in a.cases.split(","):
++        r = run_case(case, a, ref_daemon, ref_env, inject=inj); results.append(r); print(json.dumps(r, default=str), flush=True)
++    allok = all(r["identical"] for r in results)
++    print(json.dumps({"summary": "IDENTIQUE" if allok else "DIVERGENCE", "cases": len(results), "identical": sum(r["identical"] for r in results)}), flush=True)
++    if a.out: pathlib.Path(a.out).write_text(json.dumps(results, indent=1, default=str))
++    sys.exit(0 if allok else 1)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/perf/profile_engine.sh b/perf/profile_engine.sh
+new file mode 100755
+index 0000000..b4b13ac
+--- /dev/null
++++ b/perf/profile_engine.sh
+@@ -0,0 +1,13 @@
++#!/usr/bin/env bash
++# Profil CPU Node (--cpu-prof) du demon moteur, voie de reference (branches OFSI_FAST=0 de l'adaptateur courant) puis voie rapide, UNE partie chacune.
++# A LANCER QUAND LES COEURS SONT LIBRES. Usage : bash perf/profile_engine.sh [CAS] [HORIZON] [OUT_DIR]   (defaut : World:100 200)
++# Ouvre les .cpuprofile dans Chrome DevTools (onglet Performance) ou speedscope ; resume texte par perf/cpuprof_summary.py.
++set -euo pipefail
++cd "$(dirname "$0")/.."
++CASE=${1:-World:100}; HORIZON=${2:-200}; OUT=${3:-$PWD/perf/out/prof_$(date +%Y%m%d_%H%M%S)}
++PY=${PY:-$PWD/.venv/bin/python}; [ -x "$PY" ] || PY=/home/user/openfront-super-intelligence/.venv/bin/python
++export OFSI_OBS=${OFSI_OBS:-v3} OFSI_FRACS=${OFSI_FRACS:-fine}
++for L in refflag fast; do
++  "$PY" perf/bench_engine.py --lane $L --cases "$CASE" --horizon "$HORIZON" --games 1 --cpu-prof-dir "$OUT/$L" | tee "$OUT/$L.jsonl"
++  for f in "$OUT/$L"/*.cpuprofile; do "$PY" perf/cpuprof_summary.py "$f" 30 > "${f%.cpuprofile}.txt"; echo "== $L : ${f%.cpuprofile}.txt"; head -40 "${f%.cpuprofile}.txt"; done
++done

@@ -1,0 +1,296 @@
+From 4231e8bd327c9a4764627211ff54fcc7586d8853 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:48:27 +0000
+Subject: [PATCH] =?UTF-8?q?Capteurs=20des=20PC=20en=20direct=20:=20temp?=
+ =?UTF-8?q?=C3=A9rature,=20processeur,=20RAM,=20m=C3=A9moire=20r=C3=A9serv?=
+ =?UTF-8?q?=C3=A9e=20et=20disque=20toutes=20les=20~5=20s=20(ext=5Fsensors,?=
+ =?UTF-8?q?=20tools/capteurs.ps1),=20ligne=20=C2=AB=20En=20direct=20=C2=BB?=
+ =?UTF-8?q?=20dans=20la=20console,=20mesures=20ajout=C3=A9es=20=C3=A0=20/a?=
+ =?UTF-8?q?pi/v1/public/live=20pour=20le=20widget?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FYEgfKQDM5vpUMjQcnFjDP
+---
+ distributed/coordinator/ext_gph.py            | 16 +++---
+ distributed/coordinator/ext_sensors.py        | 51 +++++++++++++++++++
+ distributed/coordinator/ext_training.py       |  3 ++
+ distributed/coordinator/web/js/pages/fleet.js |  2 +-
+ .../coordinator/web/js/pages/machines.js      |  6 +--
+ .../coordinator/web/js/pages/shared.js        | 10 +++-
+ distributed/tests/test_sensors.py             | 29 +++++++++++
+ distributed/tools/capteurs.ps1                | 27 ++++++++++
+ 8 files changed, 133 insertions(+), 11 deletions(-)
+ create mode 100644 distributed/coordinator/ext_sensors.py
+ create mode 100644 distributed/tests/test_sensors.py
+ create mode 100644 distributed/tools/capteurs.ps1
+
+diff --git a/distributed/coordinator/ext_gph.py b/distributed/coordinator/ext_gph.py
+index 8a58363..1ed014f 100644
+--- a/distributed/coordinator/ext_gph.py
++++ b/distributed/coordinator/ext_gph.py
+@@ -18,7 +18,8 @@ Calcul pour chaque machine et pour l'ensemble :
+   running parties jouees en parallele en ce moment (somme des taches actives de la machine).
+ 
+ Adresse publique GET /api/v1/public/live (sans jeton) : seulement si OFSI_PUBLIC_LIVE=1 (sinon 404), reponse en cache 10 s, appels limites par IP et
+-globalement (429). Format EXACT et liste blanche stricte : ni issue de partie, ni materiel, ni IP, ni identifiant interne, ni jeton."""
++globalement (429). Format EXACT et liste blanche stricte : ni issue de partie, ni IP, ni identifiant interne, ni jeton. Du materiel, seulement 4 mesures par PC (temperature,
++processeur, RAM libre, disque libre ; ext_sensors) et la place libre du serveur, demandees par Aubin pour le widget (22/12) ; null sans mesure fraiche."""
+ import datetime, json, os, re, threading, time
+ from .store import L
+ 
+@@ -27,8 +28,9 @@ KEEP_LEASE_S = 26 * 3600
+ MAX_DELTA = 5000                         # garde-fou : un compte aberrant ne peut pas inonder les statistiques
+ PUBLIC_MAX = 12
+ PUBLIC_CACHE_S = 10.0
+-TOTAL_KEYS = ("gph", "gph15", "last_h", "today", "online", "busy")
+-MACHINE_KEYS = ("name", "online", "busy", "gph", "gph15", "last_h", "today", "running", "task", "exp", "last_game", "last_seen")
++TOTAL_KEYS = ("gph", "gph15", "last_h", "today", "online", "busy", "server_disk_gb")
++MACHINE_KEYS = ("name", "online", "busy", "gph", "gph15", "last_h", "today", "running", "task", "exp", "last_game", "last_seen",
++                "temp_c", "cpu_pct", "ram_free_gb", "disk_free_gb")
+ PUBLIC_KEYS = ("t", "total", "machines")
+ 
+ 
+@@ -213,21 +215,23 @@ def short_task(kind, params):
+ 
+ 
+ def public_payload(app, now=None):
++    from . import ext_sensors as SN
+     s = app.store; now = time.time() if now is None else now; st = stats(app, now)
+     tasks = {}
+     for t in s.q("SELECT lease_worker, kind, params, experiment_id FROM tasks WHERE status IN ('leased','running','suspending') ORDER BY started"):
+         tasks.setdefault(t["lease_worker"], t)
+     ms = []
+     for w in s.q("SELECT id, name, online, last_seen FROM workers WHERE revoked=0"):
+-        g = st.get(w["id"]) or ZERO; t = tasks.get(w["id"])
++        g = st.get(w["id"]) or ZERO; t = tasks.get(w["id"]); m = SN.latest(app, w["id"], now)
+         ms.append({"name": str(w["name"] or "?")[:40], "online": bool(w["online"]), "busy": t is not None, "gph": float(g["gph"]), "gph15": float(g["gph15"]),
+                    "last_h": int(g["last_h"]), "today": int(g["today"]), "running": int(g["running"]),
+                    "task": short_task(t["kind"], L(t["params"], {})) if t else None, "exp": (str(t["experiment_id"])[:64] if t and t["experiment_id"] else None),
+-                   "last_game": g["last_game"], "last_seen": int(w["last_seen"]) if w["last_seen"] else None})
++                   "last_game": g["last_game"], "last_seen": int(w["last_seen"]) if w["last_seen"] else None,
++                   "temp_c": m.get("temp_c"), "cpu_pct": m.get("cpu_pct"), "ram_free_gb": m.get("ram_avail_gb"), "disk_free_gb": m.get("disk_free_gb")})
+     ms.sort(key=lambda m: (not m["online"], -m["gph"], m["name"]))
+     tot = st["*"]
+     return {"t": int(now), "total": {"gph": float(tot["gph"]), "gph15": float(tot["gph15"]), "last_h": int(tot["last_h"]), "today": int(tot["today"]),
+-                                     "online": sum(1 for m in ms if m["online"]), "busy": sum(1 for m in ms if m["busy"])},
++                                     "online": sum(1 for m in ms if m["online"]), "busy": sum(1 for m in ms if m["busy"]), "server_disk_gb": SN.coordinator_disk_gb(app)},
+             "machines": ms[:PUBLIC_MAX]}
+ 
+ 
+diff --git a/distributed/coordinator/ext_sensors.py b/distributed/coordinator/ext_sensors.py
+new file mode 100644
+index 0000000..31264f3
+--- /dev/null
++++ b/distributed/coordinator/ext_sensors.py
+@@ -0,0 +1,51 @@
++"""Capteurs des PC en direct : temperature, processeur, RAM, memoire engagee, disque, envoyes toutes les ~5 s par un petit script du PC (distributed/tools/capteurs.ps1).
++
++Pourquoi a part du heartbeat : l'agent n'envoie pas la temperature et un heartbeat arrive toutes les ~15 s ; ce canal n'oblige pas a mettre a jour ni a redemarrer le worker.
++POST /api/v1/worker/sensors (jeton du worker) {temp_c, cpu_pct, ghz, ram_avail_gb, commit_pct, disk_free_gb} : nombres bornes, le reste est refuse ou ignore.
++Garde en MEMOIRE seulement (derniere mesure par machine) : aucune ecriture disque toutes les 5 s ; vide apres un redemarrage, rempli au message suivant.
++Une mesure de plus de FRESH_S secondes n'est JAMAIS montree comme actuelle : elle disparait (pas de temperature figee)."""
++import math, shutil, threading, time
++
++FRESH_S = 30.0
++RANGES = {"temp_c": (-20.0, 130.0), "cpu_pct": (0.0, 100.0), "ghz": (0.0, 1000.0), "ram_avail_gb": (0.0, 4096.0), "commit_pct": (0.0, 100.0), "disk_free_gb": (0.0, 1e6)}
++_LAST, _LOCK = {}, threading.Lock()          # (id de l'app, worker_id) -> (t, mesures)
++
++
++def clean(body):
++    """Nombres finis et plausibles seulement ; ValueError si rien d'utilisable."""
++    out = {}
++    for k, (lo, hi) in RANGES.items():
++        v = (body or {}).get(k)
++        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi: continue
++        out[k] = round(float(v), 1)
++    if not out: raise ValueError("aucune mesure valide")
++    return out
++
++
++def receive(app, req):
++    m = clean(req["body"] if isinstance(req["body"], dict) else {})
++    with _LOCK: _LAST[(id(app), req["worker"])] = (time.time(), m)
++    return 200, {"ok": True}
++
++
++def latest(app, worker_id, now=None):
++    """-> {mesures..., sensors_t} si la derniere mesure est fraiche, sinon {}."""
++    now = time.time() if now is None else now
++    with _LOCK: r = _LAST.get((id(app), worker_id))
++    return {**r[1], "sensors_t": round(r[0], 1)} if r and now - r[0] <= FRESH_S else {}
++
++
++def coordinator_disk_gb(app):
++    """Place libre sur le disque du coordinateur (VPS) : sous 8 Go, il refuse les resultats."""
++    try: return round(shutil.disk_usage(app.store.dir).free / 2**30, 1)
++    except OSError: return None
++
++
++def decorate_workers(app, ws):
++    now = time.time()
++    for w in ws:
++        m = latest(app, w["id"], now)
++        if m: w["live"] = {**(w.get("live") or {}), **m}
++
++
++WORKER_ROUTES = [("POST", r"/api/v1/worker/sensors", receive)]
+diff --git a/distributed/coordinator/ext_training.py b/distributed/coordinator/ext_training.py
+index a04bf9a..8a44d3d 100644
+--- a/distributed/coordinator/ext_training.py
++++ b/distributed/coordinator/ext_training.py
+@@ -49,6 +49,9 @@ def worker_response(app, worker_id, resp):
+     w = s.q1("SELECT live FROM workers WHERE id=?", (worker_id,)); lv = L(w["live"], {}) if w else {}
+     if not lv: return
+     row = {k: _num(lv.get(k)) for k in ("load1", "ram_avail_gb", "disk_free_gb")}
++    from . import ext_sensors as SN
++    tc = SN.latest(app, worker_id, now).get("temp_c")
++    if tc is not None: row["temp_c"] = tc
+     for k in ("gpu_util", "vram_free_gb"):
+         if isinstance(lv.get(k), list): row[k] = [_num(x) for x in lv[k][:8]]
+     tasks = [r["id"] for r in s.q("SELECT id FROM tasks WHERE lease_worker=? AND status IN ('leased','running','suspending')", (worker_id,))]
+diff --git a/distributed/coordinator/web/js/pages/fleet.js b/distributed/coordinator/web/js/pages/fleet.js
+index 095c596..5cb3885 100644
+--- a/distributed/coordinator/web/js/pages/fleet.js
++++ b/distributed/coordinator/web/js/pages/fleet.js
+@@ -14,7 +14,7 @@ export async function hwPanel(el, wid, hours = 24) {
+   let D; try { D = await api(`/api/v1/x/machines/${encodeURIComponent(wid)}/hw-history?hours=${hours}`) } catch { el.hidden = true; return }
+   const P = D.points; el.hidden = false;
+   if (!P.length) { el.innerHTML = String(h`<div class="card-h"><h3>Historique matériel</h3></div>${empty('Aucun échantillon enregistré.', 'server')}`); return }
+-  const now = Date.now() / 1000, defs = [['GPU · utilisation (%)', 'var(--s1)', p => p.gpu_util?.[0]], ['GPU · VRAM libre (Go)', 'var(--s2)', p => p.vram_free_gb?.[0]], ['Charge (1 min)', 'var(--s3)', p => p.load1], ['RAM libre (Go)', 'var(--s6)', p => p.ram_avail_gb]]
++  const now = Date.now() / 1000, defs = [['GPU · utilisation (%)', 'var(--s1)', p => p.gpu_util?.[0]], ['GPU · VRAM libre (Go)', 'var(--s2)', p => p.vram_free_gb?.[0]], ['Température (°C)', 'var(--s4)', p => p.temp_c], ['Charge (1 min)', 'var(--s3)', p => p.load1], ['RAM libre (Go)', 'var(--s6)', p => p.ram_avail_gb]]
+     .filter(d => P.some(p => typeof d[2](p) === 'number'));
+   el.innerHTML = String(h`<div class="card-h"><h3>Historique matériel (${hours} h)</h3><span class="sub">dernier échantillon ${ago(P.at(-1).t)}</span></div>`) + defs.map((d, i) => `<div class="mc-hw-t">${esc(d[0])}</div><div class="chart" data-hw="${i}"></div>`).join('');
+   defs.forEach((d, i) => lineChart(el.querySelector(`[data-hw="${i}"]`), P.map(p => [-Math.round((now - p.t) / 60), d[2](p)]).filter(x => typeof x[1] === 'number'), { xLabel: 'min (0 = maintenant)', yLabel: d[0], color: d[1], height: 120 }));
+diff --git a/distributed/coordinator/web/js/pages/machines.js b/distributed/coordinator/web/js/pages/machines.js
+index 6a4577c..07ff415 100644
+--- a/distributed/coordinator/web/js/pages/machines.js
++++ b/distributed/coordinator/web/js/pages/machines.js
+@@ -2,7 +2,7 @@
+    Une seule vue par machine : l'ancienne « Vue d'ensemble » est retirée, ses mesures (échecs 24 h, quarantaine) vivent dans l'onglet Performances de la fiche. */
+ import { api, state, session, subscribe } from '../api.js';
+ import { esc, icon, glyph, paint, clearPaint, toast, favs, ago, dur, num, plural, star, copy } from '../util.js';
+-import { machineCard, empty, runtimeState, autostartShort, gamesLine, perfLine } from './shared.js';
++import { machineCard, empty, runtimeState, autostartShort, gamesLine, sensorsLine, perfLine } from './shared.js';
+ import { spark, gauge } from '../charts.js';
+ import { pcState, pcWord, PC_GLYPH, eventInfo } from '../labels.js';
+ import { menu, drawer, dialog, closeAll } from '../ui.js';
+@@ -100,7 +100,7 @@ function rowOf(w) {
+   return `<article class="card pc mc-row" data-machine="${esc(w.id)}" data-state="${st}">
+     <div class="mc-id"><span class="stw ${fam}">${glyph(PC_GLYPH[st]).s}${esc(pcWord(w))}</span><h3>${nameBtn(w)}</h3><div class="why">${reasonOf(w)}</div></div>
+     <div class="mc-gauges">${gaugesOf(w)}</div>
+-    <div class="mc-games">${gamesLine(w)}</div>
++    <div class="mc-games">${sensorsLine(w)}${gamesLine(w)}</div>
+     <div class="mc-acts">${w.online ? `<button class="sw admin-only ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="pc-sw" data-id="${esc(w.id)}" data-on="${on ? 1 : 0}" data-k="sw-${esc(w.id)}" aria-label="Recevoir des tâches : ${esc(w.name)}" ${w.stopping ? 'disabled' : ''}><span class="sw-k"></span></button>` : ''}${star('machines', w.id)}<button class="btn ghost sm ic" data-act="pc-menu" data-id="${esc(w.id)}" data-k="m-${esc(w.id)}" aria-label="Actions pour ${esc(w.name)}" aria-haspopup="menu">${icon('more')}</button></div>
+     ${engineStrip(w)}</article>`;
+ }
+@@ -246,7 +246,7 @@ const limitsRows = l => [['Cœurs maximum', l.max_cores], ['RAM allouée', l.max
+ function perfHtml(w, o) {
+   const mode = String(perfLine(w));
+   return `<section class="card"><div class="card-h"><h3>En direct</h3>${session.write ? `<button class="btn sm admin-only" data-do="perf" data-k="perf">${icon('sliders').s}Mode et performances</button>` : ''}</div>
+-    ${w.online ? `<div class="mc-gauges mc-gauges-all">${gaugesOf(w, true)}</div>` : `<p class="sub">Hors ligne · vue ${esc(ago(w.last_seen))}</p>`}${mode}${gamesLine(w)}
++    ${w.online ? `<div class="mc-gauges mc-gauges-all">${gaugesOf(w, true)}</div>` : `<p class="sub">Hors ligne · vue ${esc(ago(w.last_seen))}</p>`}${mode}${sensorsLine(w)}${gamesLine(w)}
+     ${kv([['Emplacements', w.slots > 1 ? (w.slots - w.free_slots) + '/' + w.slots : ''], ...limitsRows(w.limits || {})])}</section>`;
+ }
+ function updHtml(w) {
+diff --git a/distributed/coordinator/web/js/pages/shared.js b/distributed/coordinator/web/js/pages/shared.js
+index f78bba4..d056e32 100644
+--- a/distributed/coordinator/web/js/pages/shared.js
++++ b/distributed/coordinator/web/js/pages/shared.js
+@@ -45,6 +45,14 @@ export function gamesLine(w) {
+   if (!w.gph && !w.today && !w.running) return h`<div class="sub" data-gph="${w.id}">Parties : aucune terminée aujourd’hui</div>`;
+   return h`<div class="sub" data-gph="${w.id}" title="Parties terminées : 60 dernières minutes ; 15 dernières minutes × 4 ; depuis minuit (heure de Paris) ; jouées en parallèle maintenant">Parties : <b>${fr1(w.gph)}/h</b> · 15 min : ${fr1(w.gph15)}/h · aujourd’hui ${w.today}${w.running ? ' · ' + w.running + ' en parallèle' : ''}${w.last_game ? ' · dernière ' + ago(w.last_game) : ''}</div>`;
+ }
++/* Mesures envoyees par le PC toutes les ~5 s (ext_sensors). Rien si la derniere a plus de 30 s : jamais une temperature figee. */
++export function sensorsLine(w) {
++  const lv = w.live || {}; if (!w.online || lv.sensors_t == null) return '';
++  const t = lv.temp_c, hot = t >= 95 ? ' (très chaud)' : t >= 85 ? ' (chaud)' : '';
++  const parts = [t != null ? `<b>${Math.round(t)} °C</b>${hot}` : '', lv.ghz ? Math.round(lv.ghz) + ' GHz cumulés' : '', lv.ram_avail_gb != null ? esc(num(lv.ram_avail_gb)) + ' Go de RAM libre' : '',
++    lv.commit_pct != null ? 'mémoire réservée ' + Math.round(lv.commit_pct) + ' %' : '', lv.disk_free_gb != null ? 'disque ' + Math.round(lv.disk_free_gb) + ' Go libres' : ''].filter(Boolean);
++  return raw(`<div class="sub" data-sensors="${esc(w.id)}" title="Mesuré par le PC toutes les 5 s environ">En direct : ${parts.join(' · ')}</div>`);
++}
+ const stFam = st => st === 'offline' ? '' : st === 'paused' || st === 'stopping' ? 'w-warn' : st === 'busy' || st === 'partial' ? '' : 'w-ac';
+ /* Tuile machine : etat (forme + mot), interrupteur de pause, nom, raison, jauges, tache en cours. Le « … » ouvre le menu (data-act=pc-menu), l'interrupteur appelle workerControl via app.js (data-act=pc-sw). */
+ export function machineCard(w, { write = false } = {}) {
+@@ -68,7 +76,7 @@ export function machineCard(w, { write = false } = {}) {
+     <div class="tags">${hw.cuda ? raw('<span class="badge acc">CUDA</span>') : raw('<span class="badge">CPU</span>')}${hw.engine ? '' : raw('<span class="badge err">Moteur absent</span>')}${w.canary ? raw('<span class="badge info">Versions en essai</span>') : ''}${w.agent ? raw(`<span class="badge">agent ${esc(w.agent)}</span>`) : ''}</div>
+     ${raw(g)}
+     ${t ? h`<button class="task-line" data-act="task" data-id="${t.id}" data-k="tl-${w.id}"><span class="row u-between"><span class="nm">${taskTitle(t)}</span>${badge(t.status)}</span>${progressBar(t, true)}</button>` : ''}
+-    ${gamesLine(w)}
++    ${sensorsLine(w)}${gamesLine(w)}
+   </article>`;
+ }
+ export const empty = (msg, ic = 'info', action = '') => raw(`<div class="empty">${icon(ic).s}<div>${esc(msg)}</div>${action}</div>`);   // un seul message court, jamais de paragraphe d'aide
+diff --git a/distributed/tests/test_sensors.py b/distributed/tests/test_sensors.py
+new file mode 100644
+index 0000000..4da4789
+--- /dev/null
++++ b/distributed/tests/test_sensors.py
+@@ -0,0 +1,29 @@
++"""Capteurs en direct (ext_sensors) : bornes, authentification, fraicheur, affichage dans /status, adresse publique, historique."""
++import json, pathlib, sys, unittest
++ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT))
++from distributed.coordinator import ext_gph as G, ext_sensors as S
++from distributed.common.protocol import HTTPError
++from distributed.tests.test_runtime_remote import Base
++
++OK = {"temp_c": 88.12, "cpu_pct": 91, "ghz": 34.2, "ram_avail_gb": 5.17, "commit_pct": 97.4, "disk_free_gb": 258.4}
++
++
++class Sensors(Base):
++    def test_clean(self):
++        self.assertEqual(S.clean({**OK, "token": "x", "autre": 3})["temp_c"], 88.1); self.assertNotIn("token", S.clean({**OK, "token": "x"}))
++        self.assertEqual(S.clean({"temp_c": 999, "cpu_pct": 10}), {"cpu_pct": 10.0})
++        for bad in ({}, {"temp_c": "88"}, {"temp_c": True}, {"temp_c": float("nan")}, {"temp_c": 999}, None):
++            with self.assertRaises(ValueError): S.clean(bad)
++
++    def test_worker_only_and_visible_in_status(self):
++        self.wk.post("/api/v1/worker/hello", {"hw": {}, "agent": "3.4", "limits": {}}); self.wk.post("/api/v1/worker/heartbeat", {"live": {"ram_avail_gb": 9.9, "load1": 3.0}})
++        with self.assertRaises(HTTPError): self.rd.post("/api/v1/worker/sensors", OK)
++        with self.assertRaises(HTTPError): self.wk.post("/api/v1/worker/sensors", {"temp_c": "chaud"})
++        self.assertTrue(self.wk.post("/api/v1/worker/sensors", OK)["ok"])
++        ws = {w["id"]: w for w in self.adm.get("/api/v1/status")["workers"]}; lv = ws[self.wid]["live"]
++        self.assertEqual((lv["temp_c"], lv["ram_avail_gb"], lv["load1"]), (88.1, 5.2, 3.0)); self.assertNotIn("temp_c", ws[self.wid2].get("live") or {})      # jamais sur un autre PC
++
++    def test_stale_disappears(self):
++        class App: pass
++        a = App(); S.receive(a, {"worker": "w", "body": OK}); t = S.latest(a, "w")["sensors_t"]
++        self.assertTrue(S.latest(a, "w", t + S.FRESH_S - 1)); self.assertEqual(S.latest(a, "w", t + S.FRESH_S + 1), {}); self.assertEqual(S.latest(App(), "w"), {})
+diff --git a/distributed/tools/capteurs.ps1 b/distributed/tools/capteurs.ps1
+new file mode 100644
+index 0000000..41bf6c6
+--- /dev/null
++++ b/distributed/tools/capteurs.ps1
+@@ -0,0 +1,27 @@
++# Capteurs du PC en direct : envoie temperature, processeur, RAM, memoire engagee et disque au coordinateur toutes les 5 s.
++# Independant du worker : aucun redemarrage, aucun effet sur les taches. Lit le jeton DEJA present sur ce PC (state.json du worker) ; ne l'affiche et ne l'ecrit jamais.
++# Arret : supprimer capteurs.on a cote de ce script (arret en moins de 10 s). Une seule instance a la fois (mutex).
++$ErrorActionPreference = 'Stop'; $ici = Split-Path -Parent $MyInvocation.MyCommand.Path; $drapeau = Join-Path $ici 'capteurs.on'; $journal = Join-Path $ici 'capteurs.log'
++$m = New-Object Threading.Mutex($false, 'Local\OFSI-Capteurs'); try { if (-not $m.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
++function Note($t) { try { if ((Test-Path $journal) -and (Get-Item $journal).Length -gt 200KB) { Remove-Item $journal }; Add-Content $journal ('{0:s} {1}' -f (Get-Date), $t) } catch { } }
++[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
++$inv = [Globalization.CultureInfo]::InvariantCulture; $base = Join-Path $env:LOCALAPPDATA 'OFSI'; $attente = 5; $jeton = $null; Note 'demarrage'
++while (Test-Path $drapeau) {
++  $t0 = Get-Date
++  try {
++    if (-not $jeton) {                       # lu au demarrage et apres un echec seulement (le worker reecrit state.json : ne pas le garder ouvert)
++      $cfg = Get-Content (Join-Path $base 'worker.json') -Raw | ConvertFrom-Json; $wd = $cfg.work_dir; if (-not [IO.Path]::IsPathRooted($wd)) { $wd = Join-Path $base $wd }
++      $jeton = (Get-Content (Join-Path $wd 'state.json') -Raw | ConvertFrom-Json).token; if (-not $jeton) { throw 'worker non enrole' }
++    }
++    $o = Get-CimInstance Win32_OperatingSystem; $c = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation | Where-Object { $_.Name -match '^\d+,\d+$' }
++    $b = @{ ram_avail_gb = [Math]::Round($o.FreePhysicalMemory / 1MB, 1); commit_pct = [Math]::Round(100 * ($o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / $o.TotalVirtualMemorySize, 1)
++            disk_free_gb = [Math]::Round((New-Object IO.DriveInfo $env:SystemDrive).AvailableFreeSpace / 1GB, 1); cpu_pct = [Math]::Round(($c | Measure-Object PercentProcessorTime -Average).Average, 1)
++            ghz = [Math]::Round((($c | ForEach-Object { $_.PercentProcessorTime / 100 * $_.ProcessorFrequency * $_.PercentProcessorPerformance / 1e5 }) | Measure-Object -Sum).Sum, 1) }
++    $z = Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | Measure-Object HighPrecisionTemperature -Maximum
++    if ($z.Maximum) { $b.temp_c = [Math]::Round($z.Maximum / 10 - 273.15, 1) }
++    Invoke-RestMethod -Method Post -Uri ($cfg.coordinator.TrimEnd('/') + '/api/v1/worker/sensors') -Headers @{ Authorization = "Bearer $jeton" } -ContentType 'application/json' -Body ($b | ConvertTo-Json -Compress) -TimeoutSec 8 | Out-Null
++    if ($attente -ne 5) { Note 'envoi retabli' }; $attente = 5
++  } catch { $jeton = $null; if ($attente -eq 5) { Note ('envoi impossible : ' + $_.Exception.Message) }; $attente = [Math]::Min(60, $attente * 2) }
++  $reste = $attente - ((Get-Date) - $t0).TotalSeconds; while ($reste -gt 0 -and (Test-Path $drapeau)) { Start-Sleep -Milliseconds ([int](1000 * [Math]::Min(2, $reste))); $reste -= 2 }
++}
++Note 'arret demande'
+-- 
+2.43.0
+

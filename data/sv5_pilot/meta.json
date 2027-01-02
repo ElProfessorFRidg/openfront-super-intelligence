@@ -1,0 +1,52 @@
+{
+ "schema": "ofsi-sv5-collect-1",
+ "git_head": "61d884202c434606f2b32b12e221819dc63bd565",
+ "git_dirty": false,
+ "adapter_sha256": "4e2e5b2d39b10b98bd6d35ee7c454d752dc2dd135bbaa2a1a0fb2ff09e84223f",
+ "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+ "engine_path": "/home/user/engine_perception",
+ "sv5_version": "sv5.1",
+ "obs": "v3",
+ "fracs": "fine",
+ "spawnfeat": "share",
+ "n_players": 64,
+ "teacher": "v5 (TeacherAgent(TeacherV5, graine), GELE)",
+ "seed_rule": "graine moteur 'sv5pilot-train-<game>' (chaine non numerique) ; graine du professeur = sha256('sv5pilot-teacher|'+graine)[:8] ; candidats contrefactuels : random.Random('sv5pilot-cf|'+graine)",
+ "ckpts_decisions": [
+  10,
+  20,
+  40,
+  60,
+  100
+ ],
+ "args": {
+  "out": "/home/user/sv5_pilot/data",
+  "games": 400,
+  "first": 0,
+  "maps": "World,Europe,NorthAmerica,Africa,Britannia,Oceania,Iceland,BlackSea,Aegean,Pangaea,Caucasus,Canada",
+  "bots": "20,100",
+  "k": 4,
+  "horizon": 100,
+  "workers": 2,
+  "shard": 20
+ },
+ "env_ofsi": {
+  "OFSI_FRACS": "fine",
+  "OFSI_NODE": "/home/user/openfront-super-intelligence/tools/node24/node_modules/node/bin/node",
+  "OFSI_OBS": "v3",
+  "OFSI_SPAWNFEAT": "share",
+  "OFSI_SPAWNVIEW": "v5"
+ },
+ "reprises": [
+  {
+   "git_head": "bbe892b7bcf1112462acf4bd30fd5d55b1ef38be",
+   "t": "2026-12-07 09:04:36"
+  },
+  {
+   "git_head": "61d884202c434606f2b32b12e221819dc63bd565",
+   "t": "2026-12-07 12:11:38"
+  }
+ ],
+ "premier_lancement": "2026-12-07 08:37:14",
+ "t": "2026-12-07 12:11:38"
+}

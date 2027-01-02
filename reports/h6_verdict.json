@@ -1,0 +1,81 @@
+{
+ "plan_sha256": "456450e9c3bf2b879e862bff3c43435c7887ac381e7586fc6ffddee24052e278",
+ "plan": {
+  "schema": "ofsi-prereg-it3-h5-1",
+  "document": "docs/PREREGISTRATION_H6.md",
+  "seed0": 90000000,
+  "maps": [
+   "Europe",
+   "NorthAmerica",
+   "Asia"
+  ],
+  "bots": [
+   20,
+   100
+  ],
+  "difficulty": "Medium",
+  "games": 45,
+  "horizon": 2500,
+  "n_paires": 270,
+  "alpha_holm": 0.05,
+  "garde_fou_pp": 0.05,
+  "profil": {
+   "obs_profile": "v3",
+   "spawnfeat": "share",
+   "fracs": "fine"
+  },
+  "perf_requis": {
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_PARAMMASK": "1",
+   "OFSI_NSTART_FIX": "1"
+  },
+  "agents": {
+   "it3": "spawngreedy:runs/_snap/ppo_it2b_local_u782.pt",
+   "it2b": "spawngreedy:runs/_snap/spawn_it2b_last.pt",
+   "v5": "teacher5"
+  },
+  "id": "H6"
+ },
+ "verdict": "H6_NON_CONFIRMEE",
+ "motifs": [
+  "aucune co-primaire rejetee dans le sens it3>it2b apres Holm"
+ ],
+ "it3_vs_it2b": {
+  "victoires": {
+   "n": 270,
+   "tableau_n11_cand_seul_ref_seul_n00": [
+    45,
+    36,
+    64,
+    125
+   ],
+   "taux_cand": 0.3,
+   "taux_ref": 0.40370370370370373,
+   "diff": -0.1037037037037037,
+   "discordance": 0.37037037037037035,
+   "p_exact": 0.006637120515926126,
+   "p_holm": 0.013274241031852253,
+   "rejet_holm": true,
+   "sens_cand_meilleur": false
+  },
+  "survie": {
+   "n": 270,
+   "tableau_n11_cand_seul_ref_seul_n00": [
+    142,
+    49,
+    53,
+    26
+   ],
+   "taux_cand": 0.7074074074074074,
+   "taux_ref": 0.7222222222222222,
+   "diff": -0.014814814814814815,
+   "discordance": 0.37777777777777777,
+   "p_exact": 0.7666042612518518,
+   "p_holm": 0.7666042612518518,
+   "rejet_holm": false,
+   "sens_cand_meilleur": false
+  }
+ },
+ "avertissement": "garde-fou -5 pp = seuil ponctuel, PAS une non-inferiorite statistiquement demontree ; un succes valide la RECETTE entiere (volume, distribution, pas SGD), pas l'effet causal des seuls etats tardifs"
+}

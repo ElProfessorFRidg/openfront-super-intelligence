@@ -1,0 +1,188 @@
+{
+ "v5": {
+  "scanner": "F_ledger_vs_observations",
+  "entree": "ledgers + fin_trace eval_big",
+  "regle": "F1 incoherence interne ; F2 ordre trace absent du ledger ; F3 unite observee sans ordre accepte correspondant",
+  "seuil": 0,
+  "n_unites": 108,
+  "n_anomalies": 4,
+  "anomalies": [
+   {
+    "id": 2,
+    "graine": "bg74000002",
+    "carte": "Europe",
+    "bots": 20,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "SAM Launcher",
+    "max_observe": 1,
+    "ordre": "BUILD_SAM Launcher",
+    "ledger": {}
+   },
+   {
+    "id": 2,
+    "graine": "bg74000002",
+    "carte": "Europe",
+    "bots": 20,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Missile Silo",
+    "max_observe": 3,
+    "ordre": "BUILD_Missile Silo",
+    "ledger": {}
+   },
+   {
+    "id": 50,
+    "graine": "bg74000050",
+    "carte": "NorthAmerica",
+    "bots": 20,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "SAM Launcher",
+    "max_observe": 3,
+    "ordre": "BUILD_SAM Launcher",
+    "ledger": {}
+   },
+   {
+    "id": 92,
+    "graine": "bg74000092",
+    "carte": "Asia",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Factory",
+    "max_observe": 1,
+    "ordre": "BUILD_Factory",
+    "ledger": {}
+   }
+  ],
+  "stats": {
+   "par_code": {
+    "F3": 4
+   }
+  },
+  "limites": [
+   "F3 : une unite peut venir d'une capture ou d'un ordre accepte AVANT la fenetre ; le ledger peut aussi avoir rate l'acceptation (credit consomme par un autre ordre)"
+  ]
+ },
+ "e08_corrige": {
+  "scanner": "F_ledger_vs_observations",
+  "entree": "ledgers + fin_trace eval_big",
+  "regle": "F1 incoherence interne ; F2 ordre trace absent du ledger ; F3 unite observee sans ordre accepte correspondant",
+  "seuil": 0,
+  "n_unites": 108,
+  "n_anomalies": 3,
+  "anomalies": [
+   {
+    "id": 3,
+    "graine": "bg74000003",
+    "carte": "Europe",
+    "bots": 20,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Missile Silo",
+    "max_observe": 1,
+    "ordre": "BUILD_Missile Silo",
+    "ledger": {}
+   },
+   {
+    "id": 25,
+    "graine": "bg74000025",
+    "carte": "Europe",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "SAM Launcher",
+    "max_observe": 1,
+    "ordre": "BUILD_SAM Launcher",
+    "ledger": {}
+   },
+   {
+    "id": 64,
+    "graine": "bg74000064",
+    "carte": "NorthAmerica",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "SAM Launcher",
+    "max_observe": 1,
+    "ordre": "BUILD_SAM Launcher",
+    "ledger": {}
+   }
+  ],
+  "stats": {
+   "par_code": {
+    "F3": 3
+   }
+  },
+  "limites": [
+   "F3 : une unite peut venir d'une capture ou d'un ordre accepte AVANT la fenetre ; le ledger peut aussi avoir rate l'acceptation (credit consomme par un autre ordre)"
+  ]
+ },
+ "e08_ancien": {
+  "scanner": "F_ledger_vs_observations",
+  "entree": "ledgers + fin_trace eval_big",
+  "regle": "F1 incoherence interne ; F2 ordre trace absent du ledger ; F3 unite observee sans ordre accepte correspondant",
+  "seuil": 0,
+  "n_unites": 108,
+  "n_anomalies": 4,
+  "anomalies": [
+   {
+    "id": 20,
+    "graine": "bg74000020",
+    "carte": "Europe",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Factory",
+    "max_observe": 1,
+    "ordre": "BUILD_Factory",
+    "ledger": {}
+   },
+   {
+    "id": 32,
+    "graine": "bg74000032",
+    "carte": "Europe",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Missile Silo",
+    "max_observe": 1,
+    "ordre": "BUILD_Missile Silo",
+    "ledger": {}
+   },
+   {
+    "id": 55,
+    "graine": "bg74000055",
+    "carte": "NorthAmerica",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "SAM Launcher",
+    "max_observe": 1,
+    "ordre": "BUILD_SAM Launcher",
+    "ledger": {}
+   },
+   {
+    "id": 55,
+    "graine": "bg74000055",
+    "carte": "NorthAmerica",
+    "bots": 100,
+    "fin": "dead",
+    "code": "F3_unite_sans_ordre_accepte",
+    "unite": "Missile Silo",
+    "max_observe": 1,
+    "ordre": "BUILD_Missile Silo",
+    "ledger": {}
+   }
+  ],
+  "stats": {
+   "par_code": {
+    "F3": 4
+   }
+  },
+  "limites": [
+   "F3 : une unite peut venir d'une capture ou d'un ordre accepte AVANT la fenetre ; le ledger peut aussi avoir rate l'acceptation (credit consomme par un autre ordre)"
+  ]
+ }
+}

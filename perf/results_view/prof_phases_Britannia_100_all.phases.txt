@@ -1,0 +1,32 @@
+# /home/user/openfront-super-intelligence/.claude/worktrees/agent-a14e68992bb101d72/perf/out/prof_phases/Britannia_100_all/CPU.20261202.124024.395.0.001.cpuprofile
+# CPU echantillonne (hors idle) 39.3 s ; idle (attente du client Python) 0.6 s
+phase                        fen1     fen2     fen3    total
+ticks                       77.8%    80.8%    48.4%    69.0%
+vue(presentation)            0.8%     1.1%     0.9%     0.9%
+state2                       0.7%     0.9%     1.6%     1.1%
+cands(boat)                 10.4%    10.4%    14.3%    11.7%
+cands(autres)                1.8%     5.0%    33.1%    13.3%
+costs                        0.1%     0.0%     0.0%     0.1%
+grid2                        0.6%     0.3%     0.2%     0.4%
+canBuildTransportShip        1.2%     1.6%     1.3%     1.4%
+closestShoreByWater         10.6%    10.9%    15.0%    12.2%
+closestReachableShore        0.8%     1.0%     0.6%     0.8%
+ipc_json                     0.2%     0.1%     0.2%     0.1%
+gc                           2.3%     1.4%     1.2%     1.6%
+
+== top 15 temps PROPRE (toute la partie) ; colonnes = part par fenetre
+   7.0%    0.0   0.4  20.7  findPath [AStar.ts:1]
+   6.7%    6.5   9.1   4.4  floodComponent [PlayerExecution.ts:1]
+   3.9%    7.2   3.4   1.2  add [TileSet.ts:1]
+   3.9%    3.9   5.5   2.4  seedSpan [PlayerExecution.ts:1]
+   3.0%    0.0   4.9   4.2  checkAndAssignTerritory [PlayerExecution.ts:1]
+   3.0%    4.8   2.6   1.6  addNeighbors [AttackExecution.ts:1]
+   2.9%    5.7   2.3   0.7  tick [AttackExecution.ts:1]
+   2.6%    2.4   3.0   2.5  (anon) [PlayerImpl.ts:1]
+   2.5%    3.1   3.1   1.3  floodFillWithGen [PlayerExecution.ts:1]
+   2.3%    3.4   2.8   0.7  delete [TileSet.ts:1]
+   2.1%    0.6   1.9   3.8  findPath [ShoreCoercingTransformer.ts:1]
+   2.1%    3.3   2.3   0.6  (anon) [PlayerExecution.ts:1]
+   2.0%    3.4   2.0   0.7  largeTerritoryBonus [EngineConfig.ts:1]
+   1.8%    0.9   1.8   2.6  (anon) [SpatialQuery.ts:1]
+   1.7%    0.0   0.1   5.1  neighbors [AStar.Rail.ts:1]

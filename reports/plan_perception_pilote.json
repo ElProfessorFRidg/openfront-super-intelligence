@@ -1,0 +1,19 @@
+{
+ "schema": "ofsi-plan-perception-pilote-1",
+ "statut": "GELE le 2026-12-07 apres entrainement et porte G1 hors ligne, AVANT toute partie G2/G3 (aucune partie du bloc 93 M jouee)",
+ "preregistration": "docs/PREREGISTRATION_PERCEPTION_PILOTE.md (+ addendum 1)",
+ "bras": {
+  "C": {"agent": "sv5head:argmax:reports/programme_perception/pilote_sv5/runs/sv5_s0/head_best.pt", "sha256": "4584419abfe242dc01ef44bee6fd0f721a186129d2d229649b0bcc00925b52df"},
+  "A": {"agent": "sv5head:argmax:reports/programme_perception/pilote_sv5/runs/ctrl_s0/head_best.pt", "sha256": "3acbe075b12014af39368b2bd124abc0eb139391a38a4c46542f83e6d3ca0a2c"},
+  "R0_descriptif": {"agent": "spawngreedy:runs/_snap/spawn_it2b_last.pt", "sha256": "611f42743ad59f0b6f1fd0ae5e218e6630b9139645f842a0d925fa94452ffc38"}
+ },
+ "reseau_de_base_gele": {"ckpt": "runs/_snap/spawn_it2b_last.pt", "sha256": "611f42743ad59f0b6f1fd0ae5e218e6630b9139645f842a0d925fa94452ffc38"},
+ "seconde_graine_entrainement": {"sv5_s1": "d3e0e1cbbe991708c692d20cdef3eafa9242b0d4d571101391befa6bbb412c04", "ctrl_s1": "38aed48b149a235745c6c8b6ad2a450ad264ecd1d1ff6509317deb34417170fd"},
+ "env": {"OFSI_OBS": "v3", "OFSI_FRACS": "fine", "OFSI_SPAWNFEAT": "share", "OFSI_SPAWNVIEW": "v5", "OFSI_DECODE_SEED": "hash"},
+ "adapter_sha256_pilote": "4e2e5b2d39b10b98bd6d35ee7c454d752dc2dd135bbaa2a1a0fb2ff09e84223f",
+ "G2_criblage": {"seed0": 93000000, "graines": "bg93000001-bg93000270", "cartes": ["NorthAmerica", "Europe", "World"], "bots": [20, 100], "parties_par_cellule": 45, "horizon": 2500, "difficulte": "Medium", "overtime": true},
+ "G3_confirmation": {"seed0": 93100000, "graines": "bg93100001-bg93100540", "cartes": ["NorthAmerica", "Europe", "World"], "bots": [20, 100], "parties_par_cellule": 90, "horizon": 2500,
+   "test": "McNemar exact bilateral, Holm sur victoires et survie, alpha 0.05", "succes": "une co-primaire rejetee C>A, l'autre >= -5 pts, aucune carte < -10 pts sur la co-primaire rejetee"},
+ "interdits": ["72M-82M", "76M/77M", "82000001+", "90M", "91M", "92M", "GiantWorldMap", "Australia", "MiddleEast", "Asia (holdout)"],
+ "condition": "apres la fin d'E1/E3, apres fusion par le proprietaire, git_dirty=false"
+}

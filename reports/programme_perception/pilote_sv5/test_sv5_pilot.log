@@ -1,0 +1,26 @@
+PASS stockage : masques identiques apres aller-retour npz (bits empaquetes)
+PASS stockage : flottants a la precision float16 (ecart max 2.43e-04 <= 5e-4 ; valeurs dans [0, 1])
+PASS stockage : memes cles apres aller-retour
+PASS contrefactuels : deterministes, distincts, valides, v5 en tete ([0, 17, 16, 1])
+PASS contrefactuels : 2e candidat = autre ex aequo de masse maximale
+PASS contrefactuels : K borne par les valides ([0, 1])
+PASS fuite : aucune cle d'etiquette / vue future / identifiant dans la liste blanche de la tete
+PASS fuite : cle cf_share refusee en entree
+PASS fuite : cle w5_cand refusee en entree
+PASS fuite : cle v5_idx refusee en entree
+PASS fuite : cle lab_x refusee en entree
+PASS bras controle : sorties independantes des entrees sv5 (bit a bit)
+PASS bras sv5 : les entrees sv5 changent les scores (elles sont lues)
+PASS permutation : scores et valeurs permutes a l'identique (ecarts max 1.3e-06, 1.8e-07)
+PASS masque : candidats illegaux a -1e9 apres permutation
+PASS non-regression : tete a l'initialisation -> scores IDENTIQUES (bit a bit) au reseau de base sur les candidats legaux
+PASS non-regression : argmax identique a spawngreedy:<base>
+PASS fuite/determinisme : partie rejouee -> meme empreinte d'observation de decision que la collecte
+PASS collecte : etat de decision identique dans toutes les branches ; tuile imposee = tuile acceptee par le moteur
+PASS fuite : vue de decision sans joueur visible [0, 0, 0] alors que la vue future w5 en voit [20, 20, 0] (stockee a part, interdite en entree)
+PASS fuite : aucune etiquette dans l'observation ; etiquettes stockees sous cf_* (10 cles)
+PASS non-regression : sans OFSI_SPAWNVIEW, aucune cle sv5 dans l'observation d'apparition
+PASS non-regression : agent sv5head refuse sans OFSI_SPAWNVIEW=v5 (agent sv5head : lancer avec OFSI_SPAWNVIEW=v5 (les entrees sv5 sont absentes sin)
+PASS non-regression : sv5head (tete a l'initialisation) = spawngreedy:<base> sur apparition + 6 decisions (meme graine) ; log 25
+
+OK : 0 echec(s) ; 23 s

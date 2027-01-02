@@ -1,0 +1,128 @@
+{
+ "schema": "ofsi-sv5pilot-train-1",
+ "args": {
+  "data": "/home/user/sv5_pilot/data/sv5_shard_*.npz",
+  "out": "/home/user/sv5_pilot/runs/ctrl_s1",
+  "arm": "ctrl",
+  "base": "runs/_snap/spawn_it2b_last.pt",
+  "epochs": 80,
+  "bs": 32,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "d": 64,
+  "layers": 2,
+  "tau": 0.1,
+  "hmain": -1,
+  "w_val": 1.0,
+  "w_pol": 1.0,
+  "w_bc": 0.1,
+  "seed": 1,
+  "threads": 2,
+  "compare": ""
+ },
+ "fragments": [
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0000.npz",
+   "066bec67d90f85bea6a6d694e575c392940b6682211b218fa6b47cf6c55ce4fc"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0001.npz",
+   "aa83c8f4210cefa502c81d8558260b6868a90551149b65172e2b3e43366496ac"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0002.npz",
+   "5b0a405f79a3a9cea7a5d0fc298f0d655659ce194fe36ef29c94d20c62192073"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0003.npz",
+   "08c1ffeb548a78d9d1a0c117a7fdf8610cbaf18999405918541a2fc0eba0b581"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0004.npz",
+   "da36f5348a265ef660a474d4c7684e852b98d071154499a7d18637481ed40184"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0005.npz",
+   "0fdded478b4f2415fd5253923b6dd8a68f1833b54572b713692a8e23c606f622"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0006.npz",
+   "f14b0f9e37bcea4047b4b2dc8e79c93bca4479c112201d6a93a1374b3682ec06"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0007.npz",
+   "77d71c8e0b9f9b69a764e89af2ce296cce947ee9007f6688391c3e6f04b48107"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0008.npz",
+   "c7cda69aa21af0ad77a585053cc4542a3c01740204eefe6eddddb7a2fcfabd7f"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0009.npz",
+   "74f972bb9947bc8037fcf6cb5f9c681c760b57166f07857844c267ccacfe7ccf"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0010.npz",
+   "e1abc346edc237e6e5a4a20cc52e4dae5a50b28784af3144d2478baec10cf94d"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0011.npz",
+   "f7bfe46dddc78a4459acb718c2ed5573fd62a89302ed41ea7d984a1a48b4fdf1"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0012.npz",
+   "789c6a0095597ed6637c34a2e8cdf0efe17db884025532692373ecc6366a33c0"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0013.npz",
+   "3ceb575e0b8a48aad8aee53e12befdf55f8e64be6b88a01cc4c69a0750eb367d"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0014.npz",
+   "98b67a15154d5e12362166c50c2b8ab022c46afe61d3334c0800992edd8e571e"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0015.npz",
+   "48498143055340ceb6e87fa348c030e9ee4e4e64afd47230c9159189ba7b4d3b"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0016.npz",
+   "253583b46ec94ce0901eb2569136ee37172a28adef9bc099bd504ad0544a70b8"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0017.npz",
+   "1ab787a12444b979ab157438f7856930fa682899b7ef30908eec2520d6583757"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0018.npz",
+   "57c4f852016be884f0b4e6e36dd1b1c2e52aaad264e0c67a834c39d1fdc2d4d7"
+  ],
+  [
+   "/home/user/sv5_pilot/data/sv5_shard_0019.npz",
+   "eecf1fcc3b2b63cb36c562871600cf957db2d5d836599b3addbfcc587cb4c3fb"
+  ]
+ ],
+ "n_parties": 400,
+ "split": {
+  "train": 273,
+  "val": 60,
+  "test": 67
+ },
+ "base_ckpt": "runs/_snap/spawn_it2b_last.pt",
+ "base_sha256": "611f42743ad59f0b6f1fd0ae5e218e6630b9139645f842a0d925fa94452ffc38",
+ "n_val": 5,
+ "h_principal": 4,
+ "params_tete": 106822,
+ "meta_ckpt": {
+  "torch": "2.15.0+cpu",
+  "cuda": false,
+  "device": "cpu",
+  "platform": "Linux-6.18.44-fc-v1300-x86_64-with-glibc2.39",
+  "cpus": 4,
+  "git": "61d8842",
+  "saved": "2026-12-07 12:25:09"
+ },
+ "obs": "v3",
+ "spawnfeat": "share",
+ "sv5_version": "sv5.1"
+}

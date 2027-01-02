@@ -1,0 +1,87 @@
+{
+ "schema": "ofsi-zero-provenance-v1",
+ "lineage": {
+  "lineage": "zero",
+  "zero_strict": true,
+  "violations": [],
+  "ecarts": [],
+  "parents": [
+   {
+    "ref": "builtin:random_init",
+    "role": "init"
+   },
+   {
+    "ref": "builtin:official_bots",
+    "role": "opponent"
+   }
+  ],
+  "env_ofsi": {
+   "OFSI_FRACS": "fine",
+   "OFSI_OBS": "v3",
+   "OFSI_SPAWNFEAT": "share"
+  }
+ },
+ "manifest_parents": [
+  {
+   "ref": "builtin:random_init",
+   "role": "init"
+  },
+  {
+   "ref": "builtin:official_bots",
+   "role": "opponent"
+  }
+ ],
+ "init_fingerprint": {
+  "seed": 79000001,
+  "arch": {
+   "d": 128,
+   "layers": 4,
+   "heads": 4,
+   "ff": 512,
+   "n_players": 64,
+   "agg": true,
+   "n_fracs": 24,
+   "spawnfeat": "share"
+  },
+  "sha256": "f7bf8ce3f2b09461d6fa7070e637776c08d1b521e9edcb04ab303ce1c0ee658e"
+ },
+ "resumed_from": null,
+ "engine_seed_ns": "s79000001u0-",
+ "maskstop_effectif": true,
+ "profil": {
+  "obs": "v3",
+  "fracs": "fine",
+  "spawnfeat": "share",
+  "n_players": 64
+ },
+ "decode_seed": {
+  "OFSI_DECODE_SEED": "hash",
+  "note": "sans effet sur l'entrainement (eval_big seulement) : la collecte PPO tire dans UN flux torch global (graine --seed) partage par les N envs, pas un flux remis a zero par partie"
+ },
+ "perf": {
+  "flags": {
+   "OFSI_FAST": "1",
+   "OFSI_FASTINF": "1",
+   "OFSI_PACKENC": "1",
+   "OFSI_NATIVE": "",
+   "OFSI_NATIVE_PATH": "",
+   "OFSI_MAPCACHE_LEGACY": "",
+   "OFSI_DAEMON": "",
+   "OFSI_INFER_THREADS": "",
+   "OFSI_RNG_LEGACY": "",
+   "OFSI_MASKSTOP": "1",
+   "OFSI_DECODE_SEED": "hash",
+   "OFSI_TICKS": "1"
+  },
+  "executed_daemon_sha256": "3b09ba556faf902a109c91f17044c1ce2a9e947ce28c86c0cb531a6c05eeee4a",
+  "engine_dirty": false,
+  "adapter_sha256": "3b09ba556faf902a109c91f17044c1ce2a9e947ce28c86c0cb531a6c05eeee4a",
+  "engine_commit": "db8bf7c4195bd3e2e4fb7936889dc406b42fe44a",
+  "native_sha256": null
+ },
+ "code": "e412d9bbc804ce9457347aea3ae5bb55c4609693",
+ "torch": "2.15.0+cpu",
+ "threads": 1,
+ "cpus": 4,
+ "t_start": "2026-12-03T12:52:50"
+}

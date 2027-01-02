@@ -1,0 +1,347 @@
+{
+ "v5": {
+  "scanner": "E_etats_absurdes",
+  "entree": "series d'etats par decision (fin_trace / trajectoires)",
+  "regle": "E1 tuiles<=tiles_max et troupes/max>=ratio_min ; E2 or>=gold_min sur gold_run decisions sans depense ; E3 port sans navire de commerce sur port_run decisions",
+  "seuil": {
+   "tiles_max": 1,
+   "ratio_min": 0.9,
+   "gold_min": 500000,
+   "gold_run": 10,
+   "port_run": 10
+  },
+  "n_unites": 15,
+  "n_anomalies": 1,
+  "anomalies": [
+   {
+    "serie": "v5:bg74000043",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 14,
+    "premiere": 716,
+    "ratio_max": 1.0,
+    "troupes_max": 102000,
+    "ordres_emis": {
+     "ATTACK_NEUTRAL": 3,
+     "ALLY_REQUEST": 1
+    },
+    "or_max": 34800
+   }
+  ],
+  "stats": {
+   "series_avec": {
+    "E1": 1
+   }
+  },
+  "limites": [
+   "fin_trace = 14 dernieres decisions des parties PERDUES PAR LA MORT seulement : E2/E3 bornes par 14 decisions sur ces series",
+   "E2/E3 sont des candidats a expliquer, pas des erreurs : ex. or garde pour une ville dont le cout double"
+  ]
+ },
+ "e08_corrige": {
+  "scanner": "E_etats_absurdes",
+  "entree": "series d'etats par decision (fin_trace / trajectoires)",
+  "regle": "E1 tuiles<=tiles_max et troupes/max>=ratio_min ; E2 or>=gold_min sur gold_run decisions sans depense ; E3 port sans navire de commerce sur port_run decisions",
+  "seuil": {
+   "tiles_max": 1,
+   "ratio_min": 0.9,
+   "gold_min": 500000,
+   "gold_run": 10,
+   "port_run": 10
+  },
+  "n_unites": 25,
+  "n_anomalies": 6,
+  "anomalies": [
+   {
+    "serie": "e08_corrige:bg74000001",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 14,
+    "premiere": 368,
+    "ratio_max": 0.9873,
+    "troupes_max": 594359,
+    "ordres_emis": {
+     "ALLY_REQUEST": 10,
+     "ATTACK_NEUTRAL": 2,
+     "ATTACK_PLAYER": 1
+    },
+    "or_max": 83600
+   },
+   {
+    "serie": "e08_corrige:bg74000008",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 14,
+    "premiere": 534,
+    "ratio_max": 0.9991,
+    "troupes_max": 101911,
+    "ordres_emis": {
+     "ATTACK_NEUTRAL": 5,
+     "BOAT": 2,
+     "ALLY_REQUEST": 2,
+     "UPGRADE": 1
+    },
+    "or_max": 1015900
+   },
+   {
+    "serie": "e08_corrige:bg74000008",
+    "code": "E2_or_non_depense",
+    "decisions_consecutives": 11,
+    "debut": 534,
+    "or_min": 746150,
+    "or_max": 1013900
+   },
+   {
+    "serie": "e08_corrige:bg74000015",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 4,
+    "premiere": 360,
+    "ratio_max": 0.9546,
+    "troupes_max": 97369,
+    "ordres_emis": {
+     "ATTACK_NEUTRAL": 1,
+     "ALLY_REQUEST": 1
+    },
+    "or_max": 25500
+   },
+   {
+    "serie": "e08_corrige:bg74000058",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 14,
+    "premiere": 394,
+    "ratio_max": 0.9961,
+    "troupes_max": 101600,
+    "ordres_emis": {
+     "BOAT": 1,
+     "UPGRADE": 1,
+     "ATTACK_NEUTRAL": 6,
+     "ALLY_REQUEST": 2
+    },
+    "or_max": 1017902
+   },
+   {
+    "serie": "e08_corrige:bg74000070",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 12,
+    "debut": 31,
+    "ports_max": 1,
+    "partenaires_moy": null
+   }
+  ],
+  "stats": {
+   "series_avec": {
+    "E1": 4,
+    "E2": 1,
+    "E3": 1
+   }
+  },
+  "limites": [
+   "fin_trace = 14 dernieres decisions des parties PERDUES PAR LA MORT seulement : E2/E3 bornes par 14 decisions sur ces series",
+   "E2/E3 sont des candidats a expliquer, pas des erreurs : ex. or garde pour une ville dont le cout double"
+  ]
+ },
+ "e08_ancien": {
+  "scanner": "E_etats_absurdes",
+  "entree": "series d'etats par decision (fin_trace / trajectoires)",
+  "regle": "E1 tuiles<=tiles_max et troupes/max>=ratio_min ; E2 or>=gold_min sur gold_run decisions sans depense ; E3 port sans navire de commerce sur port_run decisions",
+  "seuil": {
+   "tiles_max": 1,
+   "ratio_min": 0.9,
+   "gold_min": 500000,
+   "gold_run": 10,
+   "port_run": 10
+  },
+  "n_unites": 63,
+  "n_anomalies": 22,
+  "anomalies": [
+   {
+    "serie": "e08_ancien:bg74000005",
+    "code": "E1_une_tuile_reserve_pleine",
+    "decisions": 14,
+    "premiere": 439,
+    "ratio_max": 0.9945,
+    "troupes_max": 101441,
+    "ordres_emis": {
+     "ATTACK_NEUTRAL": 8,
+     "ALLY_REQUEST": 1
+    },
+    "or_max": 80000
+   },
+   {
+    "serie": "e08_ancien:bg74000007",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 13,
+    "debut": 517,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000013",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 810,
+    "ports_max": 2,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000012",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 13,
+    "debut": 832,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000021",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 478,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000020",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 12,
+    "debut": 785,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000025",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 415,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000026",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 10,
+    "debut": 400,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000027",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 10,
+    "debut": 471,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000040",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 318,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000041",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 12,
+    "debut": 587,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000043",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 11,
+    "debut": 510,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000044",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 12,
+    "debut": 777,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000047",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 10,
+    "debut": 191,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000049",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 11,
+    "debut": 671,
+    "ports_max": 4,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000054",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 61,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000057",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 31,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000055",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 13,
+    "debut": 762,
+    "ports_max": 3,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000056",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 14,
+    "debut": 876,
+    "ports_max": 2,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000067",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 10,
+    "debut": 153,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000068",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 13,
+    "debut": 752,
+    "ports_max": 1,
+    "partenaires_moy": null
+   },
+   {
+    "serie": "e08_ancien:bg74000072",
+    "code": "E3_port_sans_commerce",
+    "decisions_consecutives": 11,
+    "debut": 365,
+    "ports_max": 1,
+    "partenaires_moy": null
+   }
+  ],
+  "stats": {
+   "series_avec": {
+    "E1": 1,
+    "E3": 21
+   }
+  },
+  "limites": [
+   "fin_trace = 14 dernieres decisions des parties PERDUES PAR LA MORT seulement : E2/E3 bornes par 14 decisions sur ces series",
+   "E2/E3 sont des candidats a expliquer, pas des erreurs : ex. or garde pour une ville dont le cout double"
+  ]
+ }
+}

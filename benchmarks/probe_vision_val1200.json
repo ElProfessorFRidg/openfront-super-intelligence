@@ -1,0 +1,549 @@
+{
+ "ckpt": "/home/user/openfront-super-intelligence/runs/bc_v5_dagger3/ckpt_latest.pt",
+ "ckpt_sha256": "ac6dea83af559bed05f587e70ebed7e67d7b7a2708d990a2246e54144ea13c5a",
+ "donnees": "/home/user/openfront-super-intelligence/data/val_common_v3/shard_*.npz",
+ "etats_totaux": 14096,
+ "echantillon": 1200,
+ "episodes": 58,
+ "episodes_test_sonde": 14,
+ "obs": "v3",
+ "fracs": "fine",
+ "ablations_entree": {
+  "grid_zero": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.052599817514419556,
+    "med": 0.010882551781833172
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.065,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 0.0001227380271302536,
+    "med": 2.3119076119810575e-20
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.00245459727011621,
+    "med": 3.100080903095659e-08
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 0.0015774524072185159,
+    "med": 0.0006783036515116692
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 2.6284380510332994e-05,
+    "med": 4.5680644689127803e-07
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 5.520905688172206e-08,
+    "med": 5.520905688172206e-08
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 9.917034185491502e-05,
+    "med": 2.2469073883257806e-05
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 5.732962745241821e-05,
+    "med": 1.569904270581901e-06
+   }
+  },
+  "grid_perm": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.02170473150908947,
+    "med": 0.0027795378118753433
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.04583333333333333,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 0.00011976275709457695,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.0020631272345781326,
+    "med": 1.2707374708043062e-08
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 0.000758216658141464,
+    "med": 1.931440783664584e-05
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 1.736995363899041e-05,
+    "med": 2.972936101741652e-07
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 4.4961552703171037e-07,
+    "med": 4.4961552703171037e-07
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 9.60939796641469e-05,
+    "med": 4.573166734189726e-06
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 0.00033968049683608115,
+    "med": 1.0746277894213563e-06
+   }
+  },
+  "grid_perm_land": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.005939487833529711,
+    "med": 0.0002035559737123549
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.025833333333333333,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 7.470117270713672e-05,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.0003593608853407204,
+    "med": 0.0
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 4.116257332498208e-05,
+    "med": 1.0338262654840946e-06
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 7.53634822103777e-07,
+    "med": 3.6686287785414606e-08
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 3.7184508983045816e-07,
+    "med": 3.7184508983045816e-07
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 8.557895853300579e-06,
+    "med": 8.691762332091457e-08
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 7.961780283949338e-06,
+    "med": 1.5303430700441822e-07
+   }
+  },
+  "grid_perm_mine": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.011419801972806454,
+    "med": 0.0004343292093835771
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.03166666666666667,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 8.140904537867755e-05,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.00077155971666798,
+    "med": 1.3671347387500532e-09
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 0.0003878623538184911,
+    "med": 0.00012500490993261337
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 7.600883691338822e-06,
+    "med": 1.7611091607250273e-07
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 7.525768523919396e-07,
+    "med": 7.525768523919396e-07
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 8.609327051090077e-05,
+    "med": 8.211136446334422e-06
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 8.746623643673956e-05,
+    "med": 3.22055711876601e-07
+   }
+  },
+  "grid_perm_ally": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.00015188449469860643,
+    "med": 7.385115168290213e-07
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.0025,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 2.414546543150209e-06,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 4.84398105982109e-06,
+    "med": 0.0
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 4.499788246903336e-06,
+    "med": 1.3930548448115587e-07
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 5.6711236595674563e-08,
+    "med": 0.0
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 6.429036147892475e-08,
+    "med": 6.429036147892475e-08
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 2.0901879338453e-07,
+    "med": 9.681980372988619e-08
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 6.633948714807048e-07,
+    "med": 0.0
+   }
+  },
+  "grid_perm_foe": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.012709771282970905,
+    "med": 0.001492659910582006
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.03,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 9.80620170594193e-05,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.0018305276753380895,
+    "med": 5.009496817365289e-09
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 0.00040943161002360284,
+    "med": 1.3063312508165836e-05
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 1.370277686874033e-06,
+    "med": 1.6587728168815374e-07
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 3.334444045322016e-07,
+    "med": 3.334444045322016e-07
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 9.259149919671472e-06,
+    "med": 9.636006552682375e-07
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 4.588743831845932e-05,
+    "med": 6.707159627694637e-07
+   }
+  },
+  "players_perm": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.9901336431503296,
+    "med": 0.27306652069091797
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.35,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 0,
+    "moy": null,
+    "med": null
+   }
+  },
+  "self_perm": {
+   "kl_type": {
+    "n": 1200,
+    "moy": 0.7180375456809998,
+    "med": 0.12046860158443451
+   },
+   "flip_type": {
+    "n": 1200,
+    "moy": 0.21583333333333332,
+    "med": 0.0
+   },
+   "kl_ptr_BOAT": {
+    "n": 897,
+    "moy": 0.0008191180531866848,
+    "med": 0.0
+   },
+   "kl_ptr_ATTACK_PLAYER": {
+    "n": 1053,
+    "moy": 0.003815131029114127,
+    "med": 6.742985192431661e-08
+   },
+   "kl_ptr_BUILD_Port": {
+    "n": 25,
+    "moy": 0.003350763348862529,
+    "med": 0.0001826365478336811
+   },
+   "kl_ptr_BUILD_Warship": {
+    "n": 212,
+    "moy": 2.6708112272899598e-05,
+    "med": 1.6267222235910594e-06
+   },
+   "kl_ptr_MOVE_WARSHIPS": {
+    "n": 2,
+    "moy": 1.1299896868877113e-05,
+    "med": 1.1299896868877113e-05
+   },
+   "kl_ptr_BUILD_City": {
+    "n": 22,
+    "moy": 0.00029579875990748405,
+    "med": 0.00017521892732474953
+   },
+   "kl_ptr_BUILD_Defense Post": {
+    "n": 542,
+    "moy": 0.00020365306409075856,
+    "med": 8.359053026651964e-06
+   }
+  }
+ },
+ "sondes_lineaires": {
+  "front_cellules": {
+   "n_valides": 1200,
+   "moy": 2.155829427471652,
+   "et": 1.0957440721170753,
+   "R2_ctx_entraine": 0.733,
+   "R2_jetons_grille_entraine": 0.71,
+   "R2_ctx+grille_entraine": 0.821,
+   "R2_ctx_aleatoire": 0.62,
+   "R2_jetons_grille_aleatoire": 0.403,
+   "R2_entree_sans_grille(self+joueurs)": 0.571,
+   "R2_grille_brute_8x8": 0.327
+  },
+  "cote_cellules": {
+   "n_valides": 1200,
+   "moy": 1.4964208199132116,
+   "et": 1.1614532311979768,
+   "R2_ctx_entraine": 0.624,
+   "R2_jetons_grille_entraine": 0.718,
+   "R2_ctx+grille_entraine": 0.6,
+   "R2_ctx_aleatoire": 0.576,
+   "R2_jetons_grille_aleatoire": 0.555,
+   "R2_entree_sans_grille(self+joueurs)": 0.672,
+   "R2_grille_brute_8x8": 0.442
+  },
+  "n_composantes_miennes": {
+   "n_valides": 1200,
+   "moy": 0.7753834886235044,
+   "et": 0.306766596189257,
+   "R2_ctx_entraine": 0.208,
+   "R2_jetons_grille_entraine": 0.222,
+   "R2_ctx+grille_entraine": 0.214,
+   "R2_ctx_aleatoire": 0.233,
+   "R2_jetons_grille_aleatoire": 0.176,
+   "R2_entree_sans_grille(self+joueurs)": 0.356,
+   "R2_grille_brute_8x8": 0.166
+  },
+  "part_ennemi_sur_mon_continent": {
+   "n_valides": 1124,
+   "moy": 0.8467559321941497,
+   "et": 0.22284626346610353,
+   "R2_ctx_entraine": 0.431,
+   "R2_jetons_grille_entraine": 0.601,
+   "R2_ctx+grille_entraine": 0.504,
+   "R2_ctx_aleatoire": -0.161,
+   "R2_jetons_grille_aleatoire": 0.647,
+   "R2_entree_sans_grille(self+joueurs)": 0.32,
+   "R2_grille_brute_8x8": 0.779
+  },
+  "n_continents_occupes": {
+   "n_valides": 1124,
+   "moy": 1.0898576512455516,
+   "et": 0.41106187594792654,
+   "R2_ctx_entraine": 0.275,
+   "R2_jetons_grille_entraine": 0.355,
+   "R2_ctx+grille_entraine": 0.307,
+   "R2_ctx_aleatoire": 0.282,
+   "R2_jetons_grille_aleatoire": 0.246,
+   "R2_entree_sans_grille(self+joueurs)": 0.301,
+   "R2_grille_brute_8x8": 0.333
+  },
+  "dist_centroide_ennemi_proche": {
+   "n_valides": 1124,
+   "moy": 0.9990755477910835,
+   "et": 0.9522665227998214,
+   "R2_ctx_entraine": 0.465,
+   "R2_jetons_grille_entraine": 0.159,
+   "R2_ctx+grille_entraine": 0.289,
+   "R2_ctx_aleatoire": 0.313,
+   "R2_jetons_grille_aleatoire": 0.194,
+   "R2_entree_sans_grille(self+joueurs)": 0.334,
+   "R2_grille_brute_8x8": 0.117
+  },
+  "centroide_x": {
+   "n_valides": 1124,
+   "moy": 0.4770180996596631,
+   "et": 0.205904628396757,
+   "R2_ctx_entraine": 0.238,
+   "R2_jetons_grille_entraine": 0.072,
+   "R2_ctx+grille_entraine": 0.091,
+   "R2_ctx_aleatoire": 0.06,
+   "R2_jetons_grille_aleatoire": 0.133,
+   "R2_entree_sans_grille(self+joueurs)": -0.022,
+   "R2_grille_brute_8x8": 0.196
+  },
+  "centroide_y": {
+   "n_valides": 1124,
+   "moy": 0.35015548721737133,
+   "et": 0.20586893823256333,
+   "R2_ctx_entraine": -0.087,
+   "R2_jetons_grille_entraine": 0.306,
+   "R2_ctx+grille_entraine": 0.252,
+   "R2_ctx_aleatoire": -0.169,
+   "R2_jetons_grille_aleatoire": -0.163,
+   "R2_entree_sans_grille(self+joueurs)": -0.071,
+   "R2_grille_brute_8x8": 0.339
+  },
+  "masse_ennemie": {
+   "n_valides": 1200,
+   "moy": 5.150044116120947,
+   "et": 1.0763561226298446,
+   "R2_ctx_entraine": 0.795,
+   "R2_jetons_grille_entraine": 0.864,
+   "R2_ctx+grille_entraine": 0.887,
+   "R2_ctx_aleatoire": 0.658,
+   "R2_jetons_grille_aleatoire": 0.845,
+   "R2_entree_sans_grille(self+joueurs)": 0.9,
+   "R2_grille_brute_8x8": 0.813
+  },
+  "masse_mienne": {
+   "n_valides": 1200,
+   "moy": 2.0021452522066117,
+   "et": 1.2730903116177428,
+   "R2_ctx_entraine": 0.886,
+   "R2_jetons_grille_entraine": 0.935,
+   "R2_ctx+grille_entraine": 0.933,
+   "R2_ctx_aleatoire": 0.813,
+   "R2_jetons_grille_aleatoire": 0.697,
+   "R2_entree_sans_grille(self+joueurs)": 0.8,
+   "R2_grille_brute_8x8": 0.52
+  }
+ },
+ "grille_par_carte": {
+  "Africa": {
+   "n": 289,
+   "lignes_utilisees_med": 32.0,
+   "colonnes_utilisees_med": 31.0,
+   "cellules_mienne>0_med": 14.0,
+   "masse_mienne_med_cellules": 6.1695709228515625
+  },
+  "Asia": {
+   "n": 231,
+   "lignes_utilisees_med": 19.0,
+   "colonnes_utilisees_med": 32.0,
+   "cellules_mienne>0_med": 30.0,
+   "masse_mienne_med_cellules": 14.420455932617188
+  },
+  "Europe": {
+   "n": 221,
+   "lignes_utilisees_med": 19.0,
+   "colonnes_utilisees_med": 31.0,
+   "cellules_mienne>0_med": 8.0,
+   "masse_mienne_med_cellules": 2.0600204467773438
+  },
+  "SouthAmerica": {
+   "n": 250,
+   "lignes_utilisees_med": 32.0,
+   "colonnes_utilisees_med": 24.0,
+   "cellules_mienne>0_med": 32.0,
+   "masse_mienne_med_cellules": 13.740402221679688
+  },
+  "World": {
+   "n": 209,
+   "lignes_utilisees_med": 16.0,
+   "colonnes_utilisees_med": 32.0,
+   "cellules_mienne>0_med": 6.0,
+   "masse_mienne_med_cellules": 1.709747314453125
+  }
+ },
+ "duree_s": 150.3
+}
