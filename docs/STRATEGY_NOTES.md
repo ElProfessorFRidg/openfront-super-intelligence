@@ -12744,3 +12744,60 @@ Différences : RewindDAgger rejoue des parties depuis un état sauvegardé, ici 
 **Parenté :** Zhu, Meger et Dudek, « Improving Policy Learning from Delayed Interventions » (https://arxiv.org/abs/2610.17298) : quand l'expert reprend la main trop tard, copier ses corrections n'apprend pas à éviter l'erreur ; ils apprennent un coût en comparant des morceaux de trajectoire, puis l'ajoutent à l'imitation. Résumé automatique de l'article lu, pas l'article entier. Conduite simulée et humanoïde. Chez eux un expert dit à quel point il est intervenu en retard. Nous n'avons que la chute elle-même, c'est plus flou.
 
 **Ce que ça change :** aucun verdict publié n'est faussé, tous les bras passent par le même code. Pas de PR. **Priorité : basse pour la liste, moyenne pour le premier test de PréavisDAgger**, à faire après l'entraînement it7, pas pendant. Aucun gain promis.
+
+## 2027-01-02 — STR-392 — Vérifié : la case « rail » d'un emplacement à bâtir marche, mais construire sur un rail ne rapporte rien de visible (+1 % d'or des trains, entre −11 et +11 %) ; et le premier test de HasardDAgger (STR-171) est enfin fait, sur les démos : aucun trait de case ne passe la confirmation, donc abandon sur petites cartes ; à refaire une seule fois sur les données it7, où c'est l'élève qui tire au sort, pas le maître
+
+**Références :** main-vl3jm6 `e63f25fe` : `adapter/state2.mts` (`buildCandsAll`, `railOverlap`), `ofsi/rl2/space.py` (`tiles_*`, colonnes 2 à 5), `ofsi/rl2/teacher_v2.py` (`build`), `ofsi/rl2/collect_v2.py` (`x_ptrs`), `data/demos_v3` et `data/demos_v4` (284 parties, professeur v2, petites cartes), `reports/s4/bruts/` (champ `ledger`, verdict publié), `reports/diag_revenus/decomposition.json`. Moteur amont `c69d9954` : `RailNetworkImpl.ts` (`overlappingRailroads`, `connectToExistingRails`), `CityExecution.ts`, `TrainStation.ts`, `EngineConfig.ts` (`trainGold`). **Apparentées :** STR-171 (HasardDAgger), STR-331 (baissait déjà sa priorité), STR-348 (les 16 cases viennent du vieux centre), STR-366 (l'élève tire aussi au hasard). **Déjà connu :** v6, intérieur puis rail, n'a rien donné sur 30 parties. **Ce qui est nouveau :** la mesure du rail, et le test écrit dans STR-171, jamais lancé jusqu'ici. Aucune issue de S5 lue, aucune partie ni entraînement lancé.
+
+**1. Ce que dit la case.** Elle vaut 1 si un rail passe à 3 cases ou moins. Dans le moteur, une ville, un port ou une usine posé là coupe le rail en deux et devient un arrêt (pour une ville ou un port, il faut une usine à portée). Un train qui s'arrête dans une de nos villes ou un de nos ports paie 10 000 or ; dans une usine, rien. Sur le papier, c'est donc un bon endroit. Aucun professeur ne lit cette case, à part v6.
+
+| type | cases proposées | dont sur un rail | commandes quand les deux choix existent | sur un rail | attendu au hasard |
+|---|---|---|---|---|---|
+| ville | 149 130 | 15 529 (10,4 %) | 3 571 | 463 | 457,4 |
+| usine | 172 105 | 29 749 (17,3 %) | 524 | 159 | 171,8 |
+| port | 155 188 | 7 525 (4,8 %) | 95 | 9 | 11,8 |
+
+L'entrée est vivante et le maître l'ignore. Pour les postes, SAM et silos elle vaut toujours 0, c'est normal : le moteur ne la calcule pas pour eux.
+
+**2. Est-ce que ça rapporte ?** Le maître tire la case au sort. On peut donc comparer « sur un rail » et « à côté » comme dans un essai tiré au sort, en pesant chaque tirage par sa probabilité connue. Villes seulement, IC95 par bootstrap sur les 169 parties :
+
+| or des trains gagné | n | sur un rail | à côté | écart |
+|---|---|---|---|---|
+| 25 décisions AVANT (contrôle) | 3 571 | 763 000 | 790 000 | −27 000 [−120 000 ; +62 000] |
+| 50 décisions après | 3 015 | 1 687 000 | 1 673 000 | +14 000 [−181 000 ; +191 000] |
+| 100 décisions après | 2 487 | 3 338 000 | 3 358 000 | −20 000 [−526 000 ; +439 000] |
+
+Rien. Le contrôle est bon aussi. Et le plafond est bas : sur ces démos, les trains font 13 % de l'or du commerce et des trains réunis. Dans les rejeux de DIAGNOSTIC_REVENUS, 6 % de tout l'or de v5. Usines et ports : trop peu de cas pour conclure.
+
+**3. Le test de STR-171, sur les quatre traits.** Villes retrouvées dans la liste des bâtiments juste après la commande : 2 048 sur 5 961 (264 parties). Les autres sortent surtout de la fenêtre de 48 unités, ou sont refusées. Une moitié des parties pour chercher, l'autre pour confirmer. Issue : la ville est-elle encore debout 200 décisions plus tard, ou à la dernière observation si la partie finit avant ? Effet en points, pour un trait qui passe de 0 à 1 :
+
+| trait | recherche (1 087) | confirmation (961) |
+|---|---|---|
+| frontière | +6 [−17 ; +43] | −5 [−26 ; +42] |
+| côte | −16 [−59 ; +11] | +6 [−46 ; +40] |
+| rail | −2 [−15 ; +13] | −2 [−15 ; +13] |
+| relief | **−39 [−61 ; −17]** | −2 [−28 ; +24] |
+
+Le relief semblait jouer dans la première moitié. La deuxième ne le retrouve pas. Sans la coupe en deux, j'aurais annoncé une fausse piste. La règle écrite dans STR-171 (5 points, même signe, hors de zéro en confirmation) donne **abandon**. Les terres à +100 décisions ne montrent pas non plus d'effet retrouvé dans les deux moitiés.
+
+Contrôle 0 : l'indice tiré est uniforme pour les villes (khi-deux 11,7 pour 15 degrés, 5 947 tirages) et les ports (12,8 ; 610). Pour les usines, 27,5 sur 768, p ≈ 0,03 : un écart sur trois essais, je n'en tire rien.
+
+**4. Ce que ça ne dit pas.** « Abandon » veut dire « pas démontré », pas « aucun effet ». Pour la frontière et la côte, l'intervalle fait ± 30 points ou plus : un vrai effet de 10 points passerait inaperçu. Le rail est le seul trait à peu près borné.
+
+**5. Le test qui pourrait trancher, une seule fois.** STR-171 comptait sur les villes posées par le maître. Dans les données it7, il n'y en a aucune : it6 conduit seul (β = 0). Mais it6 tire lui aussi ses villes au hasard, à 0,3 % près sur les démos (STR-366), et ses ordres réels sont gardés (`x_types`, `x_ptrs`). Ses tirages font donc le même essai.
+- *Taille :* dans S4, it6 pose 0,064 ville par décision (33 097 en 540 parties). Sur 2 846 032 décisions, ≈ 180 000 villes (estimation), contre 2 048 ici.
+- *D'abord :* vérifier que le tirage d'it6 est uniforme en NorthAmerica aussi. Sinon, peser par sa vraie probabilité, recalculée avec le réseau.
+- *Garder* la fenêtre de 48 unités comme filtre, appliqué juste après la pose, jamais à la fin.
+- **Abandon définitif** si aucun trait ne fait 5 points, même signe, hors de zéro, sur la moitié de confirmation. Je m'y attends, et ça fermerait la question « quelle case parmi les 16 » pour de bon. « Centre ou bord » reste ouvert (STR-348).
+
+Coût : une lecture des fragments, sans partie. À faire après l'entraînement it7, pas pendant.
+
+**Ce qui plaide contre :**
+- Petites cartes, professeur v2. En NorthAmerica, rails et trains peuvent peser autrement.
+- L'or des trains est relu depuis un logarithme arrondi, à ≈ 1 % près. Ça ajoute du bruit, pas de biais attendu.
+- Les fins de partie coupent des cas à +50 et +100. La case tirée ne devrait pas changer ça, mais je ne l'ai pas testé.
+- Le moteur lu est la version amont citée dans STR-157. Je n'ai pas vérifié qu'elle est identique, ligne par ligne, à celle des démos.
+
+**Parenté :** Narita et Yata, « Algorithm as Experiment » (https://cowles.yale.edu/sites/default/files/2024-05/d2391.pdf) : quand un algorithme décide en partie au hasard, sa probabilité connue suffit pour mesurer un effet causal. Extrait lu seulement. De l'économie, pas un jeu.
+
+**Ce que ça change :** aucun verdict publié n'est faussé. Pas de PR. Ne pas coder de règle « construire sur un rail ». **Priorité : basse.** Aucun gain promis.
