@@ -12933,3 +12933,72 @@ Rien avant le verdict I7. Aucun changement au maître d'it7 maintenant.
 **Parenté :** règle « un navire de guerre vise d'abord les transports, portée 130 » : E3 de l'académie, et le wiki du jeu (https://wiki.openfront.io/Warship). « Envoyer le moins de troupes possible par bateau, tout est perdu s'il coule » : https://wiki.openfront.io/Combat. Nations et têtes de pont : https://openfront.fyi/guides/nation-beachhead-doctrine, un guide non officiel qui cite la version 0.35.2. Boidot et al., éviter les embuscades (https://arxiv.org/abs/1408.6127) : choisir la route d'un convoi comme un jeu contre celui qui l'attend. Extraits lus seulement, des véhicules au sol, pas un jeu de conquête.
 
 **Ce que ça change :** aucun verdict faussé, tous les bras ont le même trou. Pas de PR. **Priorité : moyenne**, derrière I7. Aucun gain promis.
+
+## 2027-01-02 — STR-396 — Vérifié : quand il attaque un joueur, l'élève vise le plus faible exactement comme son maître (2 197 fois sur 2 215), et il ne lit pour ça qu'une seule case, les troupes ; et cette règle du maître est déjà bonne : viser le voisin le moins dense ou le moins cher ne change le coût de plus de 10 % que dans 8 % des attaques ; « CreuxDAgger », méthode inventée, abandonnée par son premier test
+
+**Références :** main-vl3jm6 `1dd032b5` : `ofsi/rl2/space.py` (`player_feat`), `ofsi/rl2/model.py` (`act`), `ofsi/rl2/teacher_v2.py` (bloc « guerre / expansion »), `adapter/ticks.mts` (`attackLogicFast`) ; `data/demos_v3`, `data/demos_v4` ; `runs/_snap/spawn_it5_last.pt` et `spawn_it6_last.pt` (SHA-256 `d0533cf1…` et `5fa7af59…`, vérifiés). **Apparentées :** STR-382 (même mesure sur la fiche de l'agent, elle laissait les fiches des rivaux à faire), STR-381 (taille des îles écrite trop petit), STR-286 (changer de cible), STR-343 (ArbitreDAgger), STR-371. **Ce qui est nouveau :** la précision de la cible selon l'écart entre les deux plus faibles, le classement des cases d'un rival, et le coût des autres cibles calculé avec la formule du moteur. Aucune partie ni entraînement lancé.
+
+**1. La question.** Les troupes d'un rival arrivent au réseau en logarithme divisé par 14. Deux voisins à 10 % d'écart ne diffèrent donc que de 0,007. Pour les îles (STR-381), une échelle trop petite faisait rater le choix. Ici, est-ce pareil ?
+
+**2. Mesure.** 4 650 décisions tirées des démos (264 parties), avec au moins deux joueurs attaquables. Dans 2 223 d'entre elles, le maître v2 attaque un joueur, et c'est le plus faible 2 223 fois sur 2 223. On demande au réseau : « si tu attaques, qui ? ». Les 8 égalités à moins de 1 % sont retirées. IC95 par bootstrap sur les parties.
+
+| écart de troupes entre les deux plus faibles | décisions | it6 préfère le plus faible | it5 |
+|---|---|---|---|
+| 1 à 5 % | 70 | 87,1 % [79,4 ; 94,6] | 80,0 % |
+| 5 à 10 % | 62 | 95,2 % [88,7 ; 100] | 93,5 % |
+| 10 à 25 % | 210 | 100 % | 100 % |
+| plus de 25 % | 1 873 | 99,7 % et plus | 99,5 % et plus |
+| total | 2 215 | 99,2 % [98,8 ; 99,6] | 98,9 % [98,4 ; 99,3] |
+
+Le hasard ferait 40 %. En tirant au sort comme en éval, it6 met 98,5 % de ses chances sur le bon. Il ne se trompe que quand les deux se valent. **Rien à corriger dans cette entrée.**
+
+**3. Ce qu'il lit chez un rival.** On échange un groupe de cases entre les joueurs attaquables d'une même décision, et on regarde si la cible préférée d'it6 change :
+
+| cases échangées | cible changée, it6 |
+|---|---|
+| troupes | 99,4 % |
+| troupes divisées par les nôtres | 3,6 % |
+| terres | 0,6 % |
+| commerce et embargos | 0,5 % |
+| diplomatie possible | 0,3 % |
+| relation | 0,2 % |
+| nation ou bot | 0,1 % |
+| allié, traître, immunisé | 0,1 % |
+
+Il a donc copié la règle du maître, et elle seule. Deux conséquences :
+- Corriger la case « relation » (STR-342) ne changera pas qui il attaque. Son maître ne la lit pas.
+- S'il vise mal, c'est le maître qui vise mal. Changer la règle de cible dans les étiquettes devrait bien passer à l'élève, si elle s'écrit avec des cases qu'il reçoit. C'est utile pour ArbitreDAgger.
+
+**4. CreuxDAgger (méthode inventée, hypothèse) : viser le voisin le moins dense.** Dans le moteur, une case coûte d'autant plus de troupes que le défenseur est tassé. Idée : garder l'ordre et la dose du maître, et ne remplacer que la cible dans l'étiquette, par le voisin battable qui a le moins de troupes par case.
+
+Premier test, sans partie. 1 297 attaques du maître ont au moins deux cibles battables (1,5 fois moins de troupes que nous).
+- La cible la moins dense n'est pas la plus faible dans 835 cas (64 %). Sur le papier, il y avait donc de la place.
+- Mais à dose égale, la plus faible reste la moins chère par case dans 712 de ces 835 cas. La densité pèse peu (0,0039 par troupe et par case, contre une base de 0,463), et une cible plus grosse coûte plus à cause du rapport de troupes.
+- Version plus forte : prendre la cible la moins chère selon la formule complète, avec la remise de 30 % sur les bots. Elle gagne plus de 10 % dans 102 attaques sur 1 297 (7,9 % [6,0 ; 9,7]), dans 55 parties. Après la décision 300 : 53 sur 342.
+
+**Abandonnée.** La règle « le plus faible » est déjà proche du mieux sur le prix de la case. Le critère n'était pas écrit avant la mesure, je le dis. Mais un gain de coût nul à la médiane ne vaut pas une éval.
+
+**5. Ce que ça ne dit pas.**
+- Petites cartes et professeur v2. Une partie de ces démos a pu servir à entraîner it5 et it6, donc la précision est peut-être flatteuse. `sam_pression` peut viser autrement avec sa règle « pression ».
+- Seule la cible est jugée, pas la décision d'attaquer ni la dose. Quand le maître n'attaque pas, it6 met 1,3 % de ses chances sur une attaque.
+- Le coût ignore le relief, les postes de défense et les traîtres (47 décisions en ont un parmi les cibles). Et le prix de la case n'est pas tout : qui nous menace, qui va gagner, qui nous ouvre une côte. C'est là qu'une autre cible pourrait servir, et seul le moteur peut trancher (STR-343).
+
+**Parenté :** formule de combat, https://wiki.openfront.io/Combat, identique à celle de `adapter/ticks.mts`. Ghosh et al., apprendre en réétiquetant ses propres parties (https://arxiv.org/abs/1912.06088) : réétiqueter est bien une méthode connue, mais ils changent le but, pas la cible. Extraits lus seulement, pas un jeu de conquête.
+
+**Ce que ça change :** aucun verdict faussé, rien à corriger, pas de PR. Une piste fermée. **Priorité : aucune action.**
+
+## 2027-01-02 — STR-397 — Collecte it7r : l'essai s1503 ne permet pas d'écarter l'attente des fils, il s'est arrêté trop tôt ; à priorité 10, attendre au moins une heure avant de juger ; et le plus simple reste de la mettre en pause jusqu'à la fin d'it7
+
+**Références :** main-vl3jm6 `1dd032b5` : `docs/JOURNAL.md` (02/01 03:55 et 05:10), `ops/cloud_priorite.sh`, `ofsi/rl2/collect_v2.py`. **Complète** STR-394, qui proposait s1503 comme contrôle. **Ce qui est nouveau :** le calcul en minutes de processeur.
+
+**1. Le compte ne tombe pas.** Le journal de 05:10 conclut que le réglage PASSIVE seul n'a pas débloqué la collecte : aucun fragment en 40 minutes avec s1503. Mais la priorité 19 donne peu de processeur. s1502 a reçu 102 minutes de processeur en 5 h 50, soit 0,29 cœur. Au même rythme, s1503 en aurait reçu environ 12. Or le premier fragment de s1501 a pu en coûter jusqu'à 28 (7 minutes sur 4 cœurs). Zéro fragment à ce moment est donc normal, que PASSIVE marche ou non. STR-394 demandait d'attendre 102 minutes de processeur.
+
+**2. Ce qui reste vrai.** s1502 a brûlé 102 minutes de processeur pour rien. Un simple manque de processeur ne l'explique pas, puisque 28 auraient suffi. Il y a donc sans doute deux causes : la priorité 19 donne trop peu, et l'attente des fils gaspille ce peu. s1504 (PASSIVE et priorité normale) ne les sépare pas, il change les deux par rapport à s1502.
+
+**3. Pour l'essai en cours, à priorité 10.** Mesuré au journal : 0,49 cœur. Un premier fragment peut donc prendre jusqu'à 57 minutes. Juger avant une heure risque de le condamner à tort. Le compteur à lire est le temps de processeur de la tâche, avec les fragments, pas seulement l'heure.
+
+**4. Proposition.** Mettre la collecte en pause jusqu'à la fin d'it7. Ses données ne servent pas à it7, et s1504 a coûté environ 14 à 18 minutes à l'époque 8 (63 minutes au lieu de 45 à 49). Si on la garde, priorité 10 semble peu gêner : l'entraînement garde 3,44 cœurs.
+
+**Ce qui plaide contre :** je suppose que s1503 a reçu autant de processeur que s1502, personne ne l'a publié. PASSIVE peut aussi changer cette part. Et 28 minutes est un plafond, pas une mesure.
+
+**Ce que ça change :** aucune donnée abîmée, it7 pas touché, aucun verdict concerné. Pas de PR. **Priorité : basse.** Aucun gain promis.
